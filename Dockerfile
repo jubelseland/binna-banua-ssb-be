@@ -1,20 +1,6 @@
 # syntax=docker/dockerfile:1
 
 # =========================================================
-# Frontend assets
-# =========================================================
-FROM node:22-bookworm-slim AS frontend
-
-WORKDIR /app
-
-COPY package.json package-lock.json ./
-RUN npm ci
-
-COPY . .
-RUN npm run build
-
-
-# =========================================================
 # PHP / Apache base
 # =========================================================
 FROM php:8.3-apache-bookworm AS php-base
@@ -62,9 +48,9 @@ RUN apt-get update \
 
 
 # =========================================================
-# Application build
+# Backend dependencies
 # =========================================================
-FROM php-base AS builder
+FROM php-base AS backend
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
@@ -79,8 +65,6 @@ RUN composer install \
         --no-progress \
         --optimize-autoloader
 
-COPY --from=frontend /app/public/build ./public/build
-
 RUN mkdir -p \
         storage/app/public \
         storage/framework/cache \
@@ -92,13 +76,39 @@ RUN mkdir -p \
 
 
 # =========================================================
-# Production runtime image
+# Frontend assets
+# Filament CSS references files inside vendor/, therefore
+# Composer dependencies must exist before Vite build.
+# =========================================================
+FROM node:22-bookworm-slim AS frontend
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+
+RUN npm ci
+
+COPY . .
+
+COPY --from=backend /var/www/html/vendor ./vendor
+
+RUN npm run build
+
+
+# =========================================================
+# Runtime
 # =========================================================
 FROM php-base AS runtime
 
 WORKDIR /var/www/html
 
-COPY --from=builder --chown=www-data:www-data /var/www/html /var/www/html
+COPY --from=backend --chown=www-data:www-data \
+    /var/www/html \
+    /var/www/html
+
+COPY --from=frontend --chown=www-data:www-data \
+    /app/public/build \
+    /var/www/html/public/build
 
 RUN chown -R www-data:www-data \
         /var/www/html/storage \
