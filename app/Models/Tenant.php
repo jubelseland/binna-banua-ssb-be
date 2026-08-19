@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\TenantFactory;
+use Filament\Models\Contracts\HasCurrentTenantLabel;
+use Filament\Models\Contracts\HasName;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Tenant extends Model implements HasCurrentTenantLabel, HasName
+{
+    /** @use HasFactory<TenantFactory> */
+    use HasFactory;
+
+    use HasUuids;
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'is_public' => false,
+        'status' => 'active',
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'is_public' => 'boolean',
+        ];
+    }
+
+    /** @return HasMany<User, $this> */
+    public function users(): HasMany
+    {
+        return $this->hasMany(User::class);
+    }
+
+    /** @return HasMany<Batch, $this> */
+    public function batches(): HasMany
+    {
+        return $this->hasMany(Batch::class);
+    }
+
+    /** @return HasMany<Coach, $this> */
+    public function coaches(): HasMany
+    {
+        return $this->hasMany(Coach::class);
+    }
+
+    public function getCurrentTenantLabel(): string
+    {
+        return 'SSB aktif';
+    }
+
+    public function getFilamentName(): string
+    {
+        return $this->name;
+    }
+}

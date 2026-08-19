@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Enums\EmploymentType;
+use App\Enums\UserRole;
 use App\Filament\Resources\Shop\Orders\OrderResource;
 use App\Models\Address;
 use App\Models\Blog\Author;
@@ -24,6 +25,7 @@ use App\Models\Shop\OrderItem;
 use App\Models\Shop\Payment;
 use App\Models\Shop\Product;
 use App\Models\Shop\ProductCategory;
+use App\Models\Tenant;
 use App\Models\User;
 use Closure;
 use DateTimeInterface;
@@ -54,10 +56,16 @@ class DatabaseSeeder extends Seeder
 
         // Admin
         $this->command->warn(PHP_EOL . 'Creating admin user...');
+        $tenant = Tenant::factory()->create([
+            'name' => 'SSB Demo',
+            'slug' => 'ssb-demo',
+        ]);
         $user = $this->withProgressBar(1, fn () => User::factory(1)->create([
+            'tenant_id' => $tenant->id,
             'name' => 'Demo User',
             'email' => 'admin@filamentphp.com',
             'password' => Hash::make('demo.Filament@2021!'),
+            'role' => UserRole::Admin,
         ]));
         $this->command->info('Admin user created.');
 
