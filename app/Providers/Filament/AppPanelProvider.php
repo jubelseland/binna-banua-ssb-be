@@ -2,7 +2,7 @@
 
 namespace App\Providers\Filament;
 
-use App\Filament\Pages\Auth\Login;
+use App\Filament\Pages\Auth\SsbLogin;
 use App\Models\Tenant;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -26,9 +26,11 @@ class AppPanelProvider extends PanelProvider
         return $panel
             ->id('ssb')
             ->path('app')
-            ->login(Login::class)
+            ->login(SsbLogin::class)
             ->passwordReset()
             ->brandName('SIMS-SSB')
+            ->viteTheme('resources/css/filament/ssb/theme.css')
+            ->darkMode(false)
             ->navigationGroups([
                 'Operasional',
                 'Pengaturan',
@@ -57,7 +59,7 @@ class AppPanelProvider extends PanelProvider
             ])
             ->spa()
             ->colors([
-                'primary' => Color::Blue,
+                'primary' => Color::Sky,
             ]);
     }
 }
