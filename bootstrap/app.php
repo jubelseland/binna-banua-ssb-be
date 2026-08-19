@@ -16,7 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->trustProxies(at: '172.16.9.3/24');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         Flare::handles($exceptions);
