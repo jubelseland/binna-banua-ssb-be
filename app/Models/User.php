@@ -9,10 +9,13 @@ use Filament\Models\Contracts\HasDefaultTenant;
 use Filament\Models\Contracts\HasTenants;
 use Filament\Panel;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
@@ -25,6 +28,7 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
     /** @use HasFactory<UserFactory> */
     use HasFactory;
 
+    use HasUuids;
     use Notifiable;
 
     /**
@@ -98,5 +102,25 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /** @return HasOne<Student, $this> */
+    public function student(): HasOne
+    {
+        return $this->hasOne(Student::class);
+    }
+
+    /** @return HasMany<ParentStudent, $this> */
+    public function parentStudentLinks(): HasMany
+    {
+        return $this->hasMany(ParentStudent::class, 'user_id');
+    }
+
+    /** @return BelongsToMany<Student, $this> */
+    public function children(): BelongsToMany
+    {
+        return $this->belongsToMany(Student::class, 'parent_student', 'user_id', 'student_id')
+            ->withPivot(['relation', 'is_primary_contact'])
+            ->withTimestamps();
     }
 }

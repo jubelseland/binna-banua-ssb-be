@@ -53,6 +53,12 @@ class Tenant extends Model implements HasCurrentTenantLabel, HasName
         return $this->hasMany(Coach::class);
     }
 
+    /** @return HasMany<Student, $this> */
+    public function students(): HasMany
+    {
+        return $this->hasMany(Student::class);
+    }
+
     public function getCurrentTenantLabel(): string
     {
         return 'SSB aktif';

@@ -1,0 +1,22 @@
+meta {
+  name: Delete Student
+  type: http
+  seq: 14
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/students/{{studentId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}
+
+tests {
+  test("siswa berhasil dihapus", function() {
+    expect(res.status).to.equal(204);
+  });
+}

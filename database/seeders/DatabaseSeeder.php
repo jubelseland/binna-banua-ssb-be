@@ -6,6 +6,7 @@ use App\Enums\EmploymentType;
 use App\Enums\UserRole;
 use App\Filament\Resources\Shop\Orders\OrderResource;
 use App\Models\Address;
+use App\Models\Batch;
 use App\Models\Blog\Author;
 use App\Models\Blog\Post;
 use App\Models\Blog\PostCategory;
@@ -18,6 +19,7 @@ use App\Models\HR\LeaveRequest;
 use App\Models\HR\Project;
 use App\Models\HR\Task;
 use App\Models\HR\Timesheet;
+use App\Models\ParentStudent;
 use App\Models\Shop\Brand;
 use App\Models\Shop\Customer;
 use App\Models\Shop\Order;
@@ -25,6 +27,7 @@ use App\Models\Shop\OrderItem;
 use App\Models\Shop\Payment;
 use App\Models\Shop\Product;
 use App\Models\Shop\ProductCategory;
+use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\User;
 use Closure;
@@ -68,6 +71,36 @@ class DatabaseSeeder extends Seeder
             'role' => UserRole::Admin,
         ]));
         $this->command->info('Admin user created.');
+
+        // SSB
+        $this->command->warn(PHP_EOL . 'Creating SSB students and parent relationships...');
+        $batches = Batch::factory()->count(3)->create([
+            'tenant_id' => $tenant->id,
+        ]);
+        $studentUsers = User::factory()->count(8)->create([
+            'tenant_id' => $tenant->id,
+            'role' => UserRole::Siswa,
+        ]);
+        $students = $studentUsers->map(function (User $studentUser, int $index) use ($batches, $tenant): Student {
+            return Student::factory()->create([
+                'tenant_id' => $tenant->id,
+                'user_id' => $studentUser->id,
+                'batch_id' => $batches[$index % $batches->count()]->id,
+                'name' => $studentUser->name,
+            ]);
+        });
+        $parents = User::factory()->count(4)->create([
+            'tenant_id' => $tenant->id,
+            'role' => UserRole::OrangTua,
+        ]);
+        $students->each(function (Student $student, int $index) use ($parents): void {
+            ParentStudent::factory()->create([
+                'user_id' => $parents[$index % $parents->count()]->id,
+                'student_id' => $student->id,
+                'relation' => $index % 2 === 0 ? 'ayah' : 'ibu',
+            ]);
+        });
+        $this->command->info('SSB students and parent relationships created.');
 
         // Shop
         $this->command->warn(PHP_EOL . 'Creating brands...');

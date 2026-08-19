@@ -1,0 +1,43 @@
+meta {
+  name: Create Student
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/api/v1/students
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "batch_id": "{{batchId}}",
+    "name": "Budi Santoso",
+    "birthdate": "2016-05-10",
+    "gender": "L",
+    "address": "Jakarta",
+    "join_date": "2026-08-19",
+    "status": "active"
+  }
+}
+
+script:post-response {
+  if (res.status === 201 && res.body.data && res.body.data.id) {
+    bru.setEnvVar("studentId", res.body.data.id);
+  }
+}
+
+tests {
+  test("siswa berhasil dibuat", function() {
+    expect(res.status).to.equal(201);
+    expect(res.body.success).to.equal(true);
+    expect(res.body.data.id).to.be.a("string");
+  });
+}

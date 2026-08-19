@@ -2,6 +2,7 @@
 
 use App\Models\Tenant;
 use App\Models\User;
+use Filament\Facades\Filament;
 use Filament\Pages\Dashboard;
 use Illuminate\Support\Facades\Route;
 
@@ -11,6 +12,13 @@ it('shows the ssb panel login page', function (): void {
 
 it('does not register a public signup route on the ssb panel', function (): void {
     expect(Route::has('filament.ssb.auth.register'))->toBeFalse();
+});
+
+it('configures the ssb panel branding and navigation groups', function (): void {
+    $panel = Filament::getPanel('ssb');
+
+    expect($panel->getBrandName())->toBe('SIMS-SSB')
+        ->and($panel->getNavigationGroups())->toBe(['Operasional', 'Pengaturan']);
 });
 
 it('lets an ssb admin open their tenant dashboard', function (): void {
