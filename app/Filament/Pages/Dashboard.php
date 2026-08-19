@@ -9,6 +9,8 @@ use Filament\Widgets\FilamentInfoWidget;
 
 class Dashboard extends BaseDashboard
 {
+    protected static string $routePath = '/dashboard';
+
     protected static ?int $navigationSort = -2;
 
     protected static ?string $title = 'Welcome';
