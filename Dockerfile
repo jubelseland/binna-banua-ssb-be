@@ -1,22 +1,5 @@
 # syntax=docker/dockerfile:1
 
-# =========================================================
-# Frontend assets
-# =========================================================
-FROM node:22-bookworm-slim AS frontend
-
-WORKDIR /app
-
-COPY package.json package-lock.json ./
-RUN npm ci
-
-COPY . .
-RUN npm run build
-
-
-# =========================================================
-# PHP / Apache base
-# =========================================================
 FROM php:8.3-apache-bookworm AS php-base
 
 ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
@@ -61,27 +44,31 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 
-# =========================================================
-# Application build
-# =========================================================
-FROM php-base AS builder
+# Composer dependencies first.
+# Filament/Vite CSS imports files from vendor/.
+FROM php-base AS backend
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/html
 
-COPY . .
+COPY composer.json composer.lock ./
 
 RUN composer install \
+    --no-dev \
+    --prefer-dist \
+    --no-interaction \
+    --no-progress \
+    --optimize-autoloader \
+    --no-scripts
+
+COPY . .
+
+RUN composer dump-autoload \
+        --optimize \
         --no-dev \
-        --prefer-dist \
-        --no-interaction \
-        --no-progress \
-        --optimize-autoloader
-
-COPY --from=frontend /app/public/build ./public/build
-
-RUN mkdir -p \
+    && php artisan package:discover --ansi \
+    && mkdir -p \
         storage/app/public \
         storage/framework/cache \
         storage/framework/sessions \
@@ -91,14 +78,33 @@ RUN mkdir -p \
     && php artisan storage:link || true
 
 
-# =========================================================
-# Production runtime image
-# =========================================================
+# Vite build after vendor exists.
+FROM node:22-bookworm-slim AS frontend
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+
+RUN npm ci
+
+COPY . .
+
+COPY --from=backend /var/www/html/vendor ./vendor
+
+RUN npm run build
+
+
 FROM php-base AS runtime
 
 WORKDIR /var/www/html
 
-COPY --from=builder --chown=www-data:www-data /var/www/html /var/www/html
+COPY --from=backend --chown=www-data:www-data \
+    /var/www/html \
+    /var/www/html
+
+COPY --from=frontend --chown=www-data:www-data \
+    /app/public/build \
+    /var/www/html/public/build
 
 RUN chown -R www-data:www-data \
         /var/www/html/storage \
