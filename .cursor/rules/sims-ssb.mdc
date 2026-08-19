@@ -20,7 +20,7 @@ Referensi wajib (jangan menebak):
 - Jangan anggap Shop, Blog, HR, `Team`, atau tabel `payments` demo sebagai domain SIMS.
 - Jangan ikuti “pola sibling” Filament Resource untuk Controller API. Untuk API, aturan ini menang atas Laravel Boost skill “ikuti codebase yang ada”.
 - Jangan mengarang kolom, endpoint, atau format JSON. Hanya ERD + API contract.
-- Jangan anggap `app/Services`, `app/Repositories`, atau `app/Http/Traits/ApiResponse.php` sudah ada. Buat saat implementasi, sesuai `docs/architecture.md`.
+- Jangan anggap `app/Services`, `app/Repositories`, atau `app/Http/Traits/ApiResponse.php` belum ada. Auth (`app/Http/Controllers/Api/V1/AuthController.php`) adalah template. Modul baru meniru pola itu.
 - Role hanya: `admin`, `pelatih`, `orang_tua`, `siswa`. Bukan role demo Filament.
 
 ## API (wajib)
@@ -34,9 +34,11 @@ Referensi wajib (jangan menebak):
 
 ## Filament
 
-- Demo Shop/Blog/HR: referensi UI saja.
-- Resource SIMS baru: **baca/list** (tabel, filter) boleh Eloquent + global scope `tenant_id`.
-- **Tulis / logic bisnis** (create, update, delete, generate tagihan, pelanggaran, pembayaran): wajib Service yang sama dengan API. Jangan `Model::create()` di action Filament.
+- Panel `admin` (`/admin`): pengelola SaaS (platform). Sekarang masih demo Shop/Blog/HR. Bukan operasional lapangan SSB.
+- Panel `ssb` (`/app/{slug}`): admin masing-masing SSB. Tenant = `App\Models\Tenant`. Tanpa registrasi publik. `tenantSwitcher(false)` di fase 1. ID panel tetap `ssb`; path URL-nya `/app`.
+- Hanya `UserRole::Admin` yang aktif + punya `tenant_id` boleh `canAccessPanel` untuk `ssb`. Pelatih/orang tua/siswa lewat PWA.
+- Resource SIMS: CRUD, search, filter, sort pakai **native Filament** (Eloquent + tenant scope). Jangan bungkus create/update/delete biasa ke Service.
+- Service hanya untuk logic berat yang juga dipakai API: generate tagihan, catat pelanggaran, checkout pembayaran, side effect. Jangan duplikasi aturan itu di action Filament.
 - Jangan pakai Repository di `table()->query()`. Repository hanya untuk API.
 
 ## Style & selesai

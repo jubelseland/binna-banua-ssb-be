@@ -9,7 +9,7 @@ Repo ini **starter kit Filament**. Folder Shop / Blog / HR / `Team` ada agar pan
 | Kode | Boleh ditiru? |
 |---|---|
 | `app/Filament/Resources/Shop`, `Blog`, `HR` | Hanya pola UI Filament. Jangan copy model, tabel, atau query-nya ke API. |
-| Controller API `app/Http/Controllers/Api/V1` | Wajib Service-Repository di bawah ini. Belum ada di repo; buat sesuai kontrak, jangan meniru Resource Filament demo. |
+| Controller API `app/Http/Controllers/Api/V1` | Wajib Service-Repository. Template: `AuthController` + `AuthService` + `UserRepositoryInterface`. |
 | Migrasi / model existing demo | Jangan dipakai sebagai skema SIMS. Skema hanya `docs/ERD_SIMS-SSB.md`. |
 
 Kalau skill Laravel bilang “ikuti pola sibling yang sudah ada”: untuk **API SIMS**, abaikan sibling Filament demo. Ikuti dokumen ini.
@@ -35,7 +35,7 @@ Route
 2. **Service dilarang** depend ke class Repository konkret (`EloquentStudentRepository`) — selalu depend ke interface (`StudentRepositoryInterface`), di-inject via constructor. Binding diatur di `RepositoryServiceProvider`.
 3. **Validasi selalu** di Form Request class, tidak pernah inline `$request->validate()` di controller.
 4. **Output selalu** lewat API Resource. Jangan `return response()->json($model)` mentah — berisiko expose kolom sensitif (mis. `password_hash`).
-5. Response mengikuti envelope standar di `docs/API_CONTRACT_SIMS-SSB.md`. Trait `app/Http/Traits/ApiResponse.php` **belum ada** — buat saat implementasi API pertama, lalu semua endpoint memakainya. Jangan format response ad-hoc per controller.
+5. Response mengikuti envelope standar di `docs/API_CONTRACT_SIMS-SSB.md`. Pakai trait `app/Http/Traits/ApiResponse.php`. Jangan format response ad-hoc per controller.
 
 ## Contoh Minimal
 
@@ -89,18 +89,24 @@ class StudentController extends Controller
 - **Siap multi-tenant (fase 2)**: Kalau nanti perlu data source berbeda (read-replica, caching layer), tinggal ganti implementasi Repository — Service & Controller tidak berubah sama sekali.
 - **Konsisten:** developer dan AI mengikuti dokumen ini, bukan menebak dari Resource Filament demo.
 
-## Filament (starter kit + panel SIMS nanti)
+## Filament (dua panel)
+
+| Panel | Path | Fungsi |
+|---|---|---|
+| `admin` | `/admin` | Pengelola SaaS (platform). Sekarang masih demo Shop/Blog/HR. Jangan taruh CRUD lapangan SSB di sini. |
+| `ssb` | `/app/{slug}` | Admin masing-masing SSB. Tenant = model `Tenant` (ERD), bukan demo `Team`. Tidak ada registrasi publik. Switcher tenant dimatikan di fase 1 (satu user = satu SSB). |
+
+Hanya role `admin` yang aktif dan punya `tenant_id` boleh masuk panel `ssb`. Pelatih / orang tua / siswa memakai PWA + API.
 
 Starter Shop/Blog/HR boleh tetap Eloquent. Jangan di-refactor massal. Jangan dijadikan contoh API.
 
-Resource SIMS baru **bukan** salinan API (tidak ada FormRequest/API Resource di Filament). Yang dibagi adalah **Service yang sama**.
+Resource SIMS baru memakai **Filament native** untuk CRUD. Bukan salinan lapisan API (tidak ada FormRequest/API Resource/Repository di Filament). Service hanya untuk operasi domain yang sama dengan API.
 
 | Di Filament | Pola |
 |---|---|
-| Tabel, filter, sort, infolist (baca/list) | Eloquent boleh — Filament butuh `Builder`. Scope `tenant_id` lewat global scope di Model, bukan lewat Repository. |
-| Create / update / delete, generate tagihan, catat pelanggaran, checkout, ubah status | **Wajib** `StudentService` / `InvoiceService` / dll. yang dipakai API. Jangan tulis ulang aturan di `->action()` atau `mutateFormDataUsing`. |
-| Hitung, otorisasi domain, side effect (notifikasi, payment gateway) | Hanya di Service. |
+| Tabel, search, filter, sort, infolist, create / edit / delete biasa | Native Filament + Eloquent. Scope `tenant_id` lewat tenancy panel / global scope di Model. |
+| Generate tagihan, catat pelanggaran, checkout pembayaran, side effect (notifikasi, gateway) | **Wajib** Service yang dipakai API (`InvoiceService`, `ViolationService`, dll.). Jangan duplikasi aturan itu di `->action()`. |
 
-Contoh: form “catat pelanggaran” di Filament memanggil `ViolationService::record(...)`. Endpoint `POST /api/v1/violations` memanggil method yang sama. UI Filament tidak boleh query `Violation::create()` sendiri.
+Contoh: form siswa create/update = Resource Filament biasa. Tombol “generate tagihan bulan ini” memanggil `InvoiceService::generate(...)`. Endpoint API yang sama memanggil method itu juga.
 
 Jangan memaksa Repository ke `table()->query()` — itu bertabrakan dengan filter/pagination Filament. Repository tetap milik lapisan API.

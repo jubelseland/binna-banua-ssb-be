@@ -18,8 +18,9 @@ Aturan untuk AI: [.cursor/rules/sims-ssb.mdc](.cursor/rules/sims-ssb.mdc) (selal
 
 | Lapisan | Fungsi | Pola |
 |---|---|---|
-| Filament (`app/Filament/...`) | Starter kit UI admin | Boleh dipelajari untuk form, tabel, wizard, widget. **Bukan** model domain SIMS. |
-| API (`/api/v1`, belum diimplementasi) | Kontrak untuk PWA | Service-Repository. Controller tidak boleh query Eloquent. Skema hanya dari ERD. |
+| Filament `/admin` | Pengelola SaaS (platform) | Sekarang masih demo Shop/HR/Blog. **Bukan** operasional lapangan SSB. |
+| Filament `/app/{slug}` | Admin masing-masing SSB | Panel id `ssb`. Tenant = `Tenant`. CRUD native Filament; Service hanya untuk logic berat (tagihan, pelanggaran, pembayaran). |
+| API (`/api/v1`) | Kontrak untuk PWA | Service-Repository. Template: `POST /api/v1/auth/login`. Controller tidak boleh query Eloquent. Skema hanya dari ERD. |
 
 Kode Shop / Blog / HR / `Team` adalah sisa demo Filament. Jangan dijadikan sumber nama kolom, role, tenant, atau response JSON.
 
@@ -38,16 +39,21 @@ php artisan serve
 
 Koneksi database (sudah di `.env.example`): `DB_HOST=127.0.0.1`, `DB_PORT=5434`, `DB_DATABASE=ssb`.
 
-Seeder saat ini mengisi data **demo Filament**, bukan data SIMS. Jangan anggap itu data produksi/domain.
+Seeder saat ini mengisi data **demo Filament** plus satu tenant `ssb-demo`. Jangan anggap itu data produksi.
 
-Panel admin starter: [http://127.0.0.1:8000/admin](http://127.0.0.1:8000/admin)
+Akun seed:
 
 - Email: `admin@filamentphp.com`
-- Password: `password`
+- Password: `demo.Filament@2021!`
+
+Panel:
+
+- Pengelola SaaS / demo: [http://127.0.0.1:8000/admin](http://127.0.0.1:8000/admin)
+- Admin SSB (tenant `ssb-demo`): [http://127.0.0.1:8000/app/ssb-demo](http://127.0.0.1:8000/app/ssb-demo)
 
 ## Untuk AI / coding assistant
 
 - Sumber kebenaran skema: `docs/ERD_SIMS-SSB.md`, bukan migrasi Shop/HR.
 - Sumber kebenaran API: `docs/API_CONTRACT_SIMS-SSB.md`. Jangan invent endpoint atau format response.
-- Jangan anggap `app/Http/Traits/ApiResponse.php` atau `app/Services/` sudah ada — buat saat implementasi API, sesuai `docs/architecture.md`.
+- Template kode API: `app/Http/Controllers/Api/V1/AuthController.php` (Service-Repository + `ApiResponse`). Modul baru meniru file itu.
 - Skill Laravel Boost boleh dipakai untuk syntax Laravel/Filament. Untuk **arsitektur API SIMS**, aturan di `.cursor/rules/sims-ssb.mdc` menang atas “ikuti pola file sibling di Filament demo”.
