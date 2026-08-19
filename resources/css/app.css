@@ -19,6 +19,243 @@
         'Instrument Sans', ui-sans-serif, system-ui, sans-serif,
         'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
+    --font-marketing:
+        'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif,
+        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+        'Noto Color Emoji';
+
+    --color-paper: #f6f3ee;
+    --color-ink: #16141c;
+    --color-pitch: #1a2744;
+    --color-sage: #4a6fa5;
+    --color-moss: #2e3f66;
+    --color-mist: #f0eded;
+    --color-mute: #404945;
+    --color-line: #c0c9c3;
+    --color-sea: #cfe8f6;
 }
 
 @variant dark (&:where(.dark, .dark *));
+
+[x-cloak] {
+    display: none !important;
+}
+
+@keyframes landing-marquee {
+    to {
+        transform: translateX(-50%);
+    }
+}
+
+@keyframes sky-pan {
+    from {
+        transform: translate3d(0, 0, 0);
+    }
+
+    to {
+        transform: translate3d(-16%, 0, 0);
+    }
+}
+
+.hero-sky-photo {
+    animation: sky-pan 80s ease-in-out infinite alternate;
+    will-change: transform;
+    filter: brightness(1.28) saturate(0.72) contrast(0.82);
+}
+
+.hero-sky-photo-b {
+    animation: sky-pan 130s ease-in-out infinite alternate-reverse;
+    will-change: transform;
+    opacity: 0.55;
+    mix-blend-mode: screen;
+    filter: brightness(1.35) contrast(0.8);
+}
+
+@keyframes meteor-travel {
+    0% {
+        transform: translate3d(-8vw, -8vh, 0) rotate(22.6deg) scale(var(--scale, 1));
+        opacity: 0;
+    }
+
+    12% {
+        opacity: 0.9;
+    }
+
+    78% {
+        opacity: 0.2;
+    }
+
+    100% {
+        transform: translate3d(82vw, 42vh, 0) rotate(22.6deg) scale(var(--scale, 1));
+        opacity: 0;
+    }
+}
+
+.hero-meteor {
+    position: absolute;
+    left: var(--shift, 0%);
+    width: 78px;
+    height: 2px;
+    mix-blend-mode: screen;
+    will-change: transform, opacity;
+    animation: meteor-travel var(--dur, 10s) linear infinite;
+    animation-delay: var(--delay, 0s);
+}
+
+.hero-meteor-body {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: linear-gradient(
+        270deg,
+        rgb(255 255 255 / 0.95) 0%,
+        rgb(255 255 255 / 0) 100%
+    );
+}
+
+.hero-meteor-head {
+    display: block;
+    width: 8px;
+    height: 2px;
+    border-radius: 1px;
+    background: rgb(255 255 255 / 0.85);
+    box-shadow: 0 0 8px 2px rgb(255 255 255 / 0.8);
+}
+
+@keyframes landing-flow-progress {
+    from {
+        transform: scaleX(0);
+    }
+
+    to {
+        transform: scaleX(1);
+    }
+}
+
+.landing-flow-progress {
+    transform-origin: left;
+    animation: landing-flow-progress 3s linear forwards;
+}
+
+.landing-flow-progress.is-paused {
+    animation-play-state: paused;
+}
+
+.landing-logo-marquee {
+    animation: landing-marquee 42s linear infinite;
+}
+
+.landing-logo-mask {
+    mask-image: linear-gradient(
+        to right,
+        transparent 0%,
+        #000 8%,
+        #000 92%,
+        transparent 100%
+    );
+}
+
+.landing-hero-preview {
+    -webkit-mask-image: linear-gradient(
+        to bottom,
+        #000 0%,
+        #000 52%,
+        rgb(0 0 0 / 0.45) 78%,
+        transparent 100%
+    );
+    mask-image: linear-gradient(
+        to bottom,
+        #000 0%,
+        #000 52%,
+        rgb(0 0 0 / 0.45) 78%,
+        transparent 100%
+    );
+}
+
+.landing-sky-field {
+    -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0%,
+        #000 18%,
+        #000 58%,
+        transparent 100%
+    );
+    mask-image: linear-gradient(
+        to bottom,
+        transparent 0%,
+        #000 18%,
+        #000 58%,
+        transparent 100%
+    );
+}
+
+@keyframes sky-drift {
+    from {
+        transform: translate3d(0, 0, 0);
+    }
+
+    to {
+        transform: translate3d(-50%, 0, 0);
+    }
+}
+
+.landing-cloud-strip {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    width: 200%;
+    background-repeat: repeat-x;
+    background-position: 0 28%;
+    background-size: 70vw auto;
+    animation: sky-drift 90s linear infinite;
+    will-change: transform;
+    filter: brightness(1.18) contrast(1.08);
+}
+
+.landing-cloud-strip-slow {
+    background-position: 18% 72%;
+    background-size: 95vw auto;
+    opacity: 0.55;
+    animation-duration: 150s;
+    animation-direction: reverse;
+}
+
+details summary::-webkit-details-marker {
+    display: none;
+}
+
+.landing-wordmark {
+    color: var(--color-pitch);
+    -webkit-mask-image:
+        linear-gradient(to bottom, #000 0%, #000 42%, transparent 88%),
+        radial-gradient(circle at 1px 1px, #000 0.7px, transparent 0.75px);
+    -webkit-mask-size:
+        100% 100%,
+        3px 3px;
+    -webkit-mask-repeat: no-repeat, repeat;
+    -webkit-mask-composite: source-in;
+    mask-image:
+        linear-gradient(to bottom, #000 0%, #000 42%, transparent 88%),
+        radial-gradient(circle at 1px 1px, #000 0.7px, transparent 0.75px);
+    mask-size:
+        100% 100%,
+        3px 3px;
+    mask-repeat: no-repeat, repeat;
+    mask-composite: intersect;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .landing-logo-marquee,
+    .landing-flow-progress,
+    .hero-sky-photo,
+    .hero-sky-photo-b,
+    .hero-meteor,
+    .landing-cloud-strip,
+    .landing-cloud-strip-slow {
+        animation: none;
+    }
+
+    .landing-flow-progress {
+        transform: scaleX(1);
+    }
+}
