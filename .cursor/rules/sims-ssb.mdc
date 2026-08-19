@@ -1,0 +1,46 @@
+---
+description: Aturan SIMS-SSB — API Service-Repository, jangan tiru demo Filament
+alwaysApply: true
+---
+
+# SIMS-SSB
+
+Backend Laravel + Filament untuk Sekolah Sepak Bola. `AGENTS.md` di root adalah Laravel Boost — jangan ditimpa.
+
+Repo ini **starter kit Filament**. API memakai arsitektur berbeda. Jangan halusinasi dari kode Shop/Blog/HR.
+
+Referensi wajib (jangan menebak):
+- Produk: `docs/PRD_SIMS-SSB.md`
+- Skema: `docs/ERD_SIMS-SSB.md`
+- API: `docs/API_CONTRACT_SIMS-SSB.md`
+- Pola kode: `docs/architecture.md`
+
+## Anti-halusinasi
+
+- Jangan anggap Shop, Blog, HR, `Team`, atau tabel `payments` demo sebagai domain SIMS.
+- Jangan ikuti “pola sibling” Filament Resource untuk Controller API. Untuk API, aturan ini menang atas Laravel Boost skill “ikuti codebase yang ada”.
+- Jangan mengarang kolom, endpoint, atau format JSON. Hanya ERD + API contract.
+- Jangan anggap `app/Services`, `app/Repositories`, atau `app/Http/Traits/ApiResponse.php` sudah ada. Buat saat implementasi, sesuai `docs/architecture.md`.
+- Role hanya: `admin`, `pelatih`, `orang_tua`, `siswa`. Bukan role demo Filament.
+
+## API (wajib)
+
+1. Service-Repository: Controller -> FormRequest -> Service -> Repository interface -> Eloquent repository -> Model -> API Resource.
+2. Controller tidak memanggil `Model::` / query builder.
+3. Service depend ke interface repository, bukan class `Eloquent*`.
+4. Envelope: `docs/API_CONTRACT_SIMS-SSB.md` bagian 3. `message` Bahasa Indonesia.
+5. **Violations:** role `siswa` tidak boleh akses sama sekali. `orang_tua` hanya baris di mana anaknya `student_id` atau `victim_student_id`.
+6. Query tabel inti selalu scope `tenant_id` milik user login.
+
+## Filament
+
+- Demo Shop/Blog/HR: referensi UI saja.
+- Resource SIMS baru: **baca/list** (tabel, filter) boleh Eloquent + global scope `tenant_id`.
+- **Tulis / logic bisnis** (create, update, delete, generate tagihan, pelanggaran, pembayaran): wajib Service yang sama dengan API. Jangan `Model::create()` di action Filament.
+- Jangan pakai Repository di `table()->query()`. Repository hanya untuk API.
+
+## Style & selesai
+
+- PHP: `pint.json` existing. Test: Pest.
+- Nama kode Inggris; `message` response Indonesia.
+- Selesai: `composer pint`, `composer test:phpstan`, `composer test:pest`.
