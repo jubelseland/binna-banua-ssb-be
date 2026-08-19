@@ -1,8 +1,5 @@
 # syntax=docker/dockerfile:1
 
-# =========================================================
-# PHP / Apache base
-# =========================================================
 FROM php:8.3-apache-bookworm AS php-base
 
 ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
@@ -47,25 +44,31 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 
-# =========================================================
-# Backend dependencies
-# =========================================================
+# Composer dependencies first.
+# Filament/Vite CSS imports files from vendor/.
 FROM php-base AS backend
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/html
 
-COPY . .
+COPY composer.json composer.lock ./
 
 RUN composer install \
-        --no-dev \
-        --prefer-dist \
-        --no-interaction \
-        --no-progress \
-        --optimize-autoloader
+    --no-dev \
+    --prefer-dist \
+    --no-interaction \
+    --no-progress \
+    --optimize-autoloader \
+    --no-scripts
 
-RUN mkdir -p \
+COPY . .
+
+RUN composer dump-autoload \
+        --optimize \
+        --no-dev \
+    && php artisan package:discover --ansi \
+    && mkdir -p \
         storage/app/public \
         storage/framework/cache \
         storage/framework/sessions \
@@ -75,11 +78,7 @@ RUN mkdir -p \
     && php artisan storage:link || true
 
 
-# =========================================================
-# Frontend assets
-# Filament CSS references files inside vendor/, therefore
-# Composer dependencies must exist before Vite build.
-# =========================================================
+# Vite build after vendor exists.
 FROM node:22-bookworm-slim AS frontend
 
 WORKDIR /app
@@ -95,9 +94,6 @@ COPY --from=backend /var/www/html/vendor ./vendor
 RUN npm run build
 
 
-# =========================================================
-# Runtime
-# =========================================================
 FROM php-base AS runtime
 
 WORKDIR /var/www/html
