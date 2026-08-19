@@ -29,12 +29,12 @@
 
 <section
     id="cara-kerja"
-    class="scroll-mt-28 py-16 md:py-20"
+    class="relative scroll-mt-28 bg-white py-16 md:py-20"
     x-data="howItWorks({{ count($steps) }})"
     @mouseenter="pause()"
     @mouseleave="resume()"
 >
-    <div class="mx-auto max-w-6xl px-6">
+    <div class="relative z-10 mx-auto max-w-6xl px-6">
         <div class="grid items-center gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
             <div>
                 <p class="text-sm font-semibold tracking-[0.16em] text-pitch uppercase">Cara kerja</p>

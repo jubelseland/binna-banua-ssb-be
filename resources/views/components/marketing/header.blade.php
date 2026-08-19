@@ -14,12 +14,14 @@
     <div class="mx-auto flex max-w-6xl items-center justify-between gap-3">
         <a
             href="{{ route('home') }}"
-            class="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-line/80 bg-white/80 px-3 py-2 shadow-sm backdrop-blur-xl"
+            class="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-line/80 bg-white/90 px-2.5 py-1.5 shadow-sm backdrop-blur-xl"
         >
-            <span class="flex size-8 items-center justify-center rounded-full bg-pitch text-xs font-bold tracking-tight text-white">
-                S
-            </span>
-            <span class="pr-1 text-sm font-semibold tracking-tight">SIMS-SSB</span>
+            <img
+                src="{{ asset('images/landing/bb-logo.png') }}"
+                alt=""
+                class="size-9 rounded-full object-cover md:size-10"
+            >
+            <span class="pr-1.5 text-sm font-semibold tracking-tight">Bina Banua</span>
         </a>
 
         <nav class="pointer-events-auto hidden md:block" aria-label="Navigasi utama">
@@ -68,7 +70,10 @@
     >
         <div class="absolute inset-y-0 right-0 flex w-80 flex-col bg-paper shadow-2xl">
             <div class="flex items-center justify-between px-5 py-4">
-                <p class="text-sm font-semibold">SIMS-SSB</p>
+                <p class="inline-flex items-center gap-2 text-sm font-semibold">
+                    <img src="{{ asset('images/landing/bb-logo.png') }}" alt="" class="size-8 rounded-full object-cover">
+                    Bina Banua
+                </p>
                 <button type="button" class="rounded-full p-2 hover:bg-mist" @click="open = false" aria-label="Tutup menu">
                     <svg class="size-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                         <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />

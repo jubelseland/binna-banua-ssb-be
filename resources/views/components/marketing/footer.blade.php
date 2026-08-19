@@ -47,7 +47,7 @@
             </div>
             <div>
                 <h3 class="mb-3 text-sm text-mute">Produk</h3>
-                <p class="text-lg font-medium text-ink">Sistem Informasi Manajemen Sekolah Sepak Bola</p>
+                <p class="text-lg font-medium text-ink">Bina Banua — sistem operasional Sekolah Sepak Bola</p>
             </div>
         </div>
 
@@ -69,7 +69,7 @@
             </div>
             <div>
                 <h3 class="mb-4 hidden text-sm text-mute opacity-0 md:block">Copyright</h3>
-                <p class="text-sm font-medium text-mute">&copy; {{ now()->year }} SIMS-SSB</p>
+                <p class="text-sm font-medium text-mute">&copy; {{ now()->year }} Bina Banua</p>
             </div>
         </div>
 

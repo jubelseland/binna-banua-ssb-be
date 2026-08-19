@@ -17,7 +17,7 @@
                     <span class="mt-1 block text-pitch">Pantau perkembangan anak.</span>
                 </h1>
                 <p class="mt-5 max-w-xl text-base text-pretty text-mute md:text-lg">
-                    SIMS-SSB menyatukan siswa, jadwal, absensi, skill, SPP, dan turnamen. Pengelola kerja dari web, pelatih
+                    Bina Banua menyatukan siswa, jadwal, absensi, skill, SPP, dan turnamen. Pengelola kerja dari web, pelatih
                     dan orang tua dari HP.
                 </p>
                 <div class="mt-8 flex w-full flex-col justify-center gap-3 sm:flex-row">
@@ -52,7 +52,7 @@
                 <p class="px-6 text-center text-xl font-bold text-mute">Dirancang untuk ekosistem sepak bola Indonesia</p>
                 <div class="landing-logo-mask relative mt-8 overflow-hidden">
                     <div class="landing-logo-marquee flex w-max items-center gap-x-14 px-8 md:gap-x-20">
-                        @foreach ([['pssi.png', 'PSSI'], ['bri-liga.svg', 'BRI Liga 1'], ['kemenpora.png', 'Kemenpora'], ['bb-logo.png', 'SSB'], ['pssi.png', 'PSSI'], ['bri-liga.svg', 'BRI Liga 1'], ['kemenpora.png', 'Kemenpora'], ['bb-logo.png', 'SSB']] as [$file, $name])
+                        @foreach ([['pssi.png', 'PSSI'], ['bri-liga.svg', 'BRI Liga 1'], ['kemenpora.png', 'Kemenpora'], ['bb-logo.png', 'Bina Banua'], ['pssi.png', 'PSSI'], ['bri-liga.svg', 'BRI Liga 1'], ['kemenpora.png', 'Kemenpora'], ['bb-logo.png', 'Bina Banua']] as [$file, $name])
                             <div class="flex shrink-0 items-center gap-2 opacity-80">
                                 <img src="{{ asset('images/landing/' . $file) }}" alt=""
                                     class="h-8 w-auto object-contain md:h-9">
@@ -64,21 +64,20 @@
             </div>
         </section>
 
-        <section id="fitur" class="relative scroll-mt-28 overflow-hidden bg-pitch">
-            <div class="mx-auto flex w-full max-w-6xl flex-col gap-10 px-6 py-16 md:py-20">
+        <section id="fitur" class="relative scroll-mt-28 bg-white">
+            <div class="relative z-10 mx-auto flex w-full max-w-6xl flex-col gap-10 px-6 py-16 md:py-20">
                 <div class="max-w-2xl text-left">
-                    <h2 class="text-3xl font-bold tracking-tight text-balance text-white md:text-4xl">
+                    <h2 class="text-3xl font-bold tracking-tight text-balance text-ink md:text-4xl">
                         Fitur yang dipakai dari ruang admin sampai pinggir lapangan
                     </h2>
-                    <p class="mt-3 text-base text-pretty text-white/75 md:text-lg">
+                    <p class="mt-3 text-base text-pretty text-mute md:text-lg">
                         Operasional satu SSB, tanpa direktori publik atau pendaftaran mandiri yang belum diperlukan.
                     </p>
                 </div>
 
                 <div class="grid gap-4 lg:grid-cols-2">
                     @foreach ([['01', 'Siswa', 'biodata dan kelompok usia', 'Siswa & KU tertata.', 'Kelola biodata, dokumen, dan kelompok usia. Setiap pemain masuk batch yang tepat.', ['Biodata siswa & pelatih', 'Pengelompokan KU', 'Status aktif / alumni']], ['02', 'Lapangan', 'dicatat saat sesi berjalan', 'Jadwal & absensi dari HP.', 'Pelatih isi kehadiran dari PWA ketika latihan masih berlangsung, bukan setelah pulang.', ['Jadwal per kelompok', 'Absensi di lapangan', 'Riwayat kehadiran']], ['03', 'Skill', 'catatan yang ikut tumbuh', 'Penilaian skill yang kebaca orang tua.', 'Teknik, fisik, taktik, dan mental tercatat dari waktu ke waktu.', ['Kurikulum SSB', 'Riwayat perkembangan', 'Dipantau orang tua & siswa']], ['04', 'SPP', 'tagihan yang bisa dibayar', 'SPP dan pembayaran online.', 'Admin generate tagihan. Orang tua lihat riwayat dan bayar dari HP.', ['Tagihan bulanan', 'VA, e-wallet, QRIS', 'Log transaksi terpisah']]] as [$code, $tab, $tagline, $title, $description, $points])
-                        <article
-                            class="rounded-[1.75rem] bg-cream/95 p-6 text-ink shadow-[0_18px_50px_rgba(0,0,0,0.12)] ring-1 ring-white/40 md:p-8">
+                        <article class="rounded-[1.75rem] bg-[#f6fbfe] p-6 text-ink md:p-8">
                             <div class="flex items-center gap-3">
                                 <span class="size-1.5 rounded-full bg-ink"></span>
                                 <span class="font-mono text-sm text-mute">{{ $code }}</span>
@@ -107,12 +106,18 @@
             </div>
         </section>
 
-        <x-marketing.section-blend from="navy" to="mist" />
-
-        <section class="bg-mist/60 py-16 md:py-20">
-            <div class="mx-auto grid max-w-6xl items-center gap-12 px-6 md:grid-cols-2 md:gap-16">
+        <section class="relative bg-white pt-4 pb-28 md:pb-36">
+            <div class="pointer-events-none absolute inset-0">
+                <img
+                    src="{{ asset('images/landing/sky-hero.jpg') }}"
+                    alt=""
+                    class="landing-sky-field absolute inset-0 size-full object-cover"
+                >
+                <div class="absolute inset-0 bg-linear-to-b from-white from-0% via-white/25 via-[28%] via-transparent via-[48%] to-white to-[86%]"></div>
+            </div>
+            <div class="relative z-10 mx-auto grid max-w-6xl items-center gap-12 px-6 md:grid-cols-2 md:gap-16">
                 <div>
-                    <h2 class="text-3xl font-bold tracking-tight md:text-4xl">Kenapa pengelola SSB memakai SIMS?</h2>
+                    <h2 class="text-3xl font-bold tracking-tight md:text-4xl">Kenapa pengelola SSB memakai Bina Banua?</h2>
                     <p class="mt-4 mb-8 text-lg text-mute">
                         Dibangun untuk ritme lapangan: data harus rapi tanpa menunda pelatih, dan orang tua tidak perlu
                         bertanya satu per satu.
@@ -150,10 +155,6 @@
             </div>
         </section>
 
-        </section>
-
-        <x-marketing.section-blend from="mist" to="white" />
-
         <section id="untuk-siapa" class="scroll-mt-28 bg-white py-16 md:py-20">
             <div class="mx-auto grid max-w-6xl items-start gap-12 px-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
                 <div class="lg:sticky lg:top-28">
@@ -186,13 +187,16 @@
 
         <x-marketing.how-it-works />
 
-        <section class="overflow-hidden bg-white py-16 md:py-20">
-            <div class="mx-auto flex max-w-6xl flex-col items-center gap-16 px-6 lg:flex-row lg:gap-24">
+        <section class="relative overflow-hidden pt-20 pb-24 md:pt-24 md:pb-28">
+            <x-marketing.sky-wash />
+
+            <div class="relative z-10 mx-auto flex max-w-6xl flex-col items-center gap-16 px-6 lg:flex-row lg:gap-24">
                 <div class="relative flex w-full justify-center py-10 lg:w-1/2">
                     <div
-                        class="absolute top-1/2 left-1/2 aspect-square w-[90%] -translate-1/2 rounded-full border-[1.5rem] border-pitch/5">
+                        class="absolute top-1/2 left-1/2 aspect-square w-[90%] -translate-1/2 rounded-full border-[1.5rem] border-white/35">
                     </div>
-                    <div class="absolute top-1/2 left-1/2 aspect-square w-[60%] -translate-1/2 rounded-full bg-pitch">
+                    <div
+                        class="absolute top-1/2 left-1/2 aspect-square w-[60%] -translate-1/2 rounded-full border border-white/50 bg-white/15">
                     </div>
                     <div
                         class="relative z-10 h-[520px] w-[250px] overflow-hidden rounded-[2.5rem] border-[10px] border-ink bg-white shadow-2xl">
@@ -225,7 +229,7 @@
             </div>
         </section>
 
-        <section class="py-16 md:py-20">
+        <section class="bg-white py-16 md:py-20">
             <div class="mx-auto grid max-w-6xl items-start gap-12 px-6 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16">
                 <div class="lg:sticky lg:top-28">
                     <p class="text-sm font-semibold tracking-[0.16em] text-pitch uppercase">FAQ</p>

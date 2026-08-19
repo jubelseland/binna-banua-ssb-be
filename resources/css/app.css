@@ -172,51 +172,52 @@
     );
 }
 
-.landing-photo-collage {
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 90%, transparent 100%);
-    mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 90%, transparent 100%);
+.landing-sky-field {
+    -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0%,
+        #000 18%,
+        #000 58%,
+        transparent 100%
+    );
+    mask-image: linear-gradient(
+        to bottom,
+        transparent 0%,
+        #000 18%,
+        #000 58%,
+        transparent 100%
+    );
 }
 
-.landing-blend {
-    position: relative;
-    z-index: 5;
-    height: 9rem;
-    margin-block: -3.25rem;
-    overflow: hidden;
-    pointer-events: none;
+@keyframes sky-drift {
+    from {
+        transform: translate3d(0, 0, 0);
+    }
+
+    to {
+        transform: translate3d(-50%, 0, 0);
+    }
 }
 
-.landing-blend::before {
+.landing-cloud-strip {
     position: absolute;
-    inset-inline: -12%;
-    top: -55%;
-    height: 210%;
-    content: '';
-    filter: blur(42px);
+    inset: 0;
+    height: 100%;
+    width: 200%;
+    background-repeat: repeat-x;
+    background-position: 0 28%;
+    background-size: 70vw auto;
+    animation: sky-drift 90s linear infinite;
+    will-change: transform;
+    filter: brightness(1.18) contrast(1.08);
 }
 
-.landing-blend-white-navy::before {
-    background: linear-gradient(
-        to bottom,
-        #fff 0%,
-        #cfe8f6 28%,
-        #7ea8c9 58%,
-        #1a2744 100%
-    );
-}
-
-.landing-blend-navy-mist::before {
-    background: linear-gradient(
-        to bottom,
-        #1a2744 0%,
-        #4a6fa5 38%,
-        #e7eef4 72%,
-        #f0eded 100%
-    );
-}
-
-.landing-blend-mist-white::before {
-    background: linear-gradient(to bottom, #f0eded 0%, #fff 100%);
+.landing-cloud-strip-slow {
+    background-position: 18% 72%;
+    background-size: 95vw auto;
+    opacity: 0.55;
+    animation-duration: 150s;
+    animation-direction: reverse;
 }
 
 details summary::-webkit-details-marker {
@@ -248,7 +249,9 @@ details summary::-webkit-details-marker {
     .landing-flow-progress,
     .hero-sky-photo,
     .hero-sky-photo-b,
-    .hero-meteor {
+    .hero-meteor,
+    .landing-cloud-strip,
+    .landing-cloud-strip-slow {
         animation: none;
     }
 

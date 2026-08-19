@@ -6,10 +6,10 @@
         <meta name="theme-color" content="#1A2744">
         <meta
             name="description"
-            content="SIMS-SSB membantu pengelola Sekolah Sepak Bola merapikan operasional harian dan memberi orang tua akses ke perkembangan anak."
+            content="Bina Banua membantu pengelola Sekolah Sepak Bola merapikan operasional harian dan memberi orang tua akses ke perkembangan anak."
         >
 
-        <title>SIMS-SSB — Operasional SSB dalam satu sistem</title>
+        <title>Bina Banua — Operasional SSB dalam satu sistem</title>
 
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
