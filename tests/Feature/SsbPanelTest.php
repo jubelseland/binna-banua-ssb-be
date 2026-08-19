@@ -7,7 +7,16 @@ use Filament\Pages\Dashboard;
 use Illuminate\Support\Facades\Route;
 
 it('shows the ssb panel login page', function (): void {
-    $this->get('/app/login')->assertSuccessful();
+    $this->get('/app/login')
+        ->assertSuccessful()
+        ->assertSee('data-sky-login', false)
+        ->assertSee('Bina Banua')
+        ->assertSee('Selamat datang')
+        ->assertSee('Masuk')
+        ->assertSee('images/landing/sky-hero.jpg')
+        ->assertSee('images/landing/clouds-photo.jpg')
+        ->assertSee('images/landing/bb-logo.png')
+        ->assertDontSee('admin@filamentphp.com');
 });
 
 it('does not register a public signup route on the ssb panel', function (): void {
