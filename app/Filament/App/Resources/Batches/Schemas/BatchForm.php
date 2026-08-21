@@ -3,10 +3,12 @@
 namespace App\Filament\App\Resources\Batches\Schemas;
 
 use App\Enums\AgeCategory;
+use App\Enums\UserRole;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
 
 class BatchForm
 {
@@ -24,7 +26,14 @@ class BatchForm
                     ->required(),
                 Select::make('coach_id')
                     ->label('Pelatih')
-                    ->relationship('coach', 'name')
+                    ->relationship(
+                        'coach',
+                        'name',
+                        fn (Builder $query): Builder => $query
+                            ->where('tenant_id', auth()->user()?->tenant_id)
+                            ->whereHas('user', fn (Builder $userQuery): Builder => $userQuery
+                                ->where('role', UserRole::Pelatih->value)),
+                    )
                     ->searchable()
                     ->preload()
                     ->nullable(),
