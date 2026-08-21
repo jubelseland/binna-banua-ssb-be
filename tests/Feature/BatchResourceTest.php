@@ -36,8 +36,8 @@ it('lists batches for the current tenant only', function (): void {
 });
 
 it('can search batches by name', function (): void {
-    $match = Batch::factory()->recycle($this->user->tenant)->create(['name' => 'KU-10 Pagi']);
-    $other = Batch::factory()->recycle($this->user->tenant)->create(['name' => 'KU-12 Sore']);
+    $match = Batch::factory()->recycle($this->user->tenant)->create(['name' => 'U-10 Pagi']);
+    $other = Batch::factory()->recycle($this->user->tenant)->create(['name' => 'U-12 Sore']);
 
     Livewire::test(ManageBatches::class)
         ->searchTable('Pagi')
@@ -58,7 +58,7 @@ it('can filter batches by age category', function (): void {
 it('can create a batch for the current tenant', function (): void {
     Livewire::test(ManageBatches::class)
         ->callAction(CreateAction::class, [
-            'name' => 'KU-10 Pagi',
+            'name' => 'U-10 Pagi',
             'age_category' => AgeCategory::Ku10,
             'description' => 'Latihan pagi',
         ])
@@ -67,7 +67,7 @@ it('can create a batch for the current tenant', function (): void {
 
     expect(Batch::query()->where([
         'tenant_id' => $this->user->tenant_id,
-        'name' => 'KU-10 Pagi',
+        'name' => 'U-10 Pagi',
         'age_category' => AgeCategory::Ku10,
     ])->exists())->toBeTrue();
 });
@@ -75,7 +75,7 @@ it('can create a batch for the current tenant', function (): void {
 it('validates batch create data', function (array $data, array $errors): void {
     Livewire::test(ManageBatches::class)
         ->callAction(CreateAction::class, [
-            'name' => 'KU-10 Pagi',
+            'name' => 'U-10 Pagi',
             'age_category' => AgeCategory::Ku10,
             ...$data,
         ])
@@ -88,11 +88,13 @@ it('validates batch create data', function (array $data, array $errors): void {
 ]);
 
 it('can create a batch with a coach', function (): void {
-    $coach = Coach::factory()->recycle($this->user->tenant)->create();
+    $coach = Coach::factory()->recycle($this->user->tenant)->create([
+        'name' => 'Pelatih Utama',
+    ]);
 
     Livewire::test(ManageBatches::class)
         ->callAction(CreateAction::class, [
-            'name' => 'KU-10 Pagi',
+            'name' => 'U-10 Pagi',
             'age_category' => AgeCategory::Ku10,
             'coach_id' => $coach->id,
         ])
@@ -101,9 +103,32 @@ it('can create a batch with a coach', function (): void {
 
     expect(Batch::query()->where([
         'tenant_id' => $this->user->tenant_id,
-        'name' => 'KU-10 Pagi',
+        'name' => 'U-10 Pagi',
         'coach_id' => $coach->id,
     ])->exists())->toBeTrue();
+});
+
+it('shows coaches when searching the coach assignment field', function (): void {
+    $coach = Coach::factory()->recycle($this->user->tenant)->create([
+        'name' => 'Pelatih Pagi',
+    ]);
+
+    $livewire = Livewire::test(ManageBatches::class)
+        ->mountAction(CreateAction::class);
+    $schemaMethod = new ReflectionMethod($livewire->instance(), 'getMountedActionSchema');
+    $schemaMethod->setAccessible(true);
+    $coachSelect = $schemaMethod->invoke($livewire->instance())
+        ->getComponentByStatePath('coach_id');
+
+    expect($coachSelect)->not->toBeNull()
+        ->and($coachSelect->getSearchResults('Pelatih Pagi'))
+        ->toHaveKey($coach->id);
+});
+
+it('uses the U-19 age category label', function (): void {
+    expect(AgeCategory::Ku19->value)->toBe('U-19')
+        ->and(collect(AgeCategory::cases())->pluck('value')->all())
+        ->not->toContain('KU-19');
 });
 
 it('can edit a batch', function (): void {
@@ -111,14 +136,14 @@ it('can edit a batch', function (): void {
 
     Livewire::test(ManageBatches::class)
         ->callAction(TestAction::make(EditAction::class)->table($batch), [
-            'name' => 'KU-12 Sore',
+            'name' => 'U-12 Sore',
             'age_category' => AgeCategory::Ku12,
         ])
         ->assertNotified()
         ->assertHasNoFormErrors();
 
     expect($batch->fresh())
-        ->name->toBe('KU-12 Sore')
+        ->name->toBe('U-12 Sore')
         ->age_category->toBe(AgeCategory::Ku12);
 });
 

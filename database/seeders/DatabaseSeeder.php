@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Enums\AgeCategory;
 use App\Enums\EmploymentType;
 use App\Enums\UserRole;
 use App\Filament\Resources\Shop\Orders\OrderResource;
@@ -10,6 +11,7 @@ use App\Models\Batch;
 use App\Models\Blog\Author;
 use App\Models\Blog\Post;
 use App\Models\Blog\PostCategory;
+use App\Models\Coach;
 use App\Models\Comment;
 use App\Models\HR\Department;
 use App\Models\HR\Employee;
@@ -74,9 +76,29 @@ class DatabaseSeeder extends Seeder
 
         // SSB
         $this->command->warn(PHP_EOL . 'Creating SSB students and parent relationships...');
-        $batches = Batch::factory()->count(3)->create([
+        $batches = collect([
+            AgeCategory::Ku8,
+            AgeCategory::Ku10,
+            AgeCategory::Ku12,
+        ])->map(fn (AgeCategory $ageCategory): Batch => Batch::factory()->create([
             'tenant_id' => $tenant->id,
+            'name' => $ageCategory->value . ' Pagi',
+            'age_category' => $ageCategory,
+        ]));
+        $coachUsers = User::factory()->count(3)->create([
+            'tenant_id' => $tenant->id,
+            'role' => UserRole::Pelatih,
         ]);
+        $coaches = $coachUsers->map(function (User $coachUser) use ($tenant): Coach {
+            return Coach::factory()->create([
+                'tenant_id' => $tenant->id,
+                'user_id' => $coachUser->id,
+                'name' => $coachUser->name,
+            ]);
+        });
+        $batches->each(function (Batch $batch, int $index) use ($coaches): void {
+            $batch->update(['coach_id' => $coaches[$index % $coaches->count()]->id]);
+        });
         $studentUsers = User::factory()->count(8)->create([
             'tenant_id' => $tenant->id,
             'role' => UserRole::Siswa,

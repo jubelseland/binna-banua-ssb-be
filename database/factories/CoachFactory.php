@@ -19,7 +19,7 @@ class CoachFactory extends Factory
     {
         return [
             'tenant_id' => Tenant::factory(),
-            'user_id' => User::factory(),
+            'user_id' => User::factory()->pelatih(),
             'name' => fake()->name(),
             'specialization' => fake()->optional()->randomElement(['Kiper', 'Teknik dasar', 'Fisik']),
             'phone' => fake()->optional()->numerify('08##########'),

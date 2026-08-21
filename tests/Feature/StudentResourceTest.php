@@ -1,10 +1,12 @@
 <?php
 
+use App\Enums\UserRole;
 use App\Filament\App\Resources\Students\Pages\ManageStudents;
 use App\Models\Batch;
 use App\Models\Student;
 use App\Models\User;
 use Filament\Actions\CreateAction;
+use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
@@ -36,10 +38,10 @@ it('lists only students from the current tenant', function (): void {
 
 it('can filter students by batch', function (): void {
     $morningBatch = Batch::factory()->recycle($this->user->tenant)->create([
-        'name' => 'KU-10 Pagi',
+        'name' => 'U-10 Pagi',
     ]);
     $afternoonBatch = Batch::factory()->recycle($this->user->tenant)->create([
-        'name' => 'KU-10 Sore',
+        'name' => 'U-10 Sore',
     ]);
     $morningStudent = Student::factory()->recycle($this->user->tenant)->create([
         'name' => 'Siswa Pagi',
@@ -96,6 +98,52 @@ it('can edit a student', function (): void {
     expect($student->fresh())
         ->name->toBe('Nama Baru')
         ->status->toBe('inactive');
+});
+
+it('only offers unassigned student accounts from the current tenant', function (): void {
+    $availableAccount = User::factory()->recycle($this->user->tenant)->create([
+        'name' => 'Akun Siswa Tersedia',
+        'role' => UserRole::Siswa,
+    ]);
+    $assignedAccount = User::factory()->recycle($this->user->tenant)->create([
+        'name' => 'Akun Siswa Terpakai',
+        'role' => UserRole::Siswa,
+    ]);
+    $otherRoleAccount = User::factory()->recycle($this->user->tenant)->create([
+        'name' => 'Akun Pelatih',
+        'role' => UserRole::Pelatih,
+    ]);
+
+    Student::factory()->recycle($this->user->tenant)->create([
+        'user_id' => $assignedAccount->id,
+    ]);
+
+    $livewire = Livewire::test(ManageStudents::class)
+        ->mountAction(CreateAction::class);
+    $schemaMethod = new ReflectionMethod($livewire->instance(), 'getMountedActionSchema');
+    $schemaMethod->setAccessible(true);
+    $accountSelect = $schemaMethod->invoke($livewire->instance())
+        ->getComponentByStatePath('user_id');
+
+    expect($accountSelect)->not->toBeNull();
+
+    $options = $accountSelect->getSearchResults('Akun');
+
+    expect($options)
+        ->toHaveKey($availableAccount->id)
+        ->not->toHaveKey($assignedAccount->id)
+        ->not->toHaveKey($otherRoleAccount->id);
+});
+
+it('can delete a student', function (): void {
+    $student = Student::factory()->recycle($this->user->tenant)->create();
+
+    Livewire::test(ManageStudents::class)
+        ->callAction(TestAction::make(DeleteAction::class)->table($student))
+        ->assertNotified();
+
+    expect(Student::query()->whereKey($student)->exists())->toBeFalse()
+        ->and(Student::withTrashed()->whereKey($student)->exists())->toBeTrue();
 });
 test('example', function () {
     $response = $this->get('/');
