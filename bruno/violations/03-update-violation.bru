@@ -1,0 +1,31 @@
+meta {
+  name: Update Violation Follow-up
+  type: http
+  seq: 42
+}
+
+put {
+  url: {{baseUrl}}/api/v1/violations/{{violationId}}
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "status": "selesai",
+    "action_taken": "Teguran tertulis dan pemanggilan orang tua"
+  }
+}
+
+tests {
+  test("tindak lanjut pelanggaran berhasil diperbarui", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.equal(true);
+  });
+}

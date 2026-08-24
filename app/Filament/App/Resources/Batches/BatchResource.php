@@ -20,17 +20,17 @@ class BatchResource extends Resource
 {
     protected static ?string $model = Batch::class;
 
-    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedUserGroup;
+    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleGroup;
 
     protected static ?string $recordTitleAttribute = 'name';
 
-    protected static string | UnitEnum | null $navigationGroup = 'Kontrol Akses';
+    protected static string | UnitEnum | null $navigationGroup = 'Data Master';
 
-    protected static ?string $navigationLabel = 'Kelompok';
+    protected static ?string $navigationLabel = 'Kelompok usia';
 
-    protected static ?string $modelLabel = 'kelompok';
+    protected static ?string $modelLabel = 'kelompok usia';
 
-    protected static ?string $pluralModelLabel = 'kelompok';
+    protected static ?string $pluralModelLabel = 'kelompok usia';
 
     public static function form(Schema $schema): Schema
     {

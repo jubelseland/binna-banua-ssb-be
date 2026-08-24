@@ -10,6 +10,7 @@ export default defineConfig({
                 'resources/js/app.js',
                 'resources/css/filament/admin/theme.css',
                 'resources/css/filament/ssb/theme.css',
+                'resources/js/ssb-tour.js',
             ],
             refresh: [
                 ...refreshPaths,

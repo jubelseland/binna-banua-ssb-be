@@ -2,10 +2,26 @@
 
 namespace App\Providers;
 
+use App\Repositories\Contracts\AttendanceRepositoryInterface;
+use App\Repositories\Contracts\NotificationRepositoryInterface;
+use App\Repositories\Contracts\ScheduleRepositoryInterface;
+use App\Repositories\Contracts\SkillAssessmentRepositoryInterface;
 use App\Repositories\Contracts\StudentRepositoryInterface;
+use App\Repositories\Contracts\TournamentParticipantRepositoryInterface;
+use App\Repositories\Contracts\TournamentRepositoryInterface;
+use App\Repositories\Contracts\TournamentResultRepositoryInterface;
 use App\Repositories\Contracts\UserRepositoryInterface;
+use App\Repositories\Contracts\ViolationRepositoryInterface;
+use App\Repositories\Eloquent\EloquentAttendanceRepository;
+use App\Repositories\Eloquent\EloquentNotificationRepository;
+use App\Repositories\Eloquent\EloquentScheduleRepository;
+use App\Repositories\Eloquent\EloquentSkillAssessmentRepository;
 use App\Repositories\Eloquent\EloquentStudentRepository;
+use App\Repositories\Eloquent\EloquentTournamentParticipantRepository;
+use App\Repositories\Eloquent\EloquentTournamentRepository;
+use App\Repositories\Eloquent\EloquentTournamentResultRepository;
 use App\Repositories\Eloquent\EloquentUserRepository;
+use App\Repositories\Eloquent\EloquentViolationRepository;
 use Illuminate\Support\ServiceProvider;
 
 class RepositoryServiceProvider extends ServiceProvider
@@ -13,8 +29,48 @@ class RepositoryServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(
+            AttendanceRepositoryInterface::class,
+            EloquentAttendanceRepository::class,
+        );
+
+        $this->app->bind(
+            ScheduleRepositoryInterface::class,
+            EloquentScheduleRepository::class,
+        );
+
+        $this->app->bind(
             StudentRepositoryInterface::class,
             EloquentStudentRepository::class,
+        );
+
+        $this->app->bind(
+            SkillAssessmentRepositoryInterface::class,
+            EloquentSkillAssessmentRepository::class,
+        );
+
+        $this->app->bind(
+            ViolationRepositoryInterface::class,
+            EloquentViolationRepository::class,
+        );
+
+        $this->app->bind(
+            TournamentRepositoryInterface::class,
+            EloquentTournamentRepository::class,
+        );
+
+        $this->app->bind(
+            TournamentParticipantRepositoryInterface::class,
+            EloquentTournamentParticipantRepository::class,
+        );
+
+        $this->app->bind(
+            TournamentResultRepositoryInterface::class,
+            EloquentTournamentResultRepository::class,
+        );
+
+        $this->app->bind(
+            NotificationRepositoryInterface::class,
+            EloquentNotificationRepository::class,
         );
 
         $this->app->bind(

@@ -1,0 +1,42 @@
+meta {
+  name: Create Skill Assessment
+  type: http
+  seq: 31
+}
+
+post {
+  url: {{baseUrl}}/api/v1/skill-assessments
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "student_id": "{{studentId}}",
+    "coach_id": "{{coachId}}",
+    "assessment_date": "2026-08-25",
+    "category": "teknik",
+    "score": 85,
+    "notes": "Kontrol bola semakin baik"
+  }
+}
+
+script:post-response {
+  if (res.status === 201 && res.body.data && res.body.data.id) {
+    bru.setEnvVar("skillAssessmentId", res.body.data.id);
+  }
+}
+
+tests {
+  test("penilaian skill berhasil dibuat", function() {
+    expect(res.status).to.equal(201);
+    expect(res.body.success).to.equal(true);
+    expect(res.body.data.id).to.be.a("string");
+  });
+}

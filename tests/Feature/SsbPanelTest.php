@@ -36,6 +36,10 @@ it('does not register a public signup route on the ssb panel', function (): void
     expect(Route::has('filament.ssb.auth.register'))->toBeFalse();
 });
 
+it('does not register an empty settings page', function (): void {
+    expect(Route::has('filament.ssb.pages.settings'))->toBeFalse();
+});
+
 it('configures the ssb panel branding and navigation groups', function (): void {
     $panel = Filament::getPanel('ssb');
 
@@ -43,7 +47,7 @@ it('configures the ssb panel branding and navigation groups', function (): void 
         ->and(array_map(
             fn (NavigationGroup | string $group): string => $group instanceof NavigationGroup ? $group->getLabel() : $group,
             $panel->getNavigationGroups(),
-        ))->toBe(['Kontrol Akses', 'Pengaturan'])
+        ))->toBe(['Data Master', 'Kegiatan SSB', 'Akun & Akses'])
         ->and($panel->hasTopbar())->toBeFalse()
         ->and($panel->isSidebarCollapsibleOnDesktop())->toBeTrue()
         ->and($panel->getSidebarWidth())->toBe('18rem')
@@ -67,12 +71,18 @@ it('lets an ssb admin open their tenant dashboard', function (): void {
         ->assertSee('ssb-navigation-search')
         ->assertSee('ssb-toolbar-action')
         ->assertSee('ssb-notification-menu')
-        ->assertSee('ssb-help-popover')
+        ->assertSee('ssb-tour-help')
+        ->assertSee('Panduan singkat')
+        ->assertSee('ssb-tour-notifications')
+        ->assertSee('ssb-tour-data-master')
+        ->assertSee('ssb-tour-kegiatan-ssb')
+        ->assertSee('ssb-tour-akun-akses')
         ->assertSee('fi-topbar-database-notifications-btn')
         ->assertSee('global-search-modal')
         ->assertSee('ssb-brand-logo--tenant')
-        ->assertSee('Kontrol Akses')
-        ->assertSee('Pengaturan')
+        ->assertSee('Data Master')
+        ->assertSee('Kegiatan SSB')
+        ->assertSee('Akun &amp; Akses', false)
         ->assertSee('fi-sidebar-item-grouped-border')
         ->assertSee('Tren Kehadiran Siswa')
         ->assertSee('Status Siswa')

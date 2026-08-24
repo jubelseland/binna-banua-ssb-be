@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Repositories\Contracts\StudentRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 class EloquentStudentRepository implements StudentRepositoryInterface
 {
@@ -61,6 +62,19 @@ class EloquentStudentRepository implements StudentRepositoryInterface
             ->where('tenant_id', $user->tenant_id)
             ->whereKey($id)
             ->first();
+    }
+
+    /**
+     * @param  list<string>  $studentIds
+     * @return Collection<int, Student>
+     */
+    public function findForBatch(User $user, string $batchId, array $studentIds): Collection
+    {
+        return Student::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('batch_id', $batchId)
+            ->whereIn('id', $studentIds)
+            ->get();
     }
 
     /**
