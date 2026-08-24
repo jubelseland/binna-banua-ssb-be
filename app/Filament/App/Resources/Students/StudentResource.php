@@ -26,7 +26,7 @@ class StudentResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
-    protected static string | UnitEnum | null $navigationGroup = 'Operasional';
+    protected static string | UnitEnum | null $navigationGroup = 'Kontrol Akses';
 
     protected static ?string $navigationLabel = 'Siswa';
 

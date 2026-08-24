@@ -4,12 +4,15 @@ namespace App\Filament\App\Resources\Students\Schemas;
 
 use App\Enums\UserRole;
 use App\Models\Student;
+use App\Support\StudentPhotoStorage;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class StudentForm
 {
@@ -41,10 +44,23 @@ class StudentForm
                     ->label('Alamat')
                     ->rows(3)
                     ->columnSpanFull(),
-                TextInput::make('photo_url')
-                    ->label('URL foto')
-                    ->url()
-                    ->maxLength(255),
+
+                FileUpload::make('photo_url')
+                    ->label('Foto siswa')
+                    ->image()
+                    ->previewable(false)
+                    ->disk('s3')
+                    ->visibility('public')
+                    ->maxSize(5120)
+                    ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/gif', 'image/webp'])
+                    ->helperText('Kosongkan jika tidak ingin mengubah foto. Foto akan dikompres ke WebP otomatis.')
+                    ->saveUploadedFileUsing(function (TemporaryUploadedFile $file, ?Student $record): string {
+                        $newPhotoPath = StudentPhotoStorage::store($file);
+
+                        return $newPhotoPath;
+                    })
+                    ->columnSpanFull(),
+
                 DatePicker::make('join_date')
                     ->label('Tanggal bergabung')
                     ->required(),

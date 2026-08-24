@@ -15,6 +15,10 @@ headers {
   Authorization: Bearer {{token}}
 }
 
+vars:pre-request {
+  baseUrl: http://ssb.test
+}
+
 tests {
   test("profil berhasil diambil", function() {
     expect(res.status).to.equal(200);

@@ -17,9 +17,13 @@ headers {
 
 body:json {
   {
-    "email": "{{loginEmail}}",
-    "password": "{{loginPassword}}"
+    "email": "admin@filamentphp.com",
+    "password": "demo.Filament@2021!"
   }
+}
+
+vars:pre-request {
+  baseUrl: http://ssb.test
 }
 
 script:post-response {

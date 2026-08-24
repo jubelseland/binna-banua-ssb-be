@@ -2,6 +2,8 @@
 
 namespace App\Filament\App\Resources\Students\Tables;
 
+use App\Models\Student;
+use App\Support\StudentPhotoStorage;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -56,7 +58,14 @@ class StudentsTable
                     ]),
             ])
             ->recordActions([
-                EditAction::make(),
+                EditAction::make()
+                    ->after(function (Student $record): void {
+                        $previousPhotoPath = $record->getPrevious()['photo_url'] ?? null;
+
+                        if (filled($previousPhotoPath) && $previousPhotoPath !== $record->photo_url) {
+                            StudentPhotoStorage::delete($previousPhotoPath);
+                        }
+                    }),
                 DeleteAction::make(),
             ])
             ->toolbarActions([

@@ -7,7 +7,10 @@ use App\Exceptions\ApiException;
 use App\Models\Student;
 use App\Models\User;
 use App\Repositories\Contracts\StudentRepositoryInterface;
+use App\Support\StudentPhotoStorage;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Http\UploadedFile;
+use Throwable;
 
 class StudentService
 {
@@ -56,7 +59,15 @@ class StudentService
 
         $attributes['tenant_id'] = $user->tenant_id;
 
-        return $this->students->create($attributes);
+        $newPhotoPath = $this->storePhoto($attributes);
+
+        try {
+            return $this->students->create($attributes);
+        } catch (Throwable $exception) {
+            StudentPhotoStorage::delete($newPhotoPath);
+
+            throw $exception;
+        }
     }
 
     /**
@@ -73,7 +84,22 @@ class StudentService
             throw $this->notFound();
         }
 
-        return $this->students->update($student, $attributes);
+        $oldPhotoPath = $student->photo_url;
+        $newPhotoPath = $this->storePhoto($attributes);
+
+        try {
+            $updatedStudent = $this->students->update($student, $attributes);
+        } catch (Throwable $exception) {
+            StudentPhotoStorage::delete($newPhotoPath);
+
+            throw $exception;
+        }
+
+        if ($newPhotoPath !== null && $newPhotoPath !== $oldPhotoPath) {
+            StudentPhotoStorage::delete($oldPhotoPath);
+        }
+
+        return $updatedStudent;
     }
 
     public function delete(User $user, string $id): void
@@ -86,6 +112,8 @@ class StudentService
         if ($student === null) {
             throw $this->notFound();
         }
+
+        StudentPhotoStorage::delete($student->photo_url);
 
         $this->students->delete($student);
     }
@@ -119,5 +147,25 @@ class StudentService
             message: 'Data siswa tidak ditemukan',
             status: 404,
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function storePhoto(array &$attributes): ?string
+    {
+        $photo = $attributes['photo'] ?? null;
+
+        if (! $photo instanceof UploadedFile) {
+            unset($attributes['photo']);
+
+            return null;
+        }
+
+        $path = StudentPhotoStorage::store($photo);
+        $attributes['photo_url'] = $path;
+        unset($attributes['photo']);
+
+        return $path;
     }
 }
