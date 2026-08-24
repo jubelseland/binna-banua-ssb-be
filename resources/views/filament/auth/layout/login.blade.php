@@ -9,38 +9,36 @@
     </script>
 
     <div class="sky-login" data-sky-login>
-        <aside class="sky-login-sky" aria-hidden="true">
-            <div class="sky-login-sky-fill"></div>
+        <aside class="sky-login-sky">
+            <div class="sky-login-sky-fill" aria-hidden="true"></div>
             <img
-                src="{{ asset('images/landing/sky-hero.jpg') }}"
+                src="{{ asset('images/landing/login-img.jpeg') }}"
                 alt=""
                 class="sky-login-sky-photo"
+                aria-hidden="true"
             >
-            <div class="sky-login-cloud-layer">
+            <div class="sky-login-photo-shade" aria-hidden="true"></div>
+            <div class="sky-login-cloud-layer" aria-hidden="true">
                 <div
                     class="sky-login-cloud-strip"
                     style="background-image: url('{{ asset('images/landing/clouds-photo.jpg') }}')"
                 ></div>
             </div>
-            <div class="sky-login-cloud-layer">
-                <div
-                    class="sky-login-cloud-strip sky-login-cloud-strip-slow"
-                    style="background-image: url('{{ asset('images/landing/clouds-photo.jpg') }}')"
-                ></div>
-            </div>
-            <div class="sky-login-sky-veil-left"></div>
+            <div class="sky-login-sky-veil-left" aria-hidden="true"></div>
+            @if ($productBrand)
+                <div class="sky-login-copy">
+                    <p class="sky-login-copy-badge">Sistem operasional SSB</p>
+                    <h2 class="sky-login-copy-title">Rapikan operasional lapangan.</h2>
+                    <p class="sky-login-copy-text">Satu panel untuk siswa, jadwal, dan tagihan Bina Banua.</p>
+                </div>
+            @endif
         </aside>
 
         <div class="sky-login-form">
             <div class="sky-login-form-inner">
                 @if ($productBrand)
                     <a href="{{ route('home') }}" class="sky-login-brand">
-                        <img
-                            src="{{ asset('images/landing/bb-logo.png') }}"
-                            alt=""
-                            class="sky-login-brand-mark"
-                        >
-                        <span>Bina Banua</span>
+                        <x-marketing.brand-marks />
                     </a>
                 @endif
 

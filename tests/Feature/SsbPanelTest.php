@@ -13,9 +13,18 @@ it('shows the ssb panel login page', function (): void {
         ->assertSee('Bina Banua')
         ->assertSee('Selamat datang')
         ->assertSee('Masuk')
-        ->assertSee('images/landing/sky-hero.jpg')
+        ->assertSee('images/landing/login-img.jpeg')
         ->assertSee('images/landing/clouds-photo.jpg')
-        ->assertSee('images/landing/bb-logo.png')
+        ->assertSeeInOrder([
+            'images/landing/bb-logo.png',
+            '×',
+            'images/landing/fcb.webp',
+            'Bina Banua',
+        ])
+        ->assertSee('brand-marks', false)
+        ->assertSee('Rapikan operasional lapangan.')
+        ->assertSee('Sistem operasional SSB')
+        ->assertDontSee('sky-login-cloud-strip-slow', false)
         ->assertDontSee('admin@filamentphp.com');
 });
 

@@ -16,12 +16,7 @@
             href="{{ route('home') }}"
             class="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-line/80 bg-white/90 px-2.5 py-1.5 shadow-sm backdrop-blur-xl"
         >
-            <img
-                src="{{ asset('images/landing/bb-logo.png') }}"
-                alt=""
-                class="size-9 rounded-full object-cover md:size-10"
-            >
-            <span class="pr-1.5 text-sm font-semibold tracking-tight">Bina Banua</span>
+            <x-marketing.brand-marks />
         </a>
 
         <nav class="pointer-events-auto hidden md:block" aria-label="Navigasi utama">
@@ -70,9 +65,8 @@
     >
         <div class="absolute inset-y-0 right-0 flex w-80 flex-col bg-paper shadow-2xl">
             <div class="flex items-center justify-between px-5 py-4">
-                <p class="inline-flex items-center gap-2 text-sm font-semibold">
-                    <img src="{{ asset('images/landing/bb-logo.png') }}" alt="" class="size-8 rounded-full object-cover">
-                    Bina Banua
+                <p class="text-sm font-semibold">
+                    <x-marketing.brand-marks />
                 </p>
                 <button type="button" class="rounded-full p-2 hover:bg-mist" @click="open = false" aria-label="Tutup menu">
                     <svg class="size-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
