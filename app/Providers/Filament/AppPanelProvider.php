@@ -25,6 +25,7 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AppPanelProvider extends PanelProvider
@@ -63,11 +64,20 @@ class AppPanelProvider extends PanelProvider
                 PanelsRenderHook::USER_MENU_AFTER,
                 fn (): string => view('filament.ssb.sidebar-account-footer')->render(),
             )
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn (): string => Vite::withEntryPoints(['resources/js/ssb-tour.js'])->toHtml(),
+            )
             ->navigationGroups([
-                NavigationGroup::make('Kontrol Akses')
-                    ->icon(Heroicon::OutlinedShieldCheck),
-                NavigationGroup::make('Pengaturan')
-                    ->icon(Heroicon::OutlinedCog6Tooth),
+                NavigationGroup::make('Data Master')
+                    ->icon(Heroicon::OutlinedRectangleGroup)
+                    ->extraSidebarAttributes(['id' => 'ssb-tour-data-master']),
+                NavigationGroup::make('Kegiatan SSB')
+                    ->icon(Heroicon::OutlinedCalendarDays)
+                    ->extraSidebarAttributes(['id' => 'ssb-tour-kegiatan-ssb']),
+                NavigationGroup::make('Akun & Akses')
+                    ->icon(Heroicon::OutlinedKey)
+                    ->extraSidebarAttributes(['id' => 'ssb-tour-akun-akses']),
             ])
             ->tenant(Tenant::class, slugAttribute: 'slug')
             ->tenantSwitcher(false)

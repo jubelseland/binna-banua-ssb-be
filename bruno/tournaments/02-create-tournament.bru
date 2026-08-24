@@ -1,0 +1,43 @@
+meta {
+  name: Create Tournament
+  type: http
+  seq: 61
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tournaments
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "name": "Liga Internal U-12",
+    "location": "Stadion Utama",
+    "age_category": "U-12",
+    "start_date": "2026-09-01",
+    "end_date": "2026-09-03",
+    "description": "Kompetisi internal SSB",
+    "external_source": "Internal"
+  }
+}
+
+script:post-response {
+  if (res.status === 201 && res.body.data && res.body.data.id) {
+    bru.setEnvVar("tournamentId", res.body.data.id);
+  }
+}
+
+tests {
+  test("turnamen berhasil dibuat", function() {
+    expect(res.status).to.equal(201);
+    expect(res.body.success).to.equal(true);
+    expect(res.body.data.status).to.equal("upcoming");
+  });
+}

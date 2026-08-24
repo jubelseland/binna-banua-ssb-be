@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\NotificationIndexRequest;
+use App\Http\Resources\NotificationResource;
+use App\Http\Traits\ApiResponse;
+use App\Models\User;
+use App\Services\NotificationService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class NotificationController extends Controller
+{
+    use ApiResponse;
+
+    public function __construct(
+        private NotificationService $notifications,
+    ) {}
+
+    public function index(NotificationIndexRequest $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $notifications = $this->notifications->paginate($user, $request->validated());
+
+        return $this->success(
+            data: NotificationResource::collection($notifications)->resolve(),
+            message: 'Data notifikasi berhasil diambil',
+            meta: [
+                'current_page' => $notifications->currentPage(),
+                'per_page' => $notifications->perPage(),
+                'total' => $notifications->total(),
+                'last_page' => $notifications->lastPage(),
+            ],
+            links: [
+                'first' => $notifications->url(1),
+                'last' => $notifications->url($notifications->lastPage()),
+                'prev' => $notifications->previousPageUrl(),
+                'next' => $notifications->nextPageUrl(),
+            ],
+        );
+    }
+
+    public function markAsRead(Request $request, string $id): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $this->notifications->markAsRead($user, $id);
+
+        return $this->success(message: 'Notifikasi ditandai sudah dibaca');
+    }
+}

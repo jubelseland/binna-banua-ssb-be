@@ -1,0 +1,33 @@
+meta {
+  name: List Skill Assessments
+  type: http
+  seq: 30
+}
+
+get {
+  url: {{baseUrl}}/api/v1/skill-assessments
+  body: none
+  auth: none
+}
+
+params:query {
+  per_page: 15
+  sort: -assessment_date
+  ~student_id: {{studentId}}
+  ~category: teknik
+  ~date_from: 2026-08-01
+  ~date_to: 2026-08-31
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}
+
+tests {
+  test("daftar penilaian skill berhasil diambil", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.equal(true);
+    expect(res.body.data).to.be.an("array");
+  });
+}

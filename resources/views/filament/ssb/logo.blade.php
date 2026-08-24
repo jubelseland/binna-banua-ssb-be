@@ -1,6 +1,6 @@
 <span
     class="ssb-brand-logo ssb-brand-logo--tenant"
-    title="Bina Banua FC × Bina Banua"
+    title="Bina Banua dan Bina Banua FC"
     aria-label="Bina Banua FC dan Bina Banua"
 >
     <img
@@ -8,7 +8,7 @@
         alt="Bina Banua"
         class="ssb-brand-logo__image"
     >
-    <span class="ssb-brand-logo__separator" aria-hidden="true">×</span>
+    <span class="ssb-brand-logo__separator" aria-hidden="true">&#215;</span>
     <img
         src="{{ asset('images/landing/fcb.webp') }}"
         alt="Bina Banua FC"
