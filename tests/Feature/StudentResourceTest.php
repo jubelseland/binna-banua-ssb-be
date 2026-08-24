@@ -10,6 +10,8 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Tables\Columns\Column;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -34,6 +36,54 @@ it('lists only students from the current tenant', function (): void {
     Livewire::test(ManageStudents::class)
         ->assertCanSeeTableRecords([$currentStudent])
         ->assertCanNotSeeTableRecords([$otherStudent]);
+});
+
+it('does not render student photo previews in the dashboard table', function (): void {
+    $table = Livewire::test(ManageStudents::class)->instance()->getTable();
+    $hasPhotoColumn = collect($table->getColumns())
+        ->contains(fn (Column $column): bool => $column->getName() === 'photo_url');
+
+    expect($hasPhotoColumn)->toBeFalse();
+});
+
+it('uses the native Filament file item without an image preview', function (): void {
+    $livewire = Livewire::test(ManageStudents::class)
+        ->mountAction(CreateAction::class);
+    $schemaMethod = new ReflectionMethod($livewire->instance(), 'getMountedActionSchema');
+    $schemaMethod->setAccessible(true);
+    $photoUpload = $schemaMethod->invoke($livewire->instance())
+        ->getComponentByStatePath('photo_url');
+
+    expect($photoUpload)->not->toBeNull()
+        ->and($photoUpload->isPreviewable())->toBeFalse()
+        ->and($photoUpload->getDiskName())->toBe('s3');
+
+    $deleteCallback = new ReflectionProperty($photoUpload, 'deleteUploadedFileUsing');
+    $deleteCallback->setAccessible(true);
+
+    expect($deleteCallback->getValue($photoUpload))->toBeNull();
+});
+
+it('deletes the previous student photo only after the edit is submitted', function (): void {
+    Storage::fake('s3');
+
+    $oldPhotoPath = 'students/photos/old.webp';
+    Storage::disk('s3')->put($oldPhotoPath, 'old-photo');
+
+    $student = Student::factory()->recycle($this->user->tenant)->create([
+        'photo_url' => $oldPhotoPath,
+    ]);
+
+    Storage::disk('s3')->assertExists($oldPhotoPath);
+
+    Livewire::test(ManageStudents::class)
+        ->callAction(TestAction::make(EditAction::class)->table($student), [
+            'photo_url' => null,
+        ])
+        ->assertHasNoFormErrors();
+
+    Storage::disk('s3')->assertMissing($oldPhotoPath);
+    expect($student->fresh()->photo_url)->toBeNull();
 });
 
 it('can filter students by batch', function (): void {

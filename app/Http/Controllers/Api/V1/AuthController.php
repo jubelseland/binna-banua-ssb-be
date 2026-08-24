@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\LoginRequest;
 use App\Http\Resources\UserResource;
@@ -46,8 +47,15 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
+        /** @var User $user */
+        $user = $request->user();
+
+        if ($user->role === UserRole::Siswa) {
+            $user->load('student');
+        }
+
         return $this->success(
-            data: new UserResource($request->user()),
+            data: new UserResource($user),
             message: 'Profil berhasil diambil',
         );
     }

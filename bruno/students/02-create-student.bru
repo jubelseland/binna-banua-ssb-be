@@ -12,13 +12,14 @@ post {
 
 headers {
   Accept: application/json
-  Content-Type: application/json
   Authorization: Bearer {{token}}
+  Content-Type: application/json
 }
 
 body:json {
   {
     "batch_id": "{{batchId}}",
+    "user_id": "{{userId}}",
     "name": "Budi Santoso",
     "birthdate": "2016-05-10",
     "gender": "L",
@@ -26,6 +27,10 @@ body:json {
     "join_date": "2026-08-19",
     "status": "active"
   }
+}
+
+vars:pre-request {
+  baseUrl: http://ssb.test
 }
 
 script:post-response {

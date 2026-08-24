@@ -4,13 +4,21 @@ namespace App\Providers\Filament;
 
 use App\Filament\Pages\Auth\SsbLogin;
 use App\Models\Tenant;
+use CharrafiMed\GlobalSearchModal\GlobalSearchModalPlugin;
+use Filament\Enums\DatabaseNotificationsPosition;
+use Filament\Enums\GlobalSearchPosition;
+use Filament\Enums\UserMenuPosition;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationGroup;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\Support\Icons\Heroicon;
+use Filament\View\PanelsRenderHook;
+use Illuminate\Contracts\View\View;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -31,12 +39,39 @@ class AppPanelProvider extends PanelProvider
             ->brandName('SIMS-SSB')
             ->viteTheme('resources/css/filament/ssb/theme.css')
             ->darkMode(false)
+            ->topbar(false)
+            ->userMenu(position: UserMenuPosition::Sidebar)
+            ->sidebarCollapsibleOnDesktop()
+            ->sidebarWidth('18rem')
+            ->collapsedSidebarWidth('4rem')
+            ->brandLogo(fn (): View => view('filament.ssb.logo'))
+            ->brandLogoHeight('2.5rem')
+            ->globalSearch(position: GlobalSearchPosition::Sidebar)
+            ->databaseNotifications(isLazy: false, position: DatabaseNotificationsPosition::Topbar)
+            ->plugins([
+                GlobalSearchModalPlugin::make(),
+            ])
+            ->renderHook(
+                PanelsRenderHook::PAGE_START,
+                fn (): string => view('filament.ssb.page-toolbar')->render(),
+            )
+            ->renderHook(
+                PanelsRenderHook::SIDEBAR_LOGO_BEFORE,
+                fn (): string => view('filament.ssb.sidebar-collapse-toggle')->render(),
+            )
+            ->renderHook(
+                PanelsRenderHook::USER_MENU_AFTER,
+                fn (): string => view('filament.ssb.sidebar-account-footer')->render(),
+            )
             ->navigationGroups([
-                'Operasional',
-                'Pengaturan',
+                NavigationGroup::make('Kontrol Akses')
+                    ->icon(Heroicon::OutlinedShieldCheck),
+                NavigationGroup::make('Pengaturan')
+                    ->icon(Heroicon::OutlinedCog6Tooth),
             ])
             ->tenant(Tenant::class, slugAttribute: 'slug')
             ->tenantSwitcher(false)
+            ->tenantMenu(false)
             ->discoverResources(in: app_path('Filament/App/Resources'), for: 'App\\Filament\\App\\Resources')
             ->discoverPages(in: app_path('Filament/App/Pages'), for: 'App\\Filament\\App\\Pages')
             ->pages([

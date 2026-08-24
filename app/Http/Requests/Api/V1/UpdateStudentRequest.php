@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Enums\UserRole;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -24,8 +25,17 @@ class UpdateStudentRequest extends FormRequest
                 'nullable',
                 'uuid',
                 Rule::exists('users', 'id')->where(function (Builder $query): void {
-                    $query->where('tenant_id', $this->user()?->tenant_id);
+                    $query
+                        ->where('tenant_id', $this->user()?->tenant_id)
+                        ->where('role', UserRole::Siswa->value);
                 }),
+                Rule::unique('students', 'user_id')
+                    ->where(function (Builder $query): void {
+                        $query
+                            ->where('tenant_id', $this->user()?->tenant_id)
+                            ->whereNull('deleted_at');
+                    })
+                    ->ignore($this->route('id'), 'id'),
             ],
             'batch_id' => [
                 'sometimes',
@@ -38,7 +48,7 @@ class UpdateStudentRequest extends FormRequest
             'birthdate' => ['sometimes', 'date'],
             'gender' => ['sometimes', 'string', 'max:10'],
             'address' => ['sometimes', 'nullable', 'string'],
-            'photo_url' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'photo' => ['sometimes', 'nullable', 'image', 'max:5120'],
             'join_date' => ['sometimes', 'date'],
             'status' => ['sometimes', 'string', Rule::in(['active', 'inactive', 'alumni'])],
         ];
@@ -51,6 +61,7 @@ class UpdateStudentRequest extends FormRequest
     {
         return [
             'batch_id.exists' => 'Batch siswa tidak ditemukan',
+            'user_id.exists' => 'Akun siswa tidak ditemukan atau bukan role siswa',
             'status.in' => 'Status siswa tidak valid',
         ];
     }

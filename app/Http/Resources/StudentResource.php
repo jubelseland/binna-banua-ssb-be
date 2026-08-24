@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Student;
+use App\Support\StudentPhotoStorage;
 use DateTimeInterface;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -26,7 +27,7 @@ class StudentResource extends JsonResource
             'birthdate' => $this->formatDate($this->birthdate),
             'gender' => $this->gender,
             'address' => $this->address,
-            'photo_url' => $this->photo_url,
+            'photo_url' => StudentPhotoStorage::url($this->photo_url),
             'join_date' => $this->formatDate($this->join_date),
             'status' => $this->status,
         ];

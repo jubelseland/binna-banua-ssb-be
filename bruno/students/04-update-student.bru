@@ -12,15 +12,20 @@ put {
 
 headers {
   Accept: application/json
-  Content-Type: application/json
   Authorization: Bearer {{token}}
+  Content-Type: application/json
 }
 
 body:json {
   {
+    "user_id": "{{userId}}",
     "name": "Budi Santoso Updated",
     "status": "inactive"
   }
+}
+
+vars:pre-request {
+  baseUrl: http://ssb.test
 }
 
 tests {

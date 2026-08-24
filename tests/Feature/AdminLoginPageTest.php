@@ -4,7 +4,7 @@ it('shows the platform admin login with sky treatment and without Bina Banua bra
     $this->get('/login')
         ->assertSuccessful()
         ->assertSee('data-sky-login', false)
-        ->assertSee('Sign in')
+        ->assertSee('Masuk')
         ->assertSee('images/landing/login-img.jpeg')
         ->assertSee('images/landing/clouds-photo.jpg')
         ->assertSee('admin@filamentphp.com')

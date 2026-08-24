@@ -2,7 +2,11 @@
 
 use App\Models\Tenant;
 use App\Models\User;
+use Filament\Enums\DatabaseNotificationsPosition;
+use Filament\Enums\GlobalSearchPosition;
+use Filament\Enums\UserMenuPosition;
 use Filament\Facades\Filament;
+use Filament\Navigation\NavigationGroup;
 use Filament\Pages\Dashboard;
 use Illuminate\Support\Facades\Route;
 
@@ -36,7 +40,21 @@ it('configures the ssb panel branding and navigation groups', function (): void 
     $panel = Filament::getPanel('ssb');
 
     expect($panel->getBrandName())->toBe('SIMS-SSB')
-        ->and($panel->getNavigationGroups())->toBe(['Operasional', 'Pengaturan']);
+        ->and(array_map(
+            fn (NavigationGroup | string $group): string => $group instanceof NavigationGroup ? $group->getLabel() : $group,
+            $panel->getNavigationGroups(),
+        ))->toBe(['Kontrol Akses', 'Pengaturan'])
+        ->and($panel->hasTopbar())->toBeFalse()
+        ->and($panel->isSidebarCollapsibleOnDesktop())->toBeTrue()
+        ->and($panel->getSidebarWidth())->toBe('18rem')
+        ->and($panel->getCollapsedSidebarWidth())->toBe('4rem')
+        ->and($panel->getUserMenuPosition())->toBe(UserMenuPosition::Sidebar)
+        ->and($panel->hasTenantMenu())->toBeFalse()
+        ->and($panel->getGlobalSearchPosition())->toBe(GlobalSearchPosition::Sidebar)
+        ->and($panel->hasDatabaseNotifications())->toBeTrue()
+        ->and($panel->getDatabaseNotificationsPosition())->toBe(DatabaseNotificationsPosition::Topbar)
+        ->and($panel->getGlobalSearchProvider())->not->toBeNull()
+        ->and($panel->getBrandLogo())->not->toBeNull();
 });
 
 it('lets an ssb admin open their tenant dashboard', function (): void {
@@ -44,7 +62,32 @@ it('lets an ssb admin open their tenant dashboard', function (): void {
 
     $this->actingAs($user)
         ->get(Dashboard::getUrl(panel: 'ssb', tenant: $user->tenant))
-        ->assertSuccessful();
+        ->assertSuccessful()
+        ->assertSee('ssb-page-toolbar')
+        ->assertSee('ssb-navigation-search')
+        ->assertSee('ssb-toolbar-action')
+        ->assertSee('ssb-notification-menu')
+        ->assertSee('ssb-help-popover')
+        ->assertSee('fi-topbar-database-notifications-btn')
+        ->assertSee('global-search-modal')
+        ->assertSee('ssb-brand-logo--tenant')
+        ->assertSee('Kontrol Akses')
+        ->assertSee('Pengaturan')
+        ->assertSee('fi-sidebar-item-grouped-border')
+        ->assertSee('Tren Kehadiran Siswa')
+        ->assertSee('Status Siswa')
+        ->assertSee('Pemasukan SPP')
+        ->assertSee('Agenda latihan hari ini')
+        ->assertSee('ssb-operations-snapshot__table')
+        ->assertSee('Data demo presentasi')
+        ->assertSee('images/landing/bb-logo.png')
+        ->assertSee('images/landing/fcb.webp')
+        ->assertSee('ssb-sidebar-collapse-toggle')
+        ->assertSee('ssb-sidebar-collapse-toggle__logo')
+        ->assertSee('ssb-sidebar-logout')
+        ->assertDontSee('fi-tenant-menu-trigger')
+        ->assertSee('fi-sidebar-close-overlay')
+        ->assertSee('aria-controls="fi-main-sidebar"', false);
 });
 
 it('forbids pelatih from the ssb panel', function (): void {
