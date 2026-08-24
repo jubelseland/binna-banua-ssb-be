@@ -909,6 +909,9 @@
     }
 
     .fi-panel-ssb [data-fi-modal-id]:not([data-fi-modal-id='database-notifications']) .fi-modal-window {
+        display: flex;
+        max-height: calc(100dvh - 2rem);
+        flex-direction: column;
         overflow: hidden;
         border: 1px solid #e5e7eb;
         border-radius: 1rem;
@@ -924,6 +927,26 @@
     .fi-panel-ssb [data-fi-modal-id]:not([data-fi-modal-id='database-notifications']) .fi-modal-content,
     .fi-panel-ssb [data-fi-modal-id]:not([data-fi-modal-id='database-notifications']) .fi-modal-footer {
         background: #ffffff;
+    }
+
+    .fi-panel-ssb [data-fi-modal-id]:not([data-fi-modal-id='database-notifications']) .fi-modal-content {
+        min-height: 0;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #cbd5e1 transparent;
+    }
+
+    .fi-panel-ssb [data-fi-modal-id]:not([data-fi-modal-id='database-notifications']) .fi-modal-content::-webkit-scrollbar {
+        width: 0.35rem;
+    }
+
+    .fi-panel-ssb [data-fi-modal-id]:not([data-fi-modal-id='database-notifications']) .fi-modal-content::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    .fi-panel-ssb [data-fi-modal-id]:not([data-fi-modal-id='database-notifications']) .fi-modal-content::-webkit-scrollbar-thumb {
+        border-radius: 9999px;
+        background: #cbd5e1;
     }
 
     .fi-panel-ssb [data-fi-modal-id]:not([data-fi-modal-id='database-notifications']) .fi-section {
