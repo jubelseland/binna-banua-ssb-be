@@ -12,12 +12,13 @@
                 <span class="rounded-full bg-mist px-3 py-1 text-xs font-semibold tracking-[0.18em] text-pitch uppercase">
                     Sistem operasional SSB
                 </span>
-                <h1 class="mt-6 max-w-3xl text-4xl leading-[1.05] font-bold tracking-tight text-balance md:text-6xl">
-                    Rapikan operasional.
-                    <span class="mt-1 block text-pitch">Pantau perkembangan anak.</span>
+                <h1 class="mt-6 max-w-4xl text-4xl leading-[1.05] font-bold tracking-tight text-balance md:text-6xl">
+                    Rapikan operasional
+                    <span class="mt-1 block text-pitch">Pantau perkembangan anak</span>
                 </h1>
                 <p class="mt-5 max-w-xl text-base text-pretty text-mute md:text-lg">
-                    Bina Banua menyatukan siswa, jadwal, absensi, skill, SPP, dan turnamen. Pengelola kerja dari web, pelatih
+                    Bina Banua menyatukan siswa, jadwal, absensi, skill, SPP, dan turnamen. Pengelola kerja dari web,
+                    pelatih
                     dan orang tua dari HP.
                 </p>
                 <div class="mt-8 flex w-full flex-col justify-center gap-3 sm:flex-row">
@@ -35,16 +36,13 @@
                 <div class="landing-hero-preview relative z-20 mt-12 w-full max-w-6xl">
                     <div class="overflow-hidden rounded-t-[1.75rem]">
                         <div class="h-80 w-full md:h-112">
-                            <img
-                                src="{{ asset('images/landing/sec1.jpeg') }}"
-                                alt="Sesi latihan Sekolah Sepak Bola"
-                                class="size-full object-cover object-top"
-                            >
+                            <img src="{{ asset('images/landing/sec1.jpeg') }}" alt="Sesi latihan Sekolah Sepak Bola"
+                                class="size-full object-cover object-top">
                         </div>
                     </div>
                     <div
-                        class="pointer-events-none absolute inset-0 bg-linear-to-t from-white from-0% via-white/55 via-42% to-transparent to-78%"
-                    ></div>
+                        class="pointer-events-none absolute inset-0 bg-linear-to-t from-white from-0% via-white/55 via-42% to-transparent to-78%">
+                    </div>
                 </div>
             </div>
 
@@ -76,30 +74,38 @@
                 </div>
 
                 <div class="grid gap-4 lg:grid-cols-2">
-                    @foreach ([['01', 'Siswa', 'biodata dan kelompok usia', 'Siswa & KU tertata.', 'Kelola biodata, dokumen, dan kelompok usia. Setiap pemain masuk batch yang tepat.', ['Biodata siswa & pelatih', 'Pengelompokan KU', 'Status aktif / alumni']], ['02', 'Lapangan', 'dicatat saat sesi berjalan', 'Jadwal & absensi dari HP.', 'Pelatih isi kehadiran dari PWA ketika latihan masih berlangsung, bukan setelah pulang.', ['Jadwal per kelompok', 'Absensi di lapangan', 'Riwayat kehadiran']], ['03', 'Skill', 'catatan yang ikut tumbuh', 'Penilaian skill yang kebaca orang tua.', 'Teknik, fisik, taktik, dan mental tercatat dari waktu ke waktu.', ['Kurikulum SSB', 'Riwayat perkembangan', 'Dipantau orang tua & siswa']], ['04', 'SPP', 'tagihan yang bisa dibayar', 'SPP dan pembayaran online.', 'Admin generate tagihan. Orang tua lihat riwayat dan bayar dari HP.', ['Tagihan bulanan', 'VA, e-wallet, QRIS', 'Log transaksi terpisah']]] as [$code, $tab, $tagline, $title, $description, $points])
-                        <article class="rounded-[1.75rem] bg-[#f6fbfe] p-6 text-ink md:p-8">
-                            <div class="flex items-center gap-3">
-                                <span class="size-1.5 rounded-full bg-ink"></span>
-                                <span class="font-mono text-sm text-mute">{{ $code }}</span>
-                                <span class="text-sm font-semibold tracking-[0.16em] uppercase">{{ $tab }}</span>
-                                <span class="hidden text-sm text-mute md:inline">{{ $tagline }}</span>
+                    @foreach ([['01', 'Siswa', 'biodata dan kelompok usia', 'Siswa & KU tertata.', 'Kelola biodata, dokumen, dan kelompok usia. Setiap pemain masuk batch yang tepat.', ['Biodata siswa & pelatih', 'Pengelompokan KU', 'Status aktif / alumni'], 'sec3.png'], ['02', 'Lapangan', 'dicatat saat sesi berjalan', 'Jadwal & absensi dari HP.', 'Pelatih isi kehadiran dari PWA ketika latihan masih berlangsung, bukan setelah pulang.', ['Jadwal per kelompok', 'Absensi di lapangan', 'Riwayat kehadiran'], 'login-img.jpeg'], ['03', 'Skill', 'catatan yang ikut tumbuh', 'Penilaian skill yang kebaca orang tua.', 'Teknik, fisik, taktik, dan mental tercatat dari waktu ke waktu.', ['Kurikulum SSB', 'Riwayat perkembangan', 'Dipantau orang tua & siswa'], 'sec1.jpeg'], ['04', 'SPP', 'tagihan yang bisa dibayar', 'SPP dan pembayaran online.', 'Admin generate tagihan. Orang tua lihat riwayat dan bayar dari HP.', ['Tagihan bulanan', 'VA, e-wallet, QRIS', 'Log transaksi terpisah'], 'sec4.jpeg']] as [$code, $tab, $tagline, $title, $description, $points, $image])
+                        <article
+                            class="relative flex min-h-[26rem] flex-col justify-end overflow-hidden rounded-[1.75rem] text-white md:min-h-[30rem]">
+                            <img src="{{ asset('images/landing/'.$image) }}" alt=""
+                                class="absolute inset-0 size-full object-cover">
+                            <div
+                                class="relative z-10 bg-linear-to-t from-black/80 from-0% via-black/55 via-[38%] to-transparent px-6 pt-12 pb-6 md:px-8 md:pt-14 md:pb-8">
+                                <div class="flex items-center gap-3">
+                                    <span class="size-1.5 rounded-full bg-white"></span>
+                                    <span class="font-mono text-sm text-white/70">{{ $code }}</span>
+                                    <span
+                                        class="text-sm font-semibold tracking-[0.16em] uppercase">{{ $tab }}</span>
+                                    <span class="hidden text-sm text-white/70 md:inline">{{ $tagline }}</span>
+                                </div>
+                                <h3 class="mt-6 text-2xl font-bold tracking-tight md:text-3xl">{{ $title }}</h3>
+                                <p class="mt-3 text-sm text-white/80 md:text-base">{{ $description }}</p>
+                                <ul class="mt-5 flex flex-col gap-2.5">
+                                    @foreach ($points as $point)
+                                        <li class="flex items-center gap-3 text-sm">
+                                            <span
+                                                class="flex size-5 items-center justify-center rounded-full bg-white text-pitch">
+                                                <svg class="size-3" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                                    <path d="M5 10.5 8.2 13.5 15 6.5" stroke="currentColor"
+                                                        stroke-width="1.8" stroke-linecap="round"
+                                                        stroke-linejoin="round" />
+                                                </svg>
+                                            </span>
+                                            {{ $point }}
+                                        </li>
+                                    @endforeach
+                                </ul>
                             </div>
-                            <h3 class="mt-6 text-2xl font-bold tracking-tight md:text-3xl">{{ $title }}</h3>
-                            <p class="mt-3 text-sm text-mute md:text-base">{{ $description }}</p>
-                            <ul class="mt-5 flex flex-col gap-2.5">
-                                @foreach ($points as $point)
-                                    <li class="flex items-center gap-3 text-sm">
-                                        <span
-                                            class="flex size-5 items-center justify-center rounded-full bg-pitch text-white">
-                                            <svg class="size-3" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                                                <path d="M5 10.5 8.2 13.5 15 6.5" stroke="currentColor" stroke-width="1.8"
-                                                    stroke-linecap="round" stroke-linejoin="round" />
-                                            </svg>
-                                        </span>
-                                        {{ $point }}
-                                    </li>
-                                @endforeach
-                            </ul>
                         </article>
                     @endforeach
                 </div>
@@ -108,16 +114,15 @@
 
         <section class="relative bg-white pt-4 pb-28 md:pb-36">
             <div class="pointer-events-none absolute inset-0">
-                <img
-                    src="{{ asset('images/landing/sky-hero.jpg') }}"
-                    alt=""
-                    class="landing-sky-field absolute inset-0 size-full object-cover"
-                >
-                <div class="absolute inset-0 bg-linear-to-b from-white from-0% via-white/25 via-[28%] via-transparent via-[48%] to-white to-[86%]"></div>
+                <img src="{{ asset('images/landing/sky-hero.jpg') }}" alt=""
+                    class="landing-sky-field absolute inset-0 size-full object-cover">
+                <div
+                    class="absolute inset-0 bg-linear-to-b from-white from-0% via-white/25 via-[28%] via-transparent via-[48%] to-white to-[86%]">
+                </div>
             </div>
             <div class="relative z-10 mx-auto grid max-w-6xl items-center gap-12 px-6 md:grid-cols-2 md:gap-16">
                 <div>
-                    <h2 class="text-3xl font-bold tracking-tight md:text-4xl">Kenapa pengelola SSB memakai Bina Banua?</h2>
+                    <h2 class="text-3xl font-bold tracking-tight md:text-4xl">Kenapa Memilih SSB Bina Banua?</h2>
                     <p class="mt-4 mb-8 text-lg text-mute">
                         Dibangun untuk ritme lapangan: data harus rapi tanpa menunda pelatih, dan orang tua tidak perlu
                         bertanya satu per satu.
@@ -140,17 +145,13 @@
 
                 <div class="landing-photo-collage grid grid-cols-2 gap-4">
                     <img src="{{ asset('images/landing/sec7.jpeg') }}" alt=""
-                        class="aspect-4/5 rounded-[2rem] object-cover"
-                        loading="lazy">
+                        class="aspect-4/5 rounded-[2rem] object-cover" loading="lazy">
                     <img src="{{ asset('images/landing/sec5.jpeg') }}" alt=""
-                        class="mt-10 aspect-4/5 rounded-[2rem] object-cover"
-                        loading="lazy">
+                        class="mt-10 aspect-4/5 rounded-[2rem] object-cover" loading="lazy">
                     <img src="{{ asset('images/landing/sec4.jpeg') }}" alt=""
-                        class="-mt-6 aspect-4/5 rounded-[2rem] object-cover"
-                        loading="lazy">
+                        class="-mt-6 aspect-4/5 rounded-[2rem] object-cover" loading="lazy">
                     <img src="{{ asset('images/landing/login-img.jpeg') }}" alt=""
-                        class="mt-4 aspect-4/5 rounded-[2rem] object-cover"
-                        loading="lazy">
+                        class="mt-4 aspect-4/5 rounded-[2rem] object-cover" loading="lazy">
                 </div>
             </div>
         </section>
@@ -257,21 +258,29 @@
             </div>
         </section>
 
-        <section class="relative overflow-hidden bg-pitch px-6 py-16 text-white md:py-20">
-            <div
-                class="relative z-10 mx-auto flex max-w-6xl flex-col gap-10 lg:flex-row lg:items-center lg:justify-between lg:gap-16">
-                <div class="max-w-xl">
-                    <h2 class="text-3xl font-bold tracking-tight text-balance md:text-5xl">
-                        Mulai operasional SSB yang lebih rapi hari ini.
-                    </h2>
-                    <p class="mt-4 text-base text-white/75 md:text-lg">
-                        Masuk ke panel admin dan lanjutkan pekerjaan tim dari satu sistem yang terhubung.
-                    </p>
+        <section class="bg-white px-6 py-12 md:px-10 md:py-16">
+            <div class="relative mx-auto max-w-6xl overflow-hidden rounded-[1.75rem] px-6 py-14 text-white md:rounded-[2rem] md:px-12 md:py-20">
+                <img
+                    src="{{ asset('images/landing/login-img.jpeg') }}"
+                    alt=""
+                    class="absolute inset-0 size-full object-cover object-center"
+                >
+                <div class="absolute inset-0 bg-linear-to-r from-black/75 via-black/45 to-black/20"></div>
+
+                <div class="relative z-10 flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between lg:gap-16">
+                    <div class="max-w-xl">
+                        <h2 class="text-3xl font-bold tracking-tight text-balance md:text-5xl">
+                            Mulai operasional SSB yang lebih rapi hari ini.
+                        </h2>
+                        <p class="mt-4 text-base text-white/85 md:text-lg">
+                            Masuk ke panel admin dan lanjutkan pekerjaan tim dari satu sistem yang terhubung.
+                        </p>
+                    </div>
+                    <a href="{{ url('/app/login') }}"
+                        class="inline-flex h-12 shrink-0 items-center justify-center rounded-xl bg-white px-8 text-base font-semibold text-pitch hover:bg-white/90">
+                        Masuk
+                    </a>
                 </div>
-                <a href="{{ url('/app/login') }}"
-                    class="inline-flex h-12 shrink-0 items-center justify-center rounded-xl bg-white px-8 text-base font-semibold text-pitch hover:bg-white/90">
-                    Masuk
-                </a>
             </div>
         </section>
     </main>
