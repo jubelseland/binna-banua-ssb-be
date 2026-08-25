@@ -16,7 +16,7 @@
 
             <span class="ssb-operations-snapshot__demo-badge">
                 <span class="h-1.5 w-1.5 rounded-full bg-primary-500"></span>
-                Data aktual database
+                Data
             </span>
         </div>
 
