@@ -2,7 +2,10 @@
 
 namespace App\Filament\App\Resources\Tournaments;
 
+use App\Filament\App\Resources\Tournaments\Pages\EditTournament;
 use App\Filament\App\Resources\Tournaments\Pages\ListTournaments;
+use App\Filament\App\Resources\Tournaments\RelationManagers\ParticipantsRelationManager;
+use App\Filament\App\Resources\Tournaments\RelationManagers\ResultsRelationManager;
 use App\Filament\App\Resources\Tournaments\Schemas\TournamentForm;
 use App\Filament\App\Resources\Tournaments\Tables\TournamentsTable;
 use App\Models\Tournament;
@@ -43,6 +46,15 @@ class TournamentResource extends Resource
     {
         return [
             'index' => ListTournaments::route('/'),
+            'edit' => EditTournament::route('/{record}/edit'),
+        ];
+    }
+
+    public static function getRelations(): array
+    {
+        return [
+            ParticipantsRelationManager::class,
+            ResultsRelationManager::class,
         ];
     }
 

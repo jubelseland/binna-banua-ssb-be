@@ -21,7 +21,10 @@ class UserResource extends JsonResource
             'tenant_id' => $this->tenant_id,
             'name' => $this->name,
             'email' => $this->email,
+            'phone' => $this->phone,
             'role' => $this->role?->value,
+            'avatar_url' => $this->avatar_url,
+            'is_active' => $this->is_active,
             'student' => new StudentResource($this->whenLoaded('student')),
         ];
     }

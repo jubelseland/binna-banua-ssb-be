@@ -1,0 +1,55 @@
+meta {
+  name: Create User
+  type: http
+  seq: 31
+}
+
+post {
+  url: {{baseUrl}}/api/v1/users
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "name": "Pelatih API Bruno",
+    "email": "pelatih.bruno@example.com",
+    "phone": "081234567891",
+    "password": "password-rahasia",
+    "password_confirmation": "password-rahasia",
+    "role": "pelatih",
+    "is_active": true
+  }
+}
+
+script:post-response {
+  if (res.status === 201 && res.body.data && res.body.data.id) {
+    bru.setEnvVar("userId", res.body.data.id);
+
+    if (res.body.data.role === "pelatih") {
+      bru.setEnvVar("coachUserId", res.body.data.id);
+    }
+
+    if (res.body.data.role === "orang_tua") {
+      bru.setEnvVar("parentUserId", res.body.data.id);
+    }
+
+    if (res.body.data.role === "siswa") {
+      bru.setEnvVar("studentUserId", res.body.data.id);
+    }
+  }
+}
+
+tests {
+  test("user berhasil dibuat", function() {
+    expect(res.status).to.equal(201);
+    expect(res.body.success).to.equal(true);
+    expect(res.body.data.id).to.be.a("string");
+  });
+}

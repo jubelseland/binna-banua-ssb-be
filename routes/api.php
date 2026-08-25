@@ -1,17 +1,23 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\BatchController;
+use App\Http\Controllers\Api\V1\CoachController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\ParentStudentController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\SkillAssessmentController;
 use App\Http\Controllers\Api\V1\StudentController;
 use App\Http\Controllers\Api\V1\TournamentController;
+use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\ViolationController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:api-login');
+    Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:api-login');
+    Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
 
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::post('/auth/logout', [AuthController::class, 'logout']);
@@ -25,6 +31,25 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/students/{id}/attendances', [StudentController::class, 'attendances']);
         Route::get('/students/{id}/skill-assessments', [StudentController::class, 'skillAssessments']);
         Route::get('/students/{id}/tournament-results', [StudentController::class, 'tournamentResults']);
+
+        Route::get('/parent-students', [ParentStudentController::class, 'index']);
+        Route::post('/parent-students', [ParentStudentController::class, 'store']);
+        Route::put('/parent-students/{id}', [ParentStudentController::class, 'update']);
+        Route::delete('/parent-students/{id}', [ParentStudentController::class, 'destroy']);
+        Route::post('/parent-students/{id}/send-credentials', [ParentStudentController::class, 'sendCredentials']);
+
+        Route::get('/users', [UserController::class, 'index']);
+        Route::post('/users', [UserController::class, 'store']);
+        Route::put('/users/{id}', [UserController::class, 'update']);
+        Route::patch('/users/{id}/deactivate', [UserController::class, 'deactivate']);
+
+        Route::get('/batches', [BatchController::class, 'index']);
+        Route::post('/batches', [BatchController::class, 'store']);
+        Route::put('/batches/{id}', [BatchController::class, 'update']);
+
+        Route::get('/coaches', [CoachController::class, 'index']);
+        Route::post('/coaches', [CoachController::class, 'store']);
+        Route::put('/coaches/{id}', [CoachController::class, 'update']);
 
         Route::get('/schedules', [ScheduleController::class, 'index']);
         Route::post('/schedules', [ScheduleController::class, 'store']);

@@ -110,6 +110,12 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
         return $this->hasOne(Student::class);
     }
 
+    /** @return HasOne<Coach, $this> */
+    public function coach(): HasOne
+    {
+        return $this->hasOne(Coach::class);
+    }
+
     /** @return HasMany<ParentStudent, $this> */
     public function parentStudentLinks(): HasMany
     {
