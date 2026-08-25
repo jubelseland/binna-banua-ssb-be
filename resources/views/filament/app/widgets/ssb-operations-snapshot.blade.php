@@ -16,26 +16,25 @@
 
             <span class="ssb-operations-snapshot__demo-badge">
                 <span class="h-1.5 w-1.5 rounded-full bg-primary-500"></span>
-                Data demo presentasi
+                Data aktual database
             </span>
         </div>
 
         <div class="ssb-operations-snapshot__metrics">
-            <div class="ssb-operations-snapshot__metric">
-                <p class="text-sm text-gray-500 dark:text-gray-400">Jadwal latihan hari ini</p>
-                <p class="mt-1 text-2xl font-semibold text-gray-950 dark:text-white">4 sesi</p>
-                <p class="mt-1 text-xs text-success-600 dark:text-success-400">Semua coach terjadwal</p>
-            </div>
-            <div class="ssb-operations-snapshot__metric">
-                <p class="text-sm text-gray-500 dark:text-gray-400">Kehadiran terakhir</p>
-                <p class="mt-1 text-2xl font-semibold text-gray-950 dark:text-white">92%</p>
-                <p class="mt-1 text-xs text-success-600 dark:text-success-400">Naik 4,2% dari minggu lalu</p>
-            </div>
-            <div class="ssb-operations-snapshot__metric">
-                <p class="text-sm text-gray-500 dark:text-gray-400">Perlu ditindaklanjuti</p>
-                <p class="mt-1 text-2xl font-semibold text-gray-950 dark:text-white">12 item</p>
-                <p class="mt-1 text-xs text-warning-600 dark:text-warning-400">Tagihan dan administrasi</p>
-            </div>
+            @foreach ($metrics as $metric)
+                @php
+                    $metricColor = match ($metric['color']) {
+                        'success' => 'text-success-600 dark:text-success-400',
+                        'warning' => 'text-warning-600 dark:text-warning-400',
+                        default => 'text-info-600 dark:text-info-400',
+                    };
+                @endphp
+                <div class="ssb-operations-snapshot__metric">
+                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ $metric['label'] }}</p>
+                    <p class="mt-1 text-2xl font-semibold text-gray-950 dark:text-white">{{ $metric['value'] }}</p>
+                    <p class="mt-1 text-xs {{ $metricColor }}">{{ $metric['description'] }}</p>
+                </div>
+            @endforeach
         </div>
 
         <div class="ssb-operations-snapshot__panels">
@@ -43,9 +42,9 @@
                 <div class="ssb-operations-snapshot__panel-header">
                     <div>
                         <h3>Agenda latihan hari ini</h3>
-                        <p>Jadwal demo berdasarkan kelompok usia</p>
+                        <p>Jadwal yang tersimpan untuk hari ini</p>
                     </div>
-                    <span class="ssb-operations-snapshot__date">24 Agu 2026</span>
+                    <span class="ssb-operations-snapshot__date">{{ $scheduleDate }}</span>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="ssb-operations-snapshot__table">
@@ -58,14 +57,18 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach ($schedule as $item)
+                            @forelse ($schedule as $item)
+                                    <tr>
+                                        <td class="ssb-operations-snapshot__table-time">{{ $item['time'] }}</td>
+                                        <td class="ssb-operations-snapshot__table-primary">{{ $item['group'] }}</td>
+                                        <td>{{ $item['coach'] }}</td>
+                                        <td>{{ $item['field'] }}</td>
+                                    </tr>
+                            @empty
                                 <tr>
-                                    <td class="ssb-operations-snapshot__table-time">{{ $item['time'] }}</td>
-                                    <td class="ssb-operations-snapshot__table-primary">{{ $item['group'] }}</td>
-                                    <td>{{ $item['coach'] }}</td>
-                                    <td>{{ $item['field'] }}</td>
+                                    <td colspan="4" class="text-center text-sm text-gray-500 dark:text-gray-400">Belum ada jadwal latihan hari ini.</td>
                                 </tr>
-                            @endforeach
+                            @endforelse
                         </tbody>
                     </table>
                 </div>
@@ -75,12 +78,12 @@
                 <div class="ssb-operations-snapshot__panel-header">
                     <div>
                         <h3>Aktivitas terbaru</h3>
-                        <p>Perubahan penting dalam sistem</p>
+                        <p>Perubahan terbaru dari modul SSB</p>
                     </div>
-                    <span class="ssb-operations-snapshot__activity-count">4</span>
+                    <span class="ssb-operations-snapshot__activity-count">{{ count($activities) }}</span>
                 </div>
                 <div class="ssb-operations-snapshot__activity-list">
-                    @foreach ($activities as $activity)
+                    @forelse ($activities as $activity)
                         @php
                             $dotColor = match ($activity['color']) {
                                 'success' => 'bg-success-500',
@@ -89,15 +92,17 @@
                                 default => 'bg-warning-500',
                             };
                         @endphp
-                        <div class="ssb-operations-snapshot__activity">
-                            <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full {{ $dotColor }}"></span>
-                            <div class="ssb-operations-snapshot__activity-copy">
-                                <p class="text-sm font-medium text-gray-950 dark:text-white">{{ $activity['title'] }}</p>
-                                <p class="mt-0.5 truncate text-xs text-gray-500 dark:text-gray-400">{{ $activity['detail'] }}</p>
+                            <div class="ssb-operations-snapshot__activity">
+                                <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full {{ $dotColor }}"></span>
+                                <div class="ssb-operations-snapshot__activity-copy">
+                                    <p class="text-sm font-medium text-gray-950 dark:text-white">{{ $activity['title'] }}</p>
+                                    <p class="mt-0.5 truncate text-xs text-gray-500 dark:text-gray-400">{{ $activity['detail'] }}</p>
+                                </div>
+                                <span class="ssb-operations-snapshot__activity-time">{{ $activity['time'] }}</span>
                             </div>
-                            <span class="ssb-operations-snapshot__activity-time">{{ $activity['time'] }}</span>
-                        </div>
-                    @endforeach
+                    @empty
+                        <p class="text-sm text-gray-500 dark:text-gray-400">Belum ada aktivitas terbaru.</p>
+                    @endforelse
                 </div>
             </section>
         </div>

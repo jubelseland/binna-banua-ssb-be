@@ -2,9 +2,14 @@
 
 namespace App\Filament\App\Widgets;
 
+use App\Models\Batch;
+use App\Models\Coach;
+use App\Models\Schedule;
+use App\Models\Student;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
+use Illuminate\Database\Eloquent\Builder;
 
 class SsbOverviewStats extends StatsOverviewWidget
 {
@@ -14,27 +19,61 @@ class SsbOverviewStats extends StatsOverviewWidget
 
     protected function getStats(): array
     {
+        $tenantId = auth()->user()?->tenant_id;
+        $totalStudents = Student::query()->where('tenant_id', $tenantId)->count();
+        $activeStudents = Student::query()->where('tenant_id', $tenantId)->where('status', 'active')->count();
+        $newStudentsThisMonth = Student::query()
+            ->where('tenant_id', $tenantId)
+            ->whereBetween('join_date', [now()->startOfMonth(), now()->endOfMonth()])
+            ->count();
+        $activeCoaches = Coach::query()
+            ->where('tenant_id', $tenantId)
+            ->whereHas('user', fn (Builder $query): Builder => $query->where('is_active', true))
+            ->count();
+        $batchCount = Batch::query()->where('tenant_id', $tenantId)->count();
+        $todayScheduleCount = Schedule::query()
+            ->whereDate('session_date', today())
+            ->whereHas('batch', fn (Builder $query): Builder => $query->where('tenant_id', $tenantId))
+            ->count();
+        $activePercentage = $totalStudents > 0
+            ? round(($activeStudents / $totalStudents) * 100, 1)
+            : 0;
+
         return [
-            Stat::make('Total Siswa', '128')
-                ->description('12 siswa baru bulan ini')
+            Stat::make('Total Siswa', number_format($totalStudents, 0, ',', '.'))
+                ->description(sprintf('%s siswa baru bulan ini', number_format($newStudentsThisMonth, 0, ',', '.')))
                 ->descriptionIcon(Heroicon::OutlinedUserGroup)
-                ->chart([82, 89, 94, 101, 110, 119, 128])
+                ->chart($this->getStudentTrend())
                 ->color('primary'),
-            Stat::make('Siswa Aktif', '121')
-                ->description('94,5% dari total siswa')
+            Stat::make('Siswa Aktif', number_format($activeStudents, 0, ',', '.'))
+                ->description(sprintf('%s%% dari total siswa', number_format($activePercentage, 1, ',', '.')))
                 ->descriptionIcon(Heroicon::OutlinedCheckCircle)
-                ->chart([78, 84, 88, 96, 104, 113, 121])
+                ->chart($this->getStudentTrend(activeOnly: true))
                 ->color('success'),
-            Stat::make('Pelatih Aktif', '14')
-                ->description('8 kelompok latihan aktif')
+            Stat::make('Pelatih Aktif', number_format($activeCoaches, 0, ',', '.'))
+                ->description(sprintf('%s kelompok latihan', number_format($batchCount, 0, ',', '.')))
                 ->descriptionIcon(Heroicon::OutlinedAcademicCap)
-                ->chart([8, 9, 10, 11, 12, 13, 14])
                 ->color('info'),
-            Stat::make('Tagihan Bulan Ini', 'Rp 18,4 jt')
-                ->description('86% sudah terbayar')
-                ->descriptionIcon(Heroicon::OutlinedBanknotes)
-                ->chart([12, 14, 15, 16, 17, 17.8, 18.4])
+            Stat::make('Jadwal Hari Ini', number_format($todayScheduleCount, 0, ',', '.'))
+                ->description($todayScheduleCount > 0 ? 'Sesi latihan terjadwal' : 'Belum ada sesi latihan')
+                ->descriptionIcon(Heroicon::OutlinedCalendarDays)
                 ->color('warning'),
         ];
+    }
+
+    /** @return array<int, int> */
+    private function getStudentTrend(bool $activeOnly = false): array
+    {
+        return collect(range(6, 0))
+            ->map(function (int $monthsAgo) use ($activeOnly): int {
+                $monthEnd = now()->subMonths($monthsAgo)->endOfMonth();
+
+                return Student::query()
+                    ->where('tenant_id', auth()->user()?->tenant_id)
+                    ->whereDate('join_date', '<=', $monthEnd)
+                    ->when($activeOnly, fn (Builder $query): Builder => $query->where('status', 'active'))
+                    ->count();
+            })
+            ->all();
     }
 }

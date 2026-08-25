@@ -535,7 +535,10 @@ class DatabaseSeeder extends Seeder
             }));
         $this->command->info('Expenses created.');
 
-        $this->call(SsbNotificationSeeder::class);
+        $this->call([
+            SsbDashboardSeeder::class,
+            SsbNotificationSeeder::class,
+        ]);
     }
 
     protected function withProgressBar(int $amount, Closure $createCollectionOfOne): Collection

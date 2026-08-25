@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\ForgotPasswordRequest;
 use App\Http\Requests\Api\V1\LoginRequest;
+use App\Http\Requests\Api\V1\ResetPasswordRequest;
 use App\Http\Resources\UserResource;
 use App\Http\Traits\ApiResponse;
 use App\Models\User;
@@ -33,6 +35,28 @@ class AuthController extends Controller
                 'user' => (new UserResource($result['user']))->resolve(),
             ],
             message: 'Login berhasil',
+        );
+    }
+
+    public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
+    {
+        $token = $this->authService->sendPasswordResetLink(
+            $request->string('email')->toString(),
+        );
+
+        return $this->success(
+            data: $token === null ? null : ['token' => $token],
+            message: 'Token reset password dibuat untuk penggunaan lokal',
+        );
+    }
+
+    public function resetPassword(ResetPasswordRequest $request): JsonResponse
+    {
+        $this->authService->resetPassword($request->validated());
+
+        return $this->success(
+            data: null,
+            message: 'Password berhasil direset',
         );
     }
 

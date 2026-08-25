@@ -1,0 +1,41 @@
+meta {
+  name: Create Coach
+  type: http
+  seq: 51
+}
+
+post {
+  url: {{baseUrl}}/api/v1/coaches
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "user_id": "{{coachUserId}}",
+    "name": "Pelatih Bruno",
+    "specialization": "Teknik dasar",
+    "phone": "081234567892",
+    "join_date": "2026-08-25"
+  }
+}
+
+script:post-response {
+  if (res.status === 201 && res.body.data && res.body.data.id) {
+    bru.setEnvVar("coachId", res.body.data.id);
+  }
+}
+
+tests {
+  test("pelatih berhasil dibuat", function() {
+    expect(res.status).to.equal(201);
+    expect(res.body.success).to.equal(true);
+    expect(res.body.data.id).to.be.a("string");
+  });
+}

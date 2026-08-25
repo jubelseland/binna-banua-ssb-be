@@ -1,0 +1,22 @@
+meta {
+  name: Delete Parent Student Link
+  type: http
+  seq: 64
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/parent-students/{{parentStudentId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}
+
+tests {
+  test("relasi orang tua berhasil dihapus", function() {
+    expect(res.status).to.equal(204);
+  });
+}

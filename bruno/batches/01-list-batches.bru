@@ -1,0 +1,30 @@
+meta {
+  name: List Batches
+  type: http
+  seq: 40
+}
+
+get {
+  url: {{baseUrl}}/api/v1/batches
+  body: none
+  auth: none
+}
+
+params:query {
+  per_page: 15
+  sort: -created_at
+  ~age_category: U-10
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}
+
+tests {
+  test("daftar batch berhasil diambil", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.equal(true);
+    expect(res.body.data).to.be.an("array");
+  });
+}
