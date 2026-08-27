@@ -1,6 +1,11 @@
 # API Contract — SIMS-SSB
 
-Versi 1.0 · Referensi: `docs/PRD_SIMS-SSB.md` & `docs/ERD_SIMS-SSB.md` v1.0 · Base path: `/api/v1`
+**Versi:** 2.0 (hasil brainstorming)<br>
+**Status:** Draft untuk review<br>
+**Base path:** `/api/v1`<br>
+**Referensi:** `docs/PRD_SIMS-SSB.md`, `docs/ERD_SIMS-SSB.md`, `docs/architecture.md`
+
+Nama endpoint pada dokumen ini adalah rancangan awal untuk disepakati sebelum implementasi.
 
 ---
 
@@ -8,83 +13,44 @@ Versi 1.0 · Referensi: `docs/PRD_SIMS-SSB.md` & `docs/ERD_SIMS-SSB.md` v1.0 · 
 
 | Aspek | Ketentuan |
 |---|---|
-| Base URL | `https://api.simsssb.id/api/v1` (staging: `https://staging-api.simsssb.id/api/v1`) |
-| Autentikasi | Bearer token via Laravel Sanctum, header `Authorization: Bearer {token}` |
-| Content-Type | `application/json` untuk semua request/response (upload file pakai `multipart/form-data`) |
-| Versioning | Prefix path `/v1`. Breaking change → naikkan ke `/v2`, bukan overwrite |
-| Timezone | Semua timestamp disimpan & dikirim dalam UTC (ISO 8601), konversi timezone dilakukan di frontend |
-| Tenant scoping | Fase 1: tenant_id di-resolve otomatis dari user yang login (tidak perlu dikirim di request). Fase 2: bisa ditambah header `X-Tenant-Id` tanpa mengubah struktur endpoint |
+| Auth | Bearer token Laravel Sanctum |
+| Content type | JSON; upload file memakai multipart/form-data |
+| Versioning | Breaking change menaikkan versi `/v2` |
+| Timezone | Simpan UTC; tampilkan timezone tenant |
+| Tenant scope | Diambil dari user/token, bukan dari request client |
+| Pagination | `page`, `per_page`, `sort`, filter ter-whitelist |
+| Idempotency | Wajib untuk attendance scan, payment, order, pickup, dan promotion |
+| Bahasa | Client dapat mengirim `Accept-Language: id` atau `en` |
 
----
+Semua endpoint terautentikasi harus memvalidasi tenant dan permission. Client tidak boleh bebas mengirim `tenant_id` untuk mengakses tenant lain.
 
-## 2. Arsitektur Backend: Service-Repository Pattern
+## 2. Role dan Akses API
 
-Struktur folder yang disarankan agar controller tetap tipis dan logic bisnis terpusat & testable:
+| Role | API PWA | Keterangan |
+|---|---:|---|
+| `admin` | Tidak | Operasi utama melalui Web/Filament |
+| `admin_staff` | Ya | Modul staff sesuai permission |
+| `admin_finance` | Ya | Modul finance sesuai permission |
+| `admin_*` | Ya | Modul custom sesuai permission |
+| `pelatih` | Ya | Aktivitas lapangan |
+| `siswa` | Ya | Data milik sendiri |
 
-```
-app/
-├── Http/
-│   ├── Controllers/Api/V1/      # Hanya orkestrasi request -> service -> response
-│   ├── Requests/                # Form Request, validasi input per endpoint
-│   └── Resources/                # API Resource, transformasi output JSON
-├── Services/                     # Business logic (mis. StudentService, PaymentService)
-├── Repositories/
-│   ├── Contracts/                # Interface (mis. StudentRepositoryInterface)
-│   └── Eloquent/                 # Implementasi Eloquent (mis. EloquentStudentRepository)
-├── Models/
-└── Providers/
-    └── RepositoryServiceProvider.php  # Binding interface -> implementasi
-```
+Tidak ada role `orang_tua` dan tidak ada endpoint parent.
 
-**Alur satu request tipikal:**
+## 3. Struktur Response
 
-```
-Route -> Controller -> FormRequest (validasi)
-      -> Service (business logic, transaksi, orkestrasi antar repository)
-      -> Repository (query builder / Eloquent, satu repository per model)
-      -> Model
-Controller <- Service <- data
-Controller -> API Resource (transformasi output) -> Response JSON
-```
-
-**Contoh binding interface (RepositoryServiceProvider):**
-
-```php
-public function register(): void
-{
-    $this->app->bind(
-        StudentRepositoryInterface::class,
-        EloquentStudentRepository::class
-    );
-}
-```
-
-**Prinsip:**
-- Controller **tidak boleh** memanggil Model/Eloquent langsung — selalu lewat Service.
-- Service **tidak boleh** tahu detail query — selalu lewat Repository (interface, bukan implementasi konkret), supaya gampang di-mock saat unit test dan gampang diganti data source-nya nanti (relevan untuk fase multi-tenant/read-replica).
-- Validasi request selalu di Form Request class, bukan di controller/service.
-- Transformasi output selalu lewat API Resource, jangan `return $model` mentah — supaya format response konsisten dan field sensitif (mis. password_hash) tidak ikut ter-expose.
-
----
-
-## 3. Format Response Standar
-
-### 3.1 Success Response
+### 3.1 Sukses
 
 ```json
 {
   "success": true,
-  "message": "Data siswa berhasil diambil",
-  "data": { "id": "uuid", "name": "Contoh Siswa" },
+  "message": "Data berhasil diambil",
+  "data": {},
   "meta": null
 }
 ```
 
-- `message` selalu ada, dalam Bahasa Indonesia, singkat, siap ditampilkan ke UI.
-- `data` bisa berupa object (single resource) atau array (collection).
-- `meta` diisi untuk pagination (lihat bagian 4), `null` jika tidak relevan.
-
-### 3.2 Error Response
+### 3.2 Error
 
 ```json
 {
@@ -92,64 +58,53 @@ public function register(): void
   "message": "Data yang dikirim tidak valid",
   "error_code": "VALIDATION_ERROR",
   "errors": {
-    "email": ["Email wajib diisi", "Format email tidak valid"],
-    "birthdate": ["Tanggal lahir wajib diisi"]
+    "birth_year": ["Tahun lahir wajib diisi"]
   }
 }
 ```
 
-- `errors` hanya muncul untuk error validasi (422). Untuk error lain, `errors` bernilai `null`.
-- `error_code` selalu ada — dipakai frontend untuk logic khusus (mis. redirect ke login saat `UNAUTHENTICATED`), sementara `message` untuk ditampilkan ke user.
+### 3.3 Status Error
 
-### 3.3 HTTP Status Code Convention
-
-| Kode | Kapan dipakai |
-|---|---|
-| 200 | Sukses GET/PUT/PATCH |
-| 201 | Sukses POST (resource baru dibuat) |
-| 204 | Sukses DELETE (tanpa body) |
-| 400 | Bad request umum (mis. payload malformed) |
-| 401 | Belum login / token invalid |
-| 403 | Sudah login tapi tidak punya akses (role tidak sesuai) |
-| 404 | Resource tidak ditemukan |
+| Status | Penggunaan |
+|---:|---|
+| 200 | GET, PUT, PATCH sukses |
+| 201 | POST membuat resource |
+| 204 | DELETE tanpa body |
+| 400 | Payload malformed |
+| 401 | Token tidak ada/invalid |
+| 403 | Tidak memiliki permission |
+| 404 | Resource tidak ditemukan atau di luar tenant |
+| 409 | Duplikasi atau konflik state |
 | 422 | Validasi gagal |
-| 429 | Rate limit terlampaui |
-| 500 | Server error (tidak boleh expose stack trace ke client) |
+| 429 | Rate limit |
+| 500 | Error internal tanpa stack trace |
+| 502 | Provider eksternal gagal |
 
-### 3.4 Error Code Reference (contoh)
+Error code minimum:
 
-| error_code | Status | Keterangan |
-|---|---|---|
-| `VALIDATION_ERROR` | 422 | Input tidak lolos validasi |
-| `UNAUTHENTICATED` | 401 | Token tidak ada/kedaluwarsa |
-| `FORBIDDEN_ROLE` | 403 | Role tidak berhak akses endpoint ini |
-| `RESOURCE_NOT_FOUND` | 404 | ID tidak ditemukan/bukan milik tenant ini |
-| `DUPLICATE_ENTRY` | 409 | Data unik sudah ada (mis. email dobel) |
-| `PAYMENT_GATEWAY_ERROR` | 502 | Gagal komunikasi ke Midtrans/Xendit |
-| `INTERNAL_ERROR` | 500 | Error tak terduga di server |
+- `VALIDATION_ERROR`
+- `UNAUTHENTICATED`
+- `FORBIDDEN_ROLE`
+- `FORBIDDEN_PERMISSION`
+- `RESOURCE_NOT_FOUND`
+- `DUPLICATE_ENTRY`
+- `CONFLICT_STATE`
+- `PAYMENT_GATEWAY_ERROR`
+- `INTERNAL_ERROR`
 
----
+## 4. Pagination
 
-## 4. Pagination Standar
+```text
+GET /api/v1/students?page=2&per_page=20&sort=-created_at&status=active
+```
 
-Semua endpoint list menggunakan cursor sederhana berbasis Laravel `paginate()`, dengan query param:
-
-`GET /students?page=2&per_page=20&sort=-created_at&status=active`
-
-| Param | Default | Keterangan |
-|---|---|---|
-| `page` | 1 | Halaman ke- |
-| `per_page` | 15 | Maks 100 |
-| `sort` | `-created_at` | Prefix `-` untuk descending |
-| filter lain | - | Sesuai kolom yang di-whitelist per endpoint, mis. `status`, `batch_id` |
-
-**Format response list:**
+Default `per_page` adalah 15 dan maksimum 100.
 
 ```json
 {
   "success": true,
   "message": "Data siswa berhasil diambil",
-  "data": [ { "id": "uuid-1" }, { "id": "uuid-2" } ],
+  "data": [],
   "meta": {
     "current_page": 2,
     "per_page": 20,
@@ -165,160 +120,319 @@ Semua endpoint list menggunakan cursor sederhana berbasis Laravel `paginate()`, 
 }
 ```
 
----
+## 5. Auth dan Device Session
 
-## 5. Konvensi Penamaan Endpoint
+| Method | Endpoint | Role |
+|---|---|---|
+| POST | `/auth/login` | Publik |
+| POST | `/auth/logout` | Semua user login |
+| POST | `/auth/logout-all-devices` | Semua user login |
+| GET | `/auth/me` | Semua user login |
+| GET | `/auth/devices` | Semua user login |
+| DELETE | `/auth/devices/{device}` | Pemilik device |
+| POST | `/auth/forgot-password` | Publik |
+| POST | `/auth/reset-password` | Publik |
+| POST | `/fcm-token` | Semua user PWA |
+| DELETE | `/fcm-token` | Semua user PWA |
 
-- Resource plural, kebab-case untuk multi-kata: `/skill-assessments`, bukan `/skillAssessments`.
-- Nested resource untuk relasi kuat: `/students/{studentId}/attendances`.
-- Action non-CRUD pakai verb sebagai sub-path: `/invoices/generate`, `/payments/{id}/refund`.
-- Semua endpoint (kecuali `/auth/login`) wajib membawa Bearer token dan otomatis ter-scope ke tenant milik user.
+Login tidak menghapus token device lain. Logout biasa hanya mencabut token aktif.
 
----
-
-## 6. Daftar Endpoint per Modul
-
-### 6.1 Auth
-| Method | Endpoint | Deskripsi | Role |
-|---|---|---|---|
-| POST | `/auth/login` | Login, return token | Publik |
-| POST | `/auth/logout` | Revoke token aktif | Semua |
-| GET | `/auth/me` | Profil user yang login | Semua |
-| POST | `/auth/forgot-password` | Kirim link/OTP reset | Publik |
-| POST | `/auth/reset-password` | Set password baru | Publik |
-
-### 6.2 Users
-| Method | Endpoint | Deskripsi | Role |
-|---|---|---|---|
-| GET | `/users` | List user (filter by role) | Admin |
-| POST | `/users` | Buat user baru | Admin |
-| PUT | `/users/{id}` | Update user | Admin |
-| PATCH | `/users/{id}/deactivate` | Nonaktifkan akun | Admin |
-
-### 6.3 Students
-| Method | Endpoint | Deskripsi | Role |
-|---|---|---|---|
-| GET | `/students` | List siswa (filter batch, status) | Admin, Pelatih |
-| POST | `/students` | Tambah siswa | Admin |
-| GET | `/students/{id}` | Detail siswa | Admin, Pelatih, Ortu (anak sendiri), Siswa (diri sendiri) |
-| PUT | `/students/{id}` | Update data siswa | Admin |
-| DELETE | `/students/{id}` | Soft delete siswa | Admin |
-| GET | `/students/{id}/attendances` | Riwayat absensi siswa | Admin, Pelatih, Ortu, Siswa |
-| GET | `/students/{id}/skill-assessments` | Riwayat penilaian skill | Admin, Pelatih, Ortu, Siswa |
-| GET | `/students/{id}/tournament-results` | Riwayat hasil turnamen | Admin, Pelatih, Ortu, Siswa |
-
-### 6.4 Coaches & Batches
-| Method | Endpoint | Deskripsi | Role |
-|---|---|---|---|
-| GET / POST | `/coaches` | List / tambah pelatih | Admin |
-| PUT | `/coaches/{id}` | Update pelatih | Admin |
-| GET / POST | `/batches` | List / tambah kelompok usia | Admin |
-| PUT | `/batches/{id}` | Update batch | Admin |
-
-### 6.5 Schedules & Attendances
-| Method | Endpoint | Deskripsi | Role |
-|---|---|---|---|
-| GET / POST | `/schedules` | List / buat jadwal latihan | Admin, Pelatih |
-| PUT | `/schedules/{id}` | Update jadwal | Admin, Pelatih |
-| GET | `/schedules/{id}/attendances` | Daftar absensi per sesi | Admin, Pelatih |
-| POST | `/schedules/{id}/attendances/bulk` | Input absensi sekaligus untuk satu sesi | Pelatih |
-
-### 6.6 Skill Assessments
-| Method | Endpoint | Deskripsi | Role |
-|---|---|---|---|
-| GET / POST | `/skill-assessments` | List / input penilaian | Admin, Pelatih |
-| PUT | `/skill-assessments/{id}` | Update penilaian | Pelatih (miliknya) |
-
-### 6.7 Violations (Pelanggaran)
-| Method | Endpoint | Deskripsi | Role |
-|---|---|---|---|
-| GET | `/violations` | List pelanggaran (ter-scope: ortu hanya lihat anaknya) | Admin, Pelatih, Ortu (terbatas) |
-| POST | `/violations` | Catat pelanggaran baru | Admin, Pelatih |
-| PUT | `/violations/{id}` | Update status/tindak lanjut | Admin |
-| — | — | **Catatan:** endpoint ini tidak pernah diekspos ke role Siswa sama sekali (bukan cuma dibatasi filter) | — |
-
-### 6.8 Invoices & Payments
-| Method | Endpoint | Deskripsi | Role |
-|---|---|---|---|
-| GET | `/invoices` | List tagihan | Admin, Ortu (miliknya) |
-| POST | `/invoices/generate` | Generate tagihan bulanan massal | Admin |
-| POST | `/invoices/{id}/checkout` | Buat transaksi ke payment gateway, return redirect/VA info | Ortu |
-| POST | `/payments/webhook/{gateway}` | Callback dari Midtrans/Xendit (server-to-server, verifikasi signature) | Sistem (bukan user) |
-| GET | `/payments` | Riwayat transaksi | Admin, Ortu (miliknya) |
-
-### 6.9 Tournaments
-| Method | Endpoint | Deskripsi | Role |
-|---|---|---|---|
-| GET / POST | `/tournaments` | List / buat turnamen | Admin |
-| POST | `/tournaments/{id}/participants` | Assign siswa ke turnamen | Admin |
-| POST | `/tournaments/{id}/results` | Input hasil pertandingan | Admin, Pelatih |
-| GET | `/tournaments/{id}/results` | Lihat hasil | Semua role terkait |
-
-### 6.10 Notifications
-| Method | Endpoint | Deskripsi | Role |
-|---|---|---|---|
-| GET | `/notifications` | List notifikasi milik user login | Semua |
-| PATCH | `/notifications/{id}/read` | Tandai sudah dibaca | Semua |
-
----
-
-## 7. Contoh Request/Response
-
-**Login**
-
-```
-POST /auth/login
-{ "email": "admin@ssb.id", "password": "rahasia123" }
-```
-```json
-{
-  "success": true,
-  "message": "Login berhasil",
-  "data": {
-    "token": "1|abcdef...",
-    "user": { "id": "uuid", "name": "Admin SSB", "role": "admin" }
-  }
-}
-```
-
-**Catat pelanggaran (kasus bullying)**
-
-```
-POST /violations
-{
-  "student_id": "uuid-pelaku",
-  "victim_student_id": "uuid-korban",
-  "category": "bullying",
-  "severity": "sedang",
-  "incident_date": "2026-08-10",
-  "description": "Insiden ejekan verbal saat sesi latihan sore"
-}
-```
-```json
-{
-  "success": true,
-  "message": "Pelanggaran berhasil dicatat",
-  "data": { "id": "uuid", "status": "dalam_proses" }
-}
-```
-
-**Validasi gagal**
+Contoh login:
 
 ```json
 {
-  "success": false,
-  "message": "Data yang dikirim tidak valid",
-  "error_code": "VALIDATION_ERROR",
-  "errors": {
-    "incident_date": ["Tanggal kejadian wajib diisi"]
-  }
+  "email": "siswa@example.com",
+  "password": "rahasia",
+  "device_name": "Android Samsung"
 }
 ```
 
+Response login minimal:
+
+```json
+{
+  "token": "sanctum-token",
+  "user": {},
+  "roles": ["siswa"],
+  "permissions": ["student.schedule.view", "marketplace.order.create"],
+  "profiles": {
+    "student": {},
+    "employee": null,
+    "coach": null
+  },
+  "device_session": {}
+}
+```
+
+## 6. Profil Siswa
+
+| Method | Endpoint | Role |
+|---|---|---|
+| GET | `/student/me` | Siswa |
+| PATCH | `/student/me` | Siswa |
+| PATCH | `/student/me/password` | Siswa |
+| GET | `/student/dashboard` | Siswa |
+| GET | `/student/guardians` | Siswa |
+| PATCH | `/student/guardians/{guardian}` | Siswa, sesuai permission |
+
+Data orang tua hanya berupa informasi kontak dan tidak menghasilkan token login.
+
+## 7. Kelompok Usia, Squad, dan Promosi
+
+### 7.1 Read API PWA
+
+| Method | Endpoint | Role |
+|---|---|---|
+| GET | `/age-groups` | User berpermission |
+| GET | `/squads` | User berpermission |
+| GET | `/squads/{squad}` | User berpermission |
+| GET | `/squads/{squad}/players` | Pelatih/staff berpermission |
+| GET | `/student/squads` | Siswa |
+
+### 7.2 Admin API/Action
+
+| Method | Endpoint | Role |
+|---|---|---|
+| GET | `/admin/promotions/preview` | Admin/permission |
+| POST | `/admin/promotions` | Admin/permission |
+| GET | `/admin/squad-memberships` | Admin/staff |
+| PATCH | `/admin/squad-memberships/{membership}` | Admin/staff |
+| POST | `/admin/coach-squad-assignments` | Admin/staff |
+
+Promosi menghasilkan preview dan membership baru; histori lama tidak ditimpa.
+
+## 8. Jadwal, Sesi, dan Kalender
+
+| Method | Endpoint | Role |
+|---|---|---|
+| GET | `/student/schedules/today` | Siswa |
+| GET | `/student/schedules/day` | Siswa |
+| GET | `/student/schedules/week` | Siswa |
+| GET | `/coach/schedules/today` | Pelatih |
+| GET | `/coach/schedules/day` | Pelatih |
+| GET | `/coach/schedules/week` | Pelatih |
+| GET | `/staff/schedules` | Staff berpermission |
+| GET | `/training-sessions/{session}` | User terkait |
+| GET | `/calendar-events` | User terkait |
+| POST | `/admin/schedule-templates` | Admin/permission |
+| PATCH | `/admin/schedule-templates/{template}` | Admin/permission |
+| POST | `/admin/schedule-exceptions` | Admin/permission |
+| PATCH | `/admin/schedule-exceptions/{exception}` | Admin/permission |
+
+Jadwal recurring disimpan sebagai template dan menghasilkan sesi aktual. Calendar event serta exception harus ikut diproses pada response jadwal.
+
+## 9. Absensi Pemain
+
+| Method | Endpoint | Role |
+|---|---|---|
+| GET | `/student/attendance/summary` | Siswa |
+| GET | `/student/attendance/history` | Siswa |
+| GET | `/coach/training-sessions/today` | Pelatih |
+| GET | `/coach/training-sessions/{session}/roster` | Pelatih |
+| POST | `/coach/training-sessions/{session}/attendance/manual` | Pelatih |
+| POST | `/coach/training-sessions/{session}/attendance/scan` | Pelatih |
+| PATCH | `/coach/attendance/{attendance}` | Pelatih/admin berpermission |
+| GET | `/admin/attendance/summary` | Admin/staff |
+| GET | `/admin/attendance/export` | Admin/staff |
+
+Scan harus idempotent dan server memvalidasi bahwa siswa adalah anggota squad sesi tersebut.
+
+## 10. Absensi Personel dan Pelatih
+
+| Method | Endpoint | Role |
+|---|---|---|
+| GET | `/staff/me/attendance/today` | Staff/pelatih |
+| POST | `/staff/me/attendance/check-in` | Staff/pelatih |
+| POST | `/staff/me/attendance/check-out` | Staff/pelatih |
+| GET | `/staff/me/attendance/history` | Staff/pelatih |
+| GET | `/admin/employee-attendance` | Admin/staff berpermission |
+| GET | `/admin/employee-attendance/export` | Admin/staff |
+
+Payload check-in/out:
+
+```json
+{
+  "latitude": -3.3,
+  "longitude": 114.6,
+  "accuracy": 12.5,
+  "selfie": "multipart-file",
+  "idempotency_key": "device-generated-key"
+}
+```
+
+Server melakukan pemeriksaan radius dan face matching sederhana. Tidak ada liveness detection kompleks pada fase awal.
+
+## 11. Penilaian, Raport, dan Prestasi
+
+| Method | Endpoint | Role |
+|---|---|---|
+| GET | `/student/skill-assessments` | Siswa |
+| GET | `/student/player-reports` | Siswa |
+| GET | `/student/player-reports/{report}/download` | Siswa |
+| GET | `/coach/assessment-templates` | Pelatih |
+| POST | `/coach/assessments/bulk` | Pelatih |
+| PATCH | `/coach/assessments/{assessment}` | Pelatih |
+| POST | `/admin/player-reports/{report}/recalculate` | Admin/permission |
+| POST | `/admin/player-reports/{report}/publish` | Admin/permission |
+| GET | `/student/achievements` | Siswa |
+| GET | `/student/achievements/{achievement}` | Siswa |
+| GET | `/student/achievements/{achievement}/certificate` | Siswa |
+
+## 12. Turnamen
+
+| Method | Endpoint | Role |
+|---|---|---|
+| GET | `/student/tournaments` | Siswa |
+| GET | `/student/tournament-callups` | Siswa |
+| POST | `/student/tournament-callups/{callup}/confirm` | Siswa |
+| GET | `/coach/tournaments` | Pelatih |
+| GET | `/coach/tournaments/{tournament}/roster` | Pelatih |
+| POST | `/admin/tournaments` | Admin/permission |
+| POST | `/admin/tournaments/{tournament}/roster` | Admin/permission |
+| PATCH | `/admin/tournament-rosters/{roster}` | Admin/permission |
+| POST | `/coach/tournaments/{tournament}/matches/{match}/result` | Pelatih |
+
+Notifikasi pemain terpilih hanya ditujukan kepada akun siswa yang ada pada roster.
+
+## 13. PPDB
+
+| Method | Endpoint | Role |
+|---|---|---|
+| POST | `/public/player-registrations` | Publik |
+| GET | `/public/player-registrations/{number}/status` | Publik dengan token/status key |
+| POST | `/public/player-registrations/{registration}/documents` | Pendaftar |
+| GET | `/admin/player-registrations` | Admin/staff |
+| GET | `/admin/player-registrations/{registration}` | Admin/staff |
+| PATCH | `/admin/player-registrations/{registration}/status` | Admin/staff |
+| POST | `/admin/player-registrations/{registration}/convert` | Admin |
+
+Endpoint publik PPDB wajib rate limited, memvalidasi file, dan tidak mengembalikan data pendaftar lain.
+
+## 14. Finance dan Beasiswa
+
+| Method | Endpoint | Role |
+|---|---|---|
+| GET | `/student/bills` | Siswa |
+| GET | `/student/bills/{bill}` | Siswa |
+| POST | `/student/bills/{bill}/payment-attempts` | Siswa |
+| GET | `/student/bills/{bill}/receipt` | Siswa |
+| GET | `/finance/bills` | Finance/admin |
+| POST | `/finance/bills` | Finance/admin |
+| POST | `/finance/bills/generate` | Finance/admin |
+| PATCH | `/finance/bills/{bill}` | Finance/admin |
+| GET | `/finance/payments` | Finance/admin |
+| POST | `/payments/webhook/{provider}` | Sistem/provider |
+| GET | `/finance/scholarship-categories` | Finance/admin |
+| POST | `/finance/scholarship-categories` | Finance/admin |
+| GET | `/finance/student-scholarships` | Finance/admin |
+| POST | `/finance/student-scholarships` | Finance/admin |
+| POST | `/finance/student-scholarships/import` | Finance/admin |
+
+Jenis tagihan mendukung sekali bayar, bulanan, tahunan, dan custom. Nominal yang sudah masuk tagihan tidak berubah karena perubahan konfigurasi berikutnya.
+
+## 15. Marketplace Internal PWA
+
+Marketplace fase utama hanya dapat digunakan oleh user yang login di PWA. Buyer yang didukung adalah siswa dan pelatih.
+
+| Method | Endpoint | Role |
+|---|---|---|
+| GET | `/marketplace/categories` | Siswa/pelatih |
+| GET | `/marketplace/products` | Siswa/pelatih |
+| GET | `/marketplace/products/{product}` | Siswa/pelatih |
+| POST | `/marketplace/orders` | Siswa/pelatih |
+| GET | `/marketplace/orders` | Siswa/pelatih |
+| GET | `/marketplace/orders/{order}` | Pemilik order |
+| GET | `/marketplace/orders/{order}/pickup-code` | Pemilik order |
+| GET | `/staff/marketplace/orders` | Staff berpermission |
+| PATCH | `/staff/marketplace/orders/{order}/status` | Staff berpermission |
+| POST | `/staff/marketplace/orders/{order}/verify-pickup` | Staff berpermission |
+
+Tidak ada endpoint marketplace publik pada fase ini. Persiapan katalog/booking publik dijelaskan pada `docs/MARKETPLACE_PUBLIC_PICKUP_BRIEF.md`.
+
+Order memakai payment dan pickup, bukan shipping.
+
+## 16. Cedera dan Rujukan
+
+| Method | Endpoint | Role |
+|---|---|---|
+| POST | `/coach/injuries` | Pelatih |
+| GET | `/coach/injuries` | Pelatih terkait |
+| GET | `/staff/injuries` | Staff/admin berpermission |
+| GET | `/staff/injuries/{injury}` | Staff/admin berpermission |
+| POST | `/staff/injuries/{injury}/referrals` | Staff/admin |
+| PATCH | `/staff/injury-referrals/{referral}` | Staff/admin |
+| GET | `/admin/partner-hospitals` | Admin/staff |
+| POST | `/admin/partner-hospitals` | Admin/staff |
+
+Detail medis tidak boleh terbuka untuk seluruh user. Akses siswa terhadap data cedera ditentukan secara eksplisit saat implementasi.
+
+## 17. Pengumuman dan Notifikasi
+
+| Method | Endpoint | Role |
+|---|---|---|
+| GET | `/announcements` | User terkait |
+| GET | `/announcements/{announcement}` | User terkait |
+| GET | `/notifications` | Semua user login |
+| GET | `/notifications/unread-count` | Semua user login |
+| POST | `/notifications/mark-all-read` | Semua user login |
+| PATCH | `/notifications/{notification}/read` | Pemilik notifikasi |
+| POST | `/admin/announcements` | Admin/permission |
+| PATCH | `/admin/announcements/{announcement}` | Admin/permission |
+| POST | `/admin/announcements/{announcement}/publish` | Admin/permission |
+
+Audience announcement dapat berupa seluruh siswa, kelompok usia, squad, pemain tertentu, personel, atau role tertentu.
+
+## 18. Izin
+
+| Method | Endpoint | Role |
+|---|---|---|
+| GET | `/student/leaves` | Siswa |
+| POST | `/student/leaves` | Siswa |
+| PATCH | `/student/leaves/{leave}/cancel` | Siswa |
+| GET | `/staff/leaves` | Staff/pelatih |
+| POST | `/staff/leaves` | Staff/pelatih |
+| PATCH | `/staff/leaves/{leave}/cancel` | Pemilik izin |
+| GET | `/admin/leaves` | Admin/staff |
+| PATCH | `/admin/leaves/{leave}/approve` | Admin/staff |
+| PATCH | `/admin/leaves/{leave}/reject` | Admin/staff |
+
+## 19. Export
+
+Export untuk data besar sebaiknya memakai queued job:
+
+```text
+POST /admin/exports
+GET  /admin/exports
+GET  /admin/exports/{export}/download
+```
+
+Export harus menerapkan tenant scope, permission, filter, dan masa berlaku file.
+
+## 20. Penghapusan Endpoint Lama
+
+Endpoint berikut tidak dilanjutkan ke kontrak baru:
+
+- `/violations`
+- `/parent-students`
+- Endpoint login orang tua.
+- Endpoint parent PWA.
+- Endpoint marketplace publik fase utama.
+
+Endpoint lama `/batches` dan `/coaches` akan digantikan atau diperluas dengan konsep `age-groups`, `squads`, `employees`, dan `coach-profiles`.
+
+## 21. Catatan Keamanan
+
+- Semua resource dibatasi tenant dan permission.
+- Siswa hanya melihat resource miliknya sendiri.
+- Token multi-device dikelola terpisah.
+- Barcode scan wajib idempotent.
+- Payment webhook wajib memverifikasi signature.
+- Payment dan order tidak boleh diubah hanya dari client.
+- Pickup hanya dapat diverifikasi oleh petugas berpermission.
+- Foto selfie dan dokumen medis private secara default.
+- Endpoint PPDB publik diberi rate limit.
+- File download memakai signed URL bila mengandung data sensitif.
+
 ---
 
-## 8. Catatan Keamanan Khusus
-
-- Endpoint `/violations/*` selalu difilter berdasarkan `tenant_id` + role: Ortu hanya bisa GET data di mana `student_id` atau `victim_student_id` cocok dengan anak mereka (via tabel `parent_student`), tidak pernah bisa melihat data siswa lain.
-- Endpoint `/payments/webhook/{gateway}` wajib verifikasi signature dari payment gateway sebelum memproses — jangan percaya payload tanpa verifikasi, untuk mencegah pemalsuan status "lunas".
-- Role `siswa` tidak pernah mendapat akses ke endpoint `/violations/*` dalam bentuk apa pun, sesuai ketentuan privasi di PRD.
+*Dokumen ini adalah kontrak API rancangan awal. Endpoint dan payload final dikunci setelah ERD dan role matrix disetujui.*
