@@ -1,170 +1,392 @@
 # PRD — SIMS-SSB
+
 ### Sistem Informasi Manajemen Sekolah Sepak Bola
 
-**Versi:** 1.1 (Fase 1 / MVP) · **Status:** Locked · **Referensi:** `docs/API_CONTRACT_SIMS-SSB.md`, `docs/ERD_SIMS-SSB.md`
+**Versi:** 2.0 (hasil brainstorming)<br>
+**Status:** Draft untuk review — belum menjadi keputusan implementasi<br>
+**Referensi:** `docs/ERD_SIMS-SSB.md`, `docs/architecture.md`, `docs/API_CONTRACT_SIMS-SSB.md`
 
 ---
 
 ## 1. Ringkasan Produk
 
-SIMS-SSB adalah sistem informasi berbasis web dan Progressive Web App (PWA) untuk membantu pengelola Sekolah Sepak Bola (SSB) menjalankan operasional harian secara terdigitalisasi — mulai dari manajemen siswa, jadwal, absensi, penilaian skill, pembayaran, hingga turnamen.
+SIMS-SSB adalah sistem web dan Progressive Web App (PWA) untuk mengelola operasional Sekolah Sepak Bola Bina Banua: data pemain, kelompok usia, squad, pelatih, jadwal latihan, absensi, perkembangan skill, raport, turnamen, keuangan, marketplace pickup, pengumuman, PPDB, serta penanganan cedera.
 
-Fase awal (MVP) melayani satu SSB (single-tenant). Arsitektur sistem dirancang sejak awal agar siap diupgrade menjadi platform multi-tenant pada fase berikutnya, di mana beberapa SSB dapat menggunakan sistem yang sama sekaligus platform ini berfungsi sebagai direktori publik untuk membantu SSB promosi dan menjaring calon siswa baru (mirip pola AYO Indonesia), dengan kemungkinan kemitraan dengan Liga TopSkor (LTS) di fase lanjutan.
+Fase utama melayani satu SSB (single-tenant), tetapi skema data tetap disiapkan agar dapat dikembangkan menjadi multi-tenant. Marketplace publik bukan bagian dari implementasi utama fase ini; konsepnya disimpan terpisah pada `docs/MARKETPLACE_PUBLIC_PICKUP_BRIEF.md` untuk diaktifkan bila diperlukan.
 
 ### 1.1 Tujuan Produk
 
-- Membantu pengelola SSB mendigitalisasi proses administrasi yang sebelumnya manual.
-- Memberikan visibilitas perkembangan anak kepada orang tua secara real-time.
-- Menyediakan modul turnamen untuk kompetisi internal maupun partisipasi eksternal (mis. LTS).
-- Membangun fondasi teknis siap diperluas ke multi-tenant & direktori publik.
+- Mendigitalisasi operasional SSB dari administrasi hingga kegiatan lapangan.
+- Memberikan akses PWA kepada pemain dan personel yang membutuhkan aktivitas mobile.
+- Menyediakan histori kelompok, jadwal, absensi, penilaian, dan prestasi pemain.
+- Memudahkan pengelolaan tagihan siswa dengan nominal yang dapat berbeda.
+- Menyediakan proses PPDB dan pembuatan akun siswa.
+- Menyediakan marketplace internal dengan model pembayaran dan pickup langsung.
+- Menyediakan fondasi yang aman untuk kebutuhan kesehatan dan data anak.
 
-### 1.2 Peran Pengguna & Platform
+## 2. Peran Pengguna dan Platform
 
-| Role | Platform | Alasan |
+| Role | Platform | Cakupan |
 |---|---|---|
-| Admin / Pengelola SSB | **Web** (Filament) | Tugas administratif berat (tagihan massal, laporan, data banyak sekaligus) — lebih nyaman di layar besar. |
-| Pelatih | **PWA** | Kerja utamanya di lapangan — input absensi & skill assessment paling logis langsung dari HP saat sesi latihan berlangsung, bukan lewat web setelahnya. |
-| Orang Tua | **PWA** | Akses cepat dari HP untuk memantau anak & membayar tagihan. |
-| Siswa / Pemain | **PWA** | Melihat jadwal & progres skill sendiri. Punya login sendiri di semua kategori usia (lihat catatan Asumsi 7.6). |
+| `admin` | Web | Akses penuh administrasi; tidak menggunakan PWA |
+| `admin_staff` | Web + PWA | Operasional, personel, absensi, pemain, dan modul sesuai permission |
+| `admin_finance` | Web + PWA | Finance, pembayaran, laporan, dan modul sesuai permission |
+| `admin_*` lainnya | Web + PWA | Role khusus seperti operasional, kesehatan, atau turnamen |
+| `pelatih` | PWA; Web bila diberi permission | Jadwal, roster, absensi, penilaian, cedera, dan turnamen |
+| `siswa` | PWA | Jadwal, absensi, perkembangan, tagihan, turnamen, dan marketplace |
+| Orang tua/wali | Tidak memiliki akun | Informasinya disimpan sebagai data kontak siswa; dapat menggunakan akun siswa sesuai kebijakan SSB |
 
----
+Role `admin_*` tidak boleh hanya ditentukan dari nama role. Akses menu dan aksi harus berasal dari permission.
 
-## 2. Ruang Lingkup
+Tidak ada role `orang_tua` dan tidak ada akun PWA khusus orang tua. Satu akun siswa dapat aktif pada beberapa device. Sistem menyimpan token per device dan menyediakan logout device saat ini serta logout semua device.
 
-### 2.1 Fase 1 — MVP (Single-Tenant)
+## 3. Ruang Lingkup
 
-Fokus: sistem manajemen operasional lengkap untuk satu SSB, dengan fondasi data yang sudah disiapkan (namun belum diaktifkan penuh) untuk kebutuhan fase 2.
+### 3.1 Fase 1 — Operasional SSB
 
-### 2.2 Fase 2 — Multi-Tenant & Direktori Publik (di luar cakupan dokumen ini)
+- Identity, user, role, permission, dan multi-device session.
+- Profil SSB dan pengaturan absensi.
+- Data siswa/pemain dan orang tua sebagai informasi kontak.
+- Kelompok usia, squad, membership, dan promosi tahunan.
+- Data personel dan profil pelatih.
+- Jadwal latihan mingguan dan kalender kegiatan.
+- Absensi pemain dengan barcode atau input manual pelatih.
+- Absensi personel/pelatih dengan selfie, GPS radius, dan face matching sederhana.
+- Penilaian skill, raport, dan prestasi.
+- Turnamen dan daftar pemain terpilih.
+- PPDB/calon pemain.
+- Izin siswa dan izin personel.
+- Cedera dan rujukan rumah sakit rekanan.
+- Finance, tagihan, pembayaran, dan beasiswa.
+- Marketplace internal di PWA siswa dan pelatih dengan pickup langsung.
+- Pengumuman, push notification, dan FCM token.
+- Export Excel/PDF dan dukungan Bahasa Indonesia/Inggris di PWA.
 
-- Aktivasi multi-tenant penuh — banyak SSB mendaftar & memakai sistem secara independen.
-- Halaman profil publik & direktori pencarian SSB untuk promosi dan akuisisi calon siswa.
-- Model bisnis: kombinasi SaaS (langganan per SSB) dan komisi dari pendaftaran/transaksi siswa baru.
-- Struktur kompetisi berjenjang dan kemungkinan integrasi data dengan Liga TopSkor (LTS).
+### 3.2 Future Feature — Marketplace Publik
 
-*Fase 2 dicantumkan sebagai konteks agar keputusan arsitektur fase 1 selaras dengan arah jangka panjang produk — bukan bagian dari scope pengerjaan/estimasi fase ini.*
+Marketplace publik untuk landing page tidak dikerjakan pada fase utama. Brief terpisah tersedia di `docs/MARKETPLACE_PUBLIC_PICKUP_BRIEF.md` dengan konsep katalog publik, booking order, pembayaran bila diperlukan, dan pickup di lokasi terdekat atau SSB.
 
----
+### 3.3 Di luar Scope
 
-## 3. Fitur MVP (Fase 1)
+- Akun orang tua terpisah.
+- Modul pelanggaran/disiplin.
+- Kurir dan pengiriman marketplace.
+- Bell schedule sekolah dan mata pelajaran.
+- Tugas, materi belajar, dan buku online.
+- Bracket turnamen otomatis pada fase awal.
 
-### 3.1 Autentikasi & Manajemen Pengguna
-- Login berbasis role (admin, pelatih, orang tua, siswa).
-- Setiap data menyertakan kolom `tenant_id` sejak awal (meski bernilai satu SSB), untuk mempermudah migrasi ke multi-tenant.
-- Reset password & manajemen akun oleh admin. Akun siswa dibuat oleh admin saat pendaftaran (bukan self-register), kredensial awal dikirim ke orang tua.
+## 4. Modul Fungsional
 
-### 3.2 Manajemen Siswa & Pelatih
-- CRUD data siswa: biodata, dokumen, kelompok/kategori usia (KU).
-- CRUD data pelatih: biodata, spesialisasi, penugasan kelompok.
-- Pengelompokan siswa berdasarkan batch/kelompok usia.
+### 4.1 Autentikasi, Role, dan Akun
 
-### 3.3 Jadwal & Absensi
-- Admin/pelatih membuat jadwal latihan per kelompok.
-- Pelatih input absensi kehadiran siswa per sesi (dari PWA).
-- Riwayat kehadiran dapat dilihat orang tua & admin.
+- Login berbasis akun dan role/capability.
+- Admin membuat akun personel atau akun siswa.
+- Akun siswa dibuat setelah calon pemain diterima.
+- Reset password dan aktivasi akun.
+- Multi-device session.
+- Daftar dan pencabutan device.
+- FCM token untuk push notification.
 
-### 3.4 Penilaian & Perkembangan Skill
-- Pelatih input penilaian skill siswa berdasarkan kurikulum SSB (teknik, fisik, taktik, mental).
-- Riwayat perkembangan skill dapat dipantau dari waktu ke waktu oleh orang tua & siswa.
+### 4.2 Data Siswa dan Orang Tua
 
-### 3.5 Pelanggaran & Pembinaan Disiplin
+Data pemain meliputi biodata, tahun lahir, jenis kelamin, alamat, foto, status, tanggal bergabung, akun, data kesehatan dasar, dan kontak darurat.
 
-Mencatat dan menindaklanjuti perilaku bermasalah siswa (indisipliner maupun bullying) secara terstruktur, sebagai bagian dari pembinaan karakter.
+Informasi orang tua/wali meliputi nama, hubungan, nomor telepon, email, kontak utama, kontak darurat, dan catatan. Informasi tersebut tidak memiliki kredensial login.
 
-| Aspek | Ketentuan |
-|---|---|
-| Kategori pelanggaran | Indisipliner, bullying/perundungan, pelanggaran etika & sportivitas (dapat dikustomisasi admin). |
-| Tingkat keparahan | Ringan / Sedang / Berat. |
-| Kasus bullying | Pelaku dan korban dicatat terpisah agar penanganan berbeda (pendampingan korban vs sanksi pelaku). |
-| Tindak lanjut | Teguran lisan, teguran tertulis, skorsing latihan, pemanggilan orang tua; status dalam_proses / selesai. |
-| Notifikasi | Orang tua menerima notifikasi saat ada pencatatan pelanggaran terkait anaknya. |
-| Hak akses | Admin & pelatih terkait: input & lihat. Orang tua: hanya data anak sendiri. **Siswa: tidak ada akses sama sekali, di semua kategori usia.** |
-| Visibilitas | Privat penuh, tidak pernah ditampilkan di bagian publik/showcase. |
+### 4.3 Kelompok Usia, Squad, dan Promosi
 
-### 3.6 Pembayaran
-- Generate tagihan bulanan (SPP) otomatis per siswa.
-- Integrasi payment gateway online (Midtrans/Xendit) — VA, e-wallet, QRIS.
-- Log transaksi terpisah dari status tagihan untuk audit/rekonsiliasi.
-- Riwayat pembayaran diakses admin & orang tua.
+- Kelompok usia seperti U-10, U-12, dan U-14 ditentukan dari aturan tahun lahir.
+- Squad adalah kelompok latihan aktual seperti U-14 A dan U-14 B.
+- Siswa memiliki histori membership dengan tanggal mulai dan selesai.
+- Squad dapat memiliki pelatih utama dan asisten.
+- Sistem menyediakan preview promosi sebelum admin menyetujui perpindahan.
+- Jadwal periode baru dapat dicopy sebagai draft dan disesuaikan.
 
-### 3.7 Turnamen (Sederhana)
-- Admin membuat event turnamen: nama, lokasi, tanggal, kategori usia.
-- Assign siswa/tim yang mengikuti turnamen.
-- Input hasil pertandingan & ringkasan hasil setelah event selesai.
-- Orang tua & siswa melihat riwayat turnamen & hasilnya.
+Usia berjalan dihitung, bukan disimpan sebagai nilai permanen. Bila tanggal lahir lengkap diperlukan untuk dokumen legal, aturan kelompok tetap menggunakan tahun lahir.
 
-*Struktur data dirancang agar dapat diperluas ke format kompetisi berjenjang (zona → nasional) dan kemungkinan integrasi eksternal, tanpa migrasi skema besar.*
+### 4.4 Personel dan Pelatih
 
-### 3.8 Notifikasi
-- In-app untuk pengumuman, tagihan, dan hasil turnamen.
-- WhatsApp API (pihak ketiga) untuk informasi penting ke orang tua.
+Personel menjadi data induk. Pelatih memiliki profil kepelatihan yang terhubung ke personel yang sama, sehingga tidak ada duplikasi identitas.
 
-### 3.9 PWA Orang Tua & Siswa
-- Installable dari browser, mendukung notifikasi push.
-- Akses: jadwal, absensi, perkembangan skill, tagihan & pembayaran, riwayat turnamen.
+Fitur meliputi data personal, jenis personel, status aktif, tanggal bergabung, spesialisasi, penugasan squad, dokumen, dan izin.
 
----
+### 4.5 Jadwal dan Kalender
 
-## 4. Fitur Nice-to-Have (Non-MVP)
+Jadwal menggunakan template mingguan berulang, bukan hanya record tanggal tunggal.
 
-- Export laporan ke PDF/Excel.
-- Galeri foto/dokumentasi kegiatan.
-- Dashboard analitik lanjutan untuk admin.
+Contoh slot:
 
-*Dapat dipertimbangkan masuk MVP+ (menyusul segera setelah rilis awal) sesuai prioritas dan waktu.*
+```text
+Squad: U-14 A
+Hari: Senin
+Jam: 16:00–18:00
+Lokasi: Lapangan Utama
+Pelatih: Coach A
+```
 
----
+Sistem juga menangani sesi latihan aktual, libur, pembatalan, jadwal tambahan, perubahan lokasi, dan penggantian pelatih.
+
+Bell schedule sekolah tidak digunakan. Jika dibutuhkan, istilah yang digunakan adalah `training slots` atau `slot waktu latihan`.
+
+### 4.6 Absensi Pemain
+
+- Pelatih membuka sesi latihan.
+- Pemain dapat diabsen dengan barcode/QR.
+- Pelatih dapat menginput atau mengoreksi secara manual.
+- Status: hadir, terlambat, sakit, izin, alpa.
+- Sistem menyimpan sumber, pencatat, waktu, dan catatan.
+- Rekap tersedia untuk admin dan siswa.
+
+### 4.7 Absensi Personel dan Pelatih
+
+Flow awal dibuat sederhana:
+
+1. User mengambil selfie.
+2. User mengirim lokasi GPS.
+3. Server memeriksa radius lokasi SSB.
+4. Sistem melakukan face matching sederhana terhadap foto referensi.
+5. Record menyimpan hasil, foto, lokasi, dan skor verifikasi.
+6. Admin dapat melakukan koreksi/manual override.
+
+Tidak ada kewajiban liveness detection kompleks pada fase awal.
+
+### 4.8 Penilaian, Raport, dan Prestasi
+
+Penilaian mendukung teknik, fisik, taktik, dan mental. Admin dapat mengatur template, indikator, bobot, periode, dan formula.
+
+Raport dapat berupa:
+
+- Report yang dihitung dari penilaian sistem.
+- PDF raport yang di-upload admin.
+
+Nilai yang telah dipublish tidak boleh berubah tanpa histori revisi. Recalculate dilakukan melalui preview dan menyimpan versi formula.
+
+Prestasi meliputi jenis, nama, level, penyelenggara, tanggal, peringkat, sertifikat, dan pemain terkait.
+
+### 4.9 Turnamen
+
+- Admin membuat turnamen.
+- Admin menentukan kelompok usia atau squad.
+- Pemain dapat berstatus selected, reserve, invited, declined, atau withdrawn.
+- Pemain terpilih menerima notifikasi pada akun siswa.
+- Pelatih dapat melihat roster yang ditugaskan.
+- Hasil pertandingan dapat dicatat.
+
+### 4.10 PPDB dan Provisioning Akun
+
+Landing page menyediakan tombol `Daftar Menjadi Pemain Baru`.
+
+Tahap pendaftaran:
+
+1. Data calon pemain.
+2. Data orang tua/wali dan kontak.
+3. Dokumen, kesehatan, pilihan kelompok, dan persetujuan.
+
+Status pendaftaran:
+
+- Draft
+- Submitted
+- Under review
+- Selection scheduled
+- Accepted
+- Rejected
+- Waitlisted
+- Converted to player
+
+Setelah accepted, sistem membuat data siswa dan akun siswa. Link aktivasi dikirim ke kontak orang tua/wali. Orang tua kemudian dapat menggunakan akun siswa sesuai kebijakan SSB.
+
+### 4.11 Finance dan Beasiswa
+
+Jenis tagihan mendukung sekali bayar, bulanan, tahunan, dan custom. Nominal dapat berbeda per siswa, squad, atau periode.
+
+Fitur finance:
+
+- Jenis tagihan.
+- Aturan/tagihan recurring.
+- Tagihan individual atau massal.
+- Override nominal.
+- Jatuh tempo.
+- Payment attempt.
+- Payment callback.
+- Rekonsiliasi.
+- Export.
+
+Beasiswa mendukung gratis penuh, potongan persentase, dan potongan nominal tetap. Beasiswa dapat diterapkan ke jenis tagihan tertentu dan di-import secara massal melalui Excel.
+
+### 4.12 Marketplace Internal PWA
+
+Marketplace fase ini hanya tersedia bagi user yang sudah login di PWA:
+
+- Siswa dapat membeli produk.
+- Pelatih dapat membeli produk.
+- Admin/petugas mengelola produk, stok, order, dan pickup melalui web atau PWA sesuai permission.
+
+Flow:
+
+```text
+Login PWA → pilih produk → checkout → bayar → order disiapkan
+→ datang ke lokasi SSB → tunjukkan kode pickup → order selesai
+```
+
+Tidak ada kurir, alamat pengiriman, atau delivery tracking.
+
+### 4.13 Pengumuman dan Notifikasi
+
+Pengumuman dapat ditargetkan ke seluruh siswa, kelompok usia, squad, pemain tertentu, personel, atau role tertentu. Notifikasi dapat dikirim in-app dan push.
+
+### 4.14 Cedera dan Rujukan
+
+Fitur meliputi laporan cedera, penanganan awal, tingkat keparahan, rumah sakit rekanan, rujukan, dokumen medis, status tindak lanjut, dan audit akses.
+
+### 4.15 Izin
+
+Tersedia izin siswa dan izin personel dengan alasan, rentang tanggal, lampiran, reviewer, status, dan catatan penolakan.
 
 ## 5. Kebutuhan Non-Fungsional
 
 | Aspek | Ketentuan |
 |---|---|
-| Keamanan data | Data pribadi siswa (termasuk data pelanggaran) dienkripsi & dibatasi aksesnya sesuai role. |
-| Skalabilitas | `tenant_id` sejak awal agar migrasi ke multi-tenant tidak perlu restrukturisasi besar. |
-| Ketersediaan | Target uptime > 99% pada jam operasional SSB. |
-| Kompatibilitas | PWA berjalan baik di Android & iOS versi umum. |
-| Performa | Waktu muat halaman utama < 3 detik pada koneksi 4G standar. |
-
----
+| Keamanan | Tenant scope, permission, signed file URL, audit data sensitif |
+| Data anak | Akses siswa dibatasi pada data miliknya sendiri |
+| Multi-device | Token/session per device; revoke device tersedia |
+| Biometrik sederhana | Foto selfie, GPS, face matching dasar, dan manual override |
+| Privasi kesehatan | Cedera dan dokumen medis memiliki akses terbatas |
+| Timezone | Simpan timestamp UTC; tampilkan timezone SSB yang dapat dikonfigurasi |
+| Storage | File memakai private storage dan signed URL bila diperlukan |
+| Performa | Target halaman utama kurang dari 3 detik pada koneksi 4G |
+| PWA | Mendukung Android/iOS umum, offline state dasar, dan push notification |
+| Skalabilitas | `tenant_id` disiapkan pada tabel domain tenant |
 
 ## 6. Tumpukan Teknologi
 
 | Layer | Teknologi |
 |---|---|
-| Backend | Laravel + Filament (admin panel) |
+| Backend | Laravel + Filament |
 | Database | PostgreSQL |
-| Frontend PWA | Next.js |
-| Payment Gateway | Midtrans / Xendit |
-| Penyimpanan File | S3-compatible object storage |
-| Notifikasi | WhatsApp Business API (pihak ketiga) |
+| PWA | Next.js atau client PWA yang disepakati tim |
+| Auth | Laravel Sanctum |
+| Storage | S3-compatible object storage |
+| Payment | Provider yang disepakati client |
+| Push | FCM |
+| Export | Excel/PDF melalui proses sinkron atau queued job sesuai ukuran |
+
+## 7. Backlog Sprint Awal
+
+### Sprint 0 — Discovery
+
+- Glossary.
+- Role matrix.
+- Aturan tahun lahir dan promosi.
+- Flow barcode.
+- Flow face matching sederhana.
+- Flow multi-device.
+- Flow PPDB.
+- Flow finance.
+- Flow marketplace internal.
+- Flow cedera.
+
+### Sprint 1 — Identity dan ERD Foundation
+
+- Users.
+- Roles/permissions.
+- Employees.
+- Coach profiles.
+- Students.
+- Student guardians.
+- Device sessions.
+- Tenant settings.
+
+### Sprint 2 — Pemain dan Squad
+
+- Age groups.
+- Squads.
+- Membership historis.
+- Coach assignments.
+- Promotion preview.
+- PPDB.
+- Pembuatan akun siswa.
+
+### Sprint 3 — Jadwal dan Kalender
+
+- Recurring schedules.
+- Training sessions.
+- Calendar events.
+- Schedule exceptions.
+- Jadwal siswa dan pelatih.
+
+### Sprint 4 — Absensi
+
+- Barcode.
+- Manual attendance.
+- Absensi personel.
+- Selfie.
+- GPS radius.
+- Face matching dasar.
+- Rekap dan export.
+
+### Sprint 5 — PWA Core
+
+- Login.
+- Multi-device.
+- Profile.
+- Jadwal.
+- Notifikasi.
+- FCM.
+- Bahasa.
+- Permission-based navigation.
+
+### Sprint 6 — Penilaian dan Prestasi
+
+- Assessment template.
+- Bulk scoring.
+- Formula.
+- Recalculate.
+- Publish report.
+- Upload PDF.
+- Prestasi.
+
+### Sprint 7 — Finance dan Beasiswa
+
+- Jenis tagihan.
+- Tagihan siswa/squad.
+- Recurring billing.
+- Manual override.
+- Payment.
+- Beasiswa.
+- Import Excel.
+
+### Sprint 8 — Marketplace Internal PWA
+
+- Produk.
+- Varian.
+- Stok.
+- Cart.
+- Checkout.
+- Pembayaran.
+- Order status.
+- Pickup code.
+- Verifikasi pickup.
+
+### Sprint 9 — Cedera dan Turnamen
+
+- Laporan cedera.
+- Rumah sakit rekanan.
+- Rujukan.
+- Tournament roster.
+- Pemain terpilih.
+- Call-up notification.
+
+### Sprint 10 — QA dan UAT
+
+- Permission testing.
+- Multi-device testing.
+- Tenant scope.
+- Payment testing.
+- Pickup testing.
+- Data kesehatan.
+- API testing.
+- UAT admin, pelatih, dan siswa.
 
 ---
 
-## 7. Asumsi & Batasan
-
-1. Sistem fase 1 melayani satu SSB (single-tenant); dukungan multi-SSB baru diaktifkan pada fase 2.
-2. Modul turnamen fase 1 bersifat pencatatan sederhana, belum mencakup bracket otomatis atau integrasi langsung ke Liga TopSkor.
-3. Client bertanggung jawab menyediakan akun merchant payment gateway dan akun WhatsApp Business API.
-4. Biaya transaksi payment gateway (± 0.7–2.9%) adalah biaya operasional client, di luar biaya pengembangan.
-5. Siswa tidak memiliki akses langsung ke data pelanggaran pribadinya; komunikasi terkait hal ini dilakukan melalui orang tua.
-6. **Akun siswa** dibuat oleh admin saat pendaftaran (bukan self-register), berlaku untuk semua kategori usia. Kredensial awal dikirim ke orang tua. Untuk siswa usia sangat muda, UX login yang lebih sederhana (mis. PIN) dapat dipertimbangkan saat tahap wireframe/UI, tanpa mengubah skema data.
-7. **Pelatih** menggunakan PWA sebagai platform utama (bukan Filament Web), karena aktivitas input absensi/skill assessment terjadi di lapangan.
-
----
-
-## 8. Lampiran — Peta Fitur per Role
-
-| Modul | Admin | Pelatih | Orang Tua | Siswa |
-|---|---|---|---|---|
-| Manajemen Siswa & Pelatih | Kelola penuh | Lihat | - | - |
-| Jadwal Latihan | Kelola | Kelola & lihat | Lihat | Lihat |
-| Absensi | Lihat | Input | Lihat (anak) | Lihat (diri) |
-| Penilaian Skill | Lihat | Input | Lihat (anak) | Lihat (diri) |
-| Pelanggaran & Disiplin | Kelola penuh | Input | Lihat (anak) | Tidak ada akses |
-| Pembayaran | Kelola | - | Bayar & lihat | - |
-| Turnamen | Kelola penuh | Input hasil | Lihat | Lihat |
-| Notifikasi | Kirim | Kirim (terbatas) | Terima | Terima |
-
----
-
-*— Akhir dokumen —*
+*Dokumen ini adalah hasil brainstorming dan menjadi bahan review sebelum implementasi.*

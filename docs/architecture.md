@@ -1,112 +1,273 @@
 # Arsitektur Backend — SIMS-SSB
 
-Referensi wajib dibaca sebelum kontribusi kode. Selaras dengan `docs/API_CONTRACT_SIMS-SSB.md`.
+**Versi:** 2.0 (hasil brainstorming)<br>
+**Status:** Draft untuk review
 
-## Dua dunia di repo ini
+Dokumen ini menjelaskan batas domain dan pola teknis yang menjadi acuan setelah PRD dan ERD disetujui.
 
-Repo ini **starter kit Filament**. Folder Shop / Blog / HR / `Team` ada agar panel admin bisa dipelajari (form, tabel, widget). Itu **bukan** domain SIMS dan **bukan** pola untuk API.
+## 1. Batas Domain
 
-| Kode | Boleh ditiru? |
-|---|---|
-| `app/Filament/Resources/Shop`, `Blog`, `HR` | Hanya pola UI Filament. Jangan copy model, tabel, atau query-nya ke API. |
-| Controller API `app/Http/Controllers/Api/V1` | Wajib Service-Repository. Template: `AuthController` + `AuthService` + `UserRepositoryInterface`. |
-| Migrasi / model existing demo | Jangan dipakai sebagai skema SIMS. Skema hanya `docs/ERD_SIMS-SSB.md`. |
+SIMS-SSB memiliki domain berikut:
 
-Kalau skill Laravel bilang “ikuti pola sibling yang sudah ada”: untuk **API SIMS**, abaikan sibling Filament demo. Ikuti dokumen ini.
-
-## Pola API: Service-Repository
-
-API **tidak** memakai pola "Controller/Resource langsung ke Eloquent". Lapisan eksplisit:
-
+```text
+Identity & Access
+Player Lifecycle
+People & Coaching
+Training Schedule
+Attendance
+Assessment & Reports
+Tournament
+PPDB
+Finance
+Marketplace Pickup
+Injury & Referral
+Announcement & Notification
 ```
+
+### 1.1 Tidak ada akun orang tua
+
+Orang tua bukan actor login. Data orang tua berada di `student_guardians` sebagai informasi kontak. Akun siswa dapat dipakai dari beberapa device dan token dikelola per device.
+
+### 1.2 Marketplace
+
+Marketplace fase utama adalah marketplace internal PWA. Siswa dan pelatih dapat menjadi pembeli. Admin/petugas mengelola katalog, stok, order, dan pickup melalui web atau PWA sesuai permission.
+
+Marketplace publik tidak aktif pada fase utama. Konsep future feature berada di `docs/MARKETPLACE_PUBLIC_PICKUP_BRIEF.md` dan akan menggunakan model booking pickup, bukan pengiriman.
+
+## 2. Platform dan Akses
+
+| Actor | Web/Filament | PWA/API |
+|---|---:|---:|
+| `admin` | Full | Tidak |
+| `admin_staff` | Sesuai permission | Sesuai permission |
+| `admin_finance` | Finance | Finance dan absensi personal |
+| `admin_*` | Sesuai permission | Sesuai permission |
+| `pelatih` | Opsional sesuai permission | Utama |
+| `siswa` | Tidak | Utama |
+
+Panel Web SSB tidak lagi hanya memeriksa role `admin`. Akses panel dan navigation ditentukan oleh role/permission. PWA menggunakan endpoint API yang sama dengan policy domain yang sesuai.
+
+## 3. Starter Kit yang Tidak Menjadi Domain
+
+Repo ini memiliki starter kit Shop, Blog, HR, dan Team. Kode tersebut boleh dipakai sebagai referensi UI Filament, tetapi tidak boleh dijadikan sumber skema SIMS.
+
+Khusus starter Shop:
+
+- Tabel produk dan order belum memiliki aturan tenant SSB.
+- Status order masih berorientasi shipping.
+- Terdapat alamat dan field delivery yang tidak dibutuhkan pickup.
+- Customer terpisah dari user PWA.
+
+Khusus starter HR:
+
+- Struktur employee belum menggambarkan relasi personel-pelatih SSB.
+- Tidak boleh dicampur dengan `employees` domain SSB tanpa keputusan migrasi.
+
+Marketplace SSB harus memakai domain order/pickup yang memiliki buyer user, stok, pickup location, dan status pickup.
+
+## 4. Pola API
+
+API memakai lapisan berikut:
+
+```text
 Route
- -> Controller           (Http/Controllers/Api/V1)   orkestrasi saja
- -> FormRequest           (Http/Requests)              validasi input
- -> Service                (Services)                   business logic
- -> Repository Interface  (Repositories/Contracts)     kontrak akses data
- -> Repository Eloquent   (Repositories/Eloquent)       implementasi query
- -> Model                  (Models)
- -> API Resource          (Http/Resources)              transformasi output
+  -> Controller
+  -> FormRequest
+  -> Service
+  -> Repository Interface
+  -> Eloquent Repository
+  -> Model
+  -> API Resource
+  -> ApiResponse
 ```
 
-## Aturan Keras (ditegakkan CI, bukan sekadar konvensi)
+Aturan:
 
-1. **Controller dilarang** memanggil `Model::` atau Eloquent query builder secara langsung. Semua akses data lewat Service.
-2. **Service dilarang** depend ke class Repository konkret (`EloquentStudentRepository`) — selalu depend ke interface (`StudentRepositoryInterface`), di-inject via constructor. Binding diatur di `RepositoryServiceProvider`.
-3. **Validasi selalu** di Form Request class, tidak pernah inline `$request->validate()` di controller.
-4. **Output selalu** lewat API Resource. Jangan `return response()->json($model)` mentah — berisiko expose kolom sensitif (mis. `password_hash`).
-5. Response mengikuti envelope standar di `docs/API_CONTRACT_SIMS-SSB.md`. Pakai trait `app/Http/Traits/ApiResponse.php`. Jangan format response ad-hoc per controller.
+1. Controller hanya orkestrasi request dan response.
+2. Controller tidak melakukan query Eloquent langsung.
+3. Validasi request berada di FormRequest.
+4. Logic bisnis berada di Service.
+5. Service bergantung pada repository interface, bukan implementasi konkret.
+6. Output memakai API Resource.
+7. Response memakai envelope standar.
+8. Semua endpoint terautentikasi otomatis ter-scope tenant.
+9. Operasi pembayaran, stock reservation, pickup, promotion, dan attendance scan harus idempotent.
 
-## Contoh Minimal
+## 5. Domain Service yang Diprioritaskan
 
-```php
-// app/Repositories/Contracts/StudentRepositoryInterface.php
-interface StudentRepositoryInterface
-{
-    public function findByTenant(string $id): ?Student;
-    public function paginate(array $filters, int $perPage): LengthAwarePaginator;
-}
+Service domain yang disarankan:
 
-// app/Repositories/Eloquent/EloquentStudentRepository.php
-class EloquentStudentRepository implements StudentRepositoryInterface
-{
-    public function findByTenant(string $id): ?Student
-    {
-        return Student::where('tenant_id', tenant_id())->findOrFail($id);
-    }
-    // ...
-}
+- `AuthService`
+- `DeviceSessionService`
+- `PlayerPromotionService`
+- `SquadMembershipService`
+- `TrainingScheduleService`
+- `TrainingSessionService`
+- `StudentAttendanceService`
+- `EmployeeAttendanceService`
+- `SimpleFaceVerificationService`
+- `AssessmentService`
+- `PlayerReportService`
+- `TournamentRosterService`
+- `PlayerRegistrationService`
+- `FinanceBillService`
+- `ScholarshipService`
+- `MarketplaceOrderService`
+- `StockReservationService`
+- `PickupVerificationService`
+- `InjuryReferralService`
+- `AnnouncementService`
+- `NotificationService`
 
-// app/Services/StudentService.php
-class StudentService
-{
-    public function __construct(
-        private StudentRepositoryInterface $students
-    ) {}
+Service yang mempunyai side effect harus dipakai bersama oleh API dan Filament. Contohnya pembuatan tagihan, publish pengumuman, pengiriman notifikasi, reservasi stok, dan verifikasi pickup.
 
-    public function getById(string $id): Student
-    {
-        return $this->students->findByTenant($id);
-    }
-}
+## 6. Jadwal dan Sesi Latihan
 
-// app/Http/Controllers/Api/V1/StudentController.php
-class StudentController extends Controller
-{
-    public function __construct(private StudentService $service) {}
+Jadwal tidak disimpan sebagai record tanggal tunggal saja.
 
-    public function show(string $id): JsonResponse
-    {
-        $student = $this->service->getById($id);
-        return $this->success(new StudentResource($student));
-    }
-}
+```text
+training_schedule_templates
+  -> training_sessions
+       -> student_attendance_entries
 ```
 
-## Kenapa Pola Ini
+Template menyimpan pola mingguan. Sesi menyimpan kejadian aktual pada tanggal tertentu. `schedule_exceptions` menangani pembatalan, perubahan jam, lokasi, pelatih, dan sesi tambahan.
 
-- **Testable**: Service bisa di-unit-test dengan Repository di-mock, tanpa perlu database asli.
-- **Siap multi-tenant (fase 2)**: Kalau nanti perlu data source berbeda (read-replica, caching layer), tinggal ganti implementasi Repository — Service & Controller tidak berubah sama sekali.
-- **Konsisten:** developer dan AI mengikuti dokumen ini, bukan menebak dari Resource Filament demo.
+Tidak ada Bell Schedule sekolah. Bila dibutuhkan, gunakan `training_slots` untuk slot waktu latihan yang dapat dipilih ulang.
 
-## Filament (dua panel)
+## 7. Usia, Squad, dan Promosi
 
-| Panel | Path | Fungsi |
-|---|---|---|
-| `admin` | `/admin` | Pengelola SaaS (platform). Sekarang masih demo Shop/Blog/HR. Jangan taruh CRUD lapangan SSB di sini. |
-| `ssb` | `/app/{slug}` | Admin masing-masing SSB. Tenant = model `Tenant` (ERD), bukan demo `Team`. Tidak ada registrasi publik. Switcher tenant dimatikan di fase 1 (satu user = satu SSB). |
+Aturan usia berada pada `age_groups`. Siswa ditempatkan ke `squads` melalui `student_squad_memberships` yang memiliki rentang waktu.
 
-Hanya role `admin` yang aktif dan punya `tenant_id` boleh masuk panel `ssb`. Pelatih / orang tua / siswa memakai PWA + API.
+Promosi tahunan dilakukan melalui service:
 
-Starter Shop/Blog/HR boleh tetap Eloquent. Jangan di-refactor massal. Jangan dijadikan contoh API.
+1. Menghitung kandidat berdasarkan `birth_year`.
+2. Membuat preview.
+3. Meminta persetujuan admin.
+4. Membuat membership baru.
+5. Menyalin jadwal menjadi draft.
+6. Membiarkan admin menyesuaikan pelatih dan jadwal.
 
-Resource SIMS baru memakai **Filament native** untuk CRUD. Bukan salinan lapisan API (tidak ada FormRequest/API Resource/Repository di Filament). Service hanya untuk operasi domain yang sama dengan API.
+Data historis tidak ditimpa.
 
-| Di Filament | Pola |
-|---|---|
-| Tabel, search, filter, sort, infolist, create / edit / delete biasa | Native Filament + Eloquent. Scope `tenant_id` lewat tenancy panel / global scope di Model. |
-| Generate tagihan, catat pelanggaran, checkout pembayaran, side effect (notifikasi, gateway) | **Wajib** Service yang dipakai API (`InvoiceService`, `ViolationService`, dll.). Jangan duplikasi aturan itu di `->action()`. |
+## 8. Absensi
 
-Contoh: form siswa create/update = Resource Filament biasa. Tombol “generate tagihan bulan ini” memanggil `InvoiceService::generate(...)`. Endpoint API yang sama memanggil method itu juga.
+### 8.1 Pemain
 
-Jangan memaksa Repository ke `table()->query()` — itu bertabrakan dengan filter/pagination Filament. Repository tetap milik lapisan API.
+Absensi pemain dilakukan pada sesi latihan dengan barcode/QR atau input manual pelatih. Server memvalidasi bahwa pemain memang menjadi anggota squad sesi tersebut.
+
+### 8.2 Personel
+
+Absensi personel memakai selfie, GPS, dan face matching sederhana. Server menghitung radius berdasarkan koordinat SSB, bukan mempercayai hasil perhitungan client.
+
+MVP face verification hanya menyimpan:
+
+- Foto referensi.
+- Foto check-in/check-out.
+- Skor matching.
+- Status verified/rejected/manual.
+- Waktu dan lokasi.
+
+Tidak perlu liveness detection kompleks pada fase awal.
+
+## 9. Finance dan Marketplace
+
+### 9.1 Finance
+
+Finance menggunakan snapshot nominal pada saat tagihan diterbitkan. Perubahan jenis tagihan atau beasiswa tidak boleh mengubah histori tagihan lama.
+
+Pembayaran disimpan terpisah dari tagihan agar mendukung retry, callback, rekonsiliasi, partial payment, dan refund bila diperlukan.
+
+### 9.2 Marketplace Pickup
+
+PWA memakai service marketplace yang sama untuk siswa dan pelatih. Buyer harus login pada fase utama.
+
+Flow:
+
+```text
+catalog -> cart -> checkout -> payment -> preparing
+       -> ready_for_pickup -> pickup verification -> completed
+```
+
+Stok harus di-reserve saat checkout atau pembayaran sesuai kebijakan yang dipilih. Order yang kadaluarsa mengembalikan stok.
+
+## 10. Filament
+
+CRUD biasa memakai native Filament:
+
+- Form.
+- Table.
+- Search.
+- Filter.
+- Sort.
+- Relation manager.
+- Widget dashboard.
+
+Gunakan Service untuk:
+
+- Generate/promote data massal.
+- Pembuatan tagihan.
+- Penerapan beasiswa.
+- Recalculate raport.
+- Publish dan dispatch notification.
+- Reservasi stok.
+- Verifikasi pickup.
+- Proses rujukan cedera.
+
+Repository API tidak dipaksa masuk ke `table()->query()` Filament.
+
+## 11. Scheduled Job dan Event
+
+Scheduled job yang dipersiapkan:
+
+- Generate sesi latihan dari template.
+- Generate tagihan recurring.
+- Tandai tagihan overdue.
+- Expire marketplace order dan release stock.
+- Reminder jadwal.
+- Reminder pembayaran.
+- Notifikasi turnamen.
+- Rekap dashboard.
+
+Event yang perlu dipertimbangkan:
+
+- `PlayerAccepted`
+- `PlayerPromoted`
+- `TrainingSessionCreated`
+- `AttendanceRecorded`
+- `TournamentRosterSelected`
+- `BillIssued`
+- `PaymentConfirmed`
+- `MarketplaceOrderPaid`
+- `PickupCompleted`
+- `InjuryReported`
+
+## 12. Keamanan dan Privasi
+
+- Semua query domain memiliki tenant scope.
+- Permission diperiksa pada level route, policy, service, dan query penting.
+- Akun siswa hanya dapat melihat data miliknya.
+- Akun siswa dapat login di beberapa device dengan token terpisah.
+- File medis dan selfie tidak boleh public secara default.
+- URL file sensitif menggunakan signed URL.
+- Webhook pembayaran wajib memverifikasi signature.
+- Order pickup hanya dapat diverifikasi oleh petugas berpermission.
+- Face matching memiliki manual override dan audit.
+- Data cedera memiliki akses terbatas.
+
+## 13. Urutan Implementasi
+
+1. Role, permission, tenant, user, device session.
+2. Siswa, guardian information, employee, coach.
+3. Age group, squad, membership, promotion.
+4. Schedule template, session, calendar, attendance.
+5. PPDB dan account provisioning.
+6. Assessment, report, achievement, tournament.
+7. Finance, scholarship, payment.
+8. Marketplace PWA dan pickup.
+9. Injury/referral dan announcement.
+10. Hardening, testing, observability, dan UAT.
+
+---
+
+*Dokumen ini adalah acuan arsitektur awal dan harus diselaraskan lagi setelah ERD final disetujui.*

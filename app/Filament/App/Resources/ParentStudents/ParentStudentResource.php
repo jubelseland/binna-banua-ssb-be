@@ -26,11 +26,11 @@ class ParentStudentResource extends Resource
 
     protected static string | UnitEnum | null $navigationGroup = 'Data Master';
 
-    protected static ?string $navigationLabel = 'Relasi orang tua';
+    protected static ?string $navigationLabel = 'Orang Tua Siswa';
 
-    protected static ?string $modelLabel = 'relasi orang tua';
+    protected static ?string $modelLabel = 'Orang Tua Siswa';
 
-    protected static ?string $pluralModelLabel = 'relasi orang tua';
+    protected static ?string $pluralModelLabel = 'Orang Tua Siswa';
 
     public static function form(Schema $schema): Schema
     {
