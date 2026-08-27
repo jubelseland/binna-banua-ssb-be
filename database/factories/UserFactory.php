@@ -51,6 +51,13 @@ class UserFactory extends Factory
         ]);
     }
 
+    public function siswa(): Factory
+    {
+        return $this->state(fn (array $attributes): array => [
+            'role' => UserRole::Siswa,
+        ]);
+    }
+
     public function withoutTenant(): Factory
     {
         return $this->state(fn (array $attributes): array => [

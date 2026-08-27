@@ -88,7 +88,12 @@ class DatabaseSeeder extends Seeder
         $coachUsers = User::factory()->count(3)->create([
             'tenant_id' => $tenant->id,
             'role' => UserRole::Pelatih,
+            'password' => Hash::make('demo.Filament@2021!'),
         ]);
+        $coachUsers[0]->forceFill([
+            'name' => 'Pelatih Demo',
+            'email' => 'pelatih@ssb.id',
+        ])->save();
         $coaches = $coachUsers->map(function (User $coachUser) use ($tenant): Coach {
             return Coach::factory()->create([
                 'tenant_id' => $tenant->id,
@@ -102,7 +107,12 @@ class DatabaseSeeder extends Seeder
         $studentUsers = User::factory()->count(8)->create([
             'tenant_id' => $tenant->id,
             'role' => UserRole::Siswa,
+            'password' => Hash::make('demo.Filament@2021!'),
         ]);
+        $studentUsers[0]->forceFill([
+            'name' => 'Siswa Demo',
+            'email' => 'siswa@ssb.id',
+        ])->save();
         $students = $studentUsers->map(function (User $studentUser, int $index) use ($batches, $tenant): Student {
             return Student::factory()->create([
                 'tenant_id' => $tenant->id,
@@ -123,6 +133,23 @@ class DatabaseSeeder extends Seeder
             ]);
         });
         $this->command->info('SSB students and parent relationships created.');
+
+        $this->command->warn(PHP_EOL . 'Seeding identity roles and permissions...');
+        $this->call(IdentitySeeder::class);
+        $identity = new IdentitySeeder;
+        User::query()
+            ->where('tenant_id', $tenant->id)
+            ->get()
+            ->each(function (User $tenantUser) use ($identity): void {
+                $roleName = $tenantUser->role?->value;
+
+                if ($roleName === null || $roleName === UserRole::OrangTua->value) {
+                    return;
+                }
+
+                $identity->assignRole($tenantUser, $roleName);
+            });
+        $this->command->info('Identity roles assigned.');
 
         // Shop
         $this->command->warn(PHP_EOL . 'Creating brands...');

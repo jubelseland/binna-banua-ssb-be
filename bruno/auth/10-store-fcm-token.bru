@@ -1,0 +1,36 @@
+meta {
+  name: Store FCM Token
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/v1/fcm-token
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "fcm_token": "replace-with-firebase-device-token"
+  }
+}
+
+docs {
+  Menyimpan token FCM ke sesi device saat ini.
+  Token didapat dari Firebase SDK di PWA, bukan dari backend.
+}
+
+tests {
+  test("token FCM berhasil disimpan", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.equal(true);
+    expect(res.body.data.has_fcm).to.equal(true);
+  });
+}
