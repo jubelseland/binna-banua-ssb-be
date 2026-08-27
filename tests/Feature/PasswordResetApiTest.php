@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\DeviceSession;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 
@@ -21,9 +22,13 @@ it('returns a local password reset token without sending an external notificatio
         ->assertJsonPath('data', null);
 });
 
-it('resets the password and revokes existing api tokens', function (): void {
-    $user = User::factory()->create(['password' => Hash::make('password-lama')]);
+it('resets the password and revokes existing api tokens and device sessions', function (): void {
+    $user = User::factory()->pelatih()->create(['password' => Hash::make('password-lama')]);
     $user->createToken('pwa');
+    DeviceSession::factory()->create([
+        'user_id' => $user->id,
+        'device_name' => 'Chrome',
+    ]);
 
     $response = $this->postJson('/api/v1/auth/forgot-password', [
         'email' => $user->email,
@@ -43,7 +48,8 @@ it('resets the password and revokes existing api tokens', function (): void {
         ->assertJsonPath('message', 'Password berhasil direset');
 
     expect(Hash::check('password-baru', $user->fresh()->password))->toBeTrue()
-        ->and($user->fresh()->tokens)->toHaveCount(0);
+        ->and($user->fresh()->tokens)->toHaveCount(0)
+        ->and($user->deviceSessions()->whereNull('revoked_at')->count())->toBe(0);
 });
 
 it('rejects an invalid password reset token', function (): void {

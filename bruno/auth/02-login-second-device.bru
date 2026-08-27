@@ -1,0 +1,48 @@
+meta {
+  name: Login Second Device
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/login
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "email": "{{loginEmail}}",
+    "password": "{{loginPassword}}",
+    "device_name": "Bruno iPhone",
+    "platform": "ios"
+  }
+}
+
+docs {
+  Login device kedua. Token utama tidak ditimpa.
+  Pakai request ini sebelum Revoke Device.
+}
+
+script:post-response {
+  if (res.status === 200 && res.body.data && res.body.data.token) {
+    bru.setEnvVar("tokenSecondary", res.body.data.token);
+  }
+  if (res.status === 200 && res.body.data && res.body.data.device_session) {
+    bru.setEnvVar("deviceSessionIdSecondary", res.body.data.device_session.id);
+  }
+}
+
+tests {
+  test("login device kedua berhasil", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.equal(true);
+    expect(res.body.data.token).to.be.a("string");
+    expect(res.body.data.device_session.device_name).to.equal("Bruno iPhone");
+  });
+}

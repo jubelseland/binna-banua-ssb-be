@@ -1,0 +1,28 @@
+meta {
+  name: Revoke Device
+  type: http
+  seq: 6
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/auth/devices/{{deviceSessionIdSecondary}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}
+
+docs {
+  Cabut sesi device lain milik user yang sama.
+  Urutan: Login → Login Second Device → Revoke Device.
+}
+
+tests {
+  test("sesi perangkat berhasil dicabut", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.equal(true);
+  });
+}

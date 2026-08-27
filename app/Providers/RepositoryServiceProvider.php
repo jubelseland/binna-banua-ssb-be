@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Repositories\Contracts\AttendanceRepositoryInterface;
 use App\Repositories\Contracts\BatchRepositoryInterface;
 use App\Repositories\Contracts\CoachRepositoryInterface;
+use App\Repositories\Contracts\DeviceSessionRepositoryInterface;
 use App\Repositories\Contracts\NotificationRepositoryInterface;
 use App\Repositories\Contracts\ParentStudentRepositoryInterface;
 use App\Repositories\Contracts\ScheduleRepositoryInterface;
@@ -18,6 +19,7 @@ use App\Repositories\Contracts\ViolationRepositoryInterface;
 use App\Repositories\Eloquent\EloquentAttendanceRepository;
 use App\Repositories\Eloquent\EloquentBatchRepository;
 use App\Repositories\Eloquent\EloquentCoachRepository;
+use App\Repositories\Eloquent\EloquentDeviceSessionRepository;
 use App\Repositories\Eloquent\EloquentNotificationRepository;
 use App\Repositories\Eloquent\EloquentParentStudentRepository;
 use App\Repositories\Eloquent\EloquentScheduleRepository;
@@ -97,6 +99,11 @@ class RepositoryServiceProvider extends ServiceProvider
         $this->app->bind(
             UserRepositoryInterface::class,
             EloquentUserRepository::class,
+        );
+
+        $this->app->bind(
+            DeviceSessionRepositoryInterface::class,
+            EloquentDeviceSessionRepository::class,
         );
     }
 }

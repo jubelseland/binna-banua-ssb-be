@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Tenant extends Model implements HasCurrentTenantLabel, HasName
 {
@@ -57,6 +58,18 @@ class Tenant extends Model implements HasCurrentTenantLabel, HasName
     public function students(): HasMany
     {
         return $this->hasMany(Student::class);
+    }
+
+    /** @return HasOne<TenantSetting, $this> */
+    public function settings(): HasOne
+    {
+        return $this->hasOne(TenantSetting::class);
+    }
+
+    /** @return HasMany<Role, $this> */
+    public function roles(): HasMany
+    {
+        return $this->hasMany(Role::class);
     }
 
     public function getCurrentTenantLabel(): string

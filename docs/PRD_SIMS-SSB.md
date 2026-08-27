@@ -3,7 +3,7 @@
 ### Sistem Informasi Manajemen Sekolah Sepak Bola
 
 **Versi:** 2.0 (hasil brainstorming)<br>
-**Status:** Draft untuk review — belum menjadi keputusan implementasi<br>
+**Status:** Draft produk; identity backend (MOD-01-BE) sudah diimplementasi — lihat §4.1.1<br>
 **Referensi:** `docs/ERD_SIMS-SSB.md`, `docs/architecture.md`, `docs/API_CONTRACT_SIMS-SSB.md`
 
 ---
@@ -85,7 +85,25 @@ Marketplace publik untuk landing page tidak dikerjakan pada fase utama. Brief te
 - Reset password dan aktivasi akun.
 - Multi-device session.
 - Daftar dan pencabutan device.
-- FCM token untuk push notification.
+- FCM token untuk push notification. Backend hanya menyimpan/menghapus token per device; **mengirim** push adalah Sprint 5 + modul pengumuman.
+
+### 4.1.1 Status implementasi identity (MOD-01-BE)
+
+**Selesai di backend (2026-08-27).** Kartu Notion MOD-01-BE boleh dicentang semua item kecuali audit log.
+
+Yang sudah ada: migrasi tenant / `tenant_settings` / users (`last_login_at`), tabel RBAC (`roles`, `permissions`, `user_roles`, `role_permissions`), `device_sessions` termasuk `fcm_token`, relasi user–tenant, seed 8 role + permission per tenant, login/logout/logout-all/revoke, forgot & reset password, middleware `tenant` / `role` / `permission` / `api-access`, API Sanctum (`POST /auth/login`, `GET /auth/me`, devices, FCM token). `admin` Filament-only (tidak login PWA). Tidak ada role `orang_tua`.
+
+**Satu-satunya item checklist Notion yang belum — itu hasil pecahan GPT, bukan requirement identity di docs:**
+
+| Item Notion | Asal di docs | Keputusan MOD-01 |
+|---|---|---|
+| Membuat audit log dasar | Kata “audit” muncul terpisah: ERD §1.3 (jangan hapus histori operasional), PRD cedera/audit akses data sensitif, architecture face matching override. **Tidak ada** tabel `audit_logs`, endpoint, atau “activity log login” di ERD identity / API contract §5. | **Skip / out of scope.** Jangan mengarang tabel activity log. Jejak sesi login sudah ada di `device_sessions`. Audit akses medis & face matching menyusul modulnya (Sprint 9). |
+
+**Bukan gap MOD-01:** kirim notifikasi Firebase, service worker PWA, dan event domain (pengumuman, tagihan, jadwal). Token FCM sudah bisa didaftarkan via `POST /api/v1/fcm-token` dan dihapus via `DELETE /api/v1/fcm-token`. Pengirim menyusul saat modul notifikasi/pengumuman dikerjakan.
+
+Tes: `tests/Feature/AuthTest.php`, `AuthIdentityTest.php`, `IdentityFoundationTest.php`, `PasswordResetApiTest.php`. Koleksi Bruno: `bruno/auth/`. Akun seed PWA: `pelatih@ssb.id` dan `siswa@ssb.id` (password `demo.Filament@2021!`). Jangan pakai `admin@filamentphp.com` untuk API.
+
+Sprint 1 yang **belum** (domain, bukan auth): employees, coach profiles, students v2, student guardians.
 
 ### 4.2 Data Siswa dan Orang Tua
 
@@ -287,14 +305,14 @@ Tersedia izin siswa dan izin personel dengan alasan, rentang tanggal, lampiran, 
 
 ### Sprint 1 — Identity dan ERD Foundation
 
-- Users.
-- Roles/permissions.
+**Identity API selesai** (users, roles/permissions, device sessions, tenant settings). Lihat §4.1.1.
+
+Masih backlog domain:
+
 - Employees.
 - Coach profiles.
-- Students.
+- Students (skema v2).
 - Student guardians.
-- Device sessions.
-- Tenant settings.
 
 ### Sprint 2 — Pemain dan Squad
 
@@ -326,12 +344,11 @@ Tersedia izin siswa dan izin personel dengan alasan, rentang tanggal, lampiran, 
 
 ### Sprint 5 — PWA Core
 
-- Login.
-- Multi-device.
+- Login PWA (backend sudah ada; client PWA belum).
+- Multi-device (backend sudah ada; UI device list di PWA belum).
 - Profile.
 - Jadwal.
-- Notifikasi.
-- FCM.
+- Notifikasi in-app + **kirim** push FCM (registrasi token backend sudah ada).
 - Bahasa.
 - Permission-based navigation.
 
@@ -389,4 +406,4 @@ Tersedia izin siswa dan izin personel dengan alasan, rentang tanggal, lampiran, 
 
 ---
 
-*Dokumen ini adalah hasil brainstorming dan menjadi bahan review sebelum implementasi.*
+*Dokumen ini adalah hasil brainstorming. Identity backend (MOD-01-BE) sudah diimplementasi; modul domain berikutnya mengikuti urutan di §7 dan `docs/architecture.md`.*

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\UserRole;
+use App\Identity\IdentityCatalog;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasDefaultTenant;
@@ -53,6 +54,7 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
         'email_verified_at' => 'datetime',
         'is_active' => 'boolean',
         'role' => UserRole::class,
+        'last_login_at' => 'datetime',
     ];
 
     public function canAccessPanel(Panel $panel): bool
@@ -128,5 +130,88 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
         return $this->belongsToMany(Student::class, 'parent_student', 'user_id', 'student_id')
             ->withPivot(['relation', 'is_primary_contact'])
             ->withTimestamps();
+    }
+
+    /** @return BelongsToMany<Role, $this> */
+    public function roles(): BelongsToMany
+    {
+        return $this->belongsToMany(Role::class, 'user_roles')
+            ->withTimestamps();
+    }
+
+    /** @return HasMany<DeviceSession, $this> */
+    public function deviceSessions(): HasMany
+    {
+        return $this->hasMany(DeviceSession::class);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function roleNames(): array
+    {
+        $this->loadMissing('roles');
+
+        $names = $this->roles
+            ->pluck('name')
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        if ($names !== []) {
+            /** @var list<string> $names */
+            return $names;
+        }
+
+        if ($this->role === null) {
+            return [];
+        }
+
+        return [$this->role->value];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function permissionNames(): array
+    {
+        $this->loadMissing('roles.permissions');
+
+        $names = $this->roles
+            ->flatMap(fn (Role $role) => $role->permissions->pluck('name'))
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        /** @var list<string> $names */
+        return $names;
+    }
+
+    public function hasRole(string $role): bool
+    {
+        return in_array($role, $this->roleNames(), true);
+    }
+
+    public function hasAnyRole(string ...$roles): bool
+    {
+        return array_intersect($this->roleNames(), $roles) !== [];
+    }
+
+    public function hasPermission(string $permission): bool
+    {
+        return in_array($permission, $this->permissionNames(), true);
+    }
+
+    public function canAccessApi(): bool
+    {
+        foreach ($this->roleNames() as $role) {
+            if (IdentityCatalog::canAccessApi($role)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

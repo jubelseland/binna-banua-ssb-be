@@ -1,0 +1,28 @@
+meta {
+  name: Logout All Devices
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/logout-all-devices
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}
+
+docs {
+  Mencabut semua token dan sesi perangkat milik user.
+  Jalankan Login dulu agar {{token}} terisi.
+}
+
+tests {
+  test("logout semua perangkat berhasil", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.equal(true);
+  });
+}
