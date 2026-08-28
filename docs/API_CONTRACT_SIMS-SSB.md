@@ -120,24 +120,19 @@ Default `per_page` adalah 15 dan maksimum 100.
 }
 ```
 
-## 5. Auth dan Device Session
+## 5. Auth
 
 | Method | Endpoint | Role |
 |---|---|---|
 | POST | `/auth/login` | Publik |
 | POST | `/auth/logout` | Semua user login |
-| POST | `/auth/logout-all-devices` | Semua user login |
 | GET | `/auth/me` | Semua user login |
-| GET | `/auth/devices` | Semua user login |
-| DELETE | `/auth/devices/{device}` | Pemilik device |
 | POST | `/auth/forgot-password` | Publik |
 | POST | `/auth/reset-password` | Publik |
-| POST | `/fcm-token` | Semua user PWA |
-| DELETE | `/fcm-token` | Semua user PWA |
 
 Field `login` menerima username atau email. `device_name` dan `platform` tidak lagi dikirim.
-Setiap login membuat token dan session tersendiri, sehingga akun tetap dapat login dari banyak perangkat.
-Logout biasa hanya mencabut token aktif; logout-all mencabut seluruh token user.
+Setiap login membuat token Sanctum biasa, sehingga akun tetap dapat login dari banyak perangkat.
+Logout hanya mencabut token yang sedang digunakan. Tidak ada manajemen session atau revoke token per device.
 
 Contoh login:
 
@@ -160,12 +155,6 @@ Response login minimal:
     "student": {},
     "employee": null,
     "coach": null
-  },
-  "device_session": {
-    "id": "session-uuid",
-    "last_used_at": "2026-08-28T10:00:00Z",
-    "is_current": true,
-    "has_fcm": false
   }
 }
 ```

@@ -12,7 +12,7 @@ beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
 });
 
-it('logs in a pelatih with an email and creates a device session', function (): void {
+it('logs in a pelatih with an email and returns a token', function (): void {
     $user = User::factory()->pelatih()->create([
         'email' => 'pelatih@ssb.id',
         'password' => Hash::make('rahasia123'),
@@ -31,13 +31,12 @@ it('logs in a pelatih with an email and creates a device session', function (): 
         ->assertJsonPath('data.user.username', $user->username)
         ->assertJsonPath('data.roles.0', 'pelatih')
         ->assertJsonPath('data.profiles.employee', null)
-        ->assertJsonMissingPath('data.device_session.device_name')
-        ->assertJsonMissingPath('data.device_session.platform');
+        ->assertJsonMissingPath('data.device_session');
 
     expect($response->json('data.token'))->toBeString()->not->toBeEmpty()
         ->and($response->json('data.permissions'))->toContain('coach.schedule.view')
         ->and($user->fresh()->last_login_at)->not->toBeNull()
-        ->and($user->deviceSessions()->whereNull('revoked_at')->count())->toBe(1);
+        ->and($user->tokens()->count())->toBe(1);
 });
 
 it('rejects invalid login payload', function (): void {
@@ -111,7 +110,7 @@ it('returns the authenticated identity profile', function (): void {
         ->assertJsonPath('data.user.email', $user->email)
         ->assertJsonPath('data.user.tenant_id', $user->tenant_id)
         ->assertJsonPath('data.roles.0', 'pelatih')
-        ->assertJsonPath('data.device_session', null);
+        ->assertJsonMissingPath('data.device_session');
 
     expect($response->json('data'))->not->toHaveKey('token');
 });

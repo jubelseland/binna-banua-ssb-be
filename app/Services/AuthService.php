@@ -4,10 +4,8 @@ namespace App\Services;
 
 use App\Exceptions\ApiException;
 use App\Identity\ApiAccess;
-use App\Models\DeviceSession;
 use App\Models\User;
 use App\Repositories\Contracts\UserRepositoryInterface;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
@@ -18,12 +16,11 @@ class AuthService
 {
     public function __construct(
         private UserRepositoryInterface $users,
-        private DeviceSessionService $deviceSessions,
     ) {}
 
     /**
      * @param  array{login: string, password: string}  $credentials
-     * @return array{token: string, user: User, device_session: DeviceSession}
+     * @return array{token: string, user: User}
      */
     public function login(array $credentials): array
     {
@@ -54,12 +51,6 @@ class AuthService
         ApiAccess::assert($user);
 
         $newToken = $user->createToken('api-token');
-        $tokenId = (string) $newToken->accessToken->id;
-
-        $session = $this->deviceSessions->start(
-            $user,
-            $tokenId,
-        );
 
         $user = $this->users->update($user, ['last_login_at' => now()]);
         $user = $this->users->loadAuthContext($user);
@@ -67,67 +58,26 @@ class AuthService
         return [
             'token' => $newToken->plainTextToken,
             'user' => $user,
-            'device_session' => $session,
         ];
     }
 
-    /**
-     * @return array{user: User, device_session: DeviceSession|null}
-     */
-    public function me(User $user, ?string $bearerToken = null): array
+    /** @return array{user: User} */
+    public function me(User $user): array
     {
         $user = $this->users->loadAuthContext($user);
 
         return [
             'user' => $user,
-            'device_session' => $this->deviceSessions->findActiveByTokenId($user, $this->tokenIdFromBearer($user, $bearerToken)),
         ];
     }
 
     public function logout(User $user, ?string $bearerToken = null): void
     {
-        $this->deviceSessions->logoutCurrent($user, $this->tokenIdFromBearer($user, $bearerToken));
-    }
+        $tokenId = $this->tokenIdFromBearer($user, $bearerToken);
 
-    public function logoutAllDevices(User $user): void
-    {
-        $this->deviceSessions->logoutAll($user);
-    }
-
-    public function revokeDevice(User $user, string $deviceId): void
-    {
-        $this->deviceSessions->revokeForUser($user, $deviceId);
-    }
-
-    /**
-     * @return array{sessions: Collection<int, DeviceSession>, current_token_id: string|null}
-     */
-    public function devices(User $user, ?string $bearerToken = null): array
-    {
-        return [
-            'sessions' => $this->deviceSessions->listActive($user),
-            'current_token_id' => $this->tokenIdFromBearer($user, $bearerToken),
-        ];
-    }
-
-    public function registerFcmToken(User $user, string $fcmToken, ?string $bearerToken = null): DeviceSession
-    {
-        $session = $this->deviceSessions->requireCurrent(
-            $user,
-            $this->tokenIdFromBearer($user, $bearerToken),
-        );
-
-        return $this->deviceSessions->registerFcmToken($session, $fcmToken);
-    }
-
-    public function clearFcmToken(User $user, ?string $bearerToken = null): void
-    {
-        $session = $this->deviceSessions->requireCurrent(
-            $user,
-            $this->tokenIdFromBearer($user, $bearerToken),
-        );
-
-        $this->deviceSessions->clearFcmToken($session);
+        if ($tokenId !== null) {
+            $user->tokens()->whereKey($tokenId)->delete();
+        }
     }
 
     public function sendPasswordResetLink(string $email): ?string
@@ -166,7 +116,7 @@ class AuthService
                     'remember_token' => Str::random(60),
                 ])->save();
 
-                $this->deviceSessions->logoutAll($user);
+                $user->tokens()->delete();
             },
         );
 

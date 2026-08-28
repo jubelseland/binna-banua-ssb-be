@@ -91,15 +91,15 @@ Marketplace publik untuk landing page tidak dikerjakan pada fase utama. Brief te
 
 **Selesai di backend (2026-08-27).** Kartu Notion MOD-01-BE boleh dicentang semua item kecuali audit log.
 
-Yang sudah ada: migrasi tenant / `tenant_settings` / users (`username`, `last_login_at`), tabel RBAC (`roles`, `permissions`, `user_roles`, `role_permissions`), `device_sessions` termasuk `fcm_token`, relasi user–tenant, seed 8 role + permission per tenant, login/logout/logout-all/revoke, forgot & reset password, middleware `tenant` / `role` / `permission` / `api-access`, API Sanctum (`POST /auth/login`, menerima username atau email, `GET /auth/me`, sessions, FCM token). Setiap login membuat session/token baru tanpa metadata device/platform. `admin` Filament-only (tidak login PWA). Tidak ada role `orang_tua`.
+Yang sudah ada: migrasi tenant / `tenant_settings` / users (`username`, `last_login_at`), tabel RBAC (`roles`, `permissions`, `user_roles`, `role_permissions`), relasi user–tenant, seed 8 role + permission per tenant, login/logout, forgot & reset password, middleware `tenant` / `role` / `permission` / `api-access`, dan API Sanctum (`POST /auth/login` menerima username atau email, `GET /auth/me`). Login dari banyak device tetap dimungkinkan melalui token Sanctum biasa tanpa manajemen session khusus. `admin` Filament-only (tidak login PWA). Tidak ada role `orang_tua`.
 
 **Satu-satunya item checklist Notion yang belum — itu hasil pecahan GPT, bukan requirement identity di docs:**
 
 | Item Notion | Asal di docs | Keputusan MOD-01 |
 |---|---|---|
-| Membuat audit log dasar | Kata “audit” muncul terpisah: ERD §1.3 (jangan hapus histori operasional), PRD cedera/audit akses data sensitif, architecture face matching override. **Tidak ada** tabel `audit_logs`, endpoint, atau “activity log login” di ERD identity / API contract §5. | **Skip / out of scope.** Jangan mengarang tabel activity log. Jejak sesi login sudah ada di `device_sessions`. Audit akses medis & face matching menyusul modulnya (Sprint 9). |
+| Membuat audit log dasar | Kata “audit” muncul terpisah: ERD §1.3 (jangan hapus histori operasional), PRD cedera/audit akses data sensitif, architecture face matching override. **Tidak ada** tabel `audit_logs`, endpoint, atau “activity log login” di ERD identity / API contract §5. | **Skip / out of scope.** Jangan mengarang tabel activity log. Audit akses medis & face matching menyusul modulnya (Sprint 9). |
 
-**Bukan gap MOD-01:** kirim notifikasi Firebase, service worker PWA, dan event domain (pengumuman, tagihan, jadwal). Token FCM sudah bisa didaftarkan via `POST /api/v1/fcm-token` dan dihapus via `DELETE /api/v1/fcm-token`. Pengirim menyusul saat modul notifikasi/pengumuman dikerjakan.
+**Bukan gap MOD-01:** kirim notifikasi Firebase, service worker PWA, dan event domain (pengumuman, tagihan, jadwal). Pengirim notifikasi menyusul saat modul notifikasi/pengumuman dikerjakan.
 
 Tes: `tests/Feature/AuthTest.php`, `AuthIdentityTest.php`, `IdentityFoundationTest.php`, `PasswordResetApiTest.php`. Koleksi Bruno: `bruno/auth/`. Akun seed PWA: `pelatih@ssb.id` dan `siswa@ssb.id` (password `demo.Filament@2021!`). Jangan pakai `admin@filamentphp.com` untuk API.
 
@@ -305,7 +305,7 @@ Tersedia izin siswa dan izin personel dengan alasan, rentang tanggal, lampiran, 
 
 ### Sprint 1 — Identity dan ERD Foundation
 
-**Identity API selesai** (users, roles/permissions, device sessions, tenant settings). Lihat §4.1.1.
+**Identity API selesai** (users, roles/permissions, Sanctum token, tenant settings). Lihat §4.1.1.
 
 Masih backlog domain:
 

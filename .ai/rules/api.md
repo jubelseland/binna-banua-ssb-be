@@ -13,4 +13,4 @@ New API modules must follow Auth: thin V1 controller, FormRequest, Service, repo
 
 ## Auth login contract
 
-`POST /api/v1/auth/login` menerima `login` (username atau email) dan `password`. Field `device_name` dan `platform` sudah dihapus dari request, service, response, dan skema `device_sessions`. Setiap login tetap membuat token Sanctum dan session terpisah berdasarkan token, sehingga login multi-device dan revoke per session tetap didukung.
+`POST /api/v1/auth/login` menerima `login` (username atau email) dan `password`. Field `device_name` dan `platform` sudah dihapus. Setiap login membuat token Sanctum biasa, sehingga login dari banyak device tetap bisa dilakukan tanpa modul manajemen session/device. Auth API hanya menyediakan logout untuk token aktif; tidak ada logout-all, daftar device, revoke device, atau FCM token endpoint.

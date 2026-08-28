@@ -162,12 +162,6 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
             ->withTimestamps();
     }
 
-    /** @return HasMany<DeviceSession, $this> */
-    public function deviceSessions(): HasMany
-    {
-        return $this->hasMany(DeviceSession::class);
-    }
-
     /**
      * @return list<string>
      */

@@ -88,16 +88,6 @@ Role awal:
 
 Permission menentukan akses aksi dan modul. `admin` memiliki seluruh permission web, tetapi tidak mendapat PWA.
 
-### 2.5 `device_sessions`
-
-| Kolom | Tipe | Constraint |
-|---|---|---|
-| id | uuid | PK |
-| user_id | uuid | FK |
-| token_id | string | UNIQUE |
-| last_used_at | timestamp | NULL |
-| revoked_at | timestamp | NULL |
-
 ## 3. Pemain dan Orang Tua
 
 ### 3.1 `students`
@@ -507,8 +497,6 @@ erDiagram
   USERS ||--o{ USER_ROLES : has
   ROLES ||--o{ USER_ROLES : assigned
   ROLES ||--o{ ROLE_PERMISSIONS : grants
-  USERS ||--o{ DEVICE_SESSIONS : uses
-
   USERS ||--o| STUDENTS : student_account
   USERS ||--o| EMPLOYEES : employee_account
   EMPLOYEES ||--o| COACH_PROFILES : coach_profile
@@ -558,7 +546,7 @@ erDiagram
 
 ## 14. Urutan Migrasi yang Disarankan
 
-1. Tenant settings, users, roles, permissions, device sessions.
+1. Tenant settings, users, roles, permissions.
 2. Employees, coach profiles, students, student guardians.
 3. Training periods, age groups, squads, memberships, coach assignments.
 4. Schedule templates, sessions, calendar, exceptions, attendance.
