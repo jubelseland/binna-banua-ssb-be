@@ -1,6 +1,10 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AdminCoachSquadAssignmentController;
+use App\Http\Controllers\Api\V1\AdminPromotionController;
+use App\Http\Controllers\Api\V1\AdminSquadMembershipController;
 use App\Http\Controllers\Api\V1\AdminStudentController;
+use App\Http\Controllers\Api\V1\AgeGroupController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BatchController;
 use App\Http\Controllers\Api\V1\CoachController;
@@ -11,6 +15,7 @@ use App\Http\Controllers\Api\V1\ParentStudentController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\SkillAssessmentController;
+use App\Http\Controllers\Api\V1\SquadController;
 use App\Http\Controllers\Api\V1\StudentController;
 use App\Http\Controllers\Api\V1\StudentGuardianController;
 use App\Http\Controllers\Api\V1\StudentImportController;
@@ -37,6 +42,12 @@ Route::prefix('v1')->group(function (): void {
             Route::patch('/student/guardians/{guardian}', [StudentGuardianController::class, 'update']);
             Route::get('/coach/me', [CoachProfileController::class, 'me']);
             Route::patch('/coach/me', [CoachProfileController::class, 'updateMe']);
+
+            Route::get('/age-groups', [AgeGroupController::class, 'index']);
+            Route::get('/squads', [SquadController::class, 'index']);
+            Route::get('/squads/{squad}', [SquadController::class, 'show']);
+            Route::get('/squads/{squad}/players', [SquadController::class, 'players']);
+            Route::get('/student/squads', [SquadController::class, 'studentSquads']);
         });
 
         Route::middleware(['tenant', 'api-access'])->prefix('admin')->group(function (): void {
@@ -60,6 +71,13 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/student-guardians', [StudentGuardianController::class, 'store']);
             Route::patch('/student-guardians/{guardian}', [StudentGuardianController::class, 'adminUpdate']);
             Route::delete('/student-guardians/{guardian}', [StudentGuardianController::class, 'destroy']);
+
+            Route::get('/promotions/preview', [AdminPromotionController::class, 'preview']);
+            Route::post('/promotions', [AdminPromotionController::class, 'store']);
+            Route::get('/squad-memberships', [AdminSquadMembershipController::class, 'index']);
+            Route::post('/squad-memberships', [AdminSquadMembershipController::class, 'store']);
+            Route::patch('/squad-memberships/{membership}', [AdminSquadMembershipController::class, 'update']);
+            Route::post('/coach-squad-assignments', [AdminCoachSquadAssignmentController::class, 'store']);
         });
 
         Route::get('/students', [StudentController::class, 'index']);

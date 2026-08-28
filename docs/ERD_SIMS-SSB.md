@@ -218,6 +218,21 @@ Mendukung pelatih utama dan asisten.
 | starts_at | date | NOT NULL |
 | ends_at | date | NULL |
 
+### 4.6 `squad_promotion_runs`
+
+Jejak eksekusi promosi. Dibuat di MOD-04 karena API contract §2 mewajibkan idempotency untuk promotion, sedangkan §4 tidak menyediakan tempat menyimpan key-nya. Bukan entitas domain; jangan dipakai untuk logika selain guard idempotency dan audit ringan.
+
+| Kolom | Tipe | Constraint |
+|---|---|---|
+| id | uuid | PK |
+| tenant_id | uuid | FK |
+| training_period_id | uuid | FK |
+| executed_by | uuid | NULL, user pelaksana |
+| idempotency_key | varchar(100) | UNIQUE bersama tenant_id |
+| effective_date | date | NOT NULL |
+| promoted_count | unsigned integer | DEFAULT 0 |
+| summary | json | NULL |
+
 ## 5. Jadwal, Kalender, dan Absensi
 
 ### 5.1 `training_schedule_templates`
