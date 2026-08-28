@@ -7,4 +7,5 @@ Before planning or editing, find the row whose globs match the file's path and r
 | app/Http/Controllers/Api/** | .ai/rules/api.md |
 | app/Filament/App/** | .ai/rules/app.md |
 | app/Providers/Filament/** | .ai/rules/filament.md |
+| app/Services/{Squad*,PlayerPromotionService}.php, app/Models/{Squad,AgeGroup,TrainingPeriod,StudentSquadMembership,CoachSquadAssignment,SquadPromotionRun}.php | .ai/rules/squads.md |
 | phpunit.xml | .ai/rules/general.md |

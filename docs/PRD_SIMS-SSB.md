@@ -38,13 +38,13 @@ Fase utama melayani satu SSB (single-tenant), tetapi skema data tetap disiapkan 
 
 Role `admin_*` tidak boleh hanya ditentukan dari nama role. Akses menu dan aksi harus berasal dari permission.
 
-Tidak ada role `orang_tua` dan tidak ada akun PWA khusus orang tua. Satu akun siswa dapat aktif pada beberapa device. Sistem menyimpan token per device dan menyediakan logout device saat ini serta logout semua device.
+Tidak ada role `orang_tua` dan tidak ada akun PWA khusus orang tua. Satu akun siswa dapat aktif pada beberapa device karena setiap login membuat token Sanctum baru. Tidak ada tabel session device, daftar device, maupun revoke per device; logout hanya mencabut token yang sedang dipakai.
 
 ## 3. Ruang Lingkup
 
 ### 3.1 Fase 1 — Operasional SSB
 
-- Identity, user, role, permission, dan multi-device session.
+- Identity, user, role, permission, dan login multi-device via token Sanctum.
 - Profil SSB dan pengaturan absensi.
 - Data siswa/pemain dan orang tua sebagai informasi kontak.
 - Kelompok usia, squad, membership, dan promosi tahunan.
@@ -83,9 +83,8 @@ Marketplace publik untuk landing page tidak dikerjakan pada fase utama. Brief te
 - Admin membuat akun personel atau akun siswa.
 - Akun siswa dibuat setelah calon pemain diterima.
 - Reset password dan aktivasi akun.
-- Multi-device session.
-- Daftar dan pencabutan device.
-- FCM token untuk push notification. Backend hanya menyimpan/menghapus token per device; **mengirim** push adalah Sprint 5 + modul pengumuman.
+- Login dari banyak device melalui token Sanctum, tanpa manajemen session atau daftar/pencabutan device.
+- FCM token untuk push notification menyusul di Sprint 5 bersama modul pengumuman; belum ada di backend.
 
 ### 4.1.1 Status implementasi identity (MOD-01-BE)
 
@@ -101,7 +100,9 @@ Yang sudah ada: migrasi tenant / `tenant_settings` / users (`username`, `last_lo
 
 **Bukan gap MOD-01:** kirim notifikasi Firebase, service worker PWA, dan event domain (pengumuman, tagihan, jadwal). Pengirim notifikasi menyusul saat modul notifikasi/pengumuman dikerjakan.
 
-Tes: `tests/Feature/AuthTest.php`, `AuthIdentityTest.php`, `IdentityFoundationTest.php`, `PasswordResetApiTest.php`. Koleksi Bruno: `bruno/auth/`. Akun seed PWA: `pelatih@ssb.id` dan `siswa@ssb.id` (password `demo.Filament@2021!`). Jangan pakai `admin@filamentphp.com` untuk API.
+Tes: `tests/Feature/AuthTest.php`, `AuthIdentityTest.php`, `IdentityFoundationTest.php`, `PasswordResetApiTest.php`. Koleksi Bruno: `bruno/00-auth/`. Akun seed PWA: `pelatih@ssb.id` dan `siswa@ssb.id` (password `demo.Filament@2021!`). Jangan pakai `admin@filamentphp.com` untuk API.
+
+Modul device session dan FCM token sempat ada lalu dihapus pada 2026-08-28 (migration `drop_device_sessions_table`). Jangan dihidupkan kembali tanpa keputusan baru.
 
 Sprint 1 yang **belum** (domain, bukan auth): employees, coach profiles, students v2, student guardians.
 
@@ -121,6 +122,35 @@ Informasi orang tua/wali meliputi nama, hubungan, nomor telepon, email, kontak u
 - Jadwal periode baru dapat dicopy sebagai draft dan disesuaikan.
 
 Usia berjalan dihitung, bukan disimpan sebagai nilai permanen. Bila tanggal lahir lengkap diperlukan untuk dokumen legal, aturan kelompok tetap menggunakan tahun lahir.
+
+#### 4.3.1 Status implementasi squad dan promosi (MOD-04-BE)
+
+**Selesai di backend (2026-08-28).**
+
+Tabel baru sesuai ERD §4: `training_periods`, `age_groups`, `squads`, `student_squad_memberships`, `coach_squad_assignments`. `students.birth_year` di-backfill dari `birthdate` karena aturan kelompok usia memakai tahun lahir.
+
+Endpoint sesuai API contract §7: `GET /age-groups`, `GET /squads`, `GET /squads/{squad}`, `GET /squads/{squad}/players`, `GET /student/squads`, `GET /admin/promotions/preview`, `POST /admin/promotions`, `GET|POST /admin/squad-memberships`, `PATCH /admin/squad-memberships/{membership}`, `POST /admin/coach-squad-assignments`.
+
+Aturan yang dijaga service:
+
+| Aturan | Perilaku |
+|---|---|
+| Histori membership | Perpindahan menutup membership lama sebagai `transferred` dengan `ends_at`, tidak pernah menimpa atau menghapus. |
+| Kapasitas squad | 409 `SQUAD_CAPACITY_FULL` bila `capacity` sudah terisi anggota aktif. Preview promosi juga melewati squad yang penuh. |
+| Duplikasi membership | 409 `MEMBERSHIP_ALREADY_ACTIVE` bila siswa sudah aktif di squad tujuan. |
+| Penugasan pelatih | 409 `HEAD_COACH_EXISTS` untuk pelatih utama kedua yang masih aktif; 409 `COACH_ALREADY_ASSIGNED` untuk pelatih yang sudah aktif di squad itu. |
+| Promosi | `PlayerPromotionService::preview()` adalah dry run murni. `promote()` menjalankan preview dalam satu transaksi. |
+| Idempotency | `POST /admin/promotions` wajib mengirim `idempotency_key`. Key yang sama mengembalikan run pertama tanpa promosi ulang. |
+
+**Tambahan di luar ERD:** tabel `squad_promotion_runs` dibuat sebagai penyimpan idempotency key yang diwajibkan API contract §2. ERD §4 tidak menyediakan tempat untuk itu. Tabel ini hanya jejak eksekusi promosi, bukan entitas domain baru.
+
+Permission baru: `staff.squad.view`, `staff.squad.manage`, `staff.promotion.manage`, `coach.squad.view`, `student.squad.view`.
+
+Tes: `tests/Feature/Mod04SquadApiTest.php` dan `tests/Feature/SquadSeederTest.php`. Koleksi Bruno: `bruno/90-shared/squads/`, `bruno/10-student/04-squads/`, `bruno/30-admin/10-squads/`.
+
+**Cara membuat data squad.** API contract §7 hanya mendefinisikan endpoint baca untuk age group dan squad, jadi belum ada cara membuat periode latihan, kelompok usia, dan squad lewat API maupun UI. Sementara ini pakai `database/seeders/SquadSeeder.php` (sudah dipanggil `DatabaseSeeder`, aman dijalankan ulang): satu periode aktif tahun berjalan, kelompok usia U-10/U-12/U-14, satu squad per kelompok, plus membership siswa aktif dan satu pelatih utama per squad. Seeder ini menormalkan `birth_year` siswa demo agar cocok dengan kelompok usianya. Jalankan sendiri dengan `php artisan db:seed --class=SquadSeeder`.
+
+**Belum dikerjakan di MOD-04:** CRUD `training_periods`, `age_groups`, dan `squads` lewat API, Filament Resource untuk squad, dan copy jadwal periode baru sebagai draft (masuk modul jadwal). Tabel `batches` lama sengaja dibiarkan hidup berdampingan sampai modul jadwal pindah ke `squads`.
 
 ### 4.4 Personel dan Pelatih
 
@@ -266,7 +296,7 @@ Tersedia izin siswa dan izin personel dengan alasan, rentang tanggal, lampiran, 
 |---|---|
 | Keamanan | Tenant scope, permission, signed file URL, audit data sensitif |
 | Data anak | Akses siswa dibatasi pada data miliknya sendiri |
-| Multi-device | Token/session per device; revoke device tersedia |
+| Multi-device | Token Sanctum per login; tanpa manajemen session atau revoke per device |
 | Biometrik sederhana | Foto selfie, GPS, face matching dasar, dan manual override |
 | Privasi kesehatan | Cedera dan dokumen medis memiliki akses terbatas |
 | Timezone | Simpan timestamp UTC; tampilkan timezone SSB yang dapat dikonfigurasi |
@@ -287,6 +317,25 @@ Tersedia izin siswa dan izin personel dengan alasan, rentang tanggal, lampiran, 
 | Payment | Provider yang disepakati client |
 | Push | FCM |
 | Export | Excel/PDF melalui proses sinkron atau queued job sesuai ukuran |
+
+### 6.1 Menjalankan tes
+
+`php artisan test` menjalankan seluruh suite: 631 tes, sekitar 30 detik.
+
+**`tests/Feature` sebelumnya tidak pernah ikut jalan.** `phpunit.xml` hanya mendaftarkan satu testsuite yang menunjuk `tests/Filament`, jadi `php artisan test` dan `composer test:pest` diam-diam melewati seluruh 159 tes di `tests/Feature` — termasuk semua tes API MOD-01, MOD-03, dan MOD-04. Tes-tes itu hanya jalan kalau path-nya disebut eksplisit. Testsuite `Feature` sekarang ditambahkan ke `phpunit.xml`. Kalau menambah direktori tes baru, daftarkan juga di situ.
+
+**Batas memori.** Suite butuh lebih dari default PHP CLI 128M karena tes Filament mem-boot Livewire dan merender halaman penuh; sebelumnya mati di tengah jalan dengan `Allowed memory size of 134217728 bytes exhausted`. Sekarang dinaikkan ke 1G lewat `<ini name="memory_limit" value="1G"/>` di `phpunit.xml` dan `--memory-limit=1G` di script `test:phpstan`. Menambahkan `-d memory_limit=...` ke `php artisan test` tidak berpengaruh karena Pest jalan sebagai proses PHP terpisah.
+
+**Wajib `npm install && npm run build` setelah pull.** Enam tes panel Filament gagal dengan `Unable to locate file in Vite manifest: resources/js/ssb-tour.js` kalau asset belum dibuild. `resources/js/ssb-tour.js` mengimpor `driver.js` yang sudah ada di `package.json` tapi tidak ikut terpasang sampai `npm install` dijalankan.
+
+**Kegagalan yang tersisa dan sudah diketahui (bukan MOD-04, untuk dev 1 / PIC starter kit).**
+
+| Tes | Masalah |
+|---|---|
+| `Feature/AdminLoginPageTest` | Mengharapkan teks `Masuk` di `/login`, tapi copy itu tidak ada di `resources/views/filament/auth/layout/login.blade.php`. Tes dan view tidak sinkron. |
+| `Feature/SsbDashboardWidgetsTest` | Mengharapkan teks `Data aktual database` di widget, string itu tidak ada di source mana pun selain tesnya sendiri. |
+| `Feature/Infrastructure/S3StorageTest` | Menembak storage S3 sungguhan, jadi bergantung kredensial dan jaringan. Bukan kegagalan kode. |
+| `Filament/Resources/Shop/Orders/Pages/EditOrderTest` | RichEditor menyimpan `Updated order notes`, tes mengharapkan `<p>Updated order notes</p>`. Milik demo Shop bawaan starter kit; kemungkinan perubahan perilaku RichEditor di Filament v5. Perlu diputuskan: perbaiki ekspektasinya, atau buang demo Shop kalau tidak dipakai. |
 
 ## 7. Backlog Sprint Awal
 
@@ -345,10 +394,9 @@ Masih backlog domain:
 ### Sprint 5 — PWA Core
 
 - Login PWA (backend sudah ada; client PWA belum).
-- Multi-device (backend sudah ada; UI device list di PWA belum).
 - Profile.
 - Jadwal.
-- Notifikasi in-app + **kirim** push FCM (registrasi token backend sudah ada).
+- Notifikasi in-app, lalu registrasi token FCM dan **kirim** push (keduanya belum ada di backend).
 - Bahasa.
 - Permission-based navigation.
 

@@ -1,0 +1,44 @@
+meta {
+  name: Admin Assign Student To Squad
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/admin/squad-memberships
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{adminToken}}
+}
+
+body:json {
+  {
+    "student_id": "{{studentId}}",
+    "squad_id": "{{squadId}}",
+    "starts_at": "2026-01-01",
+    "notes": "Penempatan awal periode"
+  }
+}
+
+docs {
+  Membership aktif sebelumnya otomatis ditutup dengan status `transferred`, bukan dihapus.
+  Konflik: 409 `MEMBERSHIP_ALREADY_ACTIVE` bila siswa sudah di squad itu, 409 `SQUAD_CAPACITY_FULL` bila kapasitas penuh.
+}
+
+script:post-response {
+  if (res.status === 201 && res.body.data) {
+    bru.setEnvVar("membershipId", res.body.data.id);
+  }
+}
+
+tests {
+  test("siswa berhasil ditempatkan", function() {
+    expect(res.status).to.equal(201);
+    expect(res.body.data.status).to.equal("active");
+  });
+}

@@ -1,0 +1,28 @@
+meta {
+  name: Show Squad
+  type: http
+  seq: 62
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/squads/{{squadId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}
+
+docs {
+  Menyertakan kelompok usia, periode latihan, penugasan pelatih aktif, dan jumlah anggota aktif.
+}
+
+tests {
+  test("detail squad berhasil diambil", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.data.id).to.be.a("string");
+    expect(res.body.data.active_members_count).to.be.a("number");
+  });
+}

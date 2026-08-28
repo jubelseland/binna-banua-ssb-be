@@ -567,6 +567,7 @@ class DatabaseSeeder extends Seeder
 
         $this->call([
             SsbDashboardSeeder::class,
+            SquadSeeder::class,
             SsbNotificationSeeder::class,
         ]);
     }

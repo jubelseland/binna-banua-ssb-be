@@ -80,7 +80,7 @@
         ],
         "pint": "pint",
         "test:pest": "pest --parallel",
-        "test:phpstan": "phpstan analyse",
+        "test:phpstan": "phpstan analyse --memory-limit=1G",
         "test": [
             "@test:pest",
             "@test:phpstan"
