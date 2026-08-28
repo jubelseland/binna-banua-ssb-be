@@ -17,7 +17,6 @@ use App\Http\Controllers\Api\V1\StudentImportController;
 use App\Http\Controllers\Api\V1\StudentProfileController;
 use App\Http\Controllers\Api\V1\TournamentController;
 use App\Http\Controllers\Api\V1\UserController;
-use App\Http\Controllers\Api\V1\ViolationController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
@@ -105,10 +104,6 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/skill-assessments', [SkillAssessmentController::class, 'index']);
         Route::post('/skill-assessments', [SkillAssessmentController::class, 'store']);
         Route::put('/skill-assessments/{id}', [SkillAssessmentController::class, 'update']);
-
-        Route::get('/violations', [ViolationController::class, 'index']);
-        Route::post('/violations', [ViolationController::class, 'store']);
-        Route::put('/violations/{id}', [ViolationController::class, 'update']);
 
         Route::middleware(['tenant', 'api-access'])->group(function (): void {
             Route::get('/notifications', [NotificationController::class, 'index']);

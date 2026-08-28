@@ -91,7 +91,7 @@ Marketplace publik untuk landing page tidak dikerjakan pada fase utama. Brief te
 
 **Selesai di backend (2026-08-27).** Kartu Notion MOD-01-BE boleh dicentang semua item kecuali audit log.
 
-Yang sudah ada: migrasi tenant / `tenant_settings` / users (`last_login_at`), tabel RBAC (`roles`, `permissions`, `user_roles`, `role_permissions`), `device_sessions` termasuk `fcm_token`, relasi user–tenant, seed 8 role + permission per tenant, login/logout/logout-all/revoke, forgot & reset password, middleware `tenant` / `role` / `permission` / `api-access`, API Sanctum (`POST /auth/login`, `GET /auth/me`, devices, FCM token). `admin` Filament-only (tidak login PWA). Tidak ada role `orang_tua`.
+Yang sudah ada: migrasi tenant / `tenant_settings` / users (`username`, `last_login_at`), tabel RBAC (`roles`, `permissions`, `user_roles`, `role_permissions`), `device_sessions` termasuk `fcm_token`, relasi user–tenant, seed 8 role + permission per tenant, login/logout/logout-all/revoke, forgot & reset password, middleware `tenant` / `role` / `permission` / `api-access`, API Sanctum (`POST /auth/login`, menerima username atau email, `GET /auth/me`, sessions, FCM token). Setiap login membuat session/token baru tanpa metadata device/platform. `admin` Filament-only (tidak login PWA). Tidak ada role `orang_tua`.
 
 **Satu-satunya item checklist Notion yang belum — itu hasil pecahan GPT, bukan requirement identity di docs:**
 

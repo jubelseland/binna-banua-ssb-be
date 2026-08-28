@@ -47,6 +47,7 @@ it('seeds default roles and permissions for each tenant', function (): void {
 
 it('keeps the first device session when logging in from a second device', function (): void {
     $user = User::factory()->siswa()->create([
+        'username' => 'siswa.demo',
         'email' => 'siswa@ssb.id',
         'password' => Hash::make('rahasia123'),
     ]);
@@ -58,17 +59,13 @@ it('keeps the first device session when logging in from a second device', functi
     ]);
 
     $first = $this->postJson('/api/v1/auth/login', [
-        'email' => 'siswa@ssb.id',
+        'login' => 'siswa@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Android Samsung',
-        'platform' => 'android',
     ])->assertSuccessful();
 
     $second = $this->postJson('/api/v1/auth/login', [
-        'email' => 'siswa@ssb.id',
+        'login' => 'siswa.demo',
         'password' => 'rahasia123',
-        'device_name' => 'iPhone 15',
-        'platform' => 'ios',
     ])->assertSuccessful();
 
     expect($user->tokens()->count())->toBe(2)
@@ -78,13 +75,13 @@ it('keeps the first device session when logging in from a second device', functi
         ->getJson('/api/v1/auth/me')
         ->assertSuccessful()
         ->assertJsonPath('data.profiles.student.name', $user->name)
-        ->assertJsonPath('data.device_session.device_name', 'Android Samsung')
         ->assertJsonPath('data.roles.0', 'siswa');
 
     asDeviceToken($second->json('data.token'))
         ->getJson('/api/v1/auth/me')
         ->assertSuccessful()
-        ->assertJsonPath('data.device_session.device_name', 'iPhone 15');
+        ->assertJsonMissingPath('data.device_session.device_name')
+        ->assertJsonMissingPath('data.device_session.platform');
 });
 
 it('allows admin staff to login to the pwa', function (): void {
@@ -96,10 +93,8 @@ it('allows admin staff to login to the pwa', function (): void {
     assignIdentityRole($user, 'admin_staff');
 
     $response = $this->postJson('/api/v1/auth/login', [
-        'email' => 'staff@ssb.id',
+        'login' => 'staff@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Chrome macOS',
-        'platform' => 'web',
     ]);
 
     $response->assertSuccessful()
@@ -116,9 +111,8 @@ it('rejects orang tua accounts from pwa login', function (): void {
     ]);
 
     $this->postJson('/api/v1/auth/login', [
-        'email' => 'ortu@ssb.id',
+        'login' => 'ortu@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Chrome',
     ])
         ->assertForbidden()
         ->assertJsonPath('error_code', 'FORBIDDEN_ROLE')
@@ -138,15 +132,13 @@ it('logs out all devices', function (): void {
     ]);
 
     $firstToken = $this->postJson('/api/v1/auth/login', [
-        'email' => 'pelatih@ssb.id',
+        'login' => 'pelatih@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Phone',
     ])->json('data.token');
 
     $secondToken = $this->postJson('/api/v1/auth/login', [
-        'email' => 'pelatih@ssb.id',
+        'login' => 'pelatih@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Tablet',
     ])->json('data.token');
 
     asDeviceToken($firstToken)
@@ -170,15 +162,13 @@ it('revokes another device owned by the user', function (): void {
     assignIdentityRole($user, 'pelatih');
 
     $phone = $this->postJson('/api/v1/auth/login', [
-        'email' => 'pelatih@ssb.id',
+        'login' => 'pelatih@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Phone',
     ])->assertSuccessful();
 
     $tablet = $this->postJson('/api/v1/auth/login', [
-        'email' => 'pelatih@ssb.id',
+        'login' => 'pelatih@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Tablet',
     ])->assertSuccessful();
 
     $tabletSessionId = $tablet->json('data.device_session.id');
@@ -210,15 +200,13 @@ it('does not allow revoking another users device', function (): void {
     assignIdentityRole($other, 'pelatih');
 
     $ownerLogin = $this->postJson('/api/v1/auth/login', [
-        'email' => 'owner@ssb.id',
+        'login' => 'owner@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Phone',
     ])->assertSuccessful();
 
     $otherLogin = $this->postJson('/api/v1/auth/login', [
-        'email' => 'other@ssb.id',
+        'login' => 'other@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Phone',
     ])->assertSuccessful();
 
     asDeviceToken($otherLogin->json('data.token'))
@@ -235,9 +223,8 @@ it('rejects revoking a device that is already revoked', function (): void {
     assignIdentityRole($user, 'pelatih');
 
     $login = $this->postJson('/api/v1/auth/login', [
-        'email' => 'pelatih@ssb.id',
+        'login' => 'pelatih@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Phone',
     ])->assertSuccessful();
 
     $session = DeviceSession::query()->findOrFail($login->json('data.device_session.id'));
@@ -302,21 +289,18 @@ it('lists only the current users active device sessions', function (): void {
     assignIdentityRole($other, 'pelatih');
 
     $first = $this->postJson('/api/v1/auth/login', [
-        'email' => 'pelatih@ssb.id',
+        'login' => 'pelatih@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Phone',
     ])->assertSuccessful();
 
     $this->postJson('/api/v1/auth/login', [
-        'email' => 'pelatih@ssb.id',
+        'login' => 'pelatih@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Tablet',
     ])->assertSuccessful();
 
     $otherLogin = $this->postJson('/api/v1/auth/login', [
-        'email' => 'other@ssb.id',
+        'login' => 'other@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Other Phone',
     ])->assertSuccessful();
 
     $response = asDeviceToken($first->json('data.token'))
@@ -325,17 +309,15 @@ it('lists only the current users active device sessions', function (): void {
         ->assertJsonPath('message', 'Daftar perangkat berhasil diambil');
 
     expect($response->json('data'))->toHaveCount(2)
-        ->and(collect($response->json('data'))->pluck('device_name')->all())
-        ->toContain('Phone')
-        ->toContain('Tablet')
-        ->not->toContain('Other Phone')
-        ->and(collect($response->json('data'))->firstWhere('is_current', true)['device_name'] ?? null)
-        ->toBe('Phone');
+        ->and($response->json('data.0.id'))->toBeString()
+        ->and($response->json('data.1.id'))->toBeString();
 
     asDeviceToken($otherLogin->json('data.token'))
         ->getJson('/api/v1/auth/devices')
         ->assertSuccessful()
-        ->assertJsonPath('data.0.device_name', 'Other Phone');
+        ->assertJsonPath('data.0.id', $otherLogin->json('data.device_session.id'))
+        ->assertJsonMissingPath('data.0.device_name')
+        ->assertJsonMissingPath('data.0.platform');
 });
 
 it('stores and clears an fcm token on the current device session', function (): void {
@@ -346,10 +328,8 @@ it('stores and clears an fcm token on the current device session', function (): 
     assignIdentityRole($user, 'pelatih');
 
     $login = $this->postJson('/api/v1/auth/login', [
-        'email' => 'pelatih@ssb.id',
+        'login' => 'pelatih@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Phone',
-        'platform' => 'android',
     ])->assertSuccessful();
 
     asDeviceToken($login->json('data.token'))
@@ -379,15 +359,13 @@ it('moves an fcm token to the latest device when registered again', function ():
     assignIdentityRole($user, 'pelatih');
 
     $phone = $this->postJson('/api/v1/auth/login', [
-        'email' => 'pelatih@ssb.id',
+        'login' => 'pelatih@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Phone',
     ])->assertSuccessful();
 
     $tablet = $this->postJson('/api/v1/auth/login', [
-        'email' => 'pelatih@ssb.id',
+        'login' => 'pelatih@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Tablet',
     ])->assertSuccessful();
 
     asDeviceToken($phone->json('data.token'))

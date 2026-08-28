@@ -14,13 +14,11 @@ class DeviceSessionService
         private DeviceSessionRepositoryInterface $sessions,
     ) {}
 
-    public function start(User $user, string $tokenId, string $deviceName, ?string $platform): DeviceSession
+    public function start(User $user, string $tokenId): DeviceSession
     {
         return $this->sessions->create([
             'user_id' => $user->id,
             'token_id' => $tokenId,
-            'device_name' => $deviceName,
-            'platform' => $platform,
             'last_used_at' => now(),
         ]);
     }

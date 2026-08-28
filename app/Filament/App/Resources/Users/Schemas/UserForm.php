@@ -19,6 +19,11 @@ class UserForm
                     ->label('Nama')
                     ->required()
                     ->maxLength(150),
+                TextInput::make('username')
+                    ->label('Username')
+                    ->required()
+                    ->maxLength(150)
+                    ->unique(ignoreRecord: true),
                 TextInput::make('email')
                     ->label('Email')
                     ->email()

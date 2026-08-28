@@ -26,7 +26,7 @@ class AuthController extends Controller
 
     public function login(LoginRequest $request): JsonResponse
     {
-        /** @var array{email: string, password: string, device_name: string, platform?: string|null} $credentials */
+        /** @var array{login: string, password: string} $credentials */
         $credentials = $request->validated();
         $result = $this->authService->login($credentials);
 

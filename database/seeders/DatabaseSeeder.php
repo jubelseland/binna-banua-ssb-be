@@ -68,6 +68,7 @@ class DatabaseSeeder extends Seeder
         $user = $this->withProgressBar(1, fn () => User::factory(1)->create([
             'tenant_id' => $tenant->id,
             'name' => 'Demo User',
+            'username' => 'admin',
             'email' => 'admin@filamentphp.com',
             'password' => Hash::make('demo.Filament@2021!'),
             'role' => UserRole::Admin,
@@ -92,6 +93,7 @@ class DatabaseSeeder extends Seeder
         ]);
         $coachUsers[0]->forceFill([
             'name' => 'Pelatih Demo',
+            'username' => 'pelatih.demo',
             'email' => 'pelatih@ssb.id',
         ])->save();
         $coaches = $coachUsers->map(function (User $coachUser) use ($tenant): Coach {
@@ -111,6 +113,7 @@ class DatabaseSeeder extends Seeder
         ]);
         $studentUsers[0]->forceFill([
             'name' => 'Siswa Demo',
+            'username' => 'siswa.demo',
             'email' => 'siswa@ssb.id',
         ])->save();
         $students = $studentUsers->map(function (User $studentUser, int $index) use ($batches, $tenant): Student {

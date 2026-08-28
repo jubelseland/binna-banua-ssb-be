@@ -34,6 +34,7 @@ it('allows an admin to create a user in their tenant', function (): void {
 
     $response = $this->postJson('/api/v1/users', [
         'name' => 'Pelatih API',
+        'username' => 'pelatih-api',
         'email' => 'pelatih.api@example.com',
         'phone' => '081234567890',
         'password' => 'password-rahasia',
@@ -44,6 +45,7 @@ it('allows an admin to create a user in their tenant', function (): void {
     $response
         ->assertCreated()
         ->assertJsonPath('data.name', 'Pelatih API')
+        ->assertJsonPath('data.username', 'pelatih-api')
         ->assertJsonPath('data.role', 'pelatih')
         ->assertJsonPath('data.is_active', true);
 
@@ -124,6 +126,7 @@ it('validates user creation input', function (): void {
 
     $this->postJson('/api/v1/users', [
         'name' => null,
+        'username' => null,
         'email' => 'invalid-email',
         'password' => 'short',
         'password_confirmation' => 'different',
@@ -131,5 +134,5 @@ it('validates user creation input', function (): void {
     ])
         ->assertUnprocessable()
         ->assertJsonPath('error_code', 'VALIDATION_ERROR')
-        ->assertJsonValidationErrors(['name', 'email', 'password', 'role']);
+        ->assertJsonValidationErrors(['name', 'username', 'email', 'password', 'role']);
 });

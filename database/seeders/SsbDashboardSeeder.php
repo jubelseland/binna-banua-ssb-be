@@ -16,7 +16,6 @@ use App\Models\Tournament;
 use App\Models\TournamentParticipant;
 use App\Models\TournamentResult;
 use App\Models\User;
-use App\Models\Violation;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -43,7 +42,6 @@ class SsbDashboardSeeder extends Seeder
         $schedules = $this->seedSchedules($batches, $coaches);
         $this->seedAttendances($schedules, $students, $coaches, $admin);
         $this->seedSkillAssessments($students, $coaches);
-        $this->seedViolations($tenant, $students, $coaches, $admin);
         $this->seedTournaments($tenant, $students);
 
         $this->command->info('Expanded SSB dashboard data created.');
@@ -274,30 +272,6 @@ class SsbDashboardSeeder extends Seeder
                     'created_at' => now()->subDays($index % 30),
                 ],
             );
-        }
-    }
-
-    /** @param Collection<int, Student> $students */
-    /** @param Collection<int, Coach> $coaches */
-    private function seedViolations(Tenant $tenant, Collection $students, Collection $coaches, User $admin): void
-    {
-        $existingCount = Violation::query()->where('tenant_id', $tenant->id)->count();
-        $required = 8 - $existingCount;
-
-        for ($index = 0; $index < max(0, $required); $index++) {
-            $student = $students[$index % $students->count()];
-            $coach = $coaches[$index % $coaches->count()];
-
-            Violation::factory()->create([
-                'tenant_id' => $tenant->id,
-                'student_id' => $student->id,
-                'reported_by' => $coach->user_id ?? $admin->id,
-                'category' => ['indisipliner', 'sportivitas', 'kehadiran'][$index % 3],
-                'severity' => $index % 4 === 0 ? 'berat' : ($index % 2 === 0 ? 'sedang' : 'ringan'),
-                'status' => $index % 3 === 0 ? 'selesai' : 'dalam_proses',
-                'incident_date' => now()->subDays($index + 2)->toDateString(),
-                'created_at' => now()->subDays($index + 1),
-            ]);
         }
     }
 

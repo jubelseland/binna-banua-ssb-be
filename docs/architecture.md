@@ -26,7 +26,7 @@ Announcement & Notification
 
 ### 1.1 Tidak ada akun orang tua
 
-Orang tua bukan actor login. Data orang tua berada di `student_guardians` sebagai informasi kontak. Akun siswa dapat dipakai dari beberapa device dan token dikelola per device.
+Orang tua bukan actor login. Data orang tua berada di `student_guardians` sebagai informasi kontak. Akun siswa dapat dipakai dari beberapa device; setiap login membuat token/session terpisah dan tidak memerlukan metadata device.
 
 ### 1.2 Marketplace
 

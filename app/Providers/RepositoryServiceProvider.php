@@ -19,7 +19,6 @@ use App\Repositories\Contracts\TournamentParticipantRepositoryInterface;
 use App\Repositories\Contracts\TournamentRepositoryInterface;
 use App\Repositories\Contracts\TournamentResultRepositoryInterface;
 use App\Repositories\Contracts\UserRepositoryInterface;
-use App\Repositories\Contracts\ViolationRepositoryInterface;
 use App\Repositories\Eloquent\EloquentAttendanceRepository;
 use App\Repositories\Eloquent\EloquentBatchRepository;
 use App\Repositories\Eloquent\EloquentCoachProfileRepository;
@@ -37,7 +36,6 @@ use App\Repositories\Eloquent\EloquentTournamentParticipantRepository;
 use App\Repositories\Eloquent\EloquentTournamentRepository;
 use App\Repositories\Eloquent\EloquentTournamentResultRepository;
 use App\Repositories\Eloquent\EloquentUserRepository;
-use App\Repositories\Eloquent\EloquentViolationRepository;
 use Illuminate\Support\ServiceProvider;
 
 class RepositoryServiceProvider extends ServiceProvider
@@ -77,11 +75,6 @@ class RepositoryServiceProvider extends ServiceProvider
         $this->app->bind(
             SkillAssessmentRepositoryInterface::class,
             EloquentSkillAssessmentRepository::class,
-        );
-
-        $this->app->bind(
-            ViolationRepositoryInterface::class,
-            EloquentViolationRepository::class,
         );
 
         $this->app->bind(

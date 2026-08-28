@@ -22,8 +22,6 @@ it('creates tenant settings, rbac, and device sessions for a tenant user', funct
     ]);
     $session = DeviceSession::factory()->create([
         'user_id' => $user->id,
-        'device_name' => 'Android Samsung',
-        'platform' => 'android',
     ]);
 
     $role->permissions()->attach($permission);
@@ -56,6 +54,9 @@ it('adds identity tables and user last login column', function (): void {
         ->and(Schema::hasTable('role_permissions'))->toBeTrue()
         ->and(Schema::hasTable('device_sessions'))->toBeTrue()
         ->and(Schema::hasColumn('device_sessions', 'fcm_token'))->toBeTrue()
+        ->and(Schema::hasColumn('device_sessions', 'device_name'))->toBeFalse()
+        ->and(Schema::hasColumn('device_sessions', 'platform'))->toBeFalse()
+        ->and(Schema::hasColumn('users', 'username'))->toBeTrue()
         ->and(Schema::hasColumn('users', 'last_login_at'))->toBeTrue()
         ->and(Schema::hasColumn('tenants', 'logo_path'))->toBeTrue()
         ->and(Schema::hasColumn('tenants', 'logo_url'))->toBeFalse();

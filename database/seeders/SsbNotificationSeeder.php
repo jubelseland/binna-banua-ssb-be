@@ -28,11 +28,6 @@ class SsbNotificationSeeder extends Seeder
                 'icon' => 'heroicon-o-chart-bar',
             ],
             [
-                'title' => 'Pembinaan disiplin diperbarui',
-                'body' => 'Catatan tindak lanjut pembinaan telah diperbarui oleh pelatih terkait.',
-                'icon' => 'heroicon-o-shield-exclamation',
-            ],
-            [
                 'title' => 'Turnamen mendatang',
                 'body' => 'Pastikan daftar siswa untuk event turnamen sudah lengkap.',
                 'icon' => 'heroicon-o-trophy',

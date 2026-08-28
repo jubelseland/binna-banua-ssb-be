@@ -12,7 +12,7 @@ beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
 });
 
-it('logs in a pelatih with the identity payload and a device session', function (): void {
+it('logs in a pelatih with an email and creates a device session', function (): void {
     $user = User::factory()->pelatih()->create([
         'email' => 'pelatih@ssb.id',
         'password' => Hash::make('rahasia123'),
@@ -20,20 +20,19 @@ it('logs in a pelatih with the identity payload and a device session', function 
     assignIdentityRole($user, 'pelatih');
 
     $response = $this->postJson('/api/v1/auth/login', [
-        'email' => 'pelatih@ssb.id',
+        'login' => 'pelatih@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Android Samsung',
-        'platform' => 'android',
     ]);
 
     $response->assertSuccessful()
         ->assertJsonPath('success', true)
         ->assertJsonPath('message', 'Login berhasil')
         ->assertJsonPath('data.user.email', $user->email)
+        ->assertJsonPath('data.user.username', $user->username)
         ->assertJsonPath('data.roles.0', 'pelatih')
         ->assertJsonPath('data.profiles.employee', null)
-        ->assertJsonPath('data.device_session.device_name', 'Android Samsung')
-        ->assertJsonPath('data.device_session.platform', 'android');
+        ->assertJsonMissingPath('data.device_session.device_name')
+        ->assertJsonMissingPath('data.device_session.platform');
 
     expect($response->json('data.token'))->toBeString()->not->toBeEmpty()
         ->and($response->json('data.permissions'))->toContain('coach.schedule.view')
@@ -43,14 +42,14 @@ it('logs in a pelatih with the identity payload and a device session', function 
 
 it('rejects invalid login payload', function (): void {
     $this->postJson('/api/v1/auth/login', [
-        'email' => 'bukan-email',
+        'login' => '',
         'password' => '',
     ])
         ->assertUnprocessable()
         ->assertJsonPath('success', false)
         ->assertJsonPath('error_code', 'VALIDATION_ERROR')
-        ->assertJsonPath('errors.email.0', 'Format email tidak valid')
-        ->assertJsonPath('errors.device_name.0', 'Nama perangkat wajib diisi');
+        ->assertJsonPath('errors.login.0', 'Username atau email wajib diisi')
+        ->assertJsonPath('errors.password.0', 'Password wajib diisi');
 });
 
 it('rejects wrong password', function (): void {
@@ -60,9 +59,8 @@ it('rejects wrong password', function (): void {
     ]);
 
     $this->postJson('/api/v1/auth/login', [
-        'email' => 'pelatih@ssb.id',
+        'login' => 'pelatih@ssb.id',
         'password' => 'salah',
-        'device_name' => 'Chrome',
     ])
         ->assertUnprocessable()
         ->assertJsonPath('success', false)
@@ -76,9 +74,8 @@ it('rejects inactive accounts', function (): void {
     ]);
 
     $this->postJson('/api/v1/auth/login', [
-        'email' => 'pelatih@ssb.id',
+        'login' => 'pelatih@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Chrome',
     ])
         ->assertForbidden()
         ->assertJsonPath('error_code', 'FORBIDDEN_ROLE')
@@ -93,9 +90,8 @@ it('rejects admin accounts from pwa login', function (): void {
     ]);
 
     $this->postJson('/api/v1/auth/login', [
-        'email' => 'admin@ssb.id',
+        'login' => 'admin@ssb.id',
         'password' => 'rahasia123',
-        'device_name' => 'Chrome',
     ])
         ->assertForbidden()
         ->assertJsonPath('error_code', 'FORBIDDEN_ROLE')

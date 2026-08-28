@@ -29,10 +29,8 @@ it('returns stable role profiles, permissions, menu, and current device from aut
     ]);
 
     $login = $this->postJson('/api/v1/auth/login', [
-        'email' => 'mod03-siswa@example.test',
+        'login' => 'mod03-siswa@example.test',
         'password' => 'password',
-        'device_name' => 'MOD-03 Test Device',
-        'platform' => 'android',
     ]);
 
     $login->assertSuccessful()

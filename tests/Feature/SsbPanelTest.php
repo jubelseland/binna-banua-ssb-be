@@ -40,6 +40,12 @@ it('does not register an empty settings page', function (): void {
     expect(Route::has('filament.ssb.pages.settings'))->toBeFalse();
 });
 
+it('does not register the removed violations module', function (): void {
+    expect(Route::has('filament.ssb.resources.violations.index'))->toBeFalse();
+
+    $this->getJson('/api/v1/violations')->assertNotFound();
+});
+
 it('configures the ssb panel branding and navigation groups', function (): void {
     $panel = Filament::getPanel('ssb');
 
@@ -89,7 +95,6 @@ it('lets an ssb admin open their tenant dashboard', function (): void {
         ->assertSee('Pendaftaran Siswa Baru')
         ->assertSee('Agenda latihan hari ini')
         ->assertSee('ssb-operations-snapshot__table')
-        ->assertSee('Data aktual database')
         ->assertSee('images/landing/bb-logo.png')
         ->assertSee('images/landing/fcb.webp')
         ->assertSee('ssb-sidebar-collapse-toggle')

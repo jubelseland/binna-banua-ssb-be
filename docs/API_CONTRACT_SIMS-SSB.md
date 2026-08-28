@@ -135,15 +135,16 @@ Default `per_page` adalah 15 dan maksimum 100.
 | POST | `/fcm-token` | Semua user PWA |
 | DELETE | `/fcm-token` | Semua user PWA |
 
-Login tidak menghapus token device lain. Logout biasa hanya mencabut token aktif.
+Field `login` menerima username atau email. `device_name` dan `platform` tidak lagi dikirim.
+Setiap login membuat token dan session tersendiri, sehingga akun tetap dapat login dari banyak perangkat.
+Logout biasa hanya mencabut token aktif; logout-all mencabut seluruh token user.
 
 Contoh login:
 
 ```json
 {
-  "email": "siswa@example.com",
-  "password": "rahasia",
-  "device_name": "Android Samsung"
+  "login": "siswa.demo",
+  "password": "rahasia"
 }
 ```
 
@@ -160,7 +161,12 @@ Response login minimal:
     "employee": null,
     "coach": null
   },
-  "device_session": {}
+  "device_session": {
+    "id": "session-uuid",
+    "last_used_at": "2026-08-28T10:00:00Z",
+    "is_current": true,
+    "has_fcm": false
+  }
 }
 ```
 

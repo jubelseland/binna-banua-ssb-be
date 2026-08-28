@@ -29,8 +29,7 @@ Referensi wajib (jangan menebak):
 2. Controller tidak memanggil `Model::` / query builder.
 3. Service depend ke interface repository, bukan class `Eloquent*`.
 4. Envelope: `docs/API_CONTRACT_SIMS-SSB.md` bagian 3. `message` Bahasa Indonesia.
-5. **Violations:** role `siswa` tidak boleh akses sama sekali. `orang_tua` hanya baris di mana anaknya `student_id` atau `victim_student_id`.
-6. Query tabel inti selalu scope `tenant_id` milik user login.
+5. Query tabel inti selalu scope `tenant_id` milik user login.
 
 ## Filament
 
@@ -38,7 +37,7 @@ Referensi wajib (jangan menebak):
 - Panel `ssb` (`/app/{slug}`): admin masing-masing SSB. Tenant = `App\Models\Tenant`. Tanpa registrasi publik. `tenantSwitcher(false)` di fase 1. ID panel tetap `ssb`; path URL-nya `/app`.
 - Hanya `UserRole::Admin` yang aktif + punya `tenant_id` boleh `canAccessPanel` untuk `ssb`. Pelatih/orang tua/siswa lewat PWA.
 - Resource SIMS: CRUD, search, filter, sort pakai **native Filament** (Eloquent + tenant scope). Jangan bungkus create/update/delete biasa ke Service.
-- Service hanya untuk logic berat yang juga dipakai API: generate tagihan, catat pelanggaran, checkout pembayaran, side effect. Jangan duplikasi aturan itu di action Filament.
+- Service hanya untuk logic berat yang juga dipakai API: generate tagihan, checkout pembayaran, side effect. Jangan duplikasi aturan itu di action Filament.
 - Jangan pakai Repository di `table()->query()`. Repository hanya untuk API.
 
 ## Style & selesai

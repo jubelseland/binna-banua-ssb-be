@@ -37,6 +37,7 @@ it('creates a user in the current tenant with an assigned role', function (): vo
     Livewire::test(ManageUsers::class)
         ->callAction(CreateAction::class, [
             'name' => 'Pelatih Baru',
+            'username' => 'pelatih-baru',
             'email' => 'pelatih.baru@example.com',
             'phone' => '081234567890',
             'password' => 'password-rahasia',
@@ -73,11 +74,13 @@ it('does not create a user without the required fields', function (): void {
     Livewire::test(ManageUsers::class)
         ->callAction(CreateAction::class, [
             'name' => null,
+            'username' => null,
             'email' => 'not-an-email',
             'role' => null,
         ])
         ->assertHasFormErrors([
             'name' => 'required',
+            'username' => 'required',
             'email' => 'email',
             'password' => 'required',
             'role' => 'required',

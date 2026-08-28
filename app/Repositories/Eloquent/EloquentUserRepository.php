@@ -5,6 +5,7 @@ namespace App\Repositories\Eloquent;
 use App\Models\User;
 use App\Repositories\Contracts\UserRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 
 class EloquentUserRepository implements UserRepositoryInterface
 {
@@ -31,10 +32,25 @@ class EloquentUserRepository implements UserRepositoryInterface
 
     public function findByEmail(string $email): ?User
     {
-        return User::query()
-            ->with(['roles.permissions', 'student', 'coach', 'employee.coachProfile', 'coachProfile'])
+        return $this->authQuery()
             ->where('email', $email)
             ->first();
+    }
+
+    public function findByLogin(string $login): ?User
+    {
+        return $this->authQuery()
+            ->where(function (Builder $query) use ($login): void {
+                $query
+                    ->where('username', $login)
+                    ->orWhere('email', $login);
+            })
+            ->first();
+    }
+
+    private function authQuery(): Builder
+    {
+        return User::query()->with(['roles.permissions', 'student', 'coach', 'employee.coachProfile', 'coachProfile']);
     }
 
     public function loadAuthContext(User $user): User
@@ -83,7 +99,7 @@ class EloquentUserRepository implements UserRepositoryInterface
         $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
         $column = ltrim($sort, '-');
 
-        if (! in_array($column, ['created_at', 'name', 'email', 'role'], true)) {
+        if (! in_array($column, ['created_at', 'name', 'username', 'email', 'role'], true)) {
             $column = 'created_at';
             $direction = 'desc';
         }

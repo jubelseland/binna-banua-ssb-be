@@ -27,7 +27,6 @@ it('resets the password and revokes existing api tokens and device sessions', fu
     $user->createToken('pwa');
     DeviceSession::factory()->create([
         'user_id' => $user->id,
-        'device_name' => 'Chrome',
     ]);
 
     $response = $this->postJson('/api/v1/auth/forgot-password', [

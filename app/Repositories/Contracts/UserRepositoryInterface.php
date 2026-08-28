@@ -15,6 +15,8 @@ interface UserRepositoryInterface
 
     public function findByEmail(string $email): ?User;
 
+    public function findByLogin(string $login): ?User;
+
     public function loadAuthContext(User $user): User;
 
     public function findByTenant(User $user, string $id): ?User;

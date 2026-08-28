@@ -95,7 +95,7 @@ const startSsbTour = () => {
                 popover: {
                     title: '2. Kegiatan SSB',
                     description:
-                        'Kelola alur operasional harian: Jadwal latihan -> Absensi siswa -> Perkembangan skill. Disiplin dan turnamen dicatat setelah aktivitasnya berjalan.',
+                        'Kelola alur operasional harian: Jadwal latihan -> Absensi siswa -> Perkembangan skill. Hasil turnamen dicatat setelah aktivitasnya berjalan.',
                     side: 'right',
                     align: 'start',
                 },
@@ -105,7 +105,7 @@ const startSsbTour = () => {
                 popover: {
                     title: '3. Notifikasi',
                     description:
-                        'Periksa lonceng secara berkala untuk informasi pelanggaran, hasil turnamen, dan pemberitahuan penting lainnya.',
+                        'Periksa lonceng secara berkala untuk hasil turnamen dan pemberitahuan penting lainnya.',
                     side: 'bottom',
                     align: 'end',
                 },

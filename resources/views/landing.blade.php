@@ -128,7 +128,7 @@
                         bertanya satu per satu.
                     </p>
                     <ul class="flex flex-col gap-4">
-                        @foreach (['Admin kelola data berat dari web, bukan spreadsheet tercecer', 'Pelatih input absensi dan skill langsung di lapangan', 'Orang tua pantau kehadiran, progres, dan tagihan dari HP', 'Pelanggaran privat — siswa tidak punya akses ke data itu', 'Tagihan SPP dan riwayat pembayaran dalam satu alur', 'Siap multi-tenant nanti, tanpa merombak operasional fase 1'] as $benefit)
+                        @foreach (['Admin kelola data berat dari web, bukan spreadsheet tercecer', 'Pelatih input absensi dan skill langsung di lapangan', 'Orang tua pantau kehadiran, progres, dan tagihan dari HP', 'Data siswa, jadwal, dan perkembangan tersusun dalam satu sistem', 'Tagihan SPP dan riwayat pembayaran dalam satu alur', 'Siap multi-tenant nanti, tanpa merombak operasional fase 1'] as $benefit)
                             <li class="flex items-center gap-3">
                                 <span
                                     class="flex size-5 shrink-0 items-center justify-center rounded-full bg-pitch text-white">
@@ -175,7 +175,7 @@
                 </div>
 
                 <div class="grid gap-4 sm:grid-cols-2">
-                    @foreach ([['Admin', 'Web Dashboard', 'Mengelola siswa, pelatih, jadwal, tagihan, disiplin, dan turnamen dari satu panel.'], ['Pelatih', 'Mobile Pelatih', 'Isi absensi dan penilaian skill dari HP saat sesi latihan berlangsung.'], ['Orang tua', 'Mobile Orang Tua', 'Pantau kehadiran dan progres anak, lalu lihat dan bayar tagihan.'], ['Siswa', 'Mobile Siswa', 'Lihat jadwal, kehadiran, skill, dan hasil turnamen. Akun dibuat admin.']] as [$role, $channel, $copy])
+                    @foreach ([['Admin', 'Web Dashboard', 'Mengelola siswa, pelatih, jadwal, tagihan, perkembangan, dan turnamen dari satu panel.'], ['Pelatih', 'Mobile Pelatih', 'Isi absensi dan penilaian skill dari HP saat sesi latihan berlangsung.'], ['Orang tua', 'Mobile Orang Tua', 'Pantau kehadiran dan progres anak, lalu lihat dan bayar tagihan.'], ['Siswa', 'Mobile Siswa', 'Lihat jadwal, kehadiran, skill, dan hasil turnamen. Akun dibuat admin.']] as [$role, $channel, $copy])
                         <article class="rounded-3xl border border-line bg-white p-6 shadow-sm">
                             <p class="text-xs font-semibold tracking-wide text-mute uppercase">{{ $channel }}</p>
                             <h3 class="mt-3 text-xl font-bold">{{ $role }}</h3>
@@ -242,7 +242,7 @@
                 </div>
 
                 <div class="flex flex-col gap-3">
-                    @foreach ([['Siapa yang boleh masuk panel web?', 'Hanya admin SSB yang aktif dan punya tenant. Pelatih, orang tua, dan siswa memakai PWA.'], ['Apakah siswa bisa daftar sendiri?', 'Tidak. Akun siswa dibuat admin saat pendaftaran. Kredensial awal dikirim ke orang tua.'], ['Apakah data pelanggaran tampil ke siswa?', 'Tidak. Siswa tidak punya akses ke modul pelanggaran. Orang tua hanya melihat data anak sendiri.'], ['Apakah ini direktori SSB publik?', 'Belum. Fase 1 fokus operasional satu SSB. Direktori dan profil publik menyusul di fase 2.']] as [$question, $answer])
+                    @foreach ([['Siapa yang boleh masuk panel web?', 'Hanya admin SSB yang aktif dan punya tenant. Pelatih, orang tua, dan siswa memakai PWA.'], ['Apakah siswa bisa daftar sendiri?', 'Tidak. Akun siswa dibuat admin saat pendaftaran. Kredensial awal dikirim ke orang tua.'], ['Bagaimana data siswa dikelola?', 'Data siswa, jadwal, absensi, perkembangan, dan tagihan dikelola dalam satu sistem dengan akses sesuai peran.'], ['Apakah ini direktori SSB publik?', 'Belum. Fase 1 fokus operasional satu SSB. Direktori dan profil publik menyusul di fase 2.']] as [$question, $answer])
                         <details class="group rounded-3xl border border-line bg-white px-5 shadow-sm md:px-6">
                             <summary class="cursor-pointer list-none py-5 text-base font-semibold md:text-lg">
                                 <span class="flex items-center justify-between gap-4">
