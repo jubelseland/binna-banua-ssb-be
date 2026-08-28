@@ -22,6 +22,7 @@ class UpdateUserRequest extends FormRequest
 
         return [
             'name' => ['sometimes', 'string', 'max:150'],
+            'username' => ['sometimes', 'string', 'max:150', Rule::unique('users', 'username')->ignore($userId)],
             'email' => ['sometimes', 'email', 'max:150', Rule::unique('users', 'email')->ignore($userId)],
             'phone' => ['sometimes', 'nullable', 'string', 'max:20', Rule::unique('users', 'phone')->ignore($userId)],
             'password' => ['sometimes', 'nullable', 'string', 'min:8', 'confirmed'],
@@ -39,6 +40,7 @@ class UpdateUserRequest extends FormRequest
         return [
             'email.email' => 'Format email tidak valid',
             'email.unique' => 'Email sudah digunakan',
+            'username.unique' => 'Username sudah digunakan',
             'phone.unique' => 'Nomor telepon sudah digunakan',
             'password.min' => 'Password minimal 8 karakter',
             'password.confirmed' => 'Konfirmasi password tidak cocok',

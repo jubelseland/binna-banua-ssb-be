@@ -1,17 +1,22 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AdminStudentController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BatchController;
 use App\Http\Controllers\Api\V1\CoachController;
+use App\Http\Controllers\Api\V1\CoachProfileController;
+use App\Http\Controllers\Api\V1\EmployeeController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\ParentStudentController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\SkillAssessmentController;
 use App\Http\Controllers\Api\V1\StudentController;
+use App\Http\Controllers\Api\V1\StudentGuardianController;
+use App\Http\Controllers\Api\V1\StudentImportController;
+use App\Http\Controllers\Api\V1\StudentProfileController;
 use App\Http\Controllers\Api\V1\TournamentController;
 use App\Http\Controllers\Api\V1\UserController;
-use App\Http\Controllers\Api\V1\ViolationController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
@@ -28,6 +33,38 @@ Route::prefix('v1')->group(function (): void {
             Route::delete('/auth/devices/{device}', [AuthController::class, 'revokeDevice']);
             Route::post('/fcm-token', [AuthController::class, 'storeFcmToken']);
             Route::delete('/fcm-token', [AuthController::class, 'destroyFcmToken']);
+
+            Route::get('/student/me', [StudentProfileController::class, 'show']);
+            Route::patch('/student/me', [StudentProfileController::class, 'update']);
+            Route::patch('/student/me/password', [StudentProfileController::class, 'updatePassword']);
+            Route::get('/student/dashboard', [StudentProfileController::class, 'dashboard']);
+            Route::get('/student/guardians', [StudentGuardianController::class, 'index']);
+            Route::patch('/student/guardians/{guardian}', [StudentGuardianController::class, 'update']);
+            Route::get('/coach/me', [CoachProfileController::class, 'me']);
+            Route::patch('/coach/me', [CoachProfileController::class, 'updateMe']);
+        });
+
+        Route::middleware(['tenant', 'api-access'])->prefix('admin')->group(function (): void {
+            Route::get('/students', [AdminStudentController::class, 'index']);
+            Route::post('/students', [AdminStudentController::class, 'store']);
+            Route::get('/students/{student}', [AdminStudentController::class, 'show']);
+            Route::patch('/students/{student}', [AdminStudentController::class, 'update']);
+            Route::delete('/students/{student}', [AdminStudentController::class, 'destroy']);
+            Route::post('/students/import', [StudentImportController::class, 'store']);
+            Route::get('/employees', [EmployeeController::class, 'index']);
+            Route::post('/employees', [EmployeeController::class, 'store']);
+            Route::get('/employees/{employee}', [EmployeeController::class, 'show']);
+            Route::patch('/employees/{employee}', [EmployeeController::class, 'update']);
+            Route::delete('/employees/{employee}', [EmployeeController::class, 'destroy']);
+            Route::get('/coach-profiles', [CoachProfileController::class, 'index']);
+            Route::post('/coach-profiles', [CoachProfileController::class, 'store']);
+            Route::get('/coach-profiles/{coachProfile}', [CoachProfileController::class, 'show']);
+            Route::patch('/coach-profiles/{coachProfile}', [CoachProfileController::class, 'update']);
+            Route::delete('/coach-profiles/{coachProfile}', [CoachProfileController::class, 'destroy']);
+            Route::get('/student-guardians', [StudentGuardianController::class, 'adminIndex']);
+            Route::post('/student-guardians', [StudentGuardianController::class, 'store']);
+            Route::patch('/student-guardians/{guardian}', [StudentGuardianController::class, 'adminUpdate']);
+            Route::delete('/student-guardians/{guardian}', [StudentGuardianController::class, 'destroy']);
         });
 
         Route::get('/students', [StudentController::class, 'index']);
@@ -68,12 +105,12 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/skill-assessments', [SkillAssessmentController::class, 'store']);
         Route::put('/skill-assessments/{id}', [SkillAssessmentController::class, 'update']);
 
-        Route::get('/violations', [ViolationController::class, 'index']);
-        Route::post('/violations', [ViolationController::class, 'store']);
-        Route::put('/violations/{id}', [ViolationController::class, 'update']);
-
-        Route::get('/notifications', [NotificationController::class, 'index']);
-        Route::patch('/notifications/{id}/read', [NotificationController::class, 'markAsRead']);
+        Route::middleware(['tenant', 'api-access'])->group(function (): void {
+            Route::get('/notifications', [NotificationController::class, 'index']);
+            Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount']);
+            Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllAsRead']);
+            Route::patch('/notifications/{id}/read', [NotificationController::class, 'markAsRead']);
+        });
 
         Route::get('/reports/attendance/export', [ReportController::class, 'exportAttendance']);
 

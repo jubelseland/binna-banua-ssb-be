@@ -63,6 +63,7 @@ Akun login admin, personel, pelatih, dan siswa.
 | id | uuid | PK |
 | tenant_id | uuid | FK |
 | name | varchar(150) | NOT NULL |
+| username | varchar(150) | UNIQUE, NULL |
 | email | varchar(150) | NULL |
 | phone | varchar(30) | NULL |
 | password | varchar(255) | NOT NULL |
@@ -94,8 +95,6 @@ Permission menentukan akses aksi dan modul. `admin` memiliki seluruh permission 
 | id | uuid | PK |
 | user_id | uuid | FK |
 | token_id | string | UNIQUE |
-| device_name | varchar(150) | NULL |
-| platform | varchar(30) | NULL |
 | last_used_at | timestamp | NULL |
 | revoked_at | timestamp | NULL |
 

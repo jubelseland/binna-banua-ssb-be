@@ -7,7 +7,6 @@ use App\Models\Schedule;
 use App\Models\SkillAssessment;
 use App\Models\Student;
 use App\Models\TournamentResult;
-use App\Models\Violation;
 use Filament\Widgets\Widget;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -51,11 +50,6 @@ class SsbOperationsSnapshot extends Widget
                 : null;
         }
 
-        $openViolations = Violation::query()
-            ->where('tenant_id', $tenantId)
-            ->where('status', '!=', 'selesai')
-            ->count();
-
         return [
             'schedule' => $schedules->map(fn (Schedule $schedule): array => [
                 'time' => sprintf(
@@ -82,12 +76,6 @@ class SsbOperationsSnapshot extends Widget
                         ? 'Belum ada absensi tercatat'
                         : sprintf('Sesi %s', Carbon::parse($latestAttendance->schedule->session_date)->format('d M Y')),
                     'color' => $attendanceRate === null || $attendanceRate < 75 ? 'warning' : 'success',
-                ],
-                [
-                    'label' => 'Perlu ditindaklanjuti',
-                    'value' => number_format($openViolations, 0, ',', '.'),
-                    'description' => 'Pelanggaran belum selesai',
-                    'color' => $openViolations > 0 ? 'warning' : 'success',
                 ],
             ],
             'activities' => $this->getRecentActivities($tenantId),
@@ -150,21 +138,6 @@ class SsbOperationsSnapshot extends Widget
                 'detail' => sprintf('%s - %s', data_get($assessment, 'student.name') ?: 'Siswa', ucfirst($assessment->category)),
                 'color' => 'primary',
                 'occurred_at' => Carbon::parse($assessment->created_at),
-            ];
-        }
-
-        $violation = Violation::query()
-            ->with('student:id,name')
-            ->where('tenant_id', $tenantId)
-            ->latest('created_at')
-            ->first();
-
-        if ($violation?->created_at !== null) {
-            $activities[] = [
-                'title' => 'Pelanggaran dicatat',
-                'detail' => sprintf('%s - %s', data_get($violation, 'student.name') ?: 'Siswa', ucfirst($violation->category)),
-                'color' => 'warning',
-                'occurred_at' => Carbon::parse($violation->created_at),
             ];
         }
 

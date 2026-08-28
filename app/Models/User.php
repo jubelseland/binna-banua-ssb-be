@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
@@ -64,7 +65,10 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
         }
 
         if ($panel->getId() === 'ssb') {
-            return $this->role === UserRole::Admin && $this->tenant_id !== null;
+            return $this->tenant_id !== null
+                && ($this->hasRole(UserRole::Admin->value)
+                    || collect($this->roleNames())
+                        ->contains(fn (string $role): bool => str_starts_with($role, 'admin_')));
         }
 
         return true;
@@ -110,6 +114,25 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
     public function student(): HasOne
     {
         return $this->hasOne(Student::class);
+    }
+
+    /** @return HasOne<Employee, $this> */
+    public function employee(): HasOne
+    {
+        return $this->hasOne(Employee::class);
+    }
+
+    /** @return HasOneThrough<CoachProfile, Employee, $this> */
+    public function coachProfile(): HasOneThrough
+    {
+        return $this->hasOneThrough(
+            CoachProfile::class,
+            Employee::class,
+            'user_id',
+            'employee_id',
+            'id',
+            'id',
+        );
     }
 
     /** @return HasOne<Coach, $this> */

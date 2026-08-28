@@ -1,0 +1,22 @@
+meta {
+  name: Admin Delete Student
+  type: http
+  seq: 5
+}
+
+delete {
+  url: {{baseUrl}}{{apiBasePath}}/admin/students/{{studentId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{adminToken}}
+}
+
+tests {
+  test("siswa admin berhasil dihapus", function() {
+    expect(res.status).to.equal(204);
+  });
+}

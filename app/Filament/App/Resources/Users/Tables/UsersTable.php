@@ -20,6 +20,10 @@ class UsersTable
                     ->label('Nama')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('username')
+                    ->label('Username')
+                    ->searchable()
+                    ->sortable(),
                 TextColumn::make('email')
                     ->label('Email')
                     ->searchable()

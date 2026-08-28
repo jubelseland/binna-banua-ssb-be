@@ -64,6 +64,15 @@ class EloquentStudentRepository implements StudentRepositoryInterface
             ->first();
     }
 
+    public function findForUser(User $user): ?Student
+    {
+        return Student::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('user_id', $user->getKey())
+            ->with('guardians')
+            ->first();
+    }
+
     /**
      * @param  list<string>  $studentIds
      * @return Collection<int, Student>

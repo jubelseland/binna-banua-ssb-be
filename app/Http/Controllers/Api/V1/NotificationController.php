@@ -51,4 +51,27 @@ class NotificationController extends Controller
 
         return $this->success(message: 'Notifikasi ditandai sudah dibaca');
     }
+
+    public function unreadCount(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return $this->success(
+            data: ['unread_count' => $this->notifications->unreadCount($user)],
+            message: 'Jumlah notifikasi belum dibaca berhasil diambil',
+        );
+    }
+
+    public function markAllAsRead(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $updated = $this->notifications->markAllAsRead($user);
+
+        return $this->success(
+            data: ['updated_count' => $updated],
+            message: 'Semua notifikasi ditandai sudah dibaca',
+        );
+    }
 }

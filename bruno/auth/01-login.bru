@@ -17,16 +17,15 @@ headers {
 
 body:json {
   {
-    "email": "{{loginEmail}}",
-    "password": "{{loginPassword}}",
-    "device_name": "{{deviceName}}",
-    "platform": "{{devicePlatform}}"
+    "login": "{{loginIdentifier}}",
+    "password": "{{loginPassword}}"
   }
 }
 
 docs {
-  PWA login. Admin (`admin@filamentphp.com`) tidak boleh login API.
-  Gunakan pelatih@ssb.id atau siswa@ssb.id setelah `php artisan db:seed`.
+  PWA login memakai satu field login yang menerima username atau email.
+  Admin (`admin@filamentphp.com`) tidak boleh login API.
+  Gunakan pelatih.demo, pelatih@ssb.id, atau siswa@ssb.id setelah `php artisan db:seed`.
 }
 
 script:post-response {

@@ -22,16 +22,16 @@ class AuthService
     ) {}
 
     /**
-     * @param  array{email: string, password: string, device_name: string, platform?: string|null}  $credentials
+     * @param  array{login: string, password: string}  $credentials
      * @return array{token: string, user: User, device_session: DeviceSession}
      */
     public function login(array $credentials): array
     {
-        $user = $this->users->findByEmail($credentials['email']);
+        $user = $this->users->findByLogin($credentials['login']);
 
         if ($user === null || ! Hash::check($credentials['password'], $user->password)) {
             throw ValidationException::withMessages([
-                'email' => ['Email atau password salah'],
+                'login' => ['Username, email, atau password salah'],
             ]);
         }
 
@@ -53,14 +53,12 @@ class AuthService
 
         ApiAccess::assert($user);
 
-        $newToken = $user->createToken($credentials['device_name']);
+        $newToken = $user->createToken('api-token');
         $tokenId = (string) $newToken->accessToken->id;
 
         $session = $this->deviceSessions->start(
             $user,
             $tokenId,
-            $credentials['device_name'],
-            $credentials['platform'] ?? null,
         );
 
         $user = $this->users->update($user, ['last_login_at' => now()]);

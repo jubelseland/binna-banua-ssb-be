@@ -20,6 +20,7 @@ class StoreUserRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:150'],
+            'username' => ['required', 'string', 'max:150', Rule::unique('users', 'username')],
             'email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')],
             'phone' => ['sometimes', 'nullable', 'string', 'max:20', Rule::unique('users', 'phone')],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
@@ -36,6 +37,8 @@ class StoreUserRequest extends FormRequest
     {
         return [
             'name.required' => 'Nama user wajib diisi',
+            'username.required' => 'Username wajib diisi',
+            'username.unique' => 'Username sudah digunakan',
             'email.required' => 'Email wajib diisi',
             'email.email' => 'Format email tidak valid',
             'email.unique' => 'Email sudah digunakan',

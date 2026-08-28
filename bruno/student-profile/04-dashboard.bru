@@ -1,0 +1,30 @@
+meta {
+  name: Student Dashboard
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/student/dashboard
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{studentToken}}
+}
+
+tests {
+  test("dashboard siswa berhasil diambil", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.equal(true);
+    expect(res.body.data).to.have.property("student");
+    expect(res.body.data).to.have.property("summary");
+    expect(res.body.data.summary).to.have.property("attendance");
+    expect(res.body.data.summary).to.have.property("assessments");
+    expect(res.body.data.summary).to.have.property("tournaments");
+    expect(res.body.data.summary).to.have.property("notifications");
+    expect(res.body.data.summary).to.have.property("devices");
+  });
+}

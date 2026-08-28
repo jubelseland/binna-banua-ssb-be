@@ -60,6 +60,18 @@ class Tenant extends Model implements HasCurrentTenantLabel, HasName
         return $this->hasMany(Student::class);
     }
 
+    /** @return HasMany<Employee, $this> */
+    public function employees(): HasMany
+    {
+        return $this->hasMany(Employee::class);
+    }
+
+    /** @return HasMany<StudentGuardian, $this> */
+    public function studentGuardians(): HasMany
+    {
+        return $this->hasMany(StudentGuardian::class);
+    }
+
     /** @return HasOne<TenantSetting, $this> */
     public function settings(): HasOne
     {

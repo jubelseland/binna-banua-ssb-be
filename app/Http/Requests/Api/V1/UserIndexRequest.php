@@ -25,6 +25,8 @@ class UserIndexRequest extends FormRequest
                 '-created_at',
                 'name',
                 '-name',
+                'username',
+                '-username',
                 'email',
                 '-email',
                 'role',

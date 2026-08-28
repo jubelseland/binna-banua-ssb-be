@@ -29,6 +29,8 @@ tests {
     expect(res.body.data.profiles).to.have.property("student");
     expect(res.body.data.profiles).to.have.property("employee");
     expect(res.body.data.profiles).to.have.property("coach");
+    expect(res.body.data.menu).to.be.an("array");
+    expect(res.body.data.menu[0]).to.have.property("permission");
     expect(res.body.data).to.not.have.property("token");
   });
 }

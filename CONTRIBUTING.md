@@ -43,8 +43,7 @@ composer test:pest      # Pest
 - [ ] Response mengikuti `docs/API_CONTRACT_SIMS-SSB.md`; endpoint baru/berubah sudah di-update di file itu
 - [ ] Skema mengikuti `docs/ERD_SIMS-SSB.md`
 - [ ] Ada test happy path + 1 skenario gagal (validasi/akses)
-- [ ] Modul `Violations`: siswa tidak punya akses; orang tua hanya data anak sendiri
 
 ## Review
 
-Minimal 1 approval sebelum merge ke `main`. Perubahan pembayaran atau pelanggaran perlu review ekstra (data keuangan/privasi).
+Minimal 1 approval sebelum merge ke `main`. Perubahan pembayaran atau data sensitif perlu review ekstra.
