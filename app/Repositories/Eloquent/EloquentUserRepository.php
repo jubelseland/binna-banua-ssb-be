@@ -32,14 +32,14 @@ class EloquentUserRepository implements UserRepositoryInterface
     public function findByEmail(string $email): ?User
     {
         return User::query()
-            ->with(['roles.permissions', 'student', 'coach'])
+            ->with(['roles.permissions', 'student', 'coach', 'employee.coachProfile', 'coachProfile'])
             ->where('email', $email)
             ->first();
     }
 
     public function loadAuthContext(User $user): User
     {
-        $user->load(['roles.permissions', 'student', 'coach']);
+        $user->load(['roles.permissions', 'student', 'coach', 'employee.coachProfile', 'coachProfile']);
 
         return $user;
     }

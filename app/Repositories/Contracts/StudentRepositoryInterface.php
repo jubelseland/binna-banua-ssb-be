@@ -19,6 +19,8 @@ interface StudentRepositoryInterface
 
     public function findByTenant(User $user, string $id): ?Student;
 
+    public function findForUser(User $user): ?Student;
+
     /**
      * @param  list<string>  $studentIds
      * @return Collection<int, Student>

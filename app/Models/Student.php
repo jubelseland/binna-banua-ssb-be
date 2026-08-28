@@ -34,13 +34,17 @@ class Student extends Model
         'tenant_id',
         'user_id',
         'batch_id',
+        'player_number',
         'name',
+        'birth_year',
         'birthdate',
         'gender',
         'address',
         'photo_url',
+        'photo_path',
         'join_date',
         'status',
+        'medical_notes',
     ];
 
     /**
@@ -49,8 +53,10 @@ class Student extends Model
     protected function casts(): array
     {
         return [
+            'birth_year' => 'integer',
             'birthdate' => 'date',
             'join_date' => 'date',
+            'medical_notes' => 'encrypted',
         ];
     }
 
@@ -89,6 +95,12 @@ class Student extends Model
     public function parentLinks(): HasMany
     {
         return $this->hasMany(ParentStudent::class, 'student_id');
+    }
+
+    /** @return HasMany<StudentGuardian, $this> */
+    public function guardians(): HasMany
+    {
+        return $this->hasMany(StudentGuardian::class);
     }
 
     /** @return BelongsToMany<User, $this> */

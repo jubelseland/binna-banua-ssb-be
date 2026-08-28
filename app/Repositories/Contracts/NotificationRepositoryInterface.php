@@ -17,4 +17,8 @@ interface NotificationRepositoryInterface
     public function findForUser(User $user, string $id): ?DatabaseNotification;
 
     public function markAsRead(DatabaseNotification $notification): void;
+
+    public function unreadCount(User $user): int;
+
+    public function markAllAsRead(User $user): int;
 }

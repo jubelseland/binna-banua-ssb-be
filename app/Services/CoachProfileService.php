@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Services;
+
+use App\Exceptions\ApiException;
+use App\Models\CoachProfile;
+use App\Models\Employee;
+use App\Models\User;
+use App\Repositories\Contracts\CoachProfileRepositoryInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+
+class CoachProfileService
+{
+    public function __construct(private CoachProfileRepositoryInterface $profiles) {}
+
+    /** @param array<string, mixed> $filters */
+    public function paginate(User $user, array $filters): LengthAwarePaginator
+    {
+        $this->ensureAccess($user, false);
+
+        return $this->profiles->paginateForTenant(
+            $user,
+            $filters,
+            (int) ($filters['per_page'] ?? 15),
+            (string) ($filters['sort'] ?? '-created_at'),
+        );
+    }
+
+    public function profile(User $user): CoachProfile
+    {
+        $this->ensureCoach($user);
+        $profile = $this->profiles->findForUser($user);
+
+        if ($profile === null) {
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Profil pelatih tidak ditemukan', 404);
+        }
+
+        return $profile;
+    }
+
+    /** @param array<string, mixed> $attributes */
+    public function updateForCoach(User $user, array $attributes): CoachProfile
+    {
+        $this->ensureCoach($user);
+
+        if (! $user->hasPermission('coach.profile.update')) {
+            throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengubah profil pelatih', 403);
+        }
+
+        $profile = $this->profile($user);
+
+        return $this->profiles->update($profile, $attributes);
+    }
+
+    public function find(User $user, string $id): CoachProfile
+    {
+        $this->ensureAccess($user, false);
+        $profile = $this->profiles->findByTenant($user, $id);
+
+        if ($profile === null) {
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Profil pelatih tidak ditemukan', 404);
+        }
+
+        return $profile;
+    }
+
+    /** @param array<string, mixed> $attributes */
+    public function create(User $user, array $attributes): CoachProfile
+    {
+        $this->ensureAccess($user);
+        $employee = Employee::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->find($attributes['employee_id']);
+
+        if ($employee === null) {
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Personel tidak ditemukan', 404);
+        }
+
+        return $this->profiles->create([...$attributes, 'tenant_id' => $user->tenant_id]);
+    }
+
+    /** @param array<string, mixed> $attributes */
+    public function update(User $user, string $id, array $attributes): CoachProfile
+    {
+        $this->ensureAccess($user);
+
+        return $this->profiles->update($this->find($user, $id), $attributes);
+    }
+
+    public function delete(User $user, string $id): void
+    {
+        $this->ensureAccess($user);
+        $this->profiles->delete($this->find($user, $id));
+    }
+
+    private function ensureCoach(User $user): void
+    {
+        if ($user->tenant_id === null || ! $user->hasRole('pelatih')) {
+            throw new ApiException('FORBIDDEN_ROLE', 'Endpoint ini hanya untuk akun pelatih', 403);
+        }
+    }
+
+    private function ensureAccess(User $user, bool $write = true): void
+    {
+        if ($user->tenant_id === null) {
+            throw new ApiException('FORBIDDEN_ROLE', 'Akun belum terhubung ke SSB', 403);
+        }
+
+        $allowed = $user->hasRole('admin')
+            || $user->hasPermission($write ? 'staff.coach.manage' : 'staff.coach.view');
+
+        if (! $allowed) {
+            throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengakses profil pelatih', 403);
+        }
+    }
+}

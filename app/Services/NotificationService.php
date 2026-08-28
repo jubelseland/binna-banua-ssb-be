@@ -42,6 +42,20 @@ class NotificationService
         $this->notifications->markAsRead($notification);
     }
 
+    public function unreadCount(User $user): int
+    {
+        $this->ensureTenant($user);
+
+        return $this->notifications->unreadCount($user);
+    }
+
+    public function markAllAsRead(User $user): int
+    {
+        $this->ensureTenant($user);
+
+        return $this->notifications->markAllAsRead($user);
+    }
+
     private function ensureTenant(User $user): void
     {
         if ($user->tenant_id === null) {

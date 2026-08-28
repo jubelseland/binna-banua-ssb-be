@@ -41,6 +41,20 @@ class EloquentNotificationRepository implements NotificationRepositoryInterface
         $notification->markAsRead();
     }
 
+    public function unreadCount(User $user): int
+    {
+        return $this->accessibleQuery($user)
+            ->whereNull('read_at')
+            ->count();
+    }
+
+    public function markAllAsRead(User $user): int
+    {
+        return $this->accessibleQuery($user)
+            ->whereNull('read_at')
+            ->update(['read_at' => now()]);
+    }
+
     /** @return Builder<DatabaseNotification> */
     private function accessibleQuery(User $user): Builder
     {

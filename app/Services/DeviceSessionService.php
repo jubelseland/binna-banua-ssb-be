@@ -37,7 +37,7 @@ class DeviceSessionService
             return null;
         }
 
-        return $session;
+        return $this->sessions->update($session, ['last_used_at' => now()]);
     }
 
     public function logoutCurrent(User $user, ?string $tokenId): void

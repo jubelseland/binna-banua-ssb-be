@@ -1,0 +1,31 @@
+meta {
+  name: Admin Update Student
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}{{apiBasePath}}/admin/students/{{studentId}}
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{adminToken}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "name": "Budi Santoso Updated",
+    "status": "inactive"
+  }
+}
+
+tests {
+  test("siswa admin berhasil diperbarui", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.equal(true);
+  });
+}

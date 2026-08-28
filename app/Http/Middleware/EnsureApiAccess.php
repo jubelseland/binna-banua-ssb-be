@@ -26,6 +26,14 @@ class EnsureApiAccess
             );
         }
 
+        if (! $user->is_active) {
+            throw new ApiException(
+                errorCode: 'FORBIDDEN_ROLE',
+                message: 'Akun tidak aktif',
+                status: 403,
+            );
+        }
+
         ApiAccess::assert($user);
 
         return $next($request);

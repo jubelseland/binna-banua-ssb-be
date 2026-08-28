@@ -1,0 +1,44 @@
+meta {
+  name: Login Admin Staff
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/auth/login
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "email": "{{adminStaffEmail}}",
+    "password": "{{adminStaffPassword}}",
+    "device_name": "Bruno Admin Staff",
+    "platform": "web"
+  }
+}
+
+docs {
+  API admin menggunakan role admin_staff/admin_* sesuai permission.
+  Admin utama tetap Web-only dan tidak boleh login ke API.
+  Sesuaikan credential environment dengan akun tenant lokal.
+}
+
+script:post-response {
+  if (res.status === 200 && res.body.data && res.body.data.token) {
+    bru.setEnvVar("adminToken", res.body.data.token);
+  }
+}
+
+tests {
+  test("admin staff login berhasil", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.data.token).to.be.a("string");
+  });
+}
