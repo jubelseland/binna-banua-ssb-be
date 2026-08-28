@@ -25,6 +25,7 @@ body:json {
 script:post-response {
   if (res.status === 200 && res.body.data && res.body.data.token) {
     bru.setEnvVar("studentToken", res.body.data.token);
+    bru.setEnvVar("token", res.body.data.token);
   }
 }
 

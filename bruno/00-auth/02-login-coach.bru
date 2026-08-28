@@ -1,5 +1,5 @@
 meta {
-  name: Login
+  name: Login Coach
   type: http
   seq: 1
 }
@@ -17,19 +17,19 @@ headers {
 
 body:json {
   {
-    "login": "{{loginIdentifier}}",
-    "password": "{{loginPassword}}"
+    "login": "{{coachUsername}}",
+    "password": "{{coachPassword}}"
   }
 }
 
 docs {
-  PWA login memakai satu field login yang menerima username atau email.
-  Admin (`admin@filamentphp.com`) tidak boleh login API.
-  Gunakan pelatih.demo, pelatih@ssb.id, atau siswa@ssb.id setelah `php artisan db:seed`.
+  Login akun pelatih untuk menguji halaman coach.
+  Field login menerima username atau email.
 }
 
 script:post-response {
   if (res.status === 200 && res.body.data && res.body.data.token) {
+    bru.setEnvVar("coachToken", res.body.data.token);
     bru.setEnvVar("token", res.body.data.token);
   }
 }
