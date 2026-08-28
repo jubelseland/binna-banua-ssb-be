@@ -1,0 +1,32 @@
+meta {
+  name: List Student Tournament Results
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{baseUrl}}/api/v1/students/{{studentId}}/tournament-results
+  body: none
+  auth: none
+}
+
+params:query {
+  per_page: 15
+  sort: -match_date
+  ~result: menang
+  ~date_from: 2026-01-01
+  ~date_to: 2026-12-31
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{coachToken}}
+}
+
+tests {
+  test("riwayat hasil turnamen siswa berhasil diambil", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.equal(true);
+    expect(res.body.data).to.be.an("array");
+  });
+}

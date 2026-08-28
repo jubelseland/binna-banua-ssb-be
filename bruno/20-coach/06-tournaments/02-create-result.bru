@@ -1,0 +1,41 @@
+meta {
+  name: Create Tournament Result
+  type: http
+  seq: 64
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tournaments/{{tournamentId}}/results
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{coachToken}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "student_id": "{{studentId}}",
+    "match_date": "2026-09-02",
+    "opponent": "SSB Elang",
+    "result": "menang",
+    "ranking": "Juara 1",
+    "notes": "Performa konsisten"
+  }
+}
+
+script:post-response {
+  if (res.status === 201 && res.body.data && res.body.data.id) {
+    bru.setEnvVar("tournamentResultId", res.body.data.id);
+  }
+}
+
+tests {
+  test("hasil turnamen berhasil dicatat", function() {
+    expect(res.status).to.equal(201);
+    expect(res.body.success).to.equal(true);
+  });
+}

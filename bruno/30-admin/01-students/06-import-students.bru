@@ -1,0 +1,32 @@
+meta {
+  name: Admin Import Students CSV
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/admin/students/import
+  body: multipart-form
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{adminToken}}
+}
+
+body:multipart-form {
+  file: @../09-fixtures/students.csv
+}
+
+docs {
+  CSV header minimal: name,birth_year,player_number,join_date.
+  Fixture dapat langsung dijalankan atau diganti dengan file CSV milik tim FE.
+}
+
+tests {
+  test("import siswa berhasil diproses", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.data).to.have.property("imported");
+  });
+}

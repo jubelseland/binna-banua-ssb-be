@@ -1,0 +1,32 @@
+meta {
+  name: Export Attendance CSV
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/reports/attendance/export
+  body: none
+  auth: none
+}
+
+params:query {
+  format: csv
+  ~schedule_id: {{scheduleId}}
+  ~student_id: {{studentId}}
+  ~status: hadir
+  ~date_from: 2026-08-01
+  ~date_to: 2026-08-31
+}
+
+headers {
+  Accept: text/csv
+  Authorization: Bearer {{coachToken}}
+}
+
+tests {
+  test("export absensi berhasil", function() {
+    expect(res.status).to.equal(200);
+    expect(res.headers.get("content-type")).to.contain("text/csv");
+  });
+}

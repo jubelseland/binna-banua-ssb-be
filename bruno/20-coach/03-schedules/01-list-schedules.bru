@@ -1,0 +1,32 @@
+meta {
+  name: List Schedules
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{baseUrl}}/api/v1/schedules
+  body: none
+  auth: none
+}
+
+params:query {
+  per_page: 15
+  sort: -session_date
+  ~batch_id: {{batchId}}
+  ~date_from: 2026-08-01
+  ~date_to: 2026-08-31
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{coachToken}}
+}
+
+tests {
+  test("daftar jadwal berhasil diambil", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.equal(true);
+    expect(res.body.data).to.be.an("array");
+  });
+}
