@@ -2,8 +2,6 @@
 
 use App\Enums\UserRole;
 use App\Identity\IdentityCatalog;
-use App\Models\Coach;
-use App\Models\DeviceSession;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Student;
@@ -45,7 +43,7 @@ it('seeds default roles and permissions for each tenant', function (): void {
         ->toContain('marketplace.order.create');
 });
 
-it('keeps the first device session when logging in from a second device', function (): void {
+it('allows login with email and username and keeps both tokens active', function (): void {
     $user = User::factory()->siswa()->create([
         'username' => 'siswa.demo',
         'email' => 'siswa@ssb.id',
@@ -68,8 +66,7 @@ it('keeps the first device session when logging in from a second device', functi
         'password' => 'rahasia123',
     ])->assertSuccessful();
 
-    expect($user->tokens()->count())->toBe(2)
-        ->and($user->deviceSessions()->whereNull('revoked_at')->count())->toBe(2);
+    expect($user->tokens()->count())->toBe(2);
 
     asDeviceToken($first->json('data.token'))
         ->getJson('/api/v1/auth/me')
@@ -80,8 +77,7 @@ it('keeps the first device session when logging in from a second device', functi
     asDeviceToken($second->json('data.token'))
         ->getJson('/api/v1/auth/me')
         ->assertSuccessful()
-        ->assertJsonMissingPath('data.device_session.device_name')
-        ->assertJsonMissingPath('data.device_session.platform');
+        ->assertJsonMissingPath('data.device_session');
 });
 
 it('allows admin staff to login to the pwa', function (): void {
@@ -117,123 +113,6 @@ it('rejects orang tua accounts from pwa login', function (): void {
         ->assertForbidden()
         ->assertJsonPath('error_code', 'FORBIDDEN_ROLE')
         ->assertJsonPath('message', 'Akun orang tua tidak dapat digunakan. Gunakan akun siswa');
-});
-
-it('logs out all devices', function (): void {
-    $user = User::factory()->pelatih()->create([
-        'email' => 'pelatih@ssb.id',
-        'password' => Hash::make('rahasia123'),
-    ]);
-    assignIdentityRole($user, 'pelatih');
-    Coach::factory()->create([
-        'tenant_id' => $user->tenant_id,
-        'user_id' => $user->id,
-        'name' => $user->name,
-    ]);
-
-    $firstToken = $this->postJson('/api/v1/auth/login', [
-        'login' => 'pelatih@ssb.id',
-        'password' => 'rahasia123',
-    ])->json('data.token');
-
-    $secondToken = $this->postJson('/api/v1/auth/login', [
-        'login' => 'pelatih@ssb.id',
-        'password' => 'rahasia123',
-    ])->json('data.token');
-
-    asDeviceToken($firstToken)
-        ->postJson('/api/v1/auth/logout-all-devices')
-        ->assertSuccessful()
-        ->assertJsonPath('message', 'Logout dari semua perangkat berhasil');
-
-    expect($user->fresh()->tokens)->toHaveCount(0)
-        ->and($user->deviceSessions()->whereNull('revoked_at')->count())->toBe(0);
-
-    asDeviceToken($secondToken)
-        ->getJson('/api/v1/auth/me')
-        ->assertUnauthorized();
-});
-
-it('revokes another device owned by the user', function (): void {
-    $user = User::factory()->pelatih()->create([
-        'email' => 'pelatih@ssb.id',
-        'password' => Hash::make('rahasia123'),
-    ]);
-    assignIdentityRole($user, 'pelatih');
-
-    $phone = $this->postJson('/api/v1/auth/login', [
-        'login' => 'pelatih@ssb.id',
-        'password' => 'rahasia123',
-    ])->assertSuccessful();
-
-    $tablet = $this->postJson('/api/v1/auth/login', [
-        'login' => 'pelatih@ssb.id',
-        'password' => 'rahasia123',
-    ])->assertSuccessful();
-
-    $tabletSessionId = $tablet->json('data.device_session.id');
-
-    asDeviceToken($phone->json('data.token'))
-        ->deleteJson('/api/v1/auth/devices/' . $tabletSessionId)
-        ->assertSuccessful()
-        ->assertJsonPath('message', 'Sesi perangkat berhasil dicabut');
-
-    asDeviceToken($tablet->json('data.token'))
-        ->getJson('/api/v1/auth/me')
-        ->assertUnauthorized();
-
-    asDeviceToken($phone->json('data.token'))
-        ->getJson('/api/v1/auth/me')
-        ->assertSuccessful();
-});
-
-it('does not allow revoking another users device', function (): void {
-    $owner = User::factory()->pelatih()->create([
-        'email' => 'owner@ssb.id',
-        'password' => Hash::make('rahasia123'),
-    ]);
-    $other = User::factory()->pelatih()->create([
-        'email' => 'other@ssb.id',
-        'password' => Hash::make('rahasia123'),
-    ]);
-    assignIdentityRole($owner, 'pelatih');
-    assignIdentityRole($other, 'pelatih');
-
-    $ownerLogin = $this->postJson('/api/v1/auth/login', [
-        'login' => 'owner@ssb.id',
-        'password' => 'rahasia123',
-    ])->assertSuccessful();
-
-    $otherLogin = $this->postJson('/api/v1/auth/login', [
-        'login' => 'other@ssb.id',
-        'password' => 'rahasia123',
-    ])->assertSuccessful();
-
-    asDeviceToken($otherLogin->json('data.token'))
-        ->deleteJson('/api/v1/auth/devices/' . $ownerLogin->json('data.device_session.id'))
-        ->assertNotFound()
-        ->assertJsonPath('error_code', 'RESOURCE_NOT_FOUND');
-});
-
-it('rejects revoking a device that is already revoked', function (): void {
-    $user = User::factory()->pelatih()->create([
-        'email' => 'pelatih@ssb.id',
-        'password' => Hash::make('rahasia123'),
-    ]);
-    assignIdentityRole($user, 'pelatih');
-
-    $login = $this->postJson('/api/v1/auth/login', [
-        'login' => 'pelatih@ssb.id',
-        'password' => 'rahasia123',
-    ])->assertSuccessful();
-
-    $session = DeviceSession::query()->findOrFail($login->json('data.device_session.id'));
-    $session->forceFill(['revoked_at' => now()])->save();
-
-    asDeviceToken($login->json('data.token'))
-        ->deleteJson('/api/v1/auth/devices/' . $session->id)
-        ->assertConflict()
-        ->assertJsonPath('error_code', 'CONFLICT_STATE');
 });
 
 it('forbids identity endpoints when the account has no tenant', function (): void {
@@ -274,108 +153,4 @@ it('enforces role and permission middleware', function (): void {
     $this->getJson('/api/v1/__identity/permission-check')
         ->assertForbidden()
         ->assertJsonPath('error_code', 'FORBIDDEN_PERMISSION');
-});
-
-it('lists only the current users active device sessions', function (): void {
-    $user = User::factory()->pelatih()->create([
-        'email' => 'pelatih@ssb.id',
-        'password' => Hash::make('rahasia123'),
-    ]);
-    $other = User::factory()->pelatih()->create([
-        'email' => 'other@ssb.id',
-        'password' => Hash::make('rahasia123'),
-    ]);
-    assignIdentityRole($user, 'pelatih');
-    assignIdentityRole($other, 'pelatih');
-
-    $first = $this->postJson('/api/v1/auth/login', [
-        'login' => 'pelatih@ssb.id',
-        'password' => 'rahasia123',
-    ])->assertSuccessful();
-
-    $this->postJson('/api/v1/auth/login', [
-        'login' => 'pelatih@ssb.id',
-        'password' => 'rahasia123',
-    ])->assertSuccessful();
-
-    $otherLogin = $this->postJson('/api/v1/auth/login', [
-        'login' => 'other@ssb.id',
-        'password' => 'rahasia123',
-    ])->assertSuccessful();
-
-    $response = asDeviceToken($first->json('data.token'))
-        ->getJson('/api/v1/auth/devices')
-        ->assertSuccessful()
-        ->assertJsonPath('message', 'Daftar perangkat berhasil diambil');
-
-    expect($response->json('data'))->toHaveCount(2)
-        ->and($response->json('data.0.id'))->toBeString()
-        ->and($response->json('data.1.id'))->toBeString();
-
-    asDeviceToken($otherLogin->json('data.token'))
-        ->getJson('/api/v1/auth/devices')
-        ->assertSuccessful()
-        ->assertJsonPath('data.0.id', $otherLogin->json('data.device_session.id'))
-        ->assertJsonMissingPath('data.0.device_name')
-        ->assertJsonMissingPath('data.0.platform');
-});
-
-it('stores and clears an fcm token on the current device session', function (): void {
-    $user = User::factory()->pelatih()->create([
-        'email' => 'pelatih@ssb.id',
-        'password' => Hash::make('rahasia123'),
-    ]);
-    assignIdentityRole($user, 'pelatih');
-
-    $login = $this->postJson('/api/v1/auth/login', [
-        'login' => 'pelatih@ssb.id',
-        'password' => 'rahasia123',
-    ])->assertSuccessful();
-
-    asDeviceToken($login->json('data.token'))
-        ->postJson('/api/v1/fcm-token', ['fcm_token' => 'fcm-phone-token'])
-        ->assertSuccessful()
-        ->assertJsonPath('message', 'Token FCM berhasil disimpan')
-        ->assertJsonPath('data.has_fcm', true)
-        ->assertJsonPath('data.is_current', true);
-
-    expect(DeviceSession::query()->find($login->json('data.device_session.id'))?->fcm_token)
-        ->toBe('fcm-phone-token');
-
-    asDeviceToken($login->json('data.token'))
-        ->deleteJson('/api/v1/fcm-token')
-        ->assertSuccessful()
-        ->assertJsonPath('message', 'Token FCM berhasil dihapus');
-
-    expect(DeviceSession::query()->find($login->json('data.device_session.id'))?->fcm_token)
-        ->toBeNull();
-});
-
-it('moves an fcm token to the latest device when registered again', function (): void {
-    $user = User::factory()->pelatih()->create([
-        'email' => 'pelatih@ssb.id',
-        'password' => Hash::make('rahasia123'),
-    ]);
-    assignIdentityRole($user, 'pelatih');
-
-    $phone = $this->postJson('/api/v1/auth/login', [
-        'login' => 'pelatih@ssb.id',
-        'password' => 'rahasia123',
-    ])->assertSuccessful();
-
-    $tablet = $this->postJson('/api/v1/auth/login', [
-        'login' => 'pelatih@ssb.id',
-        'password' => 'rahasia123',
-    ])->assertSuccessful();
-
-    asDeviceToken($phone->json('data.token'))
-        ->postJson('/api/v1/fcm-token', ['fcm_token' => 'shared-fcm'])
-        ->assertSuccessful();
-
-    asDeviceToken($tablet->json('data.token'))
-        ->postJson('/api/v1/fcm-token', ['fcm_token' => 'shared-fcm'])
-        ->assertSuccessful();
-
-    expect(DeviceSession::query()->find($phone->json('data.device_session.id'))?->fcm_token)->toBeNull()
-        ->and(DeviceSession::query()->find($tablet->json('data.device_session.id'))?->fcm_token)->toBe('shared-fcm');
 });

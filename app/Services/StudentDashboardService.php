@@ -12,7 +12,6 @@ class StudentDashboardService
         private StudentService $students,
         private StudentDashboardRepositoryInterface $dashboard,
         private NotificationService $notifications,
-        private DeviceSessionService $deviceSessions,
     ) {}
 
     /**
@@ -24,16 +23,15 @@ class StudentDashboardService
      *     assessments:array{total:int, average_score:float|null, latest_score:int|null},
      *     tournaments:array{participations_count:int, results_count:int, wins_count:int, draws_count:int, losses_count:int},
      *     notifications:array{unread_count:int},
-     *     devices:array{active_count:int},
      *     generated_at:string,
      * }
      */
     public function summary(User $user): array
     {
         $student = $this->students->profile($user);
-        $cacheKey = sprintf('student-dashboard:%s:%s', $user->tenant_id, $student->getKey());
+        $cacheKey = sprintf('student-dashboard:v2:%s:%s', $user->tenant_id, $student->getKey());
 
-        /** @var array{student_id:string, status:string, join_date:string|null, attendance:array{total:int, hadir:int, izin:int, sakit:int, alpa:int, attendance_rate:float}, assessments:array{total:int, average_score:float|null, latest_score:int|null}, tournaments:array{participations_count:int, results_count:int, wins_count:int, draws_count:int, losses_count:int}, notifications:array{unread_count:int}, devices:array{active_count:int}, generated_at:string} $summary */
+        /** @var array{student_id:string, status:string, join_date:string|null, attendance:array{total:int, hadir:int, izin:int, sakit:int, alpa:int, attendance_rate:float}, assessments:array{total:int, average_score:float|null, latest_score:int|null}, tournaments:array{participations_count:int, results_count:int, wins_count:int, draws_count:int, losses_count:int}, notifications:array{unread_count:int}, generated_at:string} $summary */
         $summary = Cache::remember($cacheKey, now()->addSeconds(30), function () use ($user, $student): array {
             return [
                 'student_id' => (string) $student->getKey(),
@@ -44,9 +42,6 @@ class StudentDashboardService
                 'tournaments' => $this->dashboard->tournamentSummary($user, $student),
                 'notifications' => [
                     'unread_count' => $this->notifications->unreadCount($user),
-                ],
-                'devices' => [
-                    'active_count' => $this->deviceSessions->listActive($user)->count(),
                 ],
                 'generated_at' => now()->toIso8601String(),
             ];

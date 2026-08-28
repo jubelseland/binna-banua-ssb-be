@@ -26,7 +26,7 @@ Announcement & Notification
 
 ### 1.1 Tidak ada akun orang tua
 
-Orang tua bukan actor login. Data orang tua berada di `student_guardians` sebagai informasi kontak. Akun siswa dapat dipakai dari beberapa device; setiap login membuat token/session terpisah dan tidak memerlukan metadata device.
+Orang tua bukan actor login. Data orang tua berada di `student_guardians` sebagai informasi kontak. Akun siswa dapat login dari beberapa device karena setiap login membuat token Sanctum biasa; tidak ada manajemen session atau metadata device.
 
 ### 1.2 Marketplace
 
@@ -98,7 +98,6 @@ Aturan:
 Service domain yang disarankan:
 
 - `AuthService`
-- `DeviceSessionService`
 - `PlayerPromotionService`
 - `SquadMembershipService`
 - `TrainingScheduleService`

@@ -32,9 +32,6 @@ script:post-response {
   if (res.status === 200 && res.body.data && res.body.data.token) {
     bru.setEnvVar("token", res.body.data.token);
   }
-  if (res.status === 200 && res.body.data && res.body.data.device_session) {
-    bru.setEnvVar("deviceSessionId", res.body.data.device_session.id);
-  }
 }
 
 tests {
@@ -46,6 +43,6 @@ tests {
     expect(res.body.data.roles).to.be.an("array");
     expect(res.body.data.permissions).to.be.an("array");
     expect(res.body.data.profiles).to.be.an("object");
-    expect(res.body.data.device_session).to.be.an("object");
+    expect(res.body.data).to.not.have.property("device_session");
   });
 }

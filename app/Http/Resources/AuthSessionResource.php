@@ -3,7 +3,6 @@
 namespace App\Http\Resources;
 
 use App\Identity\IdentityCatalog;
-use App\Models\DeviceSession;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -15,7 +14,6 @@ class AuthSessionResource extends JsonResource
 {
     public function __construct(
         User $resource,
-        private readonly ?DeviceSession $deviceSession = null,
         private readonly ?string $token = null,
     ) {
         parent::__construct($resource);
@@ -55,12 +53,6 @@ class AuthSessionResource extends JsonResource
                         : (new CoachResource($this->coach))->resolve())
                     : (new CoachProfileResource($this->coachProfile))->resolve(),
             ],
-            'device_session' => $this->deviceSession === null
-                ? null
-                : (new DeviceSessionResource(
-                    $this->deviceSession,
-                    (string) $this->deviceSession->token_id,
-                ))->resolve(),
         ];
 
         if ($this->token !== null) {

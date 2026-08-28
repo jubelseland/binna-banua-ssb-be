@@ -3,7 +3,6 @@
 use App\Models\Attendance;
 use App\Models\Batch;
 use App\Models\Coach;
-use App\Models\DeviceSession;
 use App\Models\Schedule;
 use App\Models\SkillAssessment;
 use App\Models\Student;
@@ -15,7 +14,7 @@ use App\Models\User;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 
-it('returns stable role profiles, permissions, menu, and current device from auth me', function (): void {
+it('returns stable role profiles, permissions, and menu from auth me', function (): void {
     $tenant = Tenant::factory()->create();
     $user = User::factory()->siswa()->create([
         'tenant_id' => $tenant->id,
@@ -35,7 +34,6 @@ it('returns stable role profiles, permissions, menu, and current device from aut
 
     $login->assertSuccessful()
         ->assertJsonPath('data.profiles.student.name', 'Siswa MOD-03')
-        ->assertJsonPath('data.device_session.is_current', true)
         ->assertJsonPath('data.menu.0.key', 'dashboard');
 
     $this->withToken($login->json('data.token'))
@@ -44,7 +42,6 @@ it('returns stable role profiles, permissions, menu, and current device from aut
         ->assertJsonPath('data.profiles.student.name', 'Siswa MOD-03')
         ->assertJsonPath('data.profiles.employee', null)
         ->assertJsonPath('data.profiles.coach', null)
-        ->assertJsonPath('data.device_session.is_current', true)
         ->assertJsonFragment(['key' => 'student.profile', 'permission' => 'student.profile.view']);
 });
 
@@ -126,8 +123,6 @@ it('returns the aggregated student dashboard summary', function (): void {
         'student_id' => $student->id,
         'result' => 'menang',
     ]);
-    DeviceSession::factory()->create(['user_id' => $user->id]);
-
     Sanctum::actingAs($user);
 
     $this->getJson('/api/v1/student/dashboard')
@@ -140,6 +135,5 @@ it('returns the aggregated student dashboard summary', function (): void {
         ->assertJsonPath('data.summary.assessments.average_score', 80)
         ->assertJsonPath('data.summary.tournaments.participations_count', 1)
         ->assertJsonPath('data.summary.tournaments.wins_count', 1)
-        ->assertJsonPath('data.summary.notifications.unread_count', 0)
-        ->assertJsonPath('data.summary.devices.active_count', 1);
+        ->assertJsonPath('data.summary.notifications.unread_count', 0);
 });

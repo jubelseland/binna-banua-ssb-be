@@ -27,12 +27,7 @@ Route::prefix('v1')->group(function (): void {
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::middleware(['tenant', 'api-access'])->group(function (): void {
             Route::post('/auth/logout', [AuthController::class, 'logout']);
-            Route::post('/auth/logout-all-devices', [AuthController::class, 'logoutAllDevices']);
             Route::get('/auth/me', [AuthController::class, 'me']);
-            Route::get('/auth/devices', [AuthController::class, 'devices']);
-            Route::delete('/auth/devices/{device}', [AuthController::class, 'revokeDevice']);
-            Route::post('/fcm-token', [AuthController::class, 'storeFcmToken']);
-            Route::delete('/fcm-token', [AuthController::class, 'destroyFcmToken']);
 
             Route::get('/student/me', [StudentProfileController::class, 'show']);
             Route::patch('/student/me', [StudentProfileController::class, 'update']);
