@@ -2,15 +2,20 @@
 
 namespace App\Providers;
 
+use App\Repositories\Contracts\AgeGroupRepositoryInterface;
 use App\Repositories\Contracts\AttendanceRepositoryInterface;
 use App\Repositories\Contracts\BatchRepositoryInterface;
 use App\Repositories\Contracts\CoachProfileRepositoryInterface;
 use App\Repositories\Contracts\CoachRepositoryInterface;
+use App\Repositories\Contracts\CoachSquadAssignmentRepositoryInterface;
 use App\Repositories\Contracts\EmployeeRepositoryInterface;
 use App\Repositories\Contracts\NotificationRepositoryInterface;
 use App\Repositories\Contracts\ParentStudentRepositoryInterface;
+use App\Repositories\Contracts\PromotionRepositoryInterface;
 use App\Repositories\Contracts\ScheduleRepositoryInterface;
 use App\Repositories\Contracts\SkillAssessmentRepositoryInterface;
+use App\Repositories\Contracts\SquadMembershipRepositoryInterface;
+use App\Repositories\Contracts\SquadRepositoryInterface;
 use App\Repositories\Contracts\StudentDashboardRepositoryInterface;
 use App\Repositories\Contracts\StudentGuardianRepositoryInterface;
 use App\Repositories\Contracts\StudentRepositoryInterface;
@@ -18,15 +23,20 @@ use App\Repositories\Contracts\TournamentParticipantRepositoryInterface;
 use App\Repositories\Contracts\TournamentRepositoryInterface;
 use App\Repositories\Contracts\TournamentResultRepositoryInterface;
 use App\Repositories\Contracts\UserRepositoryInterface;
+use App\Repositories\Eloquent\EloquentAgeGroupRepository;
 use App\Repositories\Eloquent\EloquentAttendanceRepository;
 use App\Repositories\Eloquent\EloquentBatchRepository;
 use App\Repositories\Eloquent\EloquentCoachProfileRepository;
 use App\Repositories\Eloquent\EloquentCoachRepository;
+use App\Repositories\Eloquent\EloquentCoachSquadAssignmentRepository;
 use App\Repositories\Eloquent\EloquentEmployeeRepository;
 use App\Repositories\Eloquent\EloquentNotificationRepository;
 use App\Repositories\Eloquent\EloquentParentStudentRepository;
+use App\Repositories\Eloquent\EloquentPromotionRepository;
 use App\Repositories\Eloquent\EloquentScheduleRepository;
 use App\Repositories\Eloquent\EloquentSkillAssessmentRepository;
+use App\Repositories\Eloquent\EloquentSquadMembershipRepository;
+use App\Repositories\Eloquent\EloquentSquadRepository;
 use App\Repositories\Eloquent\EloquentStudentDashboardRepository;
 use App\Repositories\Eloquent\EloquentStudentGuardianRepository;
 use App\Repositories\Eloquent\EloquentStudentRepository;
@@ -44,6 +54,11 @@ class RepositoryServiceProvider extends ServiceProvider
         $this->app->bind(CoachProfileRepositoryInterface::class, EloquentCoachProfileRepository::class);
         $this->app->bind(StudentGuardianRepositoryInterface::class, EloquentStudentGuardianRepository::class);
         $this->app->bind(StudentDashboardRepositoryInterface::class, EloquentStudentDashboardRepository::class);
+        $this->app->bind(AgeGroupRepositoryInterface::class, EloquentAgeGroupRepository::class);
+        $this->app->bind(SquadRepositoryInterface::class, EloquentSquadRepository::class);
+        $this->app->bind(SquadMembershipRepositoryInterface::class, EloquentSquadMembershipRepository::class);
+        $this->app->bind(CoachSquadAssignmentRepositoryInterface::class, EloquentCoachSquadAssignmentRepository::class);
+        $this->app->bind(PromotionRepositoryInterface::class, EloquentPromotionRepository::class);
 
         $this->app->bind(
             BatchRepositoryInterface::class,
