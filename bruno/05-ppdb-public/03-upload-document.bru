@@ -1,0 +1,39 @@
+meta {
+  name: Public Upload Registration Document
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/public/player-registrations/{{registrationNumber}}/documents
+  body: multipart-form
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  X-Registration-Token: {{registrationStatusToken}}
+}
+
+body:multipart-form {
+  document_type: birth_certificate
+  document: @./sample-birth-certificate.pdf
+}
+
+docs {
+  Ganti `sample-birth-certificate.pdf` dengan file PDF/JPG/PNG lokal sebelum menjalankan request.
+  Ukuran maksimum file adalah 5 MB.
+}
+
+script:post-response {
+  if (res.status === 201 && res.body.data) {
+    bru.setEnvVar("registrationDocumentId", res.body.data.id);
+  }
+}
+
+tests {
+  test("dokumen PPDB berhasil diunggah", function() {
+    expect(res.status).to.equal(201);
+    expect(res.body.data.verification_status).to.equal("pending");
+  });
+}

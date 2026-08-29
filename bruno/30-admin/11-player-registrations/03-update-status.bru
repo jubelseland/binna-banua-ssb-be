@@ -1,0 +1,31 @@
+meta {
+  name: Admin Update Registration Status
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{baseUrl}}{{apiBasePath}}/admin/player-registrations/{{registrationId}}/status
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{adminToken}}
+}
+
+body:json {
+  {
+    "status": "accepted",
+    "note": "Dokumen dan data pemain telah diverifikasi."
+  }
+}
+
+tests {
+  test("status pendaftaran berhasil diperbarui", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.data.status).to.equal("accepted");
+  });
+}

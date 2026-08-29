@@ -13,6 +13,13 @@ Panel admin utama menggunakan Filament Web. Request admin staff tetap disimpan s
 - `30-admin/09-fixtures/` — fixture CSV untuk request import siswa admin.
 - `environments/` — konfigurasi URL, credential lokal, token, dan ID data.
 
+## PPDB
+
+- Jalankan `05-ppdb-public/01-submit-registration` terlebih dahulu. Response menyimpan `registrationId`, `registrationNumber`, dan `registrationStatusToken`.
+- Gunakan `05-ppdb-public/02-check-status` atau `03-upload-document` dengan token status tersebut.
+- Untuk operasional staff, gunakan `30-admin/11-player-registrations/` setelah login admin staff.
+- Status `accepted` diperlukan sebelum `05-convert-to-student`; request convert membutuhkan `batchId` tenant yang sama.
+
 ## Urutan menjalankan request
 
 1. Pilih environment `local`.
