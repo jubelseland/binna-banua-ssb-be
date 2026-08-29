@@ -208,6 +208,29 @@ Tes: `tests/Feature/Mod06ScheduleApiTest.php`. Bruno: `bruno/10-student/05-sched
 - Sistem menyimpan sumber, pencatat, waktu, dan catatan.
 - Rekap tersedia untuk admin dan siswa.
 
+#### 4.6.1 Status implementasi absensi pemain (MOD-07-BE)
+
+**Selesai di backend API (2026-08-29).** Tanpa Filament Resource.
+
+Tabel baru: `student_attendance_entries`. Tabel lama `attendances` (FK `schedules`/`batches`) **tidak dihapus**.
+
+| Aturan | Perilaku |
+|---|---|
+| Siapa scan | Pelatih. QR = `student_id` (kartu, stiker, atau layar — bukan tiket sesi). |
+| Roster | Membership aktif di squad sesi. Bukan anggota → 422 `ATTENDANCE_NOT_ON_ROSTER`. |
+| Scan ulang | Unique `(training_session_id, student_id)` mengembalikan baris lama. Tidak ada tabel idempotency terpisah. |
+| Manual dobel | 409 `ATTENDANCE_ALREADY_RECORDED`. Koreksi lewat PATCH. |
+| Status | Pelatih pilih `hadir`/`terlambat`/`izin`/`sakit`/`alpa`. Server tidak hitung jam. |
+| Sesi `cancelled` | 422 `ATTENDANCE_SESSION_CANCELLED`. |
+| Sesi `completed` | Absen baru 422 `ATTENDANCE_SESSION_CLOSED`; PATCH koreksi tetap boleh. |
+| Buka sesi | Implisit; tidak ada endpoint open. |
+
+Permission: `student.attendance.view`, `coach.attendance.record`, `staff.attendance.view`, `staff.attendance.manage`.
+
+Tes: `tests/Feature/Mod07AttendanceApiTest.php`. Bruno: `bruno/10-student/06-attendance/`, `bruno/20-coach/09-player-attendance/`, `bruno/30-admin/13-attendance/`.
+
+**Belum:** Filament, absensi pegawai (selfie/GPS), migrasi data `attendances` lama.
+
 ### 4.7 Absensi Personel dan Pelatih
 
 Flow awal dibuat sederhana:

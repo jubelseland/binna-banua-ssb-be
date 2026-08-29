@@ -326,7 +326,9 @@ Perubahan terhadap template atau sesi. Bukan pengganti `training_sessions`; sesi
 | recorded_by | uuid | FK users |
 | notes | text | NULL |
 
-Unique: `training_session_id + student_id`.
+Unique: `training_session_id + student_id` (scan ulang mengembalikan baris yang sama; absen manual kedua ditolak).
+
+Sesi `cancelled` tidak menerima absen baru. `source` `barcode` = scan identitas siswa, `manual` = tap roster.
 
 ### 5.5 `employee_attendance_entries`
 

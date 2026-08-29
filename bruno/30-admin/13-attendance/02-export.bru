@@ -1,0 +1,32 @@
+meta {
+  name: Admin Attendance Export
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/admin/attendance/export
+  body: none
+  auth: none
+}
+
+params:query {
+  ~from: 2026-08-01
+  ~to: 2026-08-31
+  ~squad_id: {{squadId}}
+}
+
+headers {
+  Accept: text/csv
+  Authorization: Bearer {{adminToken}}
+}
+
+docs {
+  CSV absensi pemain (sesi `training_sessions`). Filter sama dengan summary.
+}
+
+tests {
+  test("export absensi admin berhasil", function() {
+    expect(res.status).to.equal(200);
+  });
+}

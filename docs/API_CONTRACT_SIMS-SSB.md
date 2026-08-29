@@ -238,6 +238,8 @@ Jadwal recurring disimpan sebagai template dan menghasilkan sesi aktual. Calenda
 
 Scan harus idempotent dan server memvalidasi bahwa siswa adalah anggota squad sesi tersebut.
 
+MOD-07: QR payload adalah `student_id` (pelatih yang scan; sesi di URL). Idempotensi scan = unique `(training_session_id, student_id)`, tanpa `idempotency_key` terpisah. Sesi `cancelled` menolak absen baru. Endpoint lama `POST /schedules/{id}/attendances/bulk` dan `GET /reports/attendance/export` tetap hidup; klien PWA baru memakai path di tabel ini. `GET /coach/training-sessions/today` terpisah dari `GET /coach/schedules/today`.
+
 ## 10. Absensi Personel dan Pelatih
 
 | Method | Endpoint | Role |
