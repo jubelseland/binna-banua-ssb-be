@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AdminCoachSquadAssignmentController;
+use App\Http\Controllers\Api\V1\AdminPlayerRegistrationController;
 use App\Http\Controllers\Api\V1\AdminPromotionController;
 use App\Http\Controllers\Api\V1\AdminSquadMembershipController;
 use App\Http\Controllers\Api\V1\AdminStudentController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\Api\V1\CoachProfileController;
 use App\Http\Controllers\Api\V1\EmployeeController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\ParentStudentController;
+use App\Http\Controllers\Api\V1\PublicPlayerRegistrationController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\SkillAssessmentController;
@@ -28,6 +30,12 @@ Route::prefix('v1')->group(function (): void {
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:api-login');
     Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:api-login');
     Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
+
+    Route::middleware('throttle:ppdb-public')->prefix('public/player-registrations')->group(function (): void {
+        Route::post('/', [PublicPlayerRegistrationController::class, 'store']);
+        Route::get('/{registration}/status', [PublicPlayerRegistrationController::class, 'status']);
+        Route::post('/{registration}/documents', [PublicPlayerRegistrationController::class, 'upload']);
+    });
 
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::middleware(['tenant', 'api-access'])->group(function (): void {
@@ -71,6 +79,12 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/student-guardians', [StudentGuardianController::class, 'store']);
             Route::patch('/student-guardians/{guardian}', [StudentGuardianController::class, 'adminUpdate']);
             Route::delete('/student-guardians/{guardian}', [StudentGuardianController::class, 'destroy']);
+
+            Route::get('/player-registrations', [AdminPlayerRegistrationController::class, 'index']);
+            Route::get('/player-registrations/{registration}', [AdminPlayerRegistrationController::class, 'show']);
+            Route::patch('/player-registrations/{registration}/status', [AdminPlayerRegistrationController::class, 'updateStatus']);
+            Route::patch('/player-registrations/{registration}/documents/{document}', [AdminPlayerRegistrationController::class, 'verifyDocument']);
+            Route::post('/player-registrations/{registration}/convert', [AdminPlayerRegistrationController::class, 'convert']);
 
             Route::get('/promotions/preview', [AdminPromotionController::class, 'preview']);
             Route::post('/promotions', [AdminPromotionController::class, 'store']);

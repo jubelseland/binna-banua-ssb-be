@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Student extends Model
@@ -101,6 +102,12 @@ class Student extends Model
     public function guardians(): HasMany
     {
         return $this->hasMany(StudentGuardian::class);
+    }
+
+    /** @return HasOne<PlayerRegistration, $this> */
+    public function playerRegistration(): HasOne
+    {
+        return $this->hasOne(PlayerRegistration::class);
     }
 
     /** @return HasMany<StudentSquadMembership, $this> */

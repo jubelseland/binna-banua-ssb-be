@@ -147,6 +147,12 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
         return $this->hasMany(ParentStudent::class, 'user_id');
     }
 
+    /** @return HasMany<StudentActivationToken, $this> */
+    public function studentActivationTokens(): HasMany
+    {
+        return $this->hasMany(StudentActivationToken::class);
+    }
+
     /** @return BelongsToMany<Student, $this> */
     public function children(): BelongsToMany
     {
