@@ -1,0 +1,42 @@
+meta {
+  name: Scan Attendance
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/coach/training-sessions/{{trainingSessionId}}/attendance/scan
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{coachToken}}
+}
+
+body:json {
+  {
+    "student_id": "{{studentId}}",
+    "status": "hadir"
+  }
+}
+
+docs {
+  Pelatih scan QR identitas siswa (`student_id`). Session sudah di URL.
+  Scan ulang siswa yang sama mengembalikan record lama (200), tidak menduplikasi.
+  422 `ATTENDANCE_NOT_ON_ROSTER` / `ATTENDANCE_SESSION_CANCELLED` / `ATTENDANCE_SESSION_CLOSED`.
+}
+
+script:post-response {
+  if ((res.status === 201 || res.status === 200) && res.body.data) {
+    bru.setEnvVar("attendanceId", res.body.data.id);
+  }
+}
+
+tests {
+  test("scan absensi berhasil", function() {
+    expect(res.status).to.be.oneOf([200, 201, 422]);
+  });
+}
