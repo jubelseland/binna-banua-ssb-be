@@ -13,6 +13,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property Carbon $session_date
+ * @property int|null $roster_count
+ * @property int|null $recorded_count
  */
 class TrainingSession extends Model
 {
@@ -85,6 +87,12 @@ class TrainingSession extends Model
     public function exceptions(): HasMany
     {
         return $this->hasMany(ScheduleException::class);
+    }
+
+    /** @return HasMany<StudentAttendanceEntry, $this> */
+    public function attendanceEntries(): HasMany
+    {
+        return $this->hasMany(StudentAttendanceEntry::class);
     }
 
     /**

@@ -1,0 +1,43 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Models\StudentAttendanceEntry;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/** @mixin StudentAttendanceEntry */
+class StudentAttendanceEntryResource extends JsonResource
+{
+    use FormatsResourceDate;
+
+    /** @return array<string, mixed> */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => (string) $this->id,
+            'tenant_id' => (string) $this->tenant_id,
+            'training_session_id' => (string) $this->training_session_id,
+            'student_id' => (string) $this->student_id,
+            'status' => $this->status,
+            'source' => $this->source,
+            'checked_at' => $this->checked_at?->toIso8601String(),
+            'recorded_by' => (string) $this->recorded_by,
+            'notes' => $this->notes,
+            'student' => $this->when($this->relationLoaded('student'), function (): ?array {
+                $student = $this->student;
+
+                if ($student === null) {
+                    return null;
+                }
+
+                return [
+                    'id' => (string) $student->id,
+                    'name' => $student->name,
+                    'player_number' => $student->player_number,
+                ];
+            }),
+            'training_session' => TrainingSessionResource::make($this->whenLoaded('trainingSession')),
+        ];
+    }
+}
