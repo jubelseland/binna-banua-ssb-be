@@ -12,7 +12,9 @@ use App\Models\Student;
 use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\TrainingPeriod;
+use App\Models\TrainingScheduleTemplate;
 use App\Models\User;
+use App\Services\TrainingSessionGenerator;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 
@@ -41,6 +43,7 @@ class SquadSeeder extends Seeder
 
         $this->seedMemberships($tenant, $ageGroups, $squads);
         $this->seedCoachAssignments($tenant, $squads);
+        $this->seedWeeklyTemplates($tenant, $period, $squads);
 
         $this->command->info('Squad structure and memberships created.');
     }
@@ -221,5 +224,40 @@ class SquadSeeder extends Seeder
                 );
             })
             ->values();
+    }
+
+    /**
+     * @param  Collection<string, Squad>  $squads
+     */
+    private function seedWeeklyTemplates(Tenant $tenant, TrainingPeriod $period, Collection $squads): void
+    {
+        $coachProfiles = $this->coachProfilesFor($tenant);
+
+        if ($coachProfiles->isEmpty()) {
+            return;
+        }
+
+        $squads->values()->each(function (Squad $squad, int $index) use ($tenant, $period, $coachProfiles): void {
+            TrainingScheduleTemplate::query()->withoutGlobalScopes()->firstOrCreate(
+                [
+                    'tenant_id' => $tenant->id,
+                    'squad_id' => $squad->id,
+                    'day_of_week' => 1,
+                ],
+                [
+                    'training_period_id' => $period->id,
+                    'coach_profile_id' => $coachProfiles[$index % $coachProfiles->count()]->id,
+                    'start_time' => '16:00:00',
+                    'end_time' => '18:00:00',
+                    'location' => 'Lapangan Utama',
+                    'starts_on' => $period->start_date?->toDateString() ?? now()->startOfYear()->toDateString(),
+                    'ends_on' => $period->end_date?->toDateString(),
+                    'is_active' => true,
+                ],
+            );
+        });
+
+        app(TrainingSessionGenerator::class)->generateForTenant((string) $tenant->id);
+        $this->command->info('Template jadwal Senin 16:00–18:00 dan sesi 14 hari ke depan dibuat.');
     }
 }

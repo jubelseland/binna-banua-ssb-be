@@ -272,11 +272,45 @@ Sesi nyata yang dapat diabsen.
 | status | varchar(20) | scheduled/cancelled/completed |
 | notes | text | NULL |
 
-### 5.3 `calendar_events` dan `schedule_exceptions`
+Unique: `(schedule_template_id, session_date)` agar generate idempotent. Sesi tambahan (`extra_session`) punya `schedule_template_id` NULL.
 
-Mendukung libur, event, pembatalan, penambahan sesi, penggantian pelatih, dan perubahan lokasi.
+### 5.3 `calendar_events`
 
-`calendar_events` menyimpan event umum. `schedule_exceptions` menyimpan perubahan terhadap template atau sesi tertentu.
+Event umum dan libur. `squad_id` NULL berlaku untuk seluruh tenant.
+
+| Kolom | Tipe | Constraint |
+|---|---|---|
+| id | uuid | PK |
+| tenant_id | uuid | FK |
+| squad_id | uuid | FK, NULL |
+| type | varchar(20) | holiday/event |
+| title | varchar(150) | NOT NULL |
+| starts_on | date | NOT NULL |
+| ends_on | date | NOT NULL |
+| affects_training | boolean | DEFAULT false |
+| notes | text | NULL |
+
+Bila `affects_training = true`, generator tidak membuat sesi pada tanggal itu dan sesi `scheduled` yang sudah ada dibatalkan.
+
+### 5.3b `schedule_exceptions`
+
+Perubahan terhadap template atau sesi. Bukan pengganti `training_sessions`; sesi tetap sumber kebenaran untuk absensi.
+
+| Kolom | Tipe | Constraint |
+|---|---|---|
+| id | uuid | PK |
+| tenant_id | uuid | FK |
+| schedule_template_id | uuid | FK, NULL |
+| training_session_id | uuid | FK, NULL |
+| squad_id | uuid | FK, NULL |
+| coach_profile_id | uuid | FK, NULL |
+| type | varchar(30) | cancel/reschedule/relocate/substitute_coach/extra_session |
+| applies_on | date | NOT NULL |
+| start_time | time | NULL |
+| end_time | time | NULL |
+| location | varchar(150) | NULL |
+| status | varchar(20) | pending/applied |
+| notes | text | NULL |
 
 ### 5.4 `student_attendance_entries`
 

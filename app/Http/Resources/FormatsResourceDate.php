@@ -18,4 +18,19 @@ trait FormatsResourceDate
 
         return (string) $date;
     }
+
+    protected function formatTime(mixed $time): ?string
+    {
+        if ($time === null) {
+            return null;
+        }
+
+        if ($time instanceof DateTimeInterface) {
+            return $time->format('H:i');
+        }
+
+        $value = substr((string) $time, 0, 5);
+
+        return $value !== '' ? $value : null;
+    }
 }

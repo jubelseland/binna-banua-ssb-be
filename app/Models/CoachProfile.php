@@ -57,4 +57,16 @@ class CoachProfile extends Model
     {
         return $this->hasMany(CoachSquadAssignment::class);
     }
+
+    /** @return HasMany<TrainingScheduleTemplate, $this> */
+    public function scheduleTemplates(): HasMany
+    {
+        return $this->hasMany(TrainingScheduleTemplate::class);
+    }
+
+    /** @return HasMany<TrainingSession, $this> */
+    public function trainingSessions(): HasMany
+    {
+        return $this->hasMany(TrainingSession::class);
+    }
 }

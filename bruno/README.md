@@ -1,15 +1,15 @@
 # Koleksi API SIMS-SSB
 
-Koleksi ini disusun berdasarkan halaman yang memakai API PWA: student dan coach.
-Panel admin utama menggunakan Filament Web. Request admin staff tetap disimpan sementara di `30-admin/` untuk audit berikutnya.
+Fokus fase ini adalah **backend API** (PWA siswa/pelatih + staff via Sanctum), bukan Filament operasional lapangan.
+Request di `30-admin/` adalah kontrak API yang dipakai klien/Bruno; panel Filament SSB untuk modul squad/jadwal/PPDB belum dibangun.
 
 ## Struktur
 
 - `00-auth/` — login student/coach, user aktif, logout, dan reset password.
-- `10-student/` — dashboard, profil, kontak wali, dan riwayat squad siswa.
-- `20-coach/` — profil coach, daftar siswa, jadwal, absensi, penilaian, turnamen, dan laporan.
-- `30-admin/` — modul admin yang tetap dipertahankan sementara untuk direview kemudian, termasuk membership squad, penugasan pelatih, dan promosi.
-- `90-shared/` — notifikasi dan read API kelompok usia/squad yang dapat dipakai staff maupun coach.
+- `10-student/` — dashboard, profil, kontak wali, riwayat squad, dan jadwal latihan (`05-schedules/`, sesi aktual dari template).
+- `20-coach/` — profil coach, daftar siswa, jadwal lama (`03-schedules/` = tabel `schedules`/`batches`), jadwal baru (`08-training-schedules/` = `training_sessions`), absensi, penilaian, turnamen, dan laporan.
+- `30-admin/` — modul admin termasuk membership squad, promosi, PPDB, dan template/exception jadwal (`12-schedules/`).
+- `90-shared/` — notifikasi, read API kelompok usia/squad, detail sesi latihan, dan kalender.
 - `30-admin/09-fixtures/` — fixture CSV untuk request import siswa admin.
 - `environments/` — konfigurasi URL, credential lokal, token, dan ID data.
 
@@ -19,6 +19,22 @@ Panel admin utama menggunakan Filament Web. Request admin staff tetap disimpan s
 - Gunakan `05-ppdb-public/02-check-status` atau `03-upload-document` dengan token status tersebut.
 - Untuk operasional staff, gunakan `30-admin/11-player-registrations/` setelah login admin staff.
 - Status `accepted` diperlukan sebelum `05-convert-to-student`; request convert membutuhkan `batchId` tenant yang sama.
+
+## Jadwal latihan (MOD-06)
+
+Dua dunia jadwal: `20-coach/03-schedules/` memakai tabel lama `schedules`/`batches`. PWA baru memakai `training_sessions` di folder di bawah.
+
+Urutan Bruno:
+
+1. Login `00-auth/03-login-admin-staff`.
+2. Pastikan `squadId` dan `coachProfileId` terisi (seeder `SquadSeeder` atau `90-shared/squads/`).
+3. `30-admin/12-schedules/01-list-templates` atau `02-create-template` (create mengisi `scheduleTemplateId` dan generate 14 hari).
+4. `04-list-staff-schedules` — salin `trainingSessionId` dari `data.data[0].id`.
+5. Exception/libur: extra, cancel, reschedule, relocate, substitute, holiday.
+6. Login siswa/pelatih, lalu `10-student/05-schedules/` atau `20-coach/08-training-schedules/` (today / day / week).
+7. Detail sesi: `90-shared/training-schedules/01-show-session`.
+
+Job harian `training-sessions:generate --days=14` tidak perlu dijalankan manual setelah create template. Generate ulang tidak menduplikasi (unique template+tanggal).
 
 ## Urutan menjalankan request
 
@@ -31,8 +47,7 @@ Panel admin utama menggunakan Filament Web. Request admin staff tetap disimpan s
 ## Catatan
 
 - Semua endpoint memakai base path `/api/v1`.
-- Request student memakai `studentToken`; request coach memakai `coachToken`.
-- Request admin belum dihapus; modulnya dipisahkan di `30-admin/` agar audit berikutnya mudah dilakukan.
+- Request student memakai `studentToken`; request coach memakai `coachToken`; request `30-admin/` memakai `adminToken`.
 - Request di koleksi ini adalah contoh/test client, bukan implementasi route Laravel.
 - `30-admin/10-squads/06-run-promotion` wajib mengirim `idempotency_key`. Key yang sama tidak akan mempromosikan dua kali, jadi ganti `promotionIdempotencyKey` untuk menjalankan promosi periode berikutnya.
 - Jangan menyimpan token atau password produksi di `environments/local.bru`.

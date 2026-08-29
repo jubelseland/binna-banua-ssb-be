@@ -176,6 +176,29 @@ Sistem juga menangani sesi latihan aktual, libur, pembatalan, jadwal tambahan, p
 
 Bell schedule sekolah tidak digunakan. Jika dibutuhkan, istilah yang digunakan adalah `training slots` atau `slot waktu latihan`.
 
+#### 4.5.1 Status implementasi jadwal (MOD-06-BE)
+
+**Selesai di backend API (2026-08-29).** Tanpa Filament Resource.
+
+Tabel baru: `training_schedule_templates`, `training_sessions`, `calendar_events`, `schedule_exceptions`. Tabel lama `schedules`/`attendances` (FK `batches`) **tidak dihapus** dan tetap dipakai Filament dashboard + `GET/POST /schedules`.
+
+Logic:
+
+| Aturan | Perilaku |
+|---|---|
+| Template → sesi | Pola mingguan (`day_of_week` 1–7 ISO). Create/update template generate 14 hari ke depan. Job `training-sessions:generate` harian 00:05, idempotent (unique template+tanggal). |
+| Libur | `calendar_events.affects_training` melewati generate dan membatalkan sesi `scheduled` di rentang tanggal. |
+| Exception | Satu endpoint, `type`: `cancel`, `reschedule`, `relocate`, `substitute_coach`, `extra_session`. |
+| Konflik | 409 `SCHEDULE_SQUAD_OVERLAP` / `SCHEDULE_COACH_OVERLAP`. Tidak validasi overlap lokasi. |
+| Event | Perubahan via exception/libur menulis notifikasi in-app. Generate rutin **tidak** spam notifikasi. FCM tidak dikirim. |
+| Copy periode | Tidak masuk MOD-06. |
+
+Permission: `staff.schedule.view`, `staff.schedule.manage`.
+
+Tes: `tests/Feature/Mod06ScheduleApiTest.php`. Bruno: `bruno/10-student/05-schedules/`, `bruno/20-coach/08-training-schedules/`, `bruno/30-admin/12-schedules/`, `bruno/90-shared/training-schedules/`.
+
+**Belum:** Filament, copy jadwal ke periode baru, migrasi data `schedules` lama, absensi pemain (MOD-07).
+
 ### 4.6 Absensi Pemain
 
 - Pelatih membuka sesi latihan.

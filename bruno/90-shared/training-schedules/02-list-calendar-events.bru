@@ -1,0 +1,33 @@
+meta {
+  name: List Calendar Events
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/calendar-events
+  body: none
+  auth: none
+}
+
+params:query {
+  from: 2026-08-01
+  to: 2026-08-31
+  ~squad_id: {{squadId}}
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}
+
+docs {
+  Event kalender tenant pada rentang tanggal. Libur dengan `affects_training=true` membuat generator melewati tanggal itu dan membatalkan sesi `scheduled` yang sudah ada.
+}
+
+tests {
+  test("event kalender berhasil diambil", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.data).to.be.an("array");
+  });
+}

@@ -1,0 +1,30 @@
+meta {
+  name: Student Schedules Today
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/student/schedules/today
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{studentToken}}
+}
+
+docs {
+  Sesi latihan hari ini (timezone tenant, default Asia/Makassar) milik squad tempat siswa membership aktif.
+  `data.sessions` adalah sesi aktual, bukan template. `data.calendar_events` berisi libur/event di tanggal yang sama.
+  Endpoint lama `GET /schedules` (batch) bukan ini; jangan dicampur.
+}
+
+tests {
+  test("jadwal hari ini siswa berhasil diambil", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.data.sessions).to.be.an("array");
+    expect(res.body.data.calendar_events).to.be.an("array");
+  });
+}

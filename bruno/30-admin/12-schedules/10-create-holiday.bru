@@ -1,0 +1,46 @@
+meta {
+  name: Create Holiday
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/admin/calendar-events
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{adminToken}}
+}
+
+body:json {
+  {
+    "type": "holiday",
+    "title": "Libur Nasional",
+    "starts_on": "2026-08-17",
+    "ends_on": "2026-08-17",
+    "affects_training": true
+  }
+}
+
+docs {
+  `affects_training=true` (default untuk type `holiday`): generator melewati tanggal itu; sesi `scheduled` yang sudah ada di-cancel.
+  `squad_id` kosong = seluruh tenant. Isi `squad_id` untuk libur satu squad.
+  Endpoint ini tambahan di luar daftar GET contract §8, supaya libur bisa diuji dari Bruno.
+}
+
+script:post-response {
+  if (res.status === 201 && res.body.data) {
+    bru.setEnvVar("calendarEventId", res.body.data.id);
+  }
+}
+
+tests {
+  test("libur kalender berhasil dibuat", function() {
+    expect(res.status).to.equal(201);
+    expect(res.body.data.affects_training).to.equal(true);
+  });
+}

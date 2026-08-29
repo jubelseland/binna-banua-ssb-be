@@ -1,0 +1,35 @@
+meta {
+  name: Student Schedules Week
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/student/schedules/week
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{studentToken}}
+}
+
+docs {
+  Rentang Senin–Minggu (ISO) pada minggu berjalan, timezone tenant.
+  meta.from dan meta.to adalah batas tanggal yang dipakai.
+}
+
+script:post-response {
+  if (res.status === 200 && res.body.data && res.body.data.sessions && res.body.data.sessions.length > 0) {
+    bru.setEnvVar("trainingSessionId", res.body.data.sessions[0].id);
+  }
+}
+
+tests {
+  test("jadwal mingguan siswa berhasil diambil", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.meta.from).to.be.a("string");
+    expect(res.body.meta.to).to.be.a("string");
+  });
+}
