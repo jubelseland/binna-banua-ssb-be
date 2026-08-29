@@ -116,6 +116,12 @@ class Student extends Model
         return $this->hasMany(StudentSquadMembership::class);
     }
 
+    /** @return HasMany<StudentAttendanceEntry, $this> */
+    public function attendanceEntries(): HasMany
+    {
+        return $this->hasMany(StudentAttendanceEntry::class);
+    }
+
     /** @return BelongsToMany<User, $this> */
     public function parents(): BelongsToMany
     {

@@ -23,6 +23,11 @@ interface SquadMembershipRepositoryInterface
     /** @return Collection<int, StudentSquadMembership> */
     public function activeForStudentIds(string $tenantId): Collection;
 
+    /** @return Collection<int, StudentSquadMembership> */
+    public function activeForSquad(string $squadId): Collection;
+
+    public function studentIsActiveOnSquad(string $studentId, string $squadId): bool;
+
     /** @param array<string, mixed> $attributes */
     public function create(array $attributes): StudentSquadMembership;
 

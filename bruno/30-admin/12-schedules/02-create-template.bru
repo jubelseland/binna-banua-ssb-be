@@ -1,0 +1,51 @@
+meta {
+  name: Create Schedule Template
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/admin/schedule-templates
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{adminToken}}
+}
+
+body:json {
+  {
+    "squad_id": "{{squadId}}",
+    "coach_profile_id": "{{coachProfileId}}",
+    "day_of_week": 3,
+    "start_time": "16:00",
+    "end_time": "18:00",
+    "location": "Lapangan Utama",
+    "starts_on": "2026-01-01",
+    "ends_on": "2026-12-31",
+    "is_active": true
+  }
+}
+
+docs {
+  Membuat pola mingguan lalu **langsung generate sesi 14 hari ke depan**.
+  `day_of_week`: 1 Senin … 7 Minggu. Jam memakai `HH:mm`.
+  Konflik: 409 `SCHEDULE_SQUAD_OVERLAP` atau `SCHEDULE_COACH_OVERLAP`.
+  Job harian `training-sessions:generate` mengisi jendela yang sama tanpa menduplikasi (unique template+tanggal).
+}
+
+script:post-response {
+  if (res.status === 201 && res.body.data) {
+    bru.setEnvVar("scheduleTemplateId", res.body.data.id);
+  }
+}
+
+tests {
+  test("template jadwal berhasil dibuat", function() {
+    expect(res.status).to.equal(201);
+    expect(res.body.data.day_of_week).to.equal(3);
+  });
+}

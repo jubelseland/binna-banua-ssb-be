@@ -54,4 +54,10 @@ class TrainingPeriod extends Model
     {
         return $this->hasMany(Squad::class);
     }
+
+    /** @return HasMany<TrainingScheduleTemplate, $this> */
+    public function scheduleTemplates(): HasMany
+    {
+        return $this->hasMany(TrainingScheduleTemplate::class);
+    }
 }

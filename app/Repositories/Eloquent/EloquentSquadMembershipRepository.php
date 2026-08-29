@@ -35,6 +35,28 @@ class EloquentSquadMembershipRepository implements SquadMembershipRepositoryInte
         return $query->orderBy($column, $direction)->paginate($perPage)->withQueryString();
     }
 
+    /** @return Collection<int, StudentSquadMembership> */
+    public function activeForSquad(string $squadId): Collection
+    {
+        return StudentSquadMembership::query()
+            ->withoutGlobalScopes()
+            ->where('squad_id', $squadId)
+            ->active()
+            ->with('student')
+            ->orderBy('starts_at')
+            ->get();
+    }
+
+    public function studentIsActiveOnSquad(string $studentId, string $squadId): bool
+    {
+        return StudentSquadMembership::query()
+            ->withoutGlobalScopes()
+            ->where('student_id', $studentId)
+            ->where('squad_id', $squadId)
+            ->active()
+            ->exists();
+    }
+
     public function findByTenant(User $user, string $id): ?StudentSquadMembership
     {
         return StudentSquadMembership::query()

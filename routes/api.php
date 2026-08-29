@@ -1,15 +1,21 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AdminAttendanceController;
 use App\Http\Controllers\Api\V1\AdminCoachSquadAssignmentController;
 use App\Http\Controllers\Api\V1\AdminPlayerRegistrationController;
 use App\Http\Controllers\Api\V1\AdminPromotionController;
+use App\Http\Controllers\Api\V1\AdminScheduleExceptionController;
+use App\Http\Controllers\Api\V1\AdminScheduleTemplateController;
 use App\Http\Controllers\Api\V1\AdminSquadMembershipController;
 use App\Http\Controllers\Api\V1\AdminStudentController;
 use App\Http\Controllers\Api\V1\AgeGroupController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BatchController;
+use App\Http\Controllers\Api\V1\CalendarEventController;
 use App\Http\Controllers\Api\V1\CoachController;
+use App\Http\Controllers\Api\V1\CoachPlayerAttendanceController;
 use App\Http\Controllers\Api\V1\CoachProfileController;
+use App\Http\Controllers\Api\V1\CoachScheduleController;
 use App\Http\Controllers\Api\V1\EmployeeController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\ParentStudentController;
@@ -18,11 +24,15 @@ use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\SkillAssessmentController;
 use App\Http\Controllers\Api\V1\SquadController;
+use App\Http\Controllers\Api\V1\StaffScheduleController;
+use App\Http\Controllers\Api\V1\StudentAttendanceController;
 use App\Http\Controllers\Api\V1\StudentController;
 use App\Http\Controllers\Api\V1\StudentGuardianController;
 use App\Http\Controllers\Api\V1\StudentImportController;
 use App\Http\Controllers\Api\V1\StudentProfileController;
+use App\Http\Controllers\Api\V1\StudentScheduleController;
 use App\Http\Controllers\Api\V1\TournamentController;
+use App\Http\Controllers\Api\V1\TrainingSessionController;
 use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -56,6 +66,22 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/squads/{squad}', [SquadController::class, 'show']);
             Route::get('/squads/{squad}/players', [SquadController::class, 'players']);
             Route::get('/student/squads', [SquadController::class, 'studentSquads']);
+            Route::get('/student/schedules/today', [StudentScheduleController::class, 'today']);
+            Route::get('/student/schedules/day', [StudentScheduleController::class, 'day']);
+            Route::get('/student/schedules/week', [StudentScheduleController::class, 'week']);
+            Route::get('/student/attendance/summary', [StudentAttendanceController::class, 'summary']);
+            Route::get('/student/attendance/history', [StudentAttendanceController::class, 'history']);
+            Route::get('/coach/schedules/today', [CoachScheduleController::class, 'today']);
+            Route::get('/coach/schedules/day', [CoachScheduleController::class, 'day']);
+            Route::get('/coach/schedules/week', [CoachScheduleController::class, 'week']);
+            Route::get('/coach/training-sessions/today', [CoachPlayerAttendanceController::class, 'today']);
+            Route::get('/coach/training-sessions/{session}/roster', [CoachPlayerAttendanceController::class, 'roster']);
+            Route::post('/coach/training-sessions/{session}/attendance/manual', [CoachPlayerAttendanceController::class, 'manual']);
+            Route::post('/coach/training-sessions/{session}/attendance/scan', [CoachPlayerAttendanceController::class, 'scan']);
+            Route::patch('/coach/attendance/{attendance}', [CoachPlayerAttendanceController::class, 'update']);
+            Route::get('/staff/schedules', [StaffScheduleController::class, 'index']);
+            Route::get('/training-sessions/{session}', [TrainingSessionController::class, 'show']);
+            Route::get('/calendar-events', [CalendarEventController::class, 'index']);
         });
 
         Route::middleware(['tenant', 'api-access'])->prefix('admin')->group(function (): void {
@@ -92,6 +118,16 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/squad-memberships', [AdminSquadMembershipController::class, 'store']);
             Route::patch('/squad-memberships/{membership}', [AdminSquadMembershipController::class, 'update']);
             Route::post('/coach-squad-assignments', [AdminCoachSquadAssignmentController::class, 'store']);
+            Route::get('/schedule-templates', [AdminScheduleTemplateController::class, 'index']);
+            Route::post('/schedule-templates', [AdminScheduleTemplateController::class, 'store']);
+            Route::patch('/schedule-templates/{template}', [AdminScheduleTemplateController::class, 'update']);
+            Route::get('/schedule-exceptions', [AdminScheduleExceptionController::class, 'index']);
+            Route::post('/schedule-exceptions', [AdminScheduleExceptionController::class, 'store']);
+            Route::patch('/schedule-exceptions/{exception}', [AdminScheduleExceptionController::class, 'update']);
+            Route::post('/calendar-events', [CalendarEventController::class, 'store']);
+            Route::patch('/calendar-events/{event}', [CalendarEventController::class, 'update']);
+            Route::get('/attendance/summary', [AdminAttendanceController::class, 'summary']);
+            Route::get('/attendance/export', [AdminAttendanceController::class, 'export']);
         });
 
         Route::get('/students', [StudentController::class, 'index']);

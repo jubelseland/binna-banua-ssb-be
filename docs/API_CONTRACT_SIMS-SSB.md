@@ -209,12 +209,18 @@ Promosi menghasilkan preview dan membership baru; histori lama tidak ditimpa.
 | GET | `/staff/schedules` | Staff berpermission |
 | GET | `/training-sessions/{session}` | User terkait |
 | GET | `/calendar-events` | User terkait |
+| GET | `/admin/schedule-templates` | Admin/permission |
 | POST | `/admin/schedule-templates` | Admin/permission |
 | PATCH | `/admin/schedule-templates/{template}` | Admin/permission |
+| GET | `/admin/schedule-exceptions` | Admin/permission |
 | POST | `/admin/schedule-exceptions` | Admin/permission |
 | PATCH | `/admin/schedule-exceptions/{exception}` | Admin/permission |
+| POST | `/admin/calendar-events` | Admin/permission |
+| PATCH | `/admin/calendar-events/{event}` | Admin/permission |
 
 Jadwal recurring disimpan sebagai template dan menghasilkan sesi aktual. Calendar event serta exception harus ikut diproses pada response jadwal.
+
+`GET /admin/schedule-templates` dan `POST/PATCH /admin/calendar-events` ditambahkan di MOD-06 agar staff bisa membuat libur dan Bruno bisa mengisi ID tanpa tinker. Endpoint lama `GET/POST /schedules` (tabel `schedules`/`batches`) tetap hidup; klien PWA baru harus memakai path di tabel ini.
 
 ## 9. Absensi Pemain
 
@@ -231,6 +237,8 @@ Jadwal recurring disimpan sebagai template dan menghasilkan sesi aktual. Calenda
 | GET | `/admin/attendance/export` | Admin/staff |
 
 Scan harus idempotent dan server memvalidasi bahwa siswa adalah anggota squad sesi tersebut.
+
+MOD-07: QR payload adalah `student_id` (pelatih yang scan; sesi di URL). Idempotensi scan = unique `(training_session_id, student_id)`, tanpa `idempotency_key` terpisah. Sesi `cancelled` menolak absen baru. Endpoint lama `POST /schedules/{id}/attendances/bulk` dan `GET /reports/attendance/export` tetap hidup; klien PWA baru memakai path di tabel ini. `GET /coach/training-sessions/today` terpisah dari `GET /coach/schedules/today`.
 
 ## 10. Absensi Personel dan Pelatih
 

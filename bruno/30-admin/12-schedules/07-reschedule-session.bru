@@ -1,0 +1,37 @@
+meta {
+  name: Reschedule Session
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/admin/schedule-exceptions
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{adminToken}}
+}
+
+body:json {
+  {
+    "type": "reschedule",
+    "training_session_id": "{{trainingSessionId}}",
+    "applies_on": "2026-08-31",
+    "start_time": "17:00",
+    "end_time": "19:00"
+  }
+}
+
+docs {
+  Mengubah jam sesi yang sudah ada. 409 `SCHEDULE_SQUAD_OVERLAP` / `SCHEDULE_COACH_OVERLAP` bila bentrok.
+}
+
+tests {
+  test("perubahan jam diproses", function() {
+    expect(res.status).to.be.oneOf([201, 404, 409]);
+  });
+}

@@ -1,0 +1,24 @@
+meta {
+  name: Coach Schedules Day
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/coach/schedules/day
+  body: none
+  auth: none
+}
+
+params:query {
+  date: 2026-08-31
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{coachToken}}
+}
+
+docs {
+  Satu hari. Query `date` opsional; default hari ini di timezone tenant.
+}
