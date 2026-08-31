@@ -6,33 +6,13 @@ use App\Models\CalendarEvent;
 use App\Models\Tenant;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-/**
- * @extends Factory<CalendarEvent>
- */
+/** @extends Factory<CalendarEvent> */
 class CalendarEventFactory extends Factory
 {
-    /** @return array<string, mixed> */
+    protected $model = CalendarEvent::class;
+
     public function definition(): array
     {
-        $start = now()->toDateString();
-
-        return [
-            'tenant_id' => Tenant::factory(),
-            'squad_id' => null,
-            'type' => CalendarEvent::TYPE_EVENT,
-            'title' => fake()->sentence(3),
-            'starts_on' => $start,
-            'ends_on' => $start,
-            'affects_training' => false,
-        ];
-    }
-
-    public function holiday(): static
-    {
-        return $this->state(fn (): array => [
-            'type' => CalendarEvent::TYPE_HOLIDAY,
-            'title' => 'Libur Latihan',
-            'affects_training' => true,
-        ]);
+        return ['tenant_id' => Tenant::factory(), 'title' => fake()->sentence(3), 'type' => 'holiday', 'start_date' => now()->addWeek()->toDateString(), 'end_date' => now()->addWeek()->toDateString(), 'affects_training' => true, 'notes' => null];
     }
 }

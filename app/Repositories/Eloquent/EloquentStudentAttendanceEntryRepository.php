@@ -17,7 +17,7 @@ class EloquentStudentAttendanceEntryRepository implements StudentAttendanceEntry
         return StudentAttendanceEntry::query()
             ->where('student_attendance_entries.tenant_id', $user->tenant_id)
             ->whereKey($id)
-            ->with(['student', 'trainingSession.squad', 'recorder'])
+            ->with(['student', 'trainingSession.squad', 'recordedBy'])
             ->first();
     }
 
@@ -33,21 +33,21 @@ class EloquentStudentAttendanceEntryRepository implements StudentAttendanceEntry
 
     public function create(array $attributes): StudentAttendanceEntry
     {
-        return StudentAttendanceEntry::query()->create($attributes)->load(['student', 'trainingSession.squad', 'recorder']);
+        return StudentAttendanceEntry::query()->create($attributes)->load(['student', 'trainingSession.squad', 'recordedBy']);
     }
 
     public function update(StudentAttendanceEntry $entry, array $attributes): StudentAttendanceEntry
     {
         $entry->update($attributes);
 
-        return $entry->refresh()->load(['student', 'trainingSession.squad', 'recorder']);
+        return $entry->refresh()->load(['student', 'trainingSession.squad', 'recordedBy']);
     }
 
     /** @return LengthAwarePaginator<int, StudentAttendanceEntry> */
     public function paginateForStudent(string $tenantId, string $studentId, array $filters, int $perPage): LengthAwarePaginator
     {
         return $this->filteredQuery($tenantId, array_merge($filters, ['student_id' => $studentId]))
-            ->with(['trainingSession.squad', 'recorder'])
+            ->with(['trainingSession.squad', 'recordedBy'])
             ->orderByDesc('checked_at')
             ->paginate($perPage)
             ->withQueryString();
@@ -57,7 +57,7 @@ class EloquentStudentAttendanceEntryRepository implements StudentAttendanceEntry
     public function paginateForTenant(User $user, array $filters, int $perPage): LengthAwarePaginator
     {
         return $this->filteredQuery((string) $user->tenant_id, $filters)
-            ->with(['student', 'trainingSession.squad', 'recorder'])
+            ->with(['student', 'trainingSession.squad', 'recordedBy'])
             ->orderByDesc('checked_at')
             ->paginate($perPage)
             ->withQueryString();
@@ -113,7 +113,7 @@ class EloquentStudentAttendanceEntryRepository implements StudentAttendanceEntry
     public function lazyForExport(string $tenantId, array $filters): LazyCollection
     {
         return $this->filteredQuery($tenantId, $filters)
-            ->with(['student', 'trainingSession.squad', 'recorder'])
+            ->with(['student', 'trainingSession.squad', 'recordedBy'])
             ->orderBy('checked_at')
             ->lazyById();
     }

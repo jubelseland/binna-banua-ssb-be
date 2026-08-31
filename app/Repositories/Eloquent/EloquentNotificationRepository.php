@@ -2,17 +2,17 @@
 
 namespace App\Repositories\Eloquent;
 
+use App\Models\Notification;
 use App\Models\User;
 use App\Repositories\Contracts\NotificationRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Notifications\DatabaseNotification;
 
 class EloquentNotificationRepository implements NotificationRepositoryInterface
 {
     /**
      * @param  array<string, mixed>  $filters
-     * @return LengthAwarePaginator<int, DatabaseNotification>
+     * @return LengthAwarePaginator<int, Notification>
      */
     public function paginateForUser(User $user, array $filters, int $perPage, string $sort): LengthAwarePaginator
     {
@@ -29,16 +29,14 @@ class EloquentNotificationRepository implements NotificationRepositoryInterface
             ->withQueryString();
     }
 
-    public function findForUser(User $user, string $id): ?DatabaseNotification
+    public function findForUser(User $user, string $id): ?Notification
     {
-        $notification = $this->accessibleQuery($user)->whereKey($id)->first();
-
-        return $notification instanceof DatabaseNotification ? $notification : null;
+        return $this->accessibleQuery($user)->whereKey($id)->first();
     }
 
-    public function markAsRead(DatabaseNotification $notification): void
+    public function markAsRead(Notification $notification): void
     {
-        $notification->markAsRead();
+        $notification->forceFill(['read_at' => now()])->save();
     }
 
     public function unreadCount(User $user): int
@@ -55,11 +53,11 @@ class EloquentNotificationRepository implements NotificationRepositoryInterface
             ->update(['read_at' => now()]);
     }
 
-    /** @return Builder<DatabaseNotification> */
+    /** @return Builder<Notification> */
     private function accessibleQuery(User $user): Builder
     {
-        return DatabaseNotification::query()
-            ->where('notifiable_type', User::class)
-            ->where('notifiable_id', $user->getKey());
+        return Notification::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('user_id', $user->getKey());
     }
 }

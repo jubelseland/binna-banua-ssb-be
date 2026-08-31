@@ -17,8 +17,8 @@ class UpdateCalendarEventRequest extends FormRequest
     {
         return [
             'title' => ['sometimes', 'string', 'max:150'],
-            'starts_on' => ['sometimes', 'date'],
-            'ends_on' => ['sometimes', 'date'],
+            'start_date' => ['sometimes', 'date'],
+            'end_date' => ['sometimes', 'date'],
             'affects_training' => ['sometimes', 'boolean'],
             'notes' => ['sometimes', 'nullable', 'string', 'max:1000'],
         ];

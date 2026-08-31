@@ -60,7 +60,7 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
         $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
         $column = ltrim($sort, '-');
 
-        if (! in_array($column, ['id', 'created_at', 'name', 'employee_number', 'join_date'], true)) {
+        if (! in_array($column, ['id', 'created_at', 'full_name', 'employee_number', 'join_date'], true)) {
             $column = 'created_at';
             $direction = 'desc';
         }

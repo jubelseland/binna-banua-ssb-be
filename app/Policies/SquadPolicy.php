@@ -10,9 +10,7 @@ class SquadPolicy
     public function viewAny(User $user): bool
     {
         return $user->hasRole('admin')
-            || $user->hasPermission('staff.squad.view')
-            || $user->hasPermission('coach.squad.view')
-            || $user->hasPermission('student.squad.view');
+            || $user->hasPermission('squad.view');
     }
 
     public function view(User $user, Squad $squad): bool
@@ -21,7 +19,13 @@ class SquadPolicy
             return false;
         }
 
-        return $this->viewAny($user);
+        if ($user->hasRole('admin')) {
+            return true;
+        }
+
+        return $user->hasPermission('squad.view')
+            && (! $user->hasRole('pelatih')
+                || $user->coachProfile?->squadAssignments()->active()->where('squad_id', $squad->getKey())->exists());
     }
 
     public function viewPlayers(User $user, Squad $squad): bool
@@ -30,18 +34,16 @@ class SquadPolicy
             return false;
         }
 
-        return $user->hasRole('admin')
-            || $user->hasPermission('staff.squad.view')
-            || $user->hasPermission('coach.squad.view');
+        return $this->view($user, $squad);
     }
 
     public function manage(User $user): bool
     {
-        return $user->hasRole('admin') || $user->hasPermission('staff.squad.manage');
+        return $user->hasRole('admin') || $user->hasPermission('squad.update');
     }
 
     public function promote(User $user): bool
     {
-        return $user->hasRole('admin') || $user->hasPermission('staff.promotion.manage');
+        return $user->hasRole('admin') || $user->hasPermission('promotion.execute');
     }
 }

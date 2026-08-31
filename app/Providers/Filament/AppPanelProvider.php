@@ -2,7 +2,9 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\App\Pages\TenantProfile;
 use App\Filament\Pages\Auth\SsbLogin;
+use App\Filament\Pages\Dashboard;
 use App\Models\Tenant;
 use CharrafiMed\GlobalSearchModal\GlobalSearchModalPlugin;
 use Filament\Enums\DatabaseNotificationsPosition;
@@ -12,7 +14,7 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\NavigationGroup;
-use Filament\Pages\Dashboard;
+use Filament\Navigation\NavigationItem;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -78,10 +80,44 @@ class AppPanelProvider extends PanelProvider
                 NavigationGroup::make('Akun & Akses')
                     ->icon(Heroicon::OutlinedKey)
                     ->extraSidebarAttributes(['id' => 'ssb-tour-akun-akses']),
+                NavigationGroup::make('Personel')
+                    ->icon(Heroicon::OutlinedBriefcase),
+                NavigationGroup::make('Siswa')
+                    ->icon(Heroicon::OutlinedUserGroup),
+                NavigationGroup::make('Latihan')
+                    ->icon(Heroicon::OutlinedCalendarDays),
+                NavigationGroup::make('Raport & Prestasi')
+                    ->icon(Heroicon::OutlinedAcademicCap),
+                NavigationGroup::make('Turnamen')
+                    ->icon(Heroicon::OutlinedTrophy),
+                NavigationGroup::make('Kesehatan')
+                    ->icon(Heroicon::OutlinedHeart),
+                NavigationGroup::make('Finance')
+                    ->icon(Heroicon::OutlinedBanknotes),
+                NavigationGroup::make('Marketplace')
+                    ->icon(Heroicon::OutlinedShoppingBag),
+                NavigationGroup::make('Content Management')
+                    ->icon(Heroicon::OutlinedMegaphone),
+                NavigationGroup::make('Notifikasi')
+                    ->icon(Heroicon::OutlinedBell),
             ])
             ->tenant(Tenant::class, slugAttribute: 'slug')
+            ->tenantProfile(TenantProfile::class)
             ->tenantSwitcher(false)
             ->tenantMenu(false)
+            ->navigationItems([
+                NavigationItem::make('Profil SSB & Pengaturan')
+                    ->group('Data Master')
+                    ->icon(Heroicon::OutlinedBuildingOffice)
+                    ->url(fn (): string => TenantProfile::getUrl())
+                    ->visible(fn (): bool => auth()->user()?->hasRole('admin')
+                        || auth()->user()?->hasPermission('tenant.profile.view')
+                        || auth()->user()?->hasPermission('tenant.profile.update')
+                        || auth()->user()?->hasPermission('tenant.settings.view')
+                        || auth()->user()?->hasPermission('tenant.settings.update')
+                        || auth()->user()?->hasPermission('tenant.attendance_settings.view')
+                        || auth()->user()?->hasPermission('tenant.attendance_settings.update')),
+            ])
             ->discoverResources(in: app_path('Filament/App/Resources'), for: 'App\\Filament\\App\\Resources')
             ->discoverPages(in: app_path('Filament/App/Pages'), for: 'App\\Filament\\App\\Pages')
             ->pages([

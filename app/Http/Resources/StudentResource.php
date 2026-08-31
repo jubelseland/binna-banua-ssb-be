@@ -3,7 +3,6 @@
 namespace App\Http\Resources;
 
 use App\Models\Student;
-use App\Support\StudentPhotoStorage;
 use DateTimeInterface;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -23,17 +22,14 @@ class StudentResource extends JsonResource
             'tenant_id' => (string) $this->tenant_id,
             'user_id' => $this->user_id === null ? null : (string) $this->user_id,
             'player_number' => $this->player_number,
-            'batch_id' => $this->batch_id === null ? null : (string) $this->batch_id,
             'name' => $this->name,
-            'birth_year' => $this->birth_year ?? $this->birthdate?->year,
-            'birthdate' => $this->formatDate($this->birthdate),
+            'birth_date' => $this->formatDate($this->birth_date),
             'gender' => $this->gender,
             'address' => $this->address,
-            'photo_url' => StudentPhotoStorage::url($this->photo_url),
             'photo_path' => $this->photo_path,
             'join_date' => $this->formatDate($this->join_date),
-            'status' => $this->status,
-            'medical_notes' => $this->when($request->user()?->hasPermission('student.medical.view'), $this->medical_notes),
+            'registration_status' => $this->registration_status,
+            'player_status' => $this->player_status,
             'guardians' => $this->when(
                 $this->relationLoaded('guardians'),
                 fn (): array => StudentGuardianResource::collection($this->guardians)->resolve(),

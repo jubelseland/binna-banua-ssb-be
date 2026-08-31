@@ -62,16 +62,12 @@ class EloquentTrainingScheduleTemplateRepository implements TrainingScheduleTemp
     }
 
     /** @return Collection<int, TrainingScheduleTemplate> */
-    public function activeForTenant(string $tenantId, string $from, string $to): Collection
+    public function activeForTenant(string $tenantId): Collection
     {
         return TrainingScheduleTemplate::query()
             ->withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
             ->where('is_active', true)
-            ->whereDate('starts_on', '<=', $to)
-            ->where(function ($query) use ($from): void {
-                $query->whereNull('ends_on')->orWhereDate('ends_on', '>=', $from);
-            })
             ->get();
     }
 }

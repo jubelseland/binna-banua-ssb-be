@@ -1,0 +1,18 @@
+meta {
+  name: Coach Tournament Teams
+  type: http
+  seq: 71
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/tournaments/{{tournamentId}}/teams
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}
+

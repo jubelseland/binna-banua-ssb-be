@@ -15,14 +15,9 @@ class EloquentCalendarEventRepository implements CalendarEventRepositoryInterfac
         return CalendarEvent::query()
             ->withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
-            ->whereDate('starts_on', '<=', $to)
-            ->whereDate('ends_on', '>=', $from)
-            ->when($squadId !== null, function ($query) use ($squadId) {
-                $query->where(function ($inner) use ($squadId): void {
-                    $inner->whereNull('squad_id')->orWhere('squad_id', $squadId);
-                });
-            })
-            ->orderBy('starts_on')
+            ->whereDate('start_date', '<=', $to)
+            ->whereDate('end_date', '>=', $from)
+            ->orderBy('start_date')
             ->get();
     }
 
@@ -52,11 +47,8 @@ class EloquentCalendarEventRepository implements CalendarEventRepositoryInterfac
             ->withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
             ->where('affects_training', true)
-            ->whereDate('starts_on', '<=', $date)
-            ->whereDate('ends_on', '>=', $date)
-            ->where(function ($query) use ($squadId): void {
-                $query->whereNull('squad_id')->orWhere('squad_id', $squadId);
-            })
+            ->whereDate('start_date', '<=', $date)
+            ->whereDate('end_date', '>=', $date)
             ->exists();
     }
 }

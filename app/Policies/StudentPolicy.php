@@ -9,7 +9,7 @@ class StudentPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->hasRole('admin') || $user->hasPermission('staff.student.view');
+        return $user->hasRole('admin') || $user->hasPermission('student.view');
     }
 
     public function view(User $user, Student $student): bool
@@ -22,12 +22,25 @@ class StudentPolicy
             return (string) $student->user_id === (string) $user->getKey();
         }
 
-        return $user->hasRole('admin') || $user->hasPermission('staff.student.view');
+        if ($user->hasRole('admin')) {
+            return true;
+        }
+
+        if ($user->hasRole('pelatih')) {
+            return $user->coachProfile?->squadAssignments()
+                ->active()
+                ->whereHas('squad.memberships', fn ($query) => $query
+                    ->where('student_id', $student->getKey())
+                    ->where('status', 'active'))
+                ->exists() ?? false;
+        }
+
+        return $user->hasPermission('student.view');
     }
 
     public function create(User $user): bool
     {
-        return $user->hasRole('admin') || $user->hasPermission('staff.student.manage');
+        return $user->hasRole('admin') || $user->hasPermission('student.create');
     }
 
     public function update(User $user, Student $student): bool
@@ -37,13 +50,13 @@ class StudentPolicy
         }
 
         return $user->hasRole('siswa')
-            ? $user->hasPermission('student.profile.update')
-            : $user->hasRole('admin') || $user->hasPermission('staff.student.manage');
+            ? true
+            : $user->hasRole('admin') || $user->hasPermission('student.update');
     }
 
     public function delete(User $user, Student $student): bool
     {
-        return $user->hasRole('admin') || $user->hasPermission('staff.student.manage');
+        return $user->hasRole('admin') || $user->hasPermission('student.update');
     }
 
     public function restore(User $user, Student $student): bool

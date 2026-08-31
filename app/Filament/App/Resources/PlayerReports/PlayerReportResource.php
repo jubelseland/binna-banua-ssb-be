@@ -1,0 +1,121 @@
+<?php
+
+namespace App\Filament\App\Resources\PlayerReports;
+
+use App\Filament\App\Resources\TenantResource;
+use App\Models\PlayerReport;
+use App\Models\Student;
+use App\Models\TrainingPeriod;
+use App\Models\User;
+use App\Services\PlayerReportService;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use UnitEnum;
+
+class PlayerReportResource extends TenantResource
+{
+    protected static ?string $model = PlayerReport::class;
+
+    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
+
+    protected static string | UnitEnum | null $navigationGroup = 'Raport & Prestasi';
+
+    protected static ?string $navigationLabel = 'Raport';
+
+    protected static ?string $modelLabel = 'Raport';
+
+    protected static ?string $pluralModelLabel = 'Raport';
+
+    protected static string $viewPermission = 'report.view';
+
+    protected static ?string $createPermission = 'report.create';
+
+    protected static ?string $updatePermission = 'report.update';
+
+    protected static ?string $deletePermission = 'report.delete';
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema->components(static::formComponents());
+    }
+
+    /** @return array<int, Component> */
+    public static function formComponents(): array
+    {
+        return [
+            Select::make('student_id')->label('Siswa')->options(fn (): array => Student::query()->where('tenant_id', auth()->user()?->tenant_id)->orderBy('name')->pluck('name', 'id')->all())->searchable()->preload()->required(),
+            Select::make('training_period_id')->label('Periode latihan')->options(fn (): array => TrainingPeriod::query()->where('tenant_id', auth()->user()?->tenant_id)->orderByDesc('start_date')->pluck('name', 'id')->all())->searchable()->preload()->required(),
+            TextInput::make('average_score')->label('Nilai rata-rata')->numeric()->required(),
+            FileUpload::make('file_path')->label('File raport')->disk('public')->visibility('public')->required(fn (string $operation): bool => $operation === 'create'),
+        ];
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
+                TextColumn::make('trainingPeriod.name')->label('Periode')->searchable()->sortable(),
+                TextColumn::make('average_score')->label('Nilai rata-rata'),
+                TextColumn::make('original_name')->label('File'),
+            ])
+            ->filters([
+                SelectFilter::make('training_period_id')->label('Periode')->options(fn (): array => TrainingPeriod::query()->where('tenant_id', auth()->user()?->tenant_id)->pluck('name', 'id')->all()),
+            ])
+            ->recordActions([
+                Action::make('editReport')
+                    ->label('Edit')
+                    ->schema(static::formComponents())
+                    ->fillForm(fn (PlayerReport $record): array => $record->only(['student_id', 'training_period_id', 'average_score', 'file_path']))
+                    ->visible(fn (PlayerReport $record): bool => static::canEdit($record))
+                    ->action(function (PlayerReport $record, array $data): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User, 403);
+                        app(PlayerReportService::class)->update($user, $record, $data);
+                        Notification::make()->success()->title('Raport diperbarui')->send();
+                    }),
+            ]);
+    }
+
+    protected static function recordIsAccessible(Model $record): bool
+    {
+        return static::getEloquentQuery()->whereKey($record->getKey())->exists();
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+        $user = auth()->user();
+
+        if ($user instanceof User && static::isCoachScoped($user)) {
+            $coachProfileId = $user->coachProfile?->getKey();
+
+            if ($coachProfileId === null) {
+                return $query->whereKey('__no_coach_scope__');
+            }
+
+            $query->whereHas('student.squadMemberships.squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active()->where('coach_profile_id', $coachProfileId));
+        }
+
+        return $query;
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => Pages\ManagePlayerReports::route('/'),
+        ];
+    }
+}

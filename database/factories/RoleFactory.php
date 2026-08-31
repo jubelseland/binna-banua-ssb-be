@@ -6,19 +6,13 @@ use App\Models\Role;
 use App\Models\Tenant;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-/**
- * @extends Factory<Role>
- */
+/** @extends Factory<Role> */
 class RoleFactory extends Factory
 {
-    /**
-     * @return array<string, mixed>
-     */
+    protected $model = Role::class;
+
     public function definition(): array
     {
-        return [
-            'tenant_id' => Tenant::factory(),
-            'name' => fake()->unique()->regexify('[a-z]{6,12}'),
-        ];
+        return ['tenant_id' => Tenant::factory(), 'code' => fake()->unique()->slug(2), 'name' => fake()->jobTitle(), 'is_system' => false];
     }
 }

@@ -1,0 +1,18 @@
+meta {
+  name: Close Student Attendance
+  type: http
+  seq: 60
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/sessions/{{sessionId}}/attendance/close
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}
+

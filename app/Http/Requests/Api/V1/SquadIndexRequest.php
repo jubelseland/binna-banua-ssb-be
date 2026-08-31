@@ -18,9 +18,8 @@ class SquadIndexRequest extends FormRequest
     {
         return [
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-            'sort' => ['sometimes', 'string', Rule::in(['name', '-name', 'status', '-status', 'created_at', '-created_at'])],
-            'age_group_id' => ['sometimes', 'uuid'],
-            'training_period_id' => ['sometimes', 'uuid'],
+            'sort' => ['sometimes', 'string', Rule::in(['name', '-name', 'is_active', '-is_active', 'created_at', '-created_at'])],
+            'age_class_id' => ['sometimes', 'uuid'],
             'coach_profile_id' => ['sometimes', 'uuid'],
             'status' => ['sometimes', 'string', Rule::in(['active', 'inactive'])],
         ];

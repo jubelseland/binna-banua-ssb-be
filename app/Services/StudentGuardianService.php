@@ -21,7 +21,7 @@ class StudentGuardianService
     {
         $student = $this->students->profile($user);
 
-        if (! $user->hasPermission('student.guardian.view') && ! $user->hasRole('admin')) {
+        if (! $user->hasRole('siswa') && ! $user->hasPermission('student.guardian.manage')) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin melihat kontak wali', 403);
         }
 
@@ -33,7 +33,7 @@ class StudentGuardianService
     {
         $student = $this->students->profile($user);
 
-        if (! $user->hasPermission('student.guardian.update')) {
+        if (! $user->hasPermission('student.guardian.manage')) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengubah kontak wali', 403);
         }
 
@@ -127,7 +127,7 @@ class StudentGuardianService
             throw new ApiException('FORBIDDEN_ROLE', 'Akun belum terhubung ke SSB', 403);
         }
 
-        $permission = $write ? 'staff.student.manage' : 'staff.student.view';
+        $permission = 'student.guardian.manage';
 
         if (! $user->hasRole('admin') && ! $user->hasPermission($permission)) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengelola kontak wali', 403);

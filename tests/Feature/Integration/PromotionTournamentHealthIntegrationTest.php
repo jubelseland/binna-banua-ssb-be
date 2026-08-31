@@ -1,0 +1,232 @@
+<?php
+
+use App\Actions\Promotion\ExecutePromotion;
+use App\Actions\Promotion\PreviewPromotion;
+use App\Actions\Training\SaveTrainingPeriod;
+use App\Exceptions\ApiException;
+use App\Models\AchievementType;
+use App\Models\CoachSquadAssignment;
+use App\Models\HealthPartner;
+use App\Models\PlayerAchievement;
+use App\Models\PromotionRun;
+use App\Models\Role;
+use App\Models\Squad;
+use App\Models\SquadProgressionRule;
+use App\Models\Student;
+use App\Models\StudentSquadMembership;
+use App\Models\Tenant;
+use App\Models\Tournament;
+use App\Models\TournamentRoster;
+use App\Models\TournamentTeam;
+use App\Models\TrainingPeriod;
+use App\Models\TrainingScheduleTemplate;
+use App\Models\TrainingSession;
+use App\Models\User;
+use App\Services\InjuryReferralService;
+use App\Services\InjuryService;
+use App\Services\PlayerReportService;
+use App\Services\SquadMembershipService;
+use App\Services\TrainingSessionService;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+
+beforeEach(function (): void {
+    $this->seed();
+    $this->tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
+    $this->admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $this->admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+});
+
+test('promotion preview and execute move a student exactly once and preserve one active membership', function (): void {
+    $period = TrainingPeriod::factory()->create(['tenant_id' => $this->tenant->id, 'reference_year' => 2026]);
+    $fromSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $toSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $student = Student::factory()->active()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $fromSquad->id,
+        'status' => StudentSquadMembership::STATUS_ACTIVE,
+        'starts_at' => '2026-01-01',
+    ]);
+    SquadProgressionRule::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'from_squad_id' => $fromSquad->id,
+        'to_squad_id' => $toSquad->id,
+        'is_active' => true,
+    ]);
+
+    $preview = app(PreviewPromotion::class)($this->admin, ['training_period_id' => $period->id]);
+    $run = app(ExecutePromotion::class)($this->admin, [
+        'training_period_id' => $period->id,
+        'from_reference_year' => 2026,
+        'to_reference_year' => 2027,
+        'effective_date' => '2027-01-01',
+        'idempotency_key' => 'phase-12-promotion',
+    ]);
+    $retry = app(ExecutePromotion::class)($this->admin, [
+        'training_period_id' => $period->id,
+        'from_reference_year' => 2026,
+        'to_reference_year' => 2027,
+        'effective_date' => '2027-01-01',
+        'idempotency_key' => 'phase-12-promotion',
+    ]);
+
+    expect(collect($preview)->firstWhere('student_id', $student->id)['status'])->toBe('ready')
+        ->and($run->promoted_count)->toBe(1)
+        ->and($retry->id)->toBe($run->id)
+        ->and(PromotionRun::query()->where('idempotency_key', 'phase-12-promotion')->count())->toBe(1)
+        ->and(StudentSquadMembership::query()->where('student_id', $student->id)->where('status', 'active')->count())->toBe(1)
+        ->and(StudentSquadMembership::query()->where('student_id', $student->id)->where('status', 'active')->value('squad_id'))->toBe($toSquad->id)
+        ->and(StudentSquadMembership::query()->where('student_id', $student->id)->where('status', 'active')->value('source'))->toBe(StudentSquadMembership::SOURCE_PROMOTION);
+
+    $foreignSquad = Squad::factory()->create();
+    expect(fn (): mixed => app(ExecutePromotion::class)($this->admin, [
+        'training_period_id' => $period->id,
+        'from_reference_year' => 2026,
+        'to_reference_year' => 2027,
+        'effective_date' => '2027-01-01',
+        'idempotency_key' => 'phase-12-foreign-promotion',
+        'overrides' => [['student_id' => $student->id, 'squad_id' => $foreignSquad->id]],
+    ]))->toThrow(ApiException::class);
+});
+
+test('tournament roster owns tournament session eligibility and enforces XOR session owner', function (): void {
+    $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
+    $tournament = Tournament::factory()->create(['tenant_id' => $this->tenant->id]);
+    $ownerSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $team = TournamentTeam::factory()->create(['tenant_id' => $this->tenant->id, 'tournament_id' => $tournament->id, 'squad_id' => $ownerSquad->id]);
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    TournamentRoster::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'tournament_team_id' => $team->id,
+        'student_id' => $student->student->id,
+        'assigned_by' => $this->admin->id,
+    ]);
+    $template = TrainingScheduleTemplate::factory()->forTournamentTeam()->create([
+        'tenant_id' => $this->tenant->id,
+        'tournament_team_id' => $team->id,
+        'starts_on' => now()->toDateString(),
+        'ends_on' => now()->addDay()->toDateString(),
+        'day_of_week' => now()->dayOfWeekIso,
+    ]);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'schedule_template_id' => $template->id,
+        'squad_id' => null,
+        'tournament_team_id' => $team->id,
+        'coach_profile_id' => $coach->coachProfile->id,
+        'training_period_id' => null,
+    ]);
+    $service = app(TrainingSessionService::class);
+
+    expect(fn (): TrainingSession => $service->create($this->admin, [
+        'squad_id' => $team->squad_id,
+        'tournament_team_id' => $team->id,
+        'session_date' => now()->addDay()->toDateString(),
+        'start_time' => '16:00',
+        'end_time' => '18:00',
+    ]))->toThrow(ApiException::class);
+
+    $studentToken = $student->createToken('phase-12-tournament')->plainTextToken;
+    $this->withToken($studentToken)
+        ->getJson('/api/v1/pwa/student/sessions/' . $session->id)
+        ->assertOk();
+
+    expect($session->squad_id)->toBeNull()
+        ->and($session->tournament_team_id)->toBe($team->id);
+});
+
+test('report achievement and health referral remain tenant and student scoped', function (): void {
+    Storage::fake('local');
+    $studentA = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $studentB = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $period = TrainingPeriod::factory()->create(['tenant_id' => $this->tenant->id]);
+    $report = app(PlayerReportService::class)->create($this->admin, [
+        'student_id' => $studentA->student->id,
+        'training_period_id' => $period->id,
+        'average_score' => 88.5,
+        'file' => UploadedFile::fake()->create('report.pdf', 32, 'application/pdf'),
+    ]);
+    $achievementType = AchievementType::factory()->create(['tenant_id' => $this->tenant->id]);
+    $achievement = PlayerAchievement::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentA->student->id,
+        'achievement_type_id' => $achievementType->id,
+    ]);
+    $partner = HealthPartner::factory()->create(['tenant_id' => $this->tenant->id]);
+    $injury = app(InjuryService::class)->create($this->admin, [
+        'student_id' => $studentA->student->id,
+        'injury_type' => 'Sprain',
+        'severity' => 'minor',
+        'occurred_at' => now(),
+    ]);
+    $referral = app(InjuryReferralService::class)->create($this->admin, $injury, ['health_partner_id' => $partner->id]);
+    $studentAToken = $studentA->createToken('phase-12-health')->plainTextToken;
+    $studentBToken = $studentB->createToken('phase-12-health')->plainTextToken;
+
+    $this->withToken($studentAToken)->getJson('/api/v1/pwa/student/reports/' . $report->id)->assertOk();
+    $this->app['auth']->forgetGuards();
+    $this->withToken($studentAToken)->getJson('/api/v1/pwa/student/achievements/' . $achievement->id)->assertOk();
+    $this->app['auth']->forgetGuards();
+    $this->withToken($studentAToken)->getJson('/api/v1/pwa/student/injuries/' . $injury->id)->assertOk();
+    $this->app['auth']->forgetGuards();
+    $this->withToken($studentBToken)->getJson('/api/v1/pwa/student/reports/' . $report->id)->assertNotFound();
+    $this->app['auth']->forgetGuards();
+    $this->withToken($studentBToken)->getJson('/api/v1/pwa/student/injuries/' . $injury->id)->assertNotFound();
+
+    expect($report->average_score)->toBe('88.50')
+        ->and($report->file_path)->not->toContain('report.pdf')
+        ->and($referral->injury_id)->toBe($injury->id)
+        ->and($injury->refresh()->status)->toBe('referred');
+
+    $foreignPartner = HealthPartner::factory()->create();
+    expect(fn (): mixed => app(InjuryReferralService::class)->create($this->admin, $injury, ['health_partner_id' => $foreignPartner->id]))->toThrow(ApiException::class);
+});
+
+test('head coach and active training period invariants remain deterministic on repeated writes', function (): void {
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $coachA = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
+    $coachB = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
+    $assignments = app(SquadMembershipService::class);
+    $attributes = ['squad_id' => $squad->id, 'assignment_type' => CoachSquadAssignment::TYPE_HEAD, 'starts_at' => '2026-01-01'];
+
+    $assignments->assignCoach($this->admin, [...$attributes, 'coach_profile_id' => $coachA->coachProfile->id]);
+
+    expect(fn (): mixed => $assignments->assignCoach($this->admin, [...$attributes, 'coach_profile_id' => $coachB->coachProfile->id]))->toThrow(ApiException::class);
+
+    $assistant = $assignments->assignCoach($this->admin, [
+        ...$attributes,
+        'coach_profile_id' => $coachB->coachProfile->id,
+        'assignment_type' => CoachSquadAssignment::TYPE_ASSISTANT,
+    ]);
+    expect($assistant->assignment_type)->toBe(CoachSquadAssignment::TYPE_ASSISTANT)
+        ->and(CoachSquadAssignment::query()->where('squad_id', $squad->id)->where('is_active', true)->count())->toBe(2);
+
+    $savePeriod = app(SaveTrainingPeriod::class);
+    $first = $savePeriod($this->admin, [
+        'name' => 'Period 2026',
+        'start_date' => '2026-01-01',
+        'end_date' => '2026-06-30',
+        'reference_year' => 2026,
+        'is_active' => true,
+    ]);
+    $second = $savePeriod($this->admin, [
+        'name' => 'Period 2027',
+        'start_date' => '2027-01-01',
+        'end_date' => '2027-06-30',
+        'reference_year' => 2027,
+        'is_active' => true,
+    ]);
+
+    expect($first->refresh()->is_active)->toBeFalse()
+        ->and($second->refresh()->is_active)->toBeTrue()
+        ->and(TrainingPeriod::query()->where('tenant_id', $this->tenant->id)->where('is_active', true)->count())->toBe(1)
+        ->and(fn (): mixed => $savePeriod($this->admin, [
+            'name' => 'Overlapping Period',
+            'start_date' => '2027-03-01',
+            'end_date' => '2027-08-31',
+            'reference_year' => 2027,
+            'is_active' => false,
+        ]))->toThrow(ApiException::class);
+});

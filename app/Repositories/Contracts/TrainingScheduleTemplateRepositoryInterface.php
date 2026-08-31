@@ -28,5 +28,5 @@ interface TrainingScheduleTemplateRepositoryInterface
     public function update(TrainingScheduleTemplate $template, array $attributes): TrainingScheduleTemplate;
 
     /** @return Collection<int, TrainingScheduleTemplate> */
-    public function activeForTenant(string $tenantId, string $from, string $to): Collection;
+    public function activeForTenant(string $tenantId): Collection;
 }

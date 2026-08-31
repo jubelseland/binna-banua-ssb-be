@@ -1,0 +1,18 @@
+meta {
+  name: Student Tournament Detail
+  type: http
+  seq: 40
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/tournaments/{{tournamentId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}
+

@@ -17,11 +17,10 @@ class CalendarEventResource extends JsonResource
         return [
             'id' => (string) $this->id,
             'tenant_id' => (string) $this->tenant_id,
-            'squad_id' => $this->squad_id !== null ? (string) $this->squad_id : null,
             'type' => $this->type,
             'title' => $this->title,
-            'starts_on' => $this->formatDate($this->starts_on),
-            'ends_on' => $this->formatDate($this->ends_on),
+            'start_date' => $this->formatDate($this->start_date),
+            'end_date' => $this->formatDate($this->end_date),
             'affects_training' => $this->affects_training,
             'notes' => $this->notes,
         ];

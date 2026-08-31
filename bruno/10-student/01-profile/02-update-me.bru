@@ -1,0 +1,27 @@
+meta {
+  name: Update Student Profile
+  type: http
+  seq: 22
+}
+
+patch {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/me
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "name": "Nama Siswa",
+    "gender": "male",
+    "address": "Alamat"
+  }
+}
+

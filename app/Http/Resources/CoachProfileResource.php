@@ -23,7 +23,6 @@ class CoachProfileResource extends JsonResource
             'specialization' => $this->specialization,
             'license_number' => $this->license_number,
             'coaching_notes' => $this->coaching_notes,
-            'is_active' => $this->is_active,
             'employee' => EmployeeResource::make($this->whenLoaded('employee')),
         ];
     }

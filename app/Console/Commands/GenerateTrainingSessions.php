@@ -8,13 +8,12 @@ use Illuminate\Console\Command;
 
 class GenerateTrainingSessions extends Command
 {
-    protected $signature = 'training-sessions:generate {--days=14 : Jumlah hari ke depan} {--tenant= : UUID tenant tertentu}';
+    protected $signature = 'training-sessions:generate {--tenant= : UUID tenant tertentu}';
 
-    protected $description = 'Generate sesi latihan dari template mingguan untuk jendela hari ke depan';
+    protected $description = 'Generate seluruh sesi latihan dari rentang template mingguan';
 
     public function handle(TrainingSessionGenerator $generator): int
     {
-        $days = (int) $this->option('days');
         $tenantId = $this->option('tenant');
 
         $tenants = $tenantId
@@ -24,7 +23,7 @@ class GenerateTrainingSessions extends Command
         $total = 0;
 
         foreach ($tenants as $tenant) {
-            $created = $generator->generateForTenant((string) $tenant->id, $days);
+            $created = $generator->generateForTenant((string) $tenant->id);
             $total += $created;
             $this->info("Tenant {$tenant->slug}: {$created} sesi baru");
         }

@@ -1,0 +1,211 @@
+<?php
+
+namespace App\Filament\App\Resources\StudentAttendances;
+
+use App\Filament\App\Resources\TenantResource;
+use App\Models\Student;
+use App\Models\StudentAttendanceEntry;
+use App\Models\TrainingSession;
+use App\Models\User;
+use App\Services\TrainingSessionService;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use UnitEnum;
+
+class StudentAttendanceResource extends TenantResource
+{
+    protected static ?string $model = StudentAttendanceEntry::class;
+
+    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
+
+    protected static string | UnitEnum | null $navigationGroup = 'Siswa';
+
+    protected static ?string $navigationLabel = 'Absensi Siswa';
+
+    protected static ?string $modelLabel = 'Absensi Siswa';
+
+    protected static ?string $pluralModelLabel = 'Absensi Siswa';
+
+    protected static string $viewPermission = 'student_attendance.view';
+
+    protected static ?string $createPermission = 'student_attendance.create';
+
+    protected static ?string $updatePermission = 'student_attendance.update';
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema->components([
+            Select::make('status')->label('Status')->options(static::statusOptions())->required(),
+            Textarea::make('notes')->label('Catatan')->rows(3),
+        ]);
+    }
+
+    /** @return array<int, Component> */
+    public static function createFormComponents(): array
+    {
+        return [
+            Select::make('training_session_id')
+                ->label('Training Session')
+                ->options(function (): array {
+                    $user = auth()->user();
+                    $query = TrainingSession::query()->where('tenant_id', $user?->tenant_id);
+
+                    if ($user instanceof User && static::isCoachScoped($user)) {
+                        $coachProfileId = $user->coachProfile?->getKey();
+
+                        if ($coachProfileId === null) {
+                            return [];
+                        }
+
+                        $query->where(function (Builder $sessionQuery) use ($coachProfileId): void {
+                            $sessionQuery
+                                ->where('coach_profile_id', $coachProfileId)
+                                ->orWhereHas('squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active()->where('coach_profile_id', $coachProfileId))
+                                ->orWhereHas('tournamentTeam.squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active()->where('coach_profile_id', $coachProfileId));
+                        });
+                    }
+
+                    return $query
+                        ->where('status', TrainingSession::STATUS_SCHEDULED)
+                        ->orderByDesc('session_date')
+                        ->get()
+                        ->mapWithKeys(fn (TrainingSession $session): array => [$session->id => static::sessionLabel($session)])
+                        ->all();
+                })
+                ->searchable()
+                ->preload()
+                ->required(),
+            Select::make('student_id')
+                ->label('Siswa')
+                ->options(fn (Get $get): array => Student::query()
+                    ->where('tenant_id', auth()->user()?->tenant_id)
+                    ->orderBy('name')
+                    ->pluck('name', 'id')
+                    ->all())
+                ->searchable()
+                ->preload()
+                ->required(),
+            Select::make('status')->label('Status')->options(static::statusOptions())->required(),
+            Textarea::make('notes')->label('Catatan')->rows(3),
+        ];
+    }
+
+    /** @return array<string, string> */
+    public static function statusOptions(): array
+    {
+        return [
+            'hadir' => 'Hadir',
+            'terlambat' => 'Terlambat',
+            'izin' => 'Izin',
+            'sakit' => 'Sakit',
+            'alpa' => 'Alpa',
+        ];
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                TextColumn::make('trainingSession.session_date')->label('Tanggal')->date()->sortable(),
+                TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
+                TextColumn::make('status')->label('Status')->badge(),
+                TextColumn::make('source')->label('Sumber')->badge(),
+                TextColumn::make('checked_at')->label('Dicatat')->dateTime(),
+            ])
+            ->filters([
+                SelectFilter::make('status')->options(static::statusOptions()),
+                Filter::make('session_date')
+                    ->form([DatePicker::make('date')->label('Tanggal')])
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['date'] ?? null),
+                        fn (Builder $dateQuery): Builder => $dateQuery->whereHas('trainingSession', fn (Builder $sessionQuery): Builder => $sessionQuery->whereDate('session_date', $data['date'])),
+                    )),
+            ])
+            ->recordActions([
+                Action::make('editAttendance')
+                    ->label('Koreksi')
+                    ->schema([
+                        Select::make('status')->label('Status')->options(static::statusOptions())->required(),
+                        Textarea::make('notes')->label('Catatan')->rows(3),
+                    ])
+                    ->fillForm(fn (StudentAttendanceEntry $record): array => $record->only(['status', 'notes']))
+                    ->visible(fn (StudentAttendanceEntry $record): bool => static::canEdit($record) || static::allowsPermission('student_attendance.override'))
+                    ->action(function (StudentAttendanceEntry $record, array $data): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User, 403);
+                        $session = $record->trainingSession;
+                        $student = $record->student;
+                        abort_unless($session instanceof TrainingSession && $student instanceof Student, 404);
+                        app(TrainingSessionService::class)->recordStudentAttendance($user, $session, $student, $data);
+                        Notification::make()->success()->title('Absensi siswa diperbarui')->send();
+                    }),
+            ]);
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $user = auth()->user();
+        $query = parent::getEloquentQuery();
+
+        if (! $user instanceof User || $user->tenant_id === null || (! $user->hasRole('admin') && ! $user->hasPermission('student_attendance.view'))) {
+            return $query->whereKey('__no_attendance_access__');
+        }
+
+        if (static::isCoachScoped($user)) {
+            $coachProfileId = $user->coachProfile?->getKey();
+
+            if ($coachProfileId === null) {
+                return $query->whereKey('__no_coach_scope__');
+            }
+
+            $query->whereHas('trainingSession', function (Builder $sessionQuery) use ($coachProfileId): void {
+                $sessionQuery->where(function (Builder $scopeQuery) use ($coachProfileId): void {
+                    $scopeQuery
+                        ->where('coach_profile_id', $coachProfileId)
+                        ->orWhereHas('squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active()->where('coach_profile_id', $coachProfileId))
+                        ->orWhereHas('tournamentTeam.squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active()->where('coach_profile_id', $coachProfileId));
+                });
+            });
+        }
+
+        return $query;
+    }
+
+    protected static function allowsPermission(string $permission): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission($permission));
+    }
+
+    protected static function recordIsAccessible(Model $record): bool
+    {
+        return static::getEloquentQuery()->whereKey($record->getKey())->exists();
+    }
+
+    private static function sessionLabel(TrainingSession $session): string
+    {
+        return sprintf('%s %s-%s', $session->session_date?->format('d/m/Y'), $session->start_time, $session->end_time);
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => Pages\ManageStudentAttendances::route('/'),
+        ];
+    }
+}

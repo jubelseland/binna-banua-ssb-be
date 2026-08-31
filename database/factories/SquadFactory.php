@@ -2,30 +2,18 @@
 
 namespace Database\Factories;
 
-use App\Models\AgeGroup;
+use App\Models\AgeClass;
 use App\Models\Squad;
-use App\Models\TrainingPeriod;
+use App\Models\Tenant;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-/**
- * @extends Factory<Squad>
- */
+/** @extends Factory<Squad> */
 class SquadFactory extends Factory
 {
-    /** @return array<string, mixed> */
+    protected $model = Squad::class;
+
     public function definition(): array
     {
-        return [
-            'tenant_id' => fn (array $attributes): string => (string) AgeGroup::withoutGlobalScopes()
-                ->findOrFail($attributes['age_group_id'])
-                ->tenant_id,
-            'age_group_id' => AgeGroup::factory(),
-            'training_period_id' => fn (array $attributes): TrainingPeriod => TrainingPeriod::factory()->create([
-                'tenant_id' => AgeGroup::withoutGlobalScopes()->findOrFail($attributes['age_group_id'])->tenant_id,
-            ]),
-            'name' => fake()->unique()->bothify('Squad ?#'),
-            'capacity' => 20,
-            'status' => 'active',
-        ];
+        return ['tenant_id' => Tenant::factory(), 'age_class_id' => AgeClass::factory(), 'name' => fake()->word() . ' Squad', 'code' => fake()->unique()->bothify('SQ-##'), 'is_active' => true];
     }
 }

@@ -1,0 +1,23 @@
+meta {
+  name: Coach Session Check-out
+  type: http
+  seq: 54
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/sessions/{{sessionId}}/check-out
+  body: multipart-form
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}
+
+body:multipart-form {
+  latitude 13.7563
+  longitude 100.5018
+}
+

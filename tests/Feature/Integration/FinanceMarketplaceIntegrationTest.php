@@ -1,0 +1,130 @@
+<?php
+
+use App\Actions\Finance\CreateFinanceBill;
+use App\Models\AgeClass;
+use App\Models\BillingRule;
+use App\Models\BillType;
+use App\Models\FinanceBill;
+use App\Models\FinancePayment;
+use App\Models\MarketplaceCategory;
+use App\Models\MarketplaceOrder;
+use App\Models\MarketplaceProduct;
+use App\Models\Role;
+use App\Models\Scholarship;
+use App\Models\Squad;
+use App\Models\StudentFeeOverride;
+use App\Models\StudentScholarship;
+use App\Models\StudentSquadMembership;
+use App\Models\Tenant;
+use App\Models\User;
+
+beforeEach(function (): void {
+    $this->seed();
+    $this->tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
+});
+
+test('finance billing precedence and historical snapshots are preserved', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $billType = BillType::factory()->create(['tenant_id' => $this->tenant->id, 'default_amount' => 100]);
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
+    BillingRule::factory()->create(['tenant_id' => $this->tenant->id, 'bill_type_id' => $billType->id, 'squad_id' => $squad->id, 'amount' => 300]);
+    BillingRule::factory()->create(['tenant_id' => $this->tenant->id, 'bill_type_id' => $billType->id, 'age_class_id' => $ageClass->id, 'amount' => 200]);
+
+    $overrideStudent = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::query()->create(['tenant_id' => $this->tenant->id, 'student_id' => $overrideStudent->student->id, 'squad_id' => $squad->id, 'starts_at' => now()->toDateString(), 'status' => 'active', 'source' => 'manual']);
+    $override = StudentFeeOverride::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $overrideStudent->student->id, 'bill_type_id' => $billType->id, 'amount' => 400]);
+    $overrideBill = app(CreateFinanceBill::class)($admin, ['student_id' => $overrideStudent->student->id, 'bill_type_id' => $billType->id, 'title' => 'Override']);
+
+    $squadStudent = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::query()->create(['tenant_id' => $this->tenant->id, 'student_id' => $squadStudent->student->id, 'squad_id' => $squad->id, 'starts_at' => now()->toDateString(), 'status' => 'active', 'source' => 'manual']);
+    $squadBill = app(CreateFinanceBill::class)($admin, ['student_id' => $squadStudent->student->id, 'bill_type_id' => $billType->id, 'title' => 'Squad']);
+
+    $ageOnlySquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
+    $ageStudent = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::query()->create(['tenant_id' => $this->tenant->id, 'student_id' => $ageStudent->student->id, 'squad_id' => $ageOnlySquad->id, 'starts_at' => now()->toDateString(), 'status' => 'active', 'source' => 'manual']);
+    $ageBill = app(CreateFinanceBill::class)($admin, ['student_id' => $ageStudent->student->id, 'bill_type_id' => $billType->id, 'title' => 'Age']);
+
+    $defaultStudent = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $defaultBill = app(CreateFinanceBill::class)($admin, ['student_id' => $defaultStudent->student->id, 'bill_type_id' => $billType->id, 'title' => 'Default']);
+
+    $scholarshipStudent = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $scholarship = Scholarship::factory()->create(['tenant_id' => $this->tenant->id, 'discount_type' => 'percentage', 'discount_value' => 10]);
+    StudentScholarship::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $scholarshipStudent->student->id, 'scholarship_id' => $scholarship->id]);
+    $scholarshipBill = app(CreateFinanceBill::class)($admin, ['student_id' => $scholarshipStudent->student->id, 'bill_type_id' => $billType->id, 'title' => 'Scholarship']);
+
+    expect((float) $overrideBill->original_amount)->toBe(400.0)
+        ->and((float) $squadBill->original_amount)->toBe(300.0)
+        ->and((float) $ageBill->original_amount)->toBe(200.0)
+        ->and((float) $defaultBill->original_amount)->toBe(100.0)
+        ->and((float) $scholarshipBill->discount_amount)->toBe(10.0)
+        ->and((float) $scholarshipBill->amount_due)->toBe(90.0);
+
+    $override->update(['amount' => 999]);
+    expect((float) $overrideBill->refresh()->original_amount)->toBe(400.0)
+        ->and((float) $overrideBill->amount_due)->toBe(400.0);
+});
+
+test('finance payment attempts settle in parts and remain idempotent', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $student->student->id, 'original_amount' => 500, 'amount_due' => 500]);
+    $studentToken = $student->createToken('phase-12-finance')->plainTextToken;
+    $adminToken = $admin->createToken('phase-12-finance')->plainTextToken;
+
+    $first = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300, 'channel' => 'transfer', 'idempotency_key' => 'phase-12-payment-1'])->assertCreated()->json('data');
+    $this->app['auth']->forgetGuards();
+    $same = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300, 'channel' => 'transfer', 'idempotency_key' => 'phase-12-payment-1'])->assertCreated()->json('data');
+    expect($same['id'])->toBe($first['id']);
+
+    $this->app['auth']->forgetGuards();
+    $this->withToken($adminToken)->postJson('/api/v1/admin/finance/payment-attempts/' . $first['id'] . '/settle')->assertCreated();
+    $this->app['auth']->forgetGuards();
+    $this->withToken($adminToken)->postJson('/api/v1/admin/finance/payment-attempts/' . $first['id'] . '/settle')->assertCreated();
+    $this->app['auth']->forgetGuards();
+    $second = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 200, 'channel' => 'cash', 'idempotency_key' => 'phase-12-payment-2'])->assertCreated()->json('data');
+    $this->app['auth']->forgetGuards();
+    $this->withToken($adminToken)->postJson('/api/v1/admin/finance/payment-attempts/' . $second['id'] . '/settle')->assertCreated();
+
+    expect(FinancePayment::query()->where('finance_bill_id', $bill->id)->count())->toBe(2)
+        ->and((float) $bill->refresh()->payments()->sum('amount_paid'))->toBe(500.0)
+        ->and($bill->status)->toBe('paid');
+});
+
+test('marketplace order, stock rollback, cancellation and completion are atomic', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $buyer = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $otherBuyer = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $category = MarketplaceCategory::factory()->create(['tenant_id' => $this->tenant->id]);
+    $product = MarketplaceProduct::factory()->create(['tenant_id' => $this->tenant->id, 'marketplace_category_id' => $category->id, 'stock_quantity' => 1]);
+    $buyerToken = $buyer->createToken('phase-12-marketplace')->plainTextToken;
+    $otherToken = $otherBuyer->createToken('phase-12-marketplace')->plainTextToken;
+    $adminToken = $admin->createToken('phase-12-marketplace')->plainTextToken;
+
+    $order = $this->withToken($buyerToken)->postJson('/api/v1/pwa/marketplace/orders', ['items' => [['product_id' => $product->id, 'quantity' => 1]]])->assertCreated()->json('data');
+    $this->app['auth']->forgetGuards();
+    $this->withToken($otherToken)->postJson('/api/v1/pwa/marketplace/orders', ['items' => [['product_id' => $product->id, 'quantity' => 1]]])->assertStatus(422);
+    expect($product->refresh()->stock_quantity)->toBe(0)->and(MarketplaceOrder::query()->count())->toBe(1);
+
+    $this->app['auth']->forgetGuards();
+    $this->withToken($adminToken)->postJson('/api/v1/pwa/marketplace/orders/' . $order['id'] . '/cancel')->assertStatus(403);
+    $this->app['auth']->forgetGuards();
+    $this->withToken($adminToken)->postJson('/api/v1/admin/marketplace/orders/' . $order['id'] . '/complete', ['payment_method' => 'cash'])->assertOk();
+    $this->app['auth']->forgetGuards();
+    $this->withToken($buyerToken)->postJson('/api/v1/pwa/marketplace/orders/' . $order['id'] . '/cancel')->assertStatus(422);
+
+    $secondProduct = MarketplaceProduct::factory()->create(['tenant_id' => $this->tenant->id, 'marketplace_category_id' => $category->id, 'stock_quantity' => 2]);
+    $this->app['auth']->forgetGuards();
+    $secondOrder = $this->withToken($buyerToken)->postJson('/api/v1/pwa/marketplace/orders', ['items' => [['product_id' => $secondProduct->id, 'quantity' => 1]]])->assertCreated()->json('data');
+    $this->app['auth']->forgetGuards();
+    $this->withToken($otherToken)->postJson('/api/v1/pwa/marketplace/orders/' . $secondOrder['id'] . '/cancel')->assertNotFound();
+    $this->app['auth']->forgetGuards();
+    $this->withToken($buyerToken)->postJson('/api/v1/pwa/marketplace/orders/' . $secondOrder['id'] . '/cancel')->assertOk();
+    $this->app['auth']->forgetGuards();
+    $this->withToken($buyerToken)->postJson('/api/v1/pwa/marketplace/orders/' . $secondOrder['id'] . '/cancel')->assertStatus(422);
+
+    expect($secondProduct->refresh()->stock_quantity)->toBe(2);
+});

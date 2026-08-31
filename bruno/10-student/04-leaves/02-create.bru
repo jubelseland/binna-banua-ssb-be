@@ -1,0 +1,24 @@
+meta {
+  name: Create Student Leave
+  type: http
+  seq: 32
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/leaves
+  body: multipart-form
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}
+
+body:multipart-form {
+  start_date 2026-09-01
+  end_date 2026-09-01
+  reason Keperluan keluarga
+}
+

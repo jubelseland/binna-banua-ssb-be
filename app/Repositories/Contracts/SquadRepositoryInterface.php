@@ -6,7 +6,6 @@ use App\Models\Squad;
 use App\Models\StudentSquadMembership;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Collection;
 
 interface SquadRepositoryInterface
 {
@@ -22,7 +21,5 @@ interface SquadRepositoryInterface
     public function playersForSquad(Squad $squad, int $perPage): LengthAwarePaginator;
 
     /** @return Collection<int, Squad> */
-    public function forTrainingPeriod(string $tenantId, string $trainingPeriodId): Collection;
-
     public function activeMemberCount(Squad $squad): int;
 }

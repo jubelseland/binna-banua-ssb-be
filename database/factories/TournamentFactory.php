@@ -6,31 +6,13 @@ use App\Models\Tenant;
 use App\Models\Tournament;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-/**
- * @extends Factory<Tournament>
- */
+/** @extends Factory<Tournament> */
 class TournamentFactory extends Factory
 {
     protected $model = Tournament::class;
 
-    /**
-     * Define the model's default state.
-     *
-     * @return array<string, mixed>
-     */
     public function definition(): array
     {
-        return [
-            'tenant_id' => Tenant::factory(),
-            'parent_tournament_id' => null,
-            'name' => fake()->sentence(3),
-            'location' => fake()->optional()->city(),
-            'age_category' => fake()->optional()->randomElement(['U-10', 'U-12', 'U-14']),
-            'start_date' => fake()->dateTimeBetween('now', '+6 months'),
-            'end_date' => null,
-            'description' => fake()->optional()->sentence(),
-            'external_source' => null,
-            'status' => 'upcoming',
-        ];
+        return ['tenant_id' => Tenant::factory(), 'name' => fake()->company() . ' Cup', 'age_class_id' => null, 'location' => 'Development Stadium', 'start_date' => now()->addMonth()->toDateString(), 'end_date' => now()->addMonth()->addDays(2)->toDateString(), 'status' => 'upcoming', 'notes' => null];
     }
 }

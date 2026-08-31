@@ -15,7 +15,7 @@ class EloquentTrainingSessionRepository implements TrainingSessionRepositoryInte
     {
         $query = TrainingSession::query()
             ->where('training_sessions.tenant_id', $user->tenant_id)
-            ->with(['squad', 'coachProfile.employee', 'template']);
+            ->with(['squad', 'coachProfile.employee', 'scheduleTemplate']);
 
         if (isset($filters['squad_id'])) {
             $query->where('squad_id', $filters['squad_id']);
@@ -53,7 +53,7 @@ class EloquentTrainingSessionRepository implements TrainingSessionRepositoryInte
         return TrainingSession::query()
             ->where('training_sessions.tenant_id', $user->tenant_id)
             ->whereKey($id)
-            ->with(['squad', 'coachProfile.employee', 'template'])
+            ->with(['squad', 'coachProfile.employee', 'scheduleTemplate'])
             ->first();
     }
 
@@ -102,14 +102,14 @@ class EloquentTrainingSessionRepository implements TrainingSessionRepositoryInte
 
     public function create(array $attributes): TrainingSession
     {
-        return TrainingSession::query()->create($attributes)->load(['squad', 'coachProfile.employee', 'template']);
+        return TrainingSession::query()->create($attributes)->load(['squad', 'coachProfile.employee', 'scheduleTemplate']);
     }
 
     public function update(TrainingSession $session, array $attributes): TrainingSession
     {
         $session->update($attributes);
 
-        return $session->refresh()->load(['squad', 'coachProfile.employee', 'template']);
+        return $session->refresh()->load(['squad', 'coachProfile.employee', 'scheduleTemplate']);
     }
 
     /** @return Collection<int, TrainingSession> */

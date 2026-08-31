@@ -1,0 +1,18 @@
+meta {
+  name: Student Guardians
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/guardians
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}
+

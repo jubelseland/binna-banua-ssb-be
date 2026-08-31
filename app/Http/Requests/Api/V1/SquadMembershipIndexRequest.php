@@ -25,7 +25,6 @@ class SquadMembershipIndexRequest extends FormRequest
             'status' => ['sometimes', 'string', Rule::in([
                 StudentSquadMembership::STATUS_ACTIVE,
                 StudentSquadMembership::STATUS_ENDED,
-                StudentSquadMembership::STATUS_TRANSFERRED,
             ])],
         ];
     }

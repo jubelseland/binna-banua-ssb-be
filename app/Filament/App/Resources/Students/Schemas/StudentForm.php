@@ -2,7 +2,6 @@
 
 namespace App\Filament\App\Resources\Students\Schemas;
 
-use App\Enums\UserRole;
 use App\Models\Student;
 use App\Support\StudentPhotoStorage;
 use Filament\Forms\Components\DatePicker;
@@ -24,28 +23,22 @@ class StudentForm
                     ->label('Nama')
                     ->required()
                     ->maxLength(150),
-                Select::make('batch_id')
-                    ->label('Kelompok')
-                    ->relationship('batch', 'name')
-                    ->searchable()
-                    ->preload()
-                    ->required(),
-                DatePicker::make('birthdate')
+                DatePicker::make('birth_date')
                     ->label('Tanggal lahir')
                     ->required(),
                 Select::make('gender')
                     ->label('Jenis kelamin')
                     ->options([
-                        'L' => 'Laki-laki',
-                        'P' => 'Perempuan',
+                        'male' => 'Laki-laki',
+                        'female' => 'Perempuan',
                     ])
-                    ->required(),
+                    ->nullable(),
                 Textarea::make('address')
                     ->label('Alamat')
                     ->rows(3)
                     ->columnSpanFull(),
 
-                FileUpload::make('photo_url')
+                FileUpload::make('photo_path')
                     ->label('Foto siswa')
                     ->image()
                     ->previewable(false)
@@ -63,15 +56,28 @@ class StudentForm
 
                 DatePicker::make('join_date')
                     ->label('Tanggal bergabung')
-                    ->required(),
-                Select::make('status')
-                    ->label('Status')
+                    ->nullable(),
+                Select::make('registration_status')
+                    ->label('Status pendaftaran')
                     ->options([
+                        'draft' => 'Draft',
+                        'submitted' => 'Diajukan',
+                        'under_review' => 'Sedang ditinjau',
+                        'accepted' => 'Diterima',
+                        'rejected' => 'Ditolak',
+                        'waitlisted' => 'Daftar tunggu',
+                    ])
+                    ->default('submitted')
+                    ->required(),
+                Select::make('player_status')
+                    ->label('Status pemain')
+                    ->options([
+                        'pending' => 'Menunggu',
                         'active' => 'Aktif',
                         'inactive' => 'Tidak aktif',
                         'alumni' => 'Alumni',
                     ])
-                    ->default('active')
+                    ->default('pending')
                     ->required(),
                 Select::make('user_id')
                     ->label('Akun siswa')
@@ -80,7 +86,6 @@ class StudentForm
                         'name',
                         fn (Builder $query, ?Student $record): Builder => $query
                             ->where('tenant_id', auth()->user()?->tenant_id)
-                            ->where('role', UserRole::Siswa->value)
                             ->where(function (Builder $query) use ($record): void {
                                 $query->whereDoesntHave('student');
 

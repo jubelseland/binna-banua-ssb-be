@@ -2,105 +2,69 @@
 
 namespace App\Models;
 
-use Database\Factories\TrainingSessionFactory;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Carbon;
 
-/**
- * @property Carbon $session_date
- * @property int|null $roster_count
- * @property int|null $recorded_count
- */
 class TrainingSession extends Model
 {
-    /** @use HasFactory<TrainingSessionFactory> */
     use HasFactory;
-
     use HasUuids;
 
     public const STATUS_SCHEDULED = 'scheduled';
 
-    public const STATUS_CANCELLED = 'cancelled';
-
     public const STATUS_COMPLETED = 'completed';
 
-    /** @var array<string, mixed> */
-    protected $attributes = [
-        'status' => self::STATUS_SCHEDULED,
-    ];
+    public const STATUS_CANCELLED = 'cancelled';
 
-    /** @var list<string> */
-    protected $fillable = [
-        'tenant_id', 'schedule_template_id', 'squad_id', 'coach_profile_id',
-        'session_date', 'start_time', 'end_time', 'location', 'status', 'notes',
-    ];
+    protected $fillable = ['tenant_id', 'schedule_template_id', 'training_period_id', 'squad_id', 'tournament_team_id', 'coach_profile_id', 'session_date', 'start_time', 'end_time', 'location', 'training_focus', 'status', 'attendance_opened_at', 'attendance_opened_by', 'attendance_closed_at', 'notes'];
 
-    /** @return array<string, string> */
-    protected function casts(): array
-    {
-        return [
-            'session_date' => 'date',
-        ];
-    }
+    protected $casts = ['session_date' => 'date', 'attendance_opened_at' => 'datetime', 'attendance_closed_at' => 'datetime'];
 
-    protected static function booted(): void
-    {
-        static::addGlobalScope('tenant', function (Builder $query): void {
-            $user = auth()->user();
-
-            if ($user instanceof User && $user->tenant_id !== null) {
-                $query->where('training_sessions.tenant_id', $user->tenant_id);
-            }
-        });
-    }
-
-    /** @return BelongsTo<Tenant, $this> */
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
     }
 
-    /** @return BelongsTo<TrainingScheduleTemplate, $this> */
-    public function template(): BelongsTo
+    public function trainingPeriod(): BelongsTo
+    {
+        return $this->belongsTo(TrainingPeriod::class);
+    }
+
+    public function scheduleTemplate(): BelongsTo
     {
         return $this->belongsTo(TrainingScheduleTemplate::class, 'schedule_template_id');
     }
 
-    /** @return BelongsTo<Squad, $this> */
     public function squad(): BelongsTo
     {
         return $this->belongsTo(Squad::class);
     }
 
-    /** @return BelongsTo<CoachProfile, $this> */
+    public function tournamentTeam(): BelongsTo
+    {
+        return $this->belongsTo(TournamentTeam::class);
+    }
+
     public function coachProfile(): BelongsTo
     {
         return $this->belongsTo(CoachProfile::class);
     }
 
-    /** @return HasMany<ScheduleException, $this> */
-    public function exceptions(): HasMany
+    public function attendanceOpenedBy(): BelongsTo
     {
-        return $this->hasMany(ScheduleException::class);
+        return $this->belongsTo(User::class, 'attendance_opened_by');
     }
 
-    /** @return HasMany<StudentAttendanceEntry, $this> */
-    public function attendanceEntries(): HasMany
+    public function studentAttendanceEntries(): HasMany
     {
         return $this->hasMany(StudentAttendanceEntry::class);
     }
 
-    /**
-     * @param  Builder<$this>  $query
-     * @return Builder<$this>
-     */
-    public function scopeScheduled(Builder $query): Builder
+    public function coachAttendanceEntries(): HasMany
     {
-        return $query->where('status', self::STATUS_SCHEDULED);
+        return $this->hasMany(CoachAttendanceEntry::class);
     }
 }

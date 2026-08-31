@@ -10,10 +10,10 @@ Backend Laravel + Filament untuk Sekolah Sepak Bola. `AGENTS.md` di root adalah 
 Repo ini **starter kit Filament**. API memakai arsitektur berbeda. Jangan halusinasi dari kode Shop/Blog/HR.
 
 Referensi wajib (jangan menebak):
-- Produk: `docs/PRD_SIMS-SSB.md`
-- Skema: `docs/ERD_SIMS-SSB.md`
-- API: `docs/API_CONTRACT_SIMS-SSB.md`
-- Pola kode: `docs/architecture.md`
+- Produk: `docs/00-product/PRD_SIMS-SSB.md`
+- Skema: `docs/01-architecture/ERD_SIMS-SSB.md`
+- API: `docs/02-contract/API_CONTRACT_SIMS-SSB.md`
+- Pola kode: `docs/01-architecture/architecture.md`
 
 ## Anti-halusinasi
 
@@ -21,7 +21,7 @@ Referensi wajib (jangan menebak):
 - Jangan ikuti “pola sibling” Filament Resource untuk Controller API. Untuk API, aturan ini menang atas Laravel Boost skill “ikuti codebase yang ada”.
 - Jangan mengarang kolom, endpoint, atau format JSON. Hanya ERD + API contract.
 - Jangan anggap `app/Services`, `app/Repositories`, atau `app/Http/Traits/ApiResponse.php` belum ada. Auth (`app/Http/Controllers/Api/V1/AuthController.php`) adalah template. Modul baru meniru pola itu.
-- Role hanya: `admin`, `pelatih`, `orang_tua`, `siswa`. Bukan role demo Filament.
+- System role hanya: `admin`, `pelatih`, `siswa`; Guardian tidak login. Custom role dikelola melalui permission, bukan enum fixed.
 
 ## API (wajib)
 
@@ -33,9 +33,8 @@ Referensi wajib (jangan menebak):
 
 ## Filament
 
-- Panel `admin` (`/admin`): pengelola SaaS (platform). Sekarang masih demo Shop/Blog/HR. Bukan operasional lapangan SSB.
-- Panel `ssb` (`/app/{slug}`): admin masing-masing SSB. Tenant = `App\Models\Tenant`. Tanpa registrasi publik. `tenantSwitcher(false)` di fase 1. ID panel tetap `ssb`; path URL-nya `/app`.
-- Hanya `UserRole::Admin` yang aktif + punya `tenant_id` boleh `canAccessPanel` untuk `ssb`. Pelatih/orang tua/siswa lewat PWA.
+- Platform Web terpisah untuk Superadmin; panel tenant `ssb` (`/app/{slug}`) untuk Admin. Tenant = `App\Models\Tenant`.
+- Hanya user ber-role `admin` dan punya `tenant_id` boleh `canAccessPanel` untuk `ssb`. Pelatih dan siswa lewat PWA; Guardian tidak login.
 - Resource SIMS: CRUD, search, filter, sort pakai **native Filament** (Eloquent + tenant scope). Jangan bungkus create/update/delete biasa ke Service.
 - Service hanya untuk logic berat yang juga dipakai API: generate tagihan, checkout pembayaran, side effect. Jangan duplikasi aturan itu di action Filament.
 - Jangan pakai Repository di `table()->query()`. Repository hanya untuk API.

@@ -23,11 +23,10 @@ class StoreCoachProfileRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'employee_id' => ['required', 'integer', Rule::exists('employees', 'id')->where('tenant_id', $this->user()?->tenant_id), Rule::unique('coach_profiles', 'employee_id')->where('tenant_id', $this->user()?->tenant_id)],
+            'employee_id' => ['required', 'uuid', Rule::exists('employees', 'id')->where('tenant_id', $this->user()?->tenant_id), Rule::unique('coach_profiles', 'employee_id')->where('tenant_id', $this->user()?->tenant_id)],
             'specialization' => ['nullable', 'string', 'max:100'],
             'license_number' => ['nullable', 'string', 'max:100', Rule::unique('coach_profiles', 'license_number')->where('tenant_id', $this->user()?->tenant_id)],
             'coaching_notes' => ['nullable', 'string'],
-            'is_active' => ['sometimes', 'boolean'],
         ];
     }
 }

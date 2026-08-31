@@ -43,10 +43,6 @@ class CoachProfileService
     {
         $this->ensureCoach($user);
 
-        if (! $user->hasPermission('coach.profile.update')) {
-            throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengubah profil pelatih', 403);
-        }
-
         $profile = $this->profile($user);
 
         return $this->profiles->update($profile, $attributes);
@@ -67,7 +63,7 @@ class CoachProfileService
     /** @param array<string, mixed> $attributes */
     public function create(User $user, array $attributes): CoachProfile
     {
-        $this->ensureAccess($user);
+        $this->ensureAccess($user, true, 'coach.create');
         $employee = Employee::query()
             ->where('tenant_id', $user->tenant_id)
             ->find($attributes['employee_id']);
@@ -82,7 +78,14 @@ class CoachProfileService
     /** @param array<string, mixed> $attributes */
     public function update(User $user, string $id, array $attributes): CoachProfile
     {
-        $this->ensureAccess($user);
+        $this->ensureAccess($user, true, 'coach.update');
+
+        if (isset($attributes['employee_id']) && Employee::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereKey($attributes['employee_id'])
+            ->doesntExist()) {
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Personel tidak ditemukan', 404);
+        }
 
         return $this->profiles->update($this->find($user, $id), $attributes);
     }
@@ -100,14 +103,14 @@ class CoachProfileService
         }
     }
 
-    private function ensureAccess(User $user, bool $write = true): void
+    private function ensureAccess(User $user, bool $write = true, ?string $writePermission = null): void
     {
         if ($user->tenant_id === null) {
             throw new ApiException('FORBIDDEN_ROLE', 'Akun belum terhubung ke SSB', 403);
         }
 
         $allowed = $user->hasRole('admin')
-            || $user->hasPermission($write ? 'staff.coach.manage' : 'staff.coach.view');
+            || $user->hasPermission($writePermission ?? ($write ? 'coach.update' : 'coach.view'));
 
         if (! $allowed) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengakses profil pelatih', 403);

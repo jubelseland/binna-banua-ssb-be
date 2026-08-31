@@ -8,7 +8,7 @@ use App\Http\Requests\Api\V1\UpdateStudentProfileRequest;
 use App\Http\Resources\StudentResource;
 use App\Http\Traits\ApiResponse;
 use App\Models\User;
-use App\Services\StudentDashboardService;
+use App\Services\ActorContextResolver;
 use App\Services\StudentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,13 +20,14 @@ class StudentProfileController extends Controller
 
     public function __construct(
         private StudentService $students,
-        private StudentDashboardService $dashboard,
+        private ActorContextResolver $actorContextResolver,
     ) {}
 
     public function show(Request $request): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
+        $this->actorContextResolver->assertActiveActor($request, $user, 'student');
         $student = $this->students->profile($user);
         Gate::forUser($user)->authorize('view', $student);
 
@@ -37,6 +38,7 @@ class StudentProfileController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        $this->actorContextResolver->assertActiveActor($request, $user, 'student');
         $student = $this->students->profile($user);
         Gate::forUser($user)->authorize('update', $student);
 
@@ -47,20 +49,9 @@ class StudentProfileController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        $this->actorContextResolver->assertActiveActor($request, $user, 'student');
         $this->students->updatePassword($user, $request->string('password')->toString());
 
         return $this->success(null, 'Password siswa berhasil diperbarui');
-    }
-
-    public function dashboard(Request $request): JsonResponse
-    {
-        /** @var User $user */
-        $user = $request->user();
-        $student = $this->students->profile($user);
-
-        return $this->success([
-            'student' => (new StudentResource($student))->resolve(),
-            'summary' => $this->dashboard->summary($user),
-        ], 'Dashboard siswa berhasil diambil');
     }
 }

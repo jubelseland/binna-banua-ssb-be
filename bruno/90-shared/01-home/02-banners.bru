@@ -1,0 +1,17 @@
+meta {
+  name: Home Banners
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/home/banners
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}
+

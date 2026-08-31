@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Events\TrainingScheduleChanged;
-use App\Exceptions\ApiException;
 use App\Models\StudentSquadMembership;
 use App\Models\TenantSetting;
 use App\Models\TrainingScheduleTemplate;
@@ -11,7 +10,6 @@ use App\Models\TrainingSession;
 use App\Models\User;
 use App\Notifications\TrainingScheduleChangedNotification;
 use App\Repositories\Contracts\CalendarEventRepositoryInterface;
-use App\Repositories\Contracts\ScheduleExceptionRepositoryInterface;
 use App\Repositories\Contracts\TrainingScheduleTemplateRepositoryInterface;
 use App\Repositories\Contracts\TrainingSessionRepositoryInterface;
 use Carbon\CarbonImmutable;
@@ -23,37 +21,47 @@ class TrainingSessionGenerator
         private TrainingScheduleTemplateRepositoryInterface $templates,
         private TrainingSessionRepositoryInterface $sessions,
         private CalendarEventRepositoryInterface $calendar,
-        private ScheduleExceptionRepositoryInterface $exceptions,
-        private ScheduleConflictService $conflicts,
     ) {}
 
-    public function generateForTenant(string $tenantId, int $days = 14): int
+    public function generateForTenant(string $tenantId): int
     {
         $created = 0;
-        [$from, $to] = $this->window($tenantId, $days);
-        $templates = $this->templates->activeForTenant($tenantId, $from, $to);
+        $templates = $this->templates->activeForTenant($tenantId);
+
+        foreach ($templates as $template) {
+            $created += $this->generateForTemplate($template);
+        }
+
+        return $created;
+    }
+
+    public function generateForTemplate(TrainingScheduleTemplate $template): int
+    {
+        $created = 0;
+        $from = $template->starts_on->toDateString();
+        $to = $template->ends_on->toDateString();
+
+        if ($template->training_period_id !== null && $template->trainingPeriod !== null) {
+            $from = max($from, $template->trainingPeriod->start_date->toDateString());
+            $to = min($to, $template->trainingPeriod->end_date->toDateString());
+        }
 
         foreach ($this->dates($from, $to) as $date) {
-            foreach ($templates as $template) {
-                $created += $this->generateSlot($template, $date, throwOnConflict: false) ? 1 : 0;
+            if ($this->generateSlot($template, $date)) {
+                $created++;
             }
         }
 
         return $created;
     }
 
-    public function generateForTemplate(TrainingScheduleTemplate $template, int $days = 14): int
+    public function tenantToday(string $tenantId): string
     {
-        $created = 0;
-        [$from, $to] = $this->window((string) $template->tenant_id, $days);
+        $timezone = TenantSetting::query()
+            ->where('tenant_id', $tenantId)
+            ->value('timezone') ?: 'Asia/Makassar';
 
-        foreach ($this->dates($from, $to) as $date) {
-            if ($this->generateSlot($template, $date, throwOnConflict: true)) {
-                $created++;
-            }
-        }
-
-        return $created;
+        return CarbonImmutable::now($timezone)->toDateString();
     }
 
     public function notifyChange(TrainingSession $session, string $action): void
@@ -65,33 +73,11 @@ class TrainingSessionGenerator
         });
     }
 
-    public function tenantToday(string $tenantId): string
-    {
-        return now($this->timezone($tenantId))->toDateString();
-    }
-
-    public function timezone(string $tenantId): string
-    {
-        $setting = TenantSetting::query()->withoutGlobalScopes()->where('tenant_id', $tenantId)->first();
-
-        return $setting?->timezone ?: 'Asia/Makassar';
-    }
-
-    /**
-     * @return array{0: string, 1: string}
-     */
-    public function window(string $tenantId, int $days = 14): array
-    {
-        $from = CarbonImmutable::parse($this->tenantToday($tenantId), $this->timezone($tenantId))->startOfDay();
-
-        return [$from->toDateString(), $from->addDays(max($days, 1) - 1)->toDateString()];
-    }
-
-    private function generateSlot(TrainingScheduleTemplate $template, string $date, bool $throwOnConflict): bool
+    private function generateSlot(TrainingScheduleTemplate $template, string $date): bool
     {
         $carbon = CarbonImmutable::parse($date);
 
-        if (! $template->coversDate($carbon)) {
+        if (! $template->coversDate($carbon) || $carbon->dayOfWeekIso !== (int) $template->day_of_week) {
             return false;
         }
 
@@ -99,40 +85,22 @@ class TrainingSessionGenerator
             return false;
         }
 
-        if ($this->exceptions->hasCancel((string) $template->id, $date)) {
-            return false;
-        }
-
         if ($this->sessions->findByTemplateAndDate((string) $template->id, $date) !== null) {
-            return false;
-        }
-
-        try {
-            $this->conflicts->assertNoOverlap(
-                (string) $template->tenant_id,
-                (string) $template->squad_id,
-                (string) $template->coach_profile_id,
-                $date,
-                $template->start_time,
-                $template->end_time,
-            );
-        } catch (ApiException $exception) {
-            if ($throwOnConflict) {
-                throw $exception;
-            }
-
             return false;
         }
 
         $this->sessions->create([
             'tenant_id' => $template->tenant_id,
             'schedule_template_id' => $template->id,
+            'training_period_id' => $template->training_period_id,
             'squad_id' => $template->squad_id,
+            'tournament_team_id' => $template->tournament_team_id,
             'coach_profile_id' => $template->coach_profile_id,
             'session_date' => $date,
-            'start_time' => $this->conflicts->normalizeTime($template->start_time),
-            'end_time' => $this->conflicts->normalizeTime($template->end_time),
+            'start_time' => $template->start_time,
+            'end_time' => $template->end_time,
             'location' => $template->location,
+            'training_focus' => $template->training_focus,
             'status' => TrainingSession::STATUS_SCHEDULED,
         ]);
 

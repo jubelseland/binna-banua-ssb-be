@@ -1,0 +1,40 @@
+<?php
+
+use App\Http\Controllers\Api\V1\Pwa\StudentController;
+use App\Http\Controllers\Api\V1\StudentGuardianController;
+use App\Http\Controllers\Api\V1\StudentProfileController;
+use Illuminate\Support\Facades\Route;
+
+Route::middleware('auth:sanctum')->group(function (): void {
+    Route::middleware(['tenant', 'api-access'])->prefix('pwa')->group(function (): void {
+        Route::middleware('role:siswa')->group(function (): void {
+            Route::get('/student/me', [StudentProfileController::class, 'show']);
+            Route::patch('/student/me', [StudentProfileController::class, 'update']);
+            Route::patch('/student/me/password', [StudentProfileController::class, 'updatePassword']);
+            Route::get('/student/guardians', [StudentGuardianController::class, 'index']);
+            Route::get('/student/ssb-profile', [StudentController::class, 'studentSsbProfile']);
+            Route::get('/student/sessions', [StudentController::class, 'studentSessions']);
+            Route::get('/student/sessions/{session}', [StudentController::class, 'studentSession']);
+            Route::post('/student/attendance/scan', [StudentController::class, 'studentAttendanceScan']);
+            Route::get('/student/attendance', [StudentController::class, 'studentAttendance']);
+            Route::get('/student/attendance/summary', [StudentController::class, 'studentAttendanceSummary']);
+            Route::get('/student/leaves', [StudentController::class, 'studentLeaves']);
+            Route::post('/student/leaves', [StudentController::class, 'storeStudentLeave']);
+            Route::get('/student/leaves/{leave}', [StudentController::class, 'studentLeave']);
+            Route::get('/student/reports', [StudentController::class, 'studentReports']);
+            Route::get('/student/reports/{report}', [StudentController::class, 'studentReport']);
+            Route::get('/student/reports/{report}/download', [StudentController::class, 'downloadStudentReport']);
+            Route::get('/student/achievements', [StudentController::class, 'studentAchievements']);
+            Route::get('/student/achievements/{achievement}', [StudentController::class, 'studentAchievement']);
+            Route::get('/student/tournaments', [StudentController::class, 'studentTournaments']);
+            Route::get('/student/tournaments/{tournament}', [StudentController::class, 'studentTournament']);
+            Route::get('/student/tournaments/{tournament}/sessions', [StudentController::class, 'studentTournamentSessions']);
+            Route::get('/student/tournaments/{tournament}/matches', [StudentController::class, 'studentTournamentMatches']);
+            Route::get('/student/injuries', [StudentController::class, 'studentInjuries']);
+            Route::get('/student/injuries/{injury}', [StudentController::class, 'studentInjury']);
+            Route::get('/student/bills', [StudentController::class, 'studentBills']);
+            Route::get('/student/bills/{bill}', [StudentController::class, 'studentBill']);
+            Route::post('/student/bills/{bill}/payment-attempts', [StudentController::class, 'storeBillPaymentAttempt']);
+        });
+    });
+});

@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Exceptions\ApiException;
 use App\Models\CalendarEvent;
-use App\Models\TrainingScheduleTemplate;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Repositories\Contracts\CalendarEventRepositoryInterface;
@@ -32,12 +31,7 @@ class CalendarEventService
         $from = $filters['from'] ?? $this->generator->tenantToday((string) $user->tenant_id);
         $to = $filters['to'] ?? $from;
 
-        return $this->events->inRange(
-            (string) $user->tenant_id,
-            $from,
-            $to,
-            $filters['squad_id'] ?? null,
-        );
+        return $this->events->inRange((string) $user->tenant_id, $from, $to);
     }
 
     /**
@@ -46,9 +40,9 @@ class CalendarEventService
     public function create(User $user, array $attributes): CalendarEvent
     {
         $this->ensureTenant($user);
-        $this->ensureCanManage($user);
+        $this->ensureCanManage($user, 'calendar.create');
 
-        if (($attributes['starts_on'] ?? '') > ($attributes['ends_on'] ?? '')) {
+        if (($attributes['start_date'] ?? '') > ($attributes['end_date'] ?? '')) {
             throw new ApiException('SCHEDULE_INVALID_RANGE', 'Tanggal selesai tidak boleh sebelum tanggal mulai', 422);
         }
 
@@ -70,7 +64,7 @@ class CalendarEventService
     public function update(User $user, string $id, array $attributes): CalendarEvent
     {
         $this->ensureTenant($user);
-        $this->ensureCanManage($user);
+        $this->ensureCanManage($user, 'calendar.update');
 
         $event = $this->events->findByTenant($user, $id);
 
@@ -93,9 +87,9 @@ class CalendarEventService
 
         $this->sessions->cancelScheduledInRange(
             (string) $event->tenant_id,
-            $event->starts_on->toDateString(),
-            $event->ends_on->toDateString(),
-            $event->squad_id !== null ? (string) $event->squad_id : null,
+            $event->start_date->toDateString(),
+            $event->end_date->toDateString(),
+            null,
             'Dilewati karena ' . $event->title,
         )->each(fn (TrainingSession $session) => $this->generator->notifyChange($session, 'cancelled'));
     }
@@ -110,18 +104,16 @@ class CalendarEventService
     private function ensureCanView(User $user): void
     {
         if (! (
-            $user->hasPermission('student.schedule.view')
-            || $user->hasPermission('coach.schedule.view')
-            || $user->hasPermission('staff.schedule.view')
+            $user->hasPermission('calendar.view')
             || $user->hasRole('admin')
         )) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin melihat kalender', 403);
         }
     }
 
-    private function ensureCanManage(User $user): void
+    private function ensureCanManage(User $user, string $permission): void
     {
-        if (! $user->can('manage', TrainingScheduleTemplate::class)) {
+        if (! $user->hasPermission($permission)) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengelola kalender', 403);
         }
     }

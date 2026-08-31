@@ -17,14 +17,16 @@ class StoreScheduleTemplateRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'squad_id' => ['required', 'uuid', Rule::exists('squads', 'id')->where('tenant_id', $this->user()?->tenant_id)],
-            'coach_profile_id' => ['required', 'uuid', Rule::exists('coach_profiles', 'id')->where('tenant_id', $this->user()?->tenant_id)],
+            'squad_id' => ['sometimes', 'nullable', 'uuid', 'required_without:tournament_team_id', Rule::exists('squads', 'id')->where('tenant_id', $this->user()?->tenant_id)],
+            'tournament_team_id' => ['sometimes', 'nullable', 'uuid', 'required_without:squad_id', Rule::exists('tournament_teams', 'id')->where('tenant_id', $this->user()?->tenant_id)],
+            'coach_profile_id' => ['sometimes', 'nullable', 'uuid', Rule::exists('coach_profiles', 'id')->where('tenant_id', $this->user()?->tenant_id)],
+            'training_period_id' => ['sometimes', 'nullable', 'uuid', Rule::exists('training_periods', 'id')->where('tenant_id', $this->user()?->tenant_id)],
             'day_of_week' => ['required', 'integer', 'min:1', 'max:7'],
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
             'location' => ['sometimes', 'nullable', 'string', 'max:150'],
             'starts_on' => ['required', 'date'],
-            'ends_on' => ['sometimes', 'nullable', 'date', 'after_or_equal:starts_on'],
+            'ends_on' => ['required', 'date', 'after_or_equal:starts_on'],
             'is_active' => ['sometimes', 'boolean'],
         ];
     }

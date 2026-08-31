@@ -3,11 +3,9 @@
 namespace App\Services;
 
 use App\Exceptions\ApiException;
-use App\Models\AgeGroup;
 use App\Models\Squad;
 use App\Models\StudentSquadMembership;
 use App\Models\User;
-use App\Repositories\Contracts\AgeGroupRepositoryInterface;
 use App\Repositories\Contracts\SquadRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -16,25 +14,7 @@ class SquadService
 {
     public function __construct(
         private SquadRepositoryInterface $squads,
-        private AgeGroupRepositoryInterface $ageGroups,
     ) {}
-
-    /**
-     * @param  array<string, mixed>  $filters
-     * @return LengthAwarePaginator<int, AgeGroup>
-     */
-    public function paginateAgeGroups(User $user, array $filters): LengthAwarePaginator
-    {
-        $this->ensureTenant($user);
-        $this->ensureCanView($user);
-
-        return $this->ageGroups->paginateForTenant(
-            $user,
-            $filters,
-            (int) ($filters['per_page'] ?? 15),
-            (string) ($filters['sort'] ?? 'code'),
-        );
-    }
 
     /**
      * @param  array<string, mixed>  $filters
@@ -44,6 +24,10 @@ class SquadService
     {
         $this->ensureTenant($user);
         $this->ensureCanView($user);
+
+        if ($user->hasRole('pelatih') && ! $user->hasRole('admin')) {
+            $filters['coach_profile_id'] = $user->coachProfile?->getKey();
+        }
 
         return $this->squads->paginateForTenant(
             $user,
@@ -62,6 +46,8 @@ class SquadService
         if ($squad === null) {
             throw new ApiException('RESOURCE_NOT_FOUND', 'Squad tidak ditemukan', 404);
         }
+
+        $this->ensureCoachScope($user, $squad);
 
         return $squad;
     }
@@ -90,10 +76,6 @@ class SquadService
     {
         $this->ensureTenant($user);
 
-        if (! $user->hasPermission('student.squad.view')) {
-            throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin melihat squad siswa', 403);
-        }
-
         $student = $user->student;
 
         if ($student === null) {
@@ -101,7 +83,7 @@ class SquadService
         }
 
         return $student->squadMemberships()
-            ->with('squad.ageGroup')
+            ->with('squad')
             ->orderByDesc('starts_at')
             ->get();
     }
@@ -117,6 +99,22 @@ class SquadService
     {
         if (! $user->can('viewAny', Squad::class)) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin melihat data squad', 403);
+        }
+    }
+
+    private function ensureCoachScope(User $user, Squad $squad): void
+    {
+        if (! $user->hasRole('pelatih') || $user->hasRole('admin')) {
+            return;
+        }
+
+        $inScope = $user->coachProfile?->squadAssignments()
+            ->active()
+            ->where('squad_id', $squad->getKey())
+            ->exists() ?? false;
+
+        if (! $inScope) {
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Squad tidak ditemukan', 404);
         }
     }
 }

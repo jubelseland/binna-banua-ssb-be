@@ -1,0 +1,109 @@
+<?php
+
+namespace App\Filament\App\Resources\PlayerAchievements;
+
+use App\Filament\App\Resources\TenantResource;
+use App\Models\AchievementType;
+use App\Models\PlayerAchievement;
+use App\Models\Student;
+use App\Models\User;
+use BackedEnum;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use UnitEnum;
+
+class PlayerAchievementResource extends TenantResource
+{
+    protected static ?string $model = PlayerAchievement::class;
+
+    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
+
+    protected static string | UnitEnum | null $navigationGroup = 'Raport & Prestasi';
+
+    protected static ?string $navigationLabel = 'Prestasi';
+
+    protected static ?string $modelLabel = 'Prestasi';
+
+    protected static ?string $pluralModelLabel = 'Prestasi';
+
+    protected static string $viewPermission = 'achievement.view';
+
+    protected static ?string $createPermission = 'achievement.create';
+
+    protected static ?string $updatePermission = 'achievement.update';
+
+    protected static ?string $deletePermission = 'achievement.delete';
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema->components(static::formComponents());
+    }
+
+    /** @return array<int, Component> */
+    public static function formComponents(): array
+    {
+        return [
+            Select::make('student_id')->label('Siswa')->options(fn (): array => Student::query()->where('tenant_id', auth()->user()?->tenant_id)->orderBy('name')->pluck('name', 'id')->all())->searchable()->preload()->required(),
+            Select::make('achievement_type_id')->label('Jenis prestasi')->options(fn (): array => AchievementType::query()->where('tenant_id', auth()->user()?->tenant_id)->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())->searchable()->preload()->required(),
+            TextInput::make('title')->label('Judul')->required()->maxLength(200),
+            TextInput::make('level')->label('Tingkat')->maxLength(100),
+            TextInput::make('organizer')->label('Penyelenggara')->maxLength(150),
+            DatePicker::make('achievement_date')->label('Tanggal')->required(),
+            TextInput::make('rank')->label('Peringkat')->maxLength(50),
+            FileUpload::make('certificate_path')->label('Sertifikat')->disk('public')->visibility('public'),
+            Textarea::make('notes')->label('Catatan')->rows(3),
+        ];
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
+                TextColumn::make('title')->label('Judul')->searchable()->sortable(),
+                TextColumn::make('achievementType.name')->label('Jenis')->searchable(),
+                TextColumn::make('achievement_date')->label('Tanggal')->date()->sortable(),
+                TextColumn::make('rank')->label('Peringkat'),
+            ]);
+    }
+
+    protected static function recordIsAccessible(Model $record): bool
+    {
+        return static::getEloquentQuery()->whereKey($record->getKey())->exists();
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+        $user = auth()->user();
+
+        if ($user instanceof User && static::isCoachScoped($user)) {
+            $coachProfileId = $user->coachProfile?->getKey();
+
+            if ($coachProfileId === null) {
+                return $query->whereKey('__no_coach_scope__');
+            }
+
+            $query->whereHas('student.squadMemberships.squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active()->where('coach_profile_id', $coachProfileId));
+        }
+
+        return $query;
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => Pages\ManagePlayerAchievements::route('/'),
+        ];
+    }
+}

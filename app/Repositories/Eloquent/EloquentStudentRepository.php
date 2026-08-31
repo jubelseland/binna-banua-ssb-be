@@ -2,13 +2,10 @@
 
 namespace App\Repositories\Eloquent;
 
-use App\Enums\UserRole;
 use App\Models\Student;
 use App\Models\User;
 use App\Repositories\Contracts\StudentRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
 
 class EloquentStudentRepository implements StudentRepositoryInterface
 {
@@ -22,11 +19,7 @@ class EloquentStudentRepository implements StudentRepositoryInterface
             ->where('tenant_id', $user->tenant_id);
 
         if (isset($filters['status'])) {
-            $query->where('status', $filters['status']);
-        }
-
-        if (isset($filters['batch_id'])) {
-            $query->where('batch_id', $filters['batch_id']);
+            $query->where('player_status', $filters['status']);
         }
 
         [$column, $direction] = $this->parseSort($sort);
@@ -43,14 +36,8 @@ class EloquentStudentRepository implements StudentRepositoryInterface
             ->where('tenant_id', $user->tenant_id)
             ->whereKey($id);
 
-        if ($user->role === UserRole::Siswa) {
+        if ($user->hasRole('siswa')) {
             $query->where('user_id', $user->getKey());
-        }
-
-        if ($user->role === UserRole::OrangTua) {
-            $query->whereHas('parents', function (Builder $parentQuery) use ($user): void {
-                $parentQuery->whereKey($user->getKey());
-            });
         }
 
         return $query->first();
@@ -71,19 +58,6 @@ class EloquentStudentRepository implements StudentRepositoryInterface
             ->where('user_id', $user->getKey())
             ->with('guardians')
             ->first();
-    }
-
-    /**
-     * @param  list<string>  $studentIds
-     * @return Collection<int, Student>
-     */
-    public function findForBatch(User $user, string $batchId, array $studentIds): Collection
-    {
-        return Student::query()
-            ->where('tenant_id', $user->tenant_id)
-            ->where('batch_id', $batchId)
-            ->whereIn('id', $studentIds)
-            ->get();
     }
 
     /**
@@ -117,7 +91,7 @@ class EloquentStudentRepository implements StudentRepositoryInterface
         $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
         $column = ltrim($sort, '-');
 
-        if (! in_array($column, ['created_at', 'name', 'birthdate', 'join_date', 'status'], true)) {
+        if (! in_array($column, ['created_at', 'name', 'birth_date', 'join_date', 'player_status'], true)) {
             $column = 'created_at';
             $direction = 'desc';
         }

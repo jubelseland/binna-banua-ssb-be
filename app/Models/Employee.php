@@ -2,73 +2,44 @@
 
 namespace App\Models;
 
-use Database\Factories\EmployeeFactory;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Database\Eloquent\SoftDeletes;
 
-/** @property int $id */
 class Employee extends Model
 {
-    /** @use HasFactory<EmployeeFactory> */
     use HasFactory;
+    use HasUuids;
 
-    use SoftDeletes;
+    protected $fillable = ['tenant_id', 'user_id', 'employee_number', 'full_name', 'employee_type', 'phone', 'address', 'birth_date', 'join_date', 'employment_status', 'is_active'];
 
-    protected $table = 'employees';
+    protected $casts = ['birth_date' => 'date', 'join_date' => 'date', 'is_active' => 'boolean'];
 
-    /** @var list<string> */
-    protected $fillable = [
-        'tenant_id', 'user_id', 'employee_number', 'name', 'full_name', 'employee_type',
-        'phone', 'address', 'date_of_birth', 'hire_date', 'join_date',
-        'employment_status', 'is_active',
-    ];
-
-    /** @return array<string, string> */
-    protected function casts(): array
-    {
-        return [
-            'date_of_birth' => 'date',
-            'hire_date' => 'date',
-            'join_date' => 'date',
-            'is_active' => 'boolean',
-        ];
-    }
-
-    protected static function booted(): void
-    {
-        static::addGlobalScope('tenant', function (Builder $query): void {
-            $user = auth()->user();
-
-            if ($user instanceof User && $user->tenant_id !== null) {
-                $query->where('employees.tenant_id', $user->tenant_id);
-            }
-        });
-    }
-
-    /** @return BelongsTo<Tenant, $this> */
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
     }
 
-    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
-    /** @return HasOne<CoachProfile, $this> */
     public function coachProfile(): HasOne
     {
         return $this->hasOne(CoachProfile::class);
     }
 
-    public function displayName(): string
+    public function attendanceEntries(): HasMany
     {
-        return $this->full_name ?: $this->name;
+        return $this->hasMany(EmployeeAttendanceEntry::class);
+    }
+
+    public function leaveRequests(): HasMany
+    {
+        return $this->hasMany(EmployeeLeaveRequest::class);
     }
 }

@@ -24,7 +24,7 @@ class EmployeeIndexRequest extends FormRequest
     {
         return [
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-            'sort' => ['sometimes', 'string', Rule::in(['id', '-id', 'created_at', '-created_at', 'name', '-name', 'employee_number', '-employee_number', 'join_date', '-join_date'])],
+            'sort' => ['sometimes', 'string', Rule::in(['id', '-id', 'created_at', '-created_at', 'full_name', '-full_name', 'employee_number', '-employee_number', 'join_date', '-join_date'])],
             'status' => ['sometimes', 'string', Rule::in(['active', 'inactive', 'on_leave', 'terminated'])],
             'employee_type' => ['sometimes', 'string', 'max:30'],
         ];
