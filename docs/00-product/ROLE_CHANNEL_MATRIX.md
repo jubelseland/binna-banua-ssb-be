@@ -14,7 +14,7 @@
 | Student | `users` ↔ `students`, role `siswa` | Tidak | Ya, fixed Student PWA | Hanya data sendiri |
 | Guardian | `student_guardians` | Tidak | Tidak | Tidak memiliki login |
 
-Public Visitor bukan role dan hanya menggunakan public Landing Registration channel.
+Public Visitor bukan authenticated role. Public registration tidak menjadi bagian dari backend REST API; pembuatan data siswa dilakukan melalui alur Web Tenant/Filament.
 
 ## 2. System Role
 

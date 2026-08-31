@@ -1,6 +1,8 @@
 <?php
 
 use App\Actions\Finance\CreateFinanceBill;
+use App\Actions\Finance\SettleFinancePayment;
+use App\Actions\Marketplace\CompleteMarketplaceOrder;
 use App\Models\AgeClass;
 use App\Models\BillingRule;
 use App\Models\BillType;
@@ -72,21 +74,17 @@ test('finance payment attempts settle in parts and remain idempotent', function 
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $student->student->id, 'original_amount' => 500, 'amount_due' => 500]);
     $studentToken = $student->createToken('phase-12-finance')->plainTextToken;
-    $adminToken = $admin->createToken('phase-12-finance')->plainTextToken;
 
     $first = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300, 'channel' => 'transfer', 'idempotency_key' => 'phase-12-payment-1'])->assertCreated()->json('data');
     $this->app['auth']->forgetGuards();
     $same = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300, 'channel' => 'transfer', 'idempotency_key' => 'phase-12-payment-1'])->assertCreated()->json('data');
     expect($same['id'])->toBe($first['id']);
 
-    $this->app['auth']->forgetGuards();
-    $this->withToken($adminToken)->postJson('/api/v1/admin/finance/payment-attempts/' . $first['id'] . '/settle')->assertCreated();
-    $this->app['auth']->forgetGuards();
-    $this->withToken($adminToken)->postJson('/api/v1/admin/finance/payment-attempts/' . $first['id'] . '/settle')->assertCreated();
+    app(SettleFinancePayment::class)($admin, $first['id']);
+    app(SettleFinancePayment::class)($admin, $first['id']);
     $this->app['auth']->forgetGuards();
     $second = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 200, 'channel' => 'cash', 'idempotency_key' => 'phase-12-payment-2'])->assertCreated()->json('data');
-    $this->app['auth']->forgetGuards();
-    $this->withToken($adminToken)->postJson('/api/v1/admin/finance/payment-attempts/' . $second['id'] . '/settle')->assertCreated();
+    app(SettleFinancePayment::class)($admin, $second['id']);
 
     expect(FinancePayment::query()->where('finance_bill_id', $bill->id)->count())->toBe(2)
         ->and((float) $bill->refresh()->payments()->sum('amount_paid'))->toBe(500.0)
@@ -111,8 +109,7 @@ test('marketplace order, stock rollback, cancellation and completion are atomic'
 
     $this->app['auth']->forgetGuards();
     $this->withToken($adminToken)->postJson('/api/v1/pwa/marketplace/orders/' . $order['id'] . '/cancel')->assertStatus(403);
-    $this->app['auth']->forgetGuards();
-    $this->withToken($adminToken)->postJson('/api/v1/admin/marketplace/orders/' . $order['id'] . '/complete', ['payment_method' => 'cash'])->assertOk();
+    app(CompleteMarketplaceOrder::class)($admin, $order['id'], ['payment_method' => 'cash']);
     $this->app['auth']->forgetGuards();
     $this->withToken($buyerToken)->postJson('/api/v1/pwa/marketplace/orders/' . $order['id'] . '/cancel')->assertStatus(422);
 

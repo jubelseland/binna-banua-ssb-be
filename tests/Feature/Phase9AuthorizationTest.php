@@ -37,29 +37,15 @@ test('student can access own pwa profile', function (): void {
         ->assertJsonPath('data.user_id', $student->id);
 });
 
-test('admin internal access is permission protected', function (): void {
-    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
-    $admin->roles()->sync([Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id')]);
-    $adminToken = $admin->createToken('test')->plainTextToken;
-
-    $this->withToken($adminToken)
-        ->getJson('/api/v1/admin/employees')
-        ->assertOk();
-
+test('tenant admin api is not exposed because tenant administration uses Filament', function (): void {
+    $this->getJson('/api/v1/admin/employees')->assertNotFound();
 });
 
-test('admin internal access is tenant isolated', function (): void {
-    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
-    $admin->roles()->sync([Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id')]);
-    $otherTenant = Tenant::factory()->create();
-    $otherEmployee = Employee::factory()->create(['tenant_id' => $otherTenant->id]);
-
-    $this->withToken($admin->createToken('test')->plainTextToken)
-        ->getJson('/api/v1/admin/employees/' . $otherEmployee->id)
-        ->assertNotFound();
+test('removed tenant admin api routes remain unavailable', function (): void {
+    $this->getJson('/api/v1/admin/training-periods')->assertNotFound();
 });
 
-test('coach cannot access admin employee routes', function (): void {
+test('coach cannot access removed tenant admin routes', function (): void {
     $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
 
     expect($coach->roleNames())->toBe(['pelatih']);
@@ -67,7 +53,7 @@ test('coach cannot access admin employee routes', function (): void {
 
     $this->withToken($coach->createToken('test')->plainTextToken)
         ->getJson('/api/v1/admin/employees')
-        ->assertStatus(403);
+        ->assertNotFound();
 });
 
 test('custom employee role can access the shared pwa shell', function (): void {

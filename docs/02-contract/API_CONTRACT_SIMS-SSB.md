@@ -8,7 +8,7 @@
 
 Dokumen ini mendefinisikan aturan API lintas domain dan index contract. Contract PWA rinci berada di `PWA_API_CONTRACT_BY_ROLE_AND_MENU.md`. Modul Web/Filament dan permission berada di `WEB_MODULE_PERMISSION_MATRIX.md`.
 
-Web Dashboard tidak diwajibkan mengekspos REST `/admin/*` jika Filament dapat menjalankan domain action langsung. Endpoint Web/internal yang masih ada hanya boleh dipertahankan bila benar-benar memiliki consumer dan sesuai domain final.
+Backend REST API pada repository ini hanya mencakup `/auth/*` untuk autentikasi PWA dan `/pwa/*` untuk fitur PWA. Tenant Web dan Platform Web menggunakan Filament/session secara langsung; tidak ada contract REST `/admin/*`, `/platform/auth/*`, atau `/public/*`.
 
 ## 2. Source of Truth
 
@@ -46,34 +46,7 @@ Tenant user login menggunakan `username OR email + password`; phone bukan login 
 
 ### 3.1 Public Landing Registration
 
-Public Visitor bukan role. Endpoint unauthenticated berikut langsung membuat row `students`:
-
-```text
-POST /api/v1/public/students/register
-```
-
-Minimum result: `user_id = NULL`, `registration_status = submitted`, dan `player_status = pending`. Tidak ada `player_registrations`.
-
-Minimum request fields:
-
-```json
-{
-  "name": "Nama Siswa",
-  "birth_date": "2016-08-01",
-  "gender": "male",
-  "address": "Alamat",
-  "nik": "optional",
-  "nisn": "optional",
-  "guardians": [
-    {"name": "Nama Wali", "relation": "Ayah", "phone": "optional"}
-  ],
-  "documents": [
-    {"document_type": "akta_kelahiran", "file": "multipart file"}
-  ]
-}
-```
-
-`tenant_id`, `user_id`, registration fields, dan lifecycle fields diisi server. Guardian/documents bersifat optional dalam request, tetapi bila dikirim harus mengikuti `student_guardians`/`student_documents`.
+Public Visitor bukan role. Public registration tidak memiliki endpoint REST pada contract final. Pembuatan dan review data siswa dilakukan melalui alur Web Tenant/Filament menggunakan domain action; hasil awal tetap `user_id = NULL`, `registration_status = submitted`, dan `player_status = pending`. Tidak ada `player_registrations`.
 
 Admin tenant dan Superadmin tidak menggunakan PWA contract.
 
@@ -274,9 +247,7 @@ Marketplace final bukan e-commerce payment/pickup subsystem.
 
 ## 14. Web/Internal
 
-CRUD Admin tidak otomatis harus menjadi API PWA. Filament dapat memakai domain/service/application actions secara internal.
-
-Jika terdapat internal API, authorization tetap menggunakan permission matrix dan tenant policy yang sama.
+CRUD Admin dan Platform tidak diekspos sebagai REST API. Filament memakai domain/service/application actions secara internal dengan permission matrix dan tenant policy yang sama.
 
 ## 15. Removed API Domains
 

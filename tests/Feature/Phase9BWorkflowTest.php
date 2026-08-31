@@ -1,20 +1,22 @@
 <?php
 
+use App\Actions\Finance\SettleFinancePayment;
+use App\Actions\Leave\ReviewEmployeeLeave;
+use App\Actions\Student\RegisterStudent;
+use App\Actions\Student\ReviewStudentRegistration;
 use App\Jobs\AutoApproveStudentLeave;
 use App\Models\AttendanceSetting;
 use App\Models\CoachSquadAssignment;
 use App\Models\Employee;
+use App\Models\EmployeeLeaveRequest;
 use App\Models\FinanceBill;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceProduct;
-use App\Models\PlatformUser;
 use App\Models\Role;
 use App\Models\Squad;
-use App\Models\Student;
 use App\Models\StudentLeaveRequest;
 use App\Models\Tenant;
 use App\Models\User;
-use Illuminate\Support\Facades\Hash;
 
 beforeEach(function (): void {
     $this->seed();
@@ -74,21 +76,16 @@ test('admin can review an employee leave request', function (): void {
     $customRole = Role::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'finance_staff', 'is_system' => false]);
     $customRole->users()->attach($employeeUser->id);
     $employeeToken = $employeeUser->createToken('phase-9b-workflow')->plainTextToken;
-    $adminToken = $admin->createToken('phase-9b-workflow')->plainTextToken;
-
     $leave = $this->withToken($employeeToken)->postJson('/api/v1/pwa/employee/leaves', ['start_date' => now()->addDay()->toDateString(), 'end_date' => now()->addDays(2)->toDateString(), 'reason' => 'Cuti'])->assertCreated()->json('data');
-    $this->app['auth']->forgetGuards();
-    $this->withToken($adminToken)->postJson('/api/v1/admin/employee-leaves/' . $leave['id'] . '/approve')->assertOk()->assertJsonPath('data.status', 'approved');
+    $record = EmployeeLeaveRequest::query()->findOrFail($leave['id']);
+    expect(app(ReviewEmployeeLeave::class)($record, $admin, true)->status)->toBe('approved');
 });
 
 test('admin acceptance provisions the canonical student account and role', function (): void {
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->sync([Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id')]);
-    $student = $this->postJson('/api/v1/public/students/register', ['name' => 'Pending Student', 'birth_date' => '2015-01-01', 'gender' => 'female', 'address' => 'Address'])->assertCreated()->json('data');
-    $adminToken = $admin->createToken('phase-9b-workflow')->plainTextToken;
-
-    $this->withToken($adminToken)->postJson('/api/v1/admin/students/' . $student['id'] . '/accept')->assertOk();
-    $record = Student::query()->findOrFail($student['id']);
+    $record = app(RegisterStudent::class)($this->tenant, ['name' => 'Pending Student', 'birth_date' => '2015-01-01', 'gender' => 'female', 'address' => 'Address']);
+    $record = app(ReviewStudentRegistration::class)($record, $admin, 'accept');
     expect($record->registration_status)->toBe('accepted')->and($record->user_id)->not->toBeNull();
     expect(User::query()->findOrFail($record->user_id)->hasRole('siswa'))->toBeTrue();
 });
@@ -99,20 +96,12 @@ test('student finance payment attempt is owned and admin settlement creates paym
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $student->student->id, 'amount_due' => 500000, 'original_amount' => 500000]);
     $studentToken = $student->createToken('phase-9b-workflow')->plainTextToken;
-    $adminToken = $admin->createToken('phase-9b-workflow')->plainTextToken;
 
     $attempt = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300000, 'channel' => 'transfer', 'idempotency_key' => 'phase-9b-payment'])->assertCreated()->json('data');
-    $this->app['auth']->forgetGuards();
-    $this->withToken($adminToken)->postJson('/api/v1/admin/finance/payment-attempts/' . $attempt['id'] . '/settle')->assertCreated();
+    app(SettleFinancePayment::class)($admin, $attempt['id']);
     expect($bill->refresh()->status)->toBe('partially_paid')->and($bill->payments()->sum('amount_paid'))->toBe(300000);
 });
 
-test('platform authentication is separate from tenant user authentication', function (): void {
-    $platformUser = PlatformUser::factory()->create(['email' => 'platform@example.test', 'password' => Hash::make('platform-password')]);
-
-    $login = $this->postJson('/api/v1/platform/auth/login', ['email' => $platformUser->email, 'password' => 'platform-password'])->assertOk();
-    $token = $login->json('data.token');
-
-    $this->withToken($token)->getJson('/api/v1/platform/auth/me')->assertOk()->assertJsonPath('data.id', $platformUser->id);
-    $this->withToken($token)->getJson('/api/v1/pwa/me')->assertStatus(403);
+test('platform authentication is provided by the Filament web panel', function (): void {
+    $this->get('/platform/login')->assertOk();
 });

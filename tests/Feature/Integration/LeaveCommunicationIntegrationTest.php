@@ -2,6 +2,7 @@
 
 use App\Actions\Announcement\CreateAnnouncement;
 use App\Actions\Announcement\PublishAnnouncement;
+use App\Actions\Leave\ReviewEmployeeLeave;
 use App\Actions\Leave\ReviewStudentLeaveByAdmin;
 use App\Actions\Leave\ReviewStudentLeaveByCoach;
 use App\Exceptions\ApiException;
@@ -57,17 +58,13 @@ test('employee leave remains a separate lifecycle from student leave', function 
     $employee = Employee::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $employeeUser->id]);
     Role::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'operations_staff'])->users()->attach($employeeUser->id);
     $employeeToken = $employeeUser->createToken('phase-12-leave')->plainTextToken;
-    $adminToken = $this->admin->createToken('phase-12-leave')->plainTextToken;
 
     $leave = $this->withToken($employeeToken)
         ->postJson('/api/v1/pwa/employee/leaves', ['start_date' => now()->addDay()->toDateString(), 'end_date' => now()->addDays(2)->toDateString(), 'reason' => 'Phase 12'])
         ->assertCreated()
         ->json('data');
-    $this->app['auth']->forgetGuards();
-    $this->withToken($adminToken)
-        ->postJson('/api/v1/admin/employee-leaves/' . $leave['id'] . '/approve')
-        ->assertOk()
-        ->assertJsonPath('data.status', 'approved');
+    $record = EmployeeLeaveRequest::query()->findOrFail($leave['id']);
+    expect(app(ReviewEmployeeLeave::class)($record, $this->admin, true)->status)->toBe('approved');
 
     expect(EmployeeLeaveRequest::query()->whereKey($leave['id'])->count())->toBe(1)
         ->and(EmployeeLeaveRequest::query()->whereKey($leave['id'])->value('employee_id'))->toBe($employee->id)

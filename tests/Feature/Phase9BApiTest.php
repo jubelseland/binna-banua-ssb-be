@@ -4,7 +4,6 @@ use App\Models\AttendanceSetting;
 use App\Models\CoachSquadAssignment;
 use App\Models\Role;
 use App\Models\Squad;
-use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\TrainingSession;
 use App\Models\User;
@@ -14,18 +13,10 @@ beforeEach(function (): void {
     $this->seed();
 });
 
-test('public registration creates a pending student without an account', function (): void {
-    $response = $this->postJson('/api/v1/public/students/register', [
-        'name' => 'Landing Student',
-        'birth_date' => '2016-08-01',
-        'gender' => 'male',
-        'address' => 'SSB address',
-    ]);
-
-    $response->assertCreated();
-
-    expect(Student::query()->where('name', 'Landing Student')->firstOrFail()->only(['user_id', 'registration_status', 'player_status']))
-        ->toBe(['user_id' => null, 'registration_status' => 'submitted', 'player_status' => 'pending']);
+test('non-pwa api surfaces are not exposed', function (): void {
+    $this->postJson('/api/v1/public/students/register')->assertNotFound();
+    $this->postJson('/api/v1/platform/auth/login')->assertNotFound();
+    $this->getJson('/api/v1/admin/employees')->assertNotFound();
 });
 
 test('active actor must belong to the authenticated user', function (): void {

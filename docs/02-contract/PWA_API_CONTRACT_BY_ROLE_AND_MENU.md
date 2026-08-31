@@ -15,7 +15,7 @@ Coach
 Employee/Custom Role
 ```
 
-Endpoint authentication berada di `/api/v1/auth/...`. Endpoint PWA pada dokumen ini berada di bawah `/api/v1/pwa/...`; notasi `/student/...`, `/coach/...`, `/employee/...`, dan `/marketplace/...` adalah suffix setelah prefix tersebut. Public registration berada di `/api/v1/public/...` dan bukan PWA endpoint.
+Endpoint authentication berada di `/api/v1/auth/...`. Endpoint PWA pada dokumen ini berada di bawah `/api/v1/pwa/...`; notasi `/student/...`, `/coach/...`, `/employee/...`, dan `/marketplace/...` adalah suffix setelah prefix tersebut. Public registration berada di luar scope REST API/PWA ini.
 
 `GET /api/v1/auth/me` mengembalikan account dan actor contexts. Jika hanya ada satu actor context, backend/client auto-resolve. Jika ada lebih dari satu, client wajib memilih `active_actor`: `student`, `coach`, atau `employee`; pilihan tersebut menjadi actor context untuk request PWA berikutnya. Admin tidak memiliki Admin PWA mode.
 

@@ -152,7 +152,7 @@ Landing Registration
 → player_status menjadi active saat siap operasional
 ```
 
-Landing Registration adalah public unauthenticated channel, bukan role. Endpoint canonical: `POST /api/v1/public/students/register`. Endpoint langsung membuat row `students` dengan `user_id = NULL`, `registration_status = submitted`, dan `player_status = pending`.
+Landing Registration adalah public unauthenticated channel, bukan role. Backend REST API tidak mengekspos public registration endpoint. Pembuatan data siswa dilakukan melalui alur Web Tenant/Filament dan tetap membuat row `students` dengan `user_id = NULL`, `registration_status = submitted`, dan `player_status = pending`.
 
 Status pendaftaran dan lifecycle pemain dipisahkan:
 

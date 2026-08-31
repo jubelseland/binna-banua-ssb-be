@@ -103,7 +103,7 @@ Public/Landing Registration
 → Squad Membership
 ```
 
-Landing Registration adalah public unauthenticated channel, bukan role. Endpoint canonical adalah `POST /api/v1/public/students/register`, yang langsung membuat `students(user_id = NULL, registration_status = submitted, player_status = pending)`.
+Landing Registration adalah public unauthenticated channel, bukan role. Backend REST API tidak mengekspos public registration endpoint. Alur Web Tenant/Filament membuat `students(user_id = NULL, registration_status = submitted, player_status = pending)` sebelum review Admin.
 
 Tidak ada `player_registrations`.
 

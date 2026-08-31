@@ -38,14 +38,8 @@ test('multi actor users must select an active actor for actor-scoped endpoints',
         ->assertOk();
 });
 
-test('tenant token cannot authenticate against the platform API', function (): void {
-    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
-    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
-
-    $this->withToken($admin->createToken('phase-11')->plainTextToken)
-        ->getJson('/api/v1/platform/auth/me')
-        ->assertStatus(403)
-        ->assertJsonPath('error_code', 'FORBIDDEN_ROLE');
+test('platform authentication is available through the Filament web panel', function (): void {
+    $this->get('/platform/login')->assertOk();
 });
 
 test('schedule generation covers the complete template and training period range', function (): void {
