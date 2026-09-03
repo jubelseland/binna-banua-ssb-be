@@ -14,10 +14,12 @@ test('sidebar mascot lists the public maskot images', function (): void {
 
 test('sidebar mascot picks a public url from the maskot folder', function (): void {
     $url = SidebarMascot::randomUrl();
+    $files = collect(SidebarMascot::files())->map(fn (string $path): string => basename($path));
 
     expect($url)->toBeString()
         ->and($url)->toContain('/images/maskot/')
-        ->and(in_array(basename((string) $url), ['1.png', '2.png', '3.png'], true))->toBeTrue();
+        ->and($files)->toContain('1.png', '2.png', '3.png')
+        ->and($files->contains(basename((string) $url)))->toBeTrue();
 });
 
 test('sidebar account footer renders the dark card, profile, logout, and mascot overlay', function (): void {
@@ -51,6 +53,15 @@ test('sidebar account footer renders the dark card, profile, logout, and mascot 
         ->toContain('#002454')
         ->toContain('rgb(252 180 0')
         ->toContain('#d80018')
+        ->toContain('.fi-sidebar-item.fi-active > .fi-sidebar-item-btn')
+        ->toContain('background-color: #002454')
+        ->toContain('.fi-sidebar-item.fi-active .fi-sidebar-item-grouped-border-part')
+        ->toContain('background: #fff')
         ->not->toContain('#061b15')
-        ->not->toContain('#fee2e2');
+        ->not->toContain('#fee2e2')
+        ->not->toContain('rgb(14 165 233');
+
+    expect(file_get_contents(base_path('app/Providers/Filament/AppPanelProvider.php')))
+        ->toContain("500 => '#002454'")
+        ->not->toContain('Color::Sky');
 });

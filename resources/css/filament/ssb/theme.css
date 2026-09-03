@@ -8,7 +8,7 @@
 @layer components {
     .fi-panel-ssb.fi-body {
         background:
-            radial-gradient(circle at 0 0, rgb(14 165 233 / 0.06), transparent 26rem),
+            radial-gradient(circle at 0 0, rgb(0 36 84 / 0.07), transparent 26rem),
             #f4f5f7;
     }
 
@@ -264,7 +264,7 @@
         border: 1px solid #cbd5e1;
         border-radius: 0.75rem;
         background:
-            linear-gradient(135deg, rgb(14 165 233 / 0.08), transparent),
+            linear-gradient(135deg, rgb(0 36 84 / 0.08), transparent),
             #e2e8f0;
     }
 
@@ -302,7 +302,7 @@
 
     .fi-panel-ssb .fi-header-actions-ctn .fi-btn {
         border-radius: 0.75rem;
-        box-shadow: 0 6px 16px rgb(14 165 233 / 0.14);
+        box-shadow: 0 6px 16px rgb(0 36 84 / 0.18);
     }
 
     .fi-panel-ssb .fi-ta-ctn,
@@ -874,14 +874,56 @@
     }
 
     .fi-panel-ssb .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
-        border: 1px solid color-mix(in srgb, var(--primary-500) 34%, transparent);
-        background-color: color-mix(in srgb, var(--primary-500) 13%, transparent);
-        box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary-500) 9%, transparent);
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        border: 1px solid rgb(252 180 0 / 0.2);
+        background-color: #002454;
+        box-shadow: none;
+        color: #fff;
+    }
+
+    .fi-panel-ssb .fi-sidebar-item.fi-active > .fi-sidebar-item-btn::before,
+    .fi-panel-ssb .fi-sidebar-item.fi-active > .fi-sidebar-item-btn::after {
+        content: "";
+        position: absolute;
+        z-index: 0;
+        pointer-events: none;
+    }
+
+    .fi-panel-ssb .fi-sidebar-item.fi-active > .fi-sidebar-item-btn::before {
+        top: -1.7rem;
+        right: -1.5rem;
+        width: 4.4rem;
+        height: 4.4rem;
+        border: 1px solid rgb(252 180 0 / 0.2);
+        border-radius: 44% 56% 38% 62%;
+        transform: rotate(24deg);
+        box-shadow: 0 0 0 0.65rem rgb(252 180 0 / 0.045);
+    }
+
+    .fi-panel-ssb .fi-sidebar-item.fi-active > .fi-sidebar-item-btn::after {
+        bottom: -1.5rem;
+        left: -1.7rem;
+        width: 3.5rem;
+        height: 2.7rem;
+        border: 1px solid rgb(252 180 0 / 0.14);
+        border-radius: 58% 42% 64% 36%;
+        transform: rotate(-16deg);
+    }
+
+    .fi-panel-ssb .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > * {
+        position: relative;
+        z-index: 1;
+    }
+
+    .fi-panel-ssb .fi-sidebar-item.fi-active > .fi-sidebar-item-btn:hover {
+        background-color: #002454;
     }
 
     .fi-panel-ssb .fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-label,
     .fi-panel-ssb .fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-icon {
-        color: var(--primary-700);
+        color: #fff;
     }
 
     .fi-panel-ssb .fi-sidebar-group-label {
@@ -1922,7 +1964,15 @@
     }
 
     .fi-panel-ssb .fi-sidebar-item.fi-active .fi-sidebar-item-grouped-border-part {
-        background: var(--primary-600);
+        background: #fff;
+        box-shadow: 0 0 0 3px rgb(255 255 255 / 0.28);
+    }
+
+    .fi-panel-ssb .fi-sidebar-item.fi-active .fi-sidebar-item-grouped-border-part-not-first,
+    .fi-panel-ssb .fi-sidebar-item.fi-active .fi-sidebar-item-grouped-border-part-not-last {
+        width: 1px;
+        background: rgb(255 255 255 / 0.55);
+        box-shadow: none;
     }
 
     .fi-panel-ssb .ssb-sidebar-user-card {

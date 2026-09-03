@@ -19,7 +19,6 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\NavigationGroup;
 use Filament\Panel;
 use Filament\PanelProvider;
-use Filament\Support\Colors\Color;
 use Filament\Support\Icons\Heroicon;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Contracts\View\View;
@@ -133,7 +132,19 @@ class AppPanelProvider extends PanelProvider
             ])
             ->spa()
             ->colors([
-                'primary' => Color::Sky,
+                'primary' => [
+                    50 => '#eef2f8',
+                    100 => '#d4deec',
+                    200 => '#a9bdd9',
+                    300 => '#6e8fb8',
+                    400 => '#3d6491',
+                    500 => '#002454',
+                    600 => '#001d45',
+                    700 => '#001636',
+                    800 => '#000f26',
+                    900 => '#000a1a',
+                    950 => '#000510',
+                ],
             ]);
     }
 
