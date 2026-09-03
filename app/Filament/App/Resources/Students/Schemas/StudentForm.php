@@ -27,15 +27,16 @@ class StudentForm
     {
         return $schema
             ->components([
-                Section::make('Identitas siswa')
+                Section::make('Informasi Siswa')
                     ->schema([
-                        Grid::make(['default' => 1, 'md' => 2])->schema([
+                        Grid::make(1)->schema([
                             TextInput::make('name')
                                 ->label('Nama lengkap')
                                 ->required()
                                 ->maxLength(150),
                             DatePicker::make('birth_date')
                                 ->label('Tanggal lahir')
+                                ->maxDate(now())
                                 ->required(),
                             TextInput::make('nik')
                                 ->label('NIK')
@@ -87,10 +88,8 @@ class StudentForm
                             })
                             ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, 'students/photos'))
                             ->columnSpanFull(),
-                    ]),
-                Section::make('Pendaftaran dan status')
-                    ->schema([
-                        Grid::make(['default' => 1, 'md' => 3])->schema([
+
+                        Grid::make(1)->schema([
                             DatePicker::make('join_date')
                                 ->label('Tanggal bergabung')
                                 ->nullable(),
@@ -122,13 +121,15 @@ class StudentForm
                             ->rows(3)
                             ->columnSpanFull(),
                     ]),
-                Section::make($includeAccountSetup ? 'Akun Pengguna' : 'Akun')
-                    ->description($includeAccountSetup
-                        ? 'Hubungkan siswa ke akun yang sudah ada atau buat akun baru. Role siswa akan ditetapkan otomatis.'
-                        : 'Akun siswa yang terhubung dengan profil ini.')
-                    ->schema([
-                        ...($includeAccountSetup ? self::accountSetupFields() : [self::accountField()]),
-                    ]),
+                ...($includeAccountSetup ? [
+                    Section::make('Akun Pengguna')
+                        ->description('Opsional. Akun dapat dibuat sekarang atau dihubungkan dengan akun siswa yang sudah tersedia.')
+                        ->schema(self::accountSetupFields()),
+                ] : [
+                    Section::make('Akun')
+                        ->description('Akun siswa yang terhubung dengan profil ini.')
+                        ->schema([self::accountField()]),
+                ]),
             ]);
     }
 
@@ -144,18 +145,19 @@ class StudentForm
             Select::make('account_mode')
                 ->label('Pilihan akun')
                 ->options([
+                    'none' => 'Simpan tanpa akun pengguna',
                     'assign' => 'Hubungkan akun siswa yang sudah ada',
                     'create' => 'Buat akun pengguna baru',
                 ])
-                ->default('create')
+                ->default('none')
                 ->live()
                 ->required()
-                ->helperText('Role siswa akan ditetapkan otomatis pada akun yang dipilih atau dibuat.'),
+                ->helperText('Role siswa ditetapkan otomatis jika Anda memilih atau membuat akun.'),
             self::accountField()
                 ->label('Akun siswa yang sudah ada')
                 ->visible(fn (Get $get): bool => $get('account_mode') === 'assign')
                 ->required(fn (Get $get): bool => $get('account_mode') === 'assign'),
-            Grid::make(['default' => 1, 'md' => 2])
+            Grid::make(1)
                 ->schema([
                     TextInput::make('account_email')
                         ->label('Email akun')

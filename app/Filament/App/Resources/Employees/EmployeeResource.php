@@ -40,7 +40,7 @@ class EmployeeResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Personel';
 
-    protected static ?string $navigationLabel = 'Employee';
+    protected static ?string $navigationLabel = 'Pegawai dan Pelatih';
 
     protected static ?string $modelLabel = 'Employee';
 

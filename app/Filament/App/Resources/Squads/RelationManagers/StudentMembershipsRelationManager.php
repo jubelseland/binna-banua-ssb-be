@@ -8,19 +8,24 @@ use App\Models\StudentSquadMembership;
 use App\Models\User;
 use App\Services\SquadMembershipService;
 use Filament\Actions\Action;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class StudentMembershipsRelationManager extends RelationManager
 {
     protected static string $relationship = 'memberships';
+
+    protected static ?string $title = 'Siswa';
+
+    protected static bool $isLazy = false;
 
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
@@ -58,16 +63,12 @@ class StudentMembershipsRelationManager extends RelationManager
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
 
-                        $student = Student::query()
-                            ->where('tenant_id', $user->tenant_id)
-                            ->whereKey($data['student_id'])
-                            ->firstOrFail();
                         $squad = Squad::query()
                             ->where('tenant_id', $user->tenant_id)
                             ->whereKey($squadId)
                             ->firstOrFail();
 
-                        app(SquadMembershipService::class)->assign($user, $student, $squad, $data);
+                        app(SquadMembershipService::class)->assignMany($user, $squad, $data['student_ids'], $data);
                     }),
             ])
             ->recordActions([
@@ -93,16 +94,14 @@ class StudentMembershipsRelationManager extends RelationManager
     /** @return array<int, Component> */
     private function formSchema(): array
     {
+        $squad = $this->getOwnerRecord();
+
         return [
-            Select::make('student_id')
+            CheckboxList::make('student_ids')
                 ->label('Siswa')
-                ->options(fn (): array => Student::query()
-                    ->where('tenant_id', auth()->user()?->tenant_id)
-                    ->orderBy('name')
-                    ->pluck('name', 'id')
-                    ->all())
-                ->searchable()
-                ->preload()
+                ->options(fn (): array => $squad instanceof Squad ? static::eligibleStudentOptions($squad) : [])
+                ->bulkToggleable()
+                ->columns(2)
                 ->required(),
             DatePicker::make('starts_at')->label('Mulai')->default(now()->toDateString())->required(),
             Textarea::make('notes')->label('Catatan')->rows(3),
@@ -121,5 +120,30 @@ class StudentMembershipsRelationManager extends RelationManager
         $user = auth()->user();
 
         return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission('squad.student.end_membership'));
+    }
+
+    /** @return array<string, string> */
+    private static function eligibleStudentOptions(Squad $squad): array
+    {
+        $user = auth()->user();
+        $age = $squad->ageClass?->age;
+
+        if (! $user instanceof User || $age === null || (string) $squad->tenant_id !== (string) $user->tenant_id) {
+            return [];
+        }
+
+        $today = now()->startOfDay();
+        $latestBirthDate = $today->copy()->subYears($age);
+        $earliestBirthDate = $today->copy()->subYears($age + 1)->addDay();
+
+        return Student::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereBetween('birth_date', [$earliestBirthDate->toDateString(), $latestBirthDate->toDateString()])
+            ->whereDoesntHave('squadMemberships', fn (Builder $query): Builder => $query
+                ->where('squad_id', $squad->getKey())
+                ->where('status', StudentSquadMembership::STATUS_ACTIVE))
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
     }
 }

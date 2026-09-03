@@ -177,7 +177,7 @@ final class TenantDashboardQuery
         if ($announcement?->created_at !== null) {
             $activities->push([
                 'title' => 'Pengumuman diperbarui',
-                'detail' => $announcement->title_indonesian,
+                'detail' => $announcement->translated('title'),
                 'color' => 'primary',
                 'occurred_at' => $announcement->created_at,
             ]);

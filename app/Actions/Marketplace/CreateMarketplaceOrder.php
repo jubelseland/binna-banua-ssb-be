@@ -54,8 +54,7 @@ final class CreateMarketplaceOrder
                 $order->orderItems()->create([
                     'tenant_id' => $buyer->tenant_id,
                     'marketplace_product_id' => $product->id,
-                    'product_name_indonesian_snapshot' => $product->name_indonesian,
-                    'product_name_english_snapshot' => $product->name_english,
+                    'product_name_snapshot' => $product->translationPayload('name'),
                     'unit_price_snapshot' => $product->price,
                     'quantity' => $quantity,
                     'created_at' => now(),

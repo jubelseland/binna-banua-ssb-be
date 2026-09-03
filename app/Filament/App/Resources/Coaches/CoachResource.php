@@ -31,7 +31,7 @@ class CoachResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Personel';
 
-    protected static ?string $navigationLabel = 'Pelatih';
+    protected static ?string $navigationLabel = 'List Pelatih';
 
     protected static ?string $modelLabel = 'Pelatih';
 

@@ -18,7 +18,7 @@ class ManagePromotionRuns extends ManageTenantRecords
     {
         return [
             Action::make('previewPromotion')
-                ->label('Preview Promotion')
+                ->label('Preview kenaikan')
                 ->schema(PromotionRunResource::previewFormComponents())
                 ->visible(fn (): bool => $this->can('promotion.preview'))
                 ->action(function (array $data): void {
@@ -30,7 +30,8 @@ class ManagePromotionRuns extends ManageTenantRecords
                     Notification::make()->info()->title("Preview selesai: {$ready} siswa siap dipromosikan")->send();
                 }),
             Action::make('executePromotion')
-                ->label('Execute Promotion')
+                ->label('Jalankan kenaikan manual')
+                ->modalDescription('Gunakan hanya untuk pengecualian atau koreksi. Kenaikan normal dijalankan otomatis pada awal periode aktif berdasarkan Jalur Kenaikan Tim.')
                 ->color('success')
                 ->requiresConfirmation()
                 ->schema(PromotionRunResource::executeFormComponents())

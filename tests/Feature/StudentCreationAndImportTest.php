@@ -159,6 +159,7 @@ test('student creation is available as a full page with both account options', f
     $response->assertOk()
         ->assertSee('Tambah Siswa')
         ->assertSee('Pilihan akun')
+        ->assertSee('Simpan tanpa akun pengguna')
         ->assertSee('Hubungkan akun siswa yang sudah ada')
         ->assertSee('Buat akun pengguna baru');
 });

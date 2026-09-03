@@ -9,7 +9,6 @@ use App\Filament\App\Resources\Roles\RoleResource;
 use App\Filament\App\Resources\Squads\SquadResource;
 use App\Filament\App\Resources\Students\Pages\EditStudent;
 use App\Filament\App\Resources\Students\RelationManagers\StudentGuardiansRelationManager;
-use App\Filament\App\Resources\Students\RelationManagers\StudentSquadMembershipsRelationManager;
 use App\Filament\App\Resources\Students\StudentResource;
 use App\Filament\App\Resources\TrainingSessions\TrainingSessionResource;
 use App\Filament\App\Resources\Users\UserResource;
@@ -62,13 +61,13 @@ test('seeded roles match the canonical Web permission boundaries', function (): 
     expect(UserResource::canDelete($regularUser))->toBeTrue();
 });
 
-test('student resource exposes identifiers and squad membership from the student detail', function (): void {
+test('student resource exposes identifiers and keeps scholarships on the student detail', function (): void {
     expect((new Student)->getFillable())
         ->toContain('nik')
         ->toContain('nisn')
         ->not->toContain('player_number')
         ->and(StudentResource::getRelations())
-        ->toContain(StudentSquadMembershipsRelationManager::class)
+        ->not->toContain('App\\Filament\\App\\Resources\\Students\\RelationManagers\\StudentSquadMembershipsRelationManager')
         ->and(StudentResource::getPages())
         ->toHaveKey('edit')
         ->not->toHaveKey('view')

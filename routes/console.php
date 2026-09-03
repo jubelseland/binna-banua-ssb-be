@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('training-sessions:generate --days=14')->dailyAt('00:05')->withoutOverlapping();
+Schedule::command('squads:promote-automatically')->dailyAt('00:30')->withoutOverlapping();
 
 Artisan::command('inspire', function (): void {
     $this->comment(Inspiring::quote());

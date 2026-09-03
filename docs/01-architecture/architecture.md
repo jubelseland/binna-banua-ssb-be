@@ -282,10 +282,7 @@ Student hanya read-only terhadap data kesehatannya sendiri.
 
 ## 15. Communication Architecture
 
-Announcement bilingual disimpan langsung:
-
-- Indonesian;
-- English.
+Announcement bilingual disimpan pada field JSON dengan key `id` dan `en`. Dashboard hanya menerima Bahasa Indonesia; English dihasilkan otomatis oleh provider translasi.
 
 Target disimpan dengan `target_type + target_id`.
 
@@ -298,7 +295,7 @@ Announcement Target
 → push via user_push_tokens
 ```
 
-Notification juga bilingual.
+Notification juga menggunakan field JSON `id` dan `en`.
 
 ## 16. Marketplace Architecture
 
@@ -349,7 +346,7 @@ Tidak cukup hanya memeriksa bahwa UUID exists.
 Snapshot hanya disimpan ketika data transaksi/histori harus tetap stabil:
 
 - `finance_bills`: nominal + discount snapshot;
-- `marketplace_order_items`: bilingual product name + unit price snapshot;
+- `marketplace_order_items`: JSON product name (`id`/`en`) + unit price snapshot;
 - `student_squad_memberships`: history team;
 - `promotion_runs`: summary eksekusi;
 - `player_reports`: file/rata-rata per period.

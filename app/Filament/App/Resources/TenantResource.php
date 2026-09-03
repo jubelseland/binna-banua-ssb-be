@@ -66,8 +66,12 @@ abstract class TenantResource extends Resource
         foreach (static::$tableFields as $name => $type) {
             $column = TextColumn::make($name)
                 ->label(str($name)->replace('.', ' ')->headline()->toString())
-                ->searchable()
-                ->sortable();
+                ->searchable(! static::isVirtualTranslatedField($name))
+                ->sortable(! static::isVirtualTranslatedField($name));
+
+            if (static::isVirtualTranslatedField($name)) {
+                $column->state(fn (Model $record): mixed => data_get($record, $name));
+            }
 
             if ($type === 'date') {
                 $column->date();
@@ -205,6 +209,19 @@ abstract class TenantResource extends Resource
             $model = class_exists($model) ? $model : 'App\\Models\\' . $model;
             $display = $definition['display'] ?? 'name';
 
+            if (($definition['display_accessor'] ?? false) === true) {
+                return Select::make($name)
+                    ->label($label)
+                    ->options(fn (): array => $model::query()
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->orderBy('id')
+                        ->get()
+                        ->mapWithKeys(fn (Model $record): array => [$record->getKey() => $record->getAttribute($display)])
+                        ->all())
+                    ->searchable()
+                    ->preload();
+            }
+
             return Select::make($name)
                 ->label($label)
                 ->options(fn (): array => $model::query()
@@ -318,5 +335,16 @@ abstract class TenantResource extends Resource
         }
 
         return TextInput::make($name)->label($label);
+    }
+
+    private static function isVirtualTranslatedField(string $name): bool
+    {
+        $field = str($name)->afterLast('.')->toString();
+
+        return $field === 'title_id'
+            || $field === 'content_id'
+            || $field === 'message_id'
+            || $field === 'name_id'
+            || $field === 'description_id';
     }
 }

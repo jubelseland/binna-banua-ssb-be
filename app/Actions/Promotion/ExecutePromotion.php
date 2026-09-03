@@ -29,10 +29,23 @@ final class ExecutePromotion
             throw new ApiException('RESOURCE_NOT_FOUND', 'Periode latihan tidak ditemukan', 404);
         }
 
+        $existingPeriodRun = PromotionRun::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('training_period_id', $period->id)
+            ->first();
+
+        if ($existingPeriodRun !== null && ($data['overrides'] ?? []) !== []) {
+            throw new ApiException('PROMOTION_ALREADY_EXECUTED', 'Kenaikan untuk periode ini sudah dijalankan', 409);
+        }
+
         $existing = PromotionRun::query()
             ->where('tenant_id', $user->tenant_id)
             ->where('idempotency_key', $data['idempotency_key'])
             ->first();
+
+        if ($existingPeriodRun !== null) {
+            return $existingPeriodRun;
+        }
 
         if ($existing !== null) {
             return $existing;
@@ -65,7 +78,7 @@ final class ExecutePromotion
             $memberships = StudentSquadMembership::query()
                 ->where('tenant_id', $user->tenant_id)
                 ->where('status', StudentSquadMembership::STATUS_ACTIVE)
-                ->with(['student', 'squad.progressionRulesFrom'])
+                ->with(['student', 'squad.ageClass', 'squad.progressionRulesFrom.toSquad.ageClass'])
                 ->lockForUpdate()
                 ->get();
 
@@ -76,9 +89,14 @@ final class ExecutePromotion
                 $target = $targetId === null ? null : Squad::query()
                     ->where('tenant_id', $user->tenant_id)
                     ->whereKey($targetId)
+                    ->with('ageClass')
                     ->first();
 
-                if ($target === null) {
+                if ($override !== null && ($target === null || ! $this->isValidDestination($membership->student, $membership->squad, $target, $data['effective_date']))) {
+                    throw new ApiException('PROMOTION_OVERRIDE_INVALID', 'Tujuan kenaikan harus satu tingkat usia di atas Tim asal dan sesuai usia siswa', 422);
+                }
+
+                if ($target === null || ! $this->isValidDestination($membership->student, $membership->squad, $target, $data['effective_date'])) {
                     $summary['skipped'][] = $membership->student_id;
 
                     continue;
@@ -113,5 +131,21 @@ final class ExecutePromotion
                 'created_at' => now(),
             ]);
         });
+    }
+
+    private function isValidDestination(?Student $student, Squad $fromSquad, Squad $toSquad, string $effectiveDate): bool
+    {
+        if ($student === null) {
+            return false;
+        }
+
+        $fromAge = $fromSquad->ageClass?->age;
+        $toAge = $toSquad->ageClass?->age;
+        $studentAge = $student->birth_date?->diffInYears($effectiveDate);
+
+        return $fromAge !== null
+            && $toSquad->is_active
+            && $toAge === $fromAge + 1
+            && $studentAge === $toAge;
     }
 }

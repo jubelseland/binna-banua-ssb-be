@@ -81,7 +81,7 @@ test('announcement target resolution is tenant-scoped and publish retry does not
     $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
     $squad->memberships()->create(['tenant_id' => $this->tenant->id, 'student_id' => $student->student->id, 'starts_at' => now()->toDateString(), 'status' => 'active', 'source' => 'manual']);
-    $all = app(CreateAnnouncement::class)($this->admin, ['title_indonesian' => 'Semua', 'content_indonesian' => 'Isi', 'title_english' => 'All', 'content_english' => 'Content', 'targets' => [['target_type' => 'all']]]);
+    $all = app(CreateAnnouncement::class)($this->admin, ['title_id' => 'Semua', 'content_id' => 'Isi', 'targets' => [['target_type' => 'all']]]);
     app(PublishAnnouncement::class)($all, $this->admin);
     $firstCount = Notification::query()->where('source_id', $all->id)->count();
     app(PublishAnnouncement::class)($all->refresh(), $this->admin);
@@ -98,10 +98,8 @@ test('announcement target resolution is tenant-scoped and publish retry does not
 
     foreach ($targets as $index => $target) {
         $announcement = app(CreateAnnouncement::class)($this->admin, [
-            'title_indonesian' => 'Target ' . $index,
-            'content_indonesian' => 'Isi',
-            'title_english' => 'Target ' . $index,
-            'content_english' => 'Content',
+            'title_id' => 'Target ' . $index,
+            'content_id' => 'Isi',
             'targets' => [['target_type' => $target['target_type'], 'target_id' => $target['target_id']]],
         ]);
         app(PublishAnnouncement::class)($announcement, $this->admin);
@@ -110,5 +108,5 @@ test('announcement target resolution is tenant-scoped and publish retry does not
         expect($actualRecipients)->toBe($expectedRecipients, 'target=' . $target['target_type']);
     }
 
-    expect(fn (): mixed => app(CreateAnnouncement::class)($this->admin, ['title_indonesian' => 'Invalid', 'content_indonesian' => 'Isi', 'title_english' => 'Invalid', 'content_english' => 'Content', 'targets' => [['target_type' => 'student', 'target_id' => User::factory()->asStudent()->create(['tenant_id' => Tenant::factory()->create()->id])->student->id]]]))->toThrow(ApiException::class);
+    expect(fn (): mixed => app(CreateAnnouncement::class)($this->admin, ['title_id' => 'Invalid', 'content_id' => 'Isi', 'targets' => [['target_type' => 'student', 'target_id' => User::factory()->asStudent()->create(['tenant_id' => Tenant::factory()->create()->id])->student->id]]]))->toThrow(ApiException::class);
 });

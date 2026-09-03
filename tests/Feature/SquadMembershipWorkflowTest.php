@@ -1,14 +1,17 @@
 <?php
 
+use App\Exceptions\ApiException;
 use App\Filament\App\Resources\AgeClasses\AgeClassResource;
 use App\Filament\App\Resources\Squads\SquadResource;
 use App\Models\AgeClass;
 use App\Models\Role;
 use App\Models\Squad;
+use App\Models\SquadProgressionRule;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\SquadMembershipService;
+use App\Services\SquadProgressionService;
 
 beforeEach(function (): void {
     $this->seed();
@@ -23,8 +26,8 @@ beforeEach(function (): void {
 test('age and squad modules use concise consistent names', function (): void {
     expect(AgeClassResource::getNavigationLabel())->toBe('Usia')
         ->and(AgeClassResource::getModelLabel())->toBe('Usia')
-        ->and(SquadResource::getNavigationLabel())->toBe('Squad')
-        ->and(SquadResource::getModelLabel())->toBe('Squad');
+        ->and(SquadResource::getNavigationLabel())->toBe('Tim')
+        ->and(SquadResource::getModelLabel())->toBe('Tim');
 });
 
 test('student squad membership can be assigned from the student profile', function (): void {
@@ -44,6 +47,22 @@ test('student squad membership can be assigned from the student profile', functi
     expect($membership->student_id)->toBe($student->id)
         ->and($membership->squad_id)->toBe($squad->id)
         ->and($membership->status)->toBe('active');
+});
+
+test('squad progression rules follow one age level at a time', function (): void {
+    $age12 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 12]);
+    $age13 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 13]);
+    $age14 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 14]);
+    $u12 = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age12->id]);
+    $u13 = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age13->id]);
+    $u14 = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age14->id]);
+    $service = app(SquadProgressionService::class);
+
+    $rule = $service->save($this->admin, $u12, ['to_squad_id' => $u13->id]);
+
+    expect($rule)->toBeInstanceOf(SquadProgressionRule::class)
+        ->and(fn (): SquadProgressionRule => $service->save($this->admin, $u12, ['to_squad_id' => $u14->id]))
+        ->toThrow(ApiException::class, 'satu tingkat usia');
 });
 
 test('example', function () {

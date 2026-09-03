@@ -71,7 +71,6 @@ class StudentResource extends TenantResource
             RelationManagers\StudentGuardiansRelationManager::class,
             RelationManagers\StudentDocumentsRelationManager::class,
             RelationManagers\StudentScholarshipsRelationManager::class,
-            RelationManagers\StudentSquadMembershipsRelationManager::class,
         ];
     }
 

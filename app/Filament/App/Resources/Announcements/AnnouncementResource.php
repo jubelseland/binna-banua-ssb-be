@@ -43,9 +43,9 @@ class AnnouncementResource extends TenantResource
 
     protected static ?string $updatePermission = 'announcement.update';
 
-    protected static array $formFields = ['title_indonesian' => 'text', 'content_indonesian' => 'textarea', 'title_english' => 'text', 'content_english' => 'textarea', 'attachment_path' => ['type' => 'document', 'directory' => 'announcements/attachments'], 'status' => 'badge', 'published_at' => 'datetime', 'expires_at' => 'datetime'];
+    protected static array $formFields = ['title_id' => 'text', 'content_id' => 'textarea', 'attachment_path' => ['type' => 'document', 'directory' => 'announcements/attachments'], 'status' => 'badge', 'published_at' => 'datetime', 'expires_at' => 'datetime'];
 
-    protected static array $tableFields = ['title_indonesian' => 'text', 'title_english' => 'text', 'status' => 'badge', 'published_at' => 'datetime', 'expires_at' => 'datetime'];
+    protected static array $tableFields = ['title_id' => 'text', 'status' => 'badge', 'published_at' => 'datetime', 'expires_at' => 'datetime'];
 
     protected static array $filters = ['status' => ['draft' => 'Draft', 'published' => 'Published', 'archived' => 'Archived']];
 
@@ -53,8 +53,7 @@ class AnnouncementResource extends TenantResource
     {
         return $table
             ->columns([
-                TextColumn::make('title_indonesian')->label('Judul Indonesia')->searchable()->sortable(),
-                TextColumn::make('title_english')->label('English title')->searchable(),
+                TextColumn::make('title_id')->label('Judul')->state(fn (Announcement $record): ?string => $record->translated('title'))->searchable(false)->sortable(false),
                 TextColumn::make('status')->label('Status')->badge(),
                 TextColumn::make('published_at')->label('Dipublikasikan')->dateTime(),
                 TextColumn::make('expires_at')->label('Berakhir')->dateTime(),
@@ -72,7 +71,12 @@ class AnnouncementResource extends TenantResource
                 Action::make('editAnnouncement')
                     ->label('Edit')
                     ->schema(static::announcementFormComponents())
-                    ->fillForm(fn (Announcement $record): array => $record->toArray())
+                    ->fillForm(fn (Announcement $record): array => [
+                        'title_id' => $record->translated('title'),
+                        'content_id' => $record->translated('content'),
+                        'attachment_path' => $record->attachment_path,
+                        'expires_at' => $record->expires_at,
+                    ])
                     ->visible(fn (Announcement $record): bool => $record->status === 'draft' && static::canEdit($record))
                     ->action(function (Announcement $record, array $data): void {
                         abort_unless(static::canEdit($record), 403);
@@ -118,10 +122,8 @@ class AnnouncementResource extends TenantResource
     public static function announcementFormComponents(): array
     {
         return [
-            TextInput::make('title_indonesian')->label('Judul Indonesia')->required()->maxLength(200),
-            Textarea::make('content_indonesian')->label('Konten Indonesia')->required()->rows(4),
-            TextInput::make('title_english')->label('English title')->required()->maxLength(200),
-            Textarea::make('content_english')->label('English content')->required()->rows(4),
+            TextInput::make('title_id')->label('Judul')->required()->maxLength(200),
+            Textarea::make('content_id')->label('Konten')->required()->rows(4),
             FileUpload::make('attachment_path')
                 ->label('Lampiran')
                 ->disk('s3')

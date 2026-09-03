@@ -59,14 +59,7 @@ class SquadResource extends TenantResource
                         ->searchable()
                         ->preload()
                         ->required(),
-                    Grid::make(['default' => 1, 'md' => 2])->schema([
-                        TextInput::make('code')
-                            ->label('Kode Tim')
-                            ->placeholder('Contoh: tim_utama')
-                            ->helperText('Kode otomatis dari nama, lowercase dan spasi diganti underscore. Kode tetap bisa diedit.')
-                            ->required()
-                            ->alphaDash()
-                            ->maxLength(50),
+                    Grid::make(1)->schema([
                         TextInput::make('name')
                             ->label('Nama Tim')
                             ->placeholder('Contoh: Tim Utama')
@@ -74,6 +67,13 @@ class SquadResource extends TenantResource
                             ->maxLength(100)
                             ->live(onBlur: true)
                             ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $set('code', static::codeFromName($state))),
+                        TextInput::make('code')
+                            ->label('Kode Tim')
+                            ->placeholder('Contoh: tim_utama')
+                            ->helperText('Kode otomatis dari nama, lowercase dan spasi diganti underscore. Kode tetap bisa diedit.')
+                            ->required()
+                            ->alphaDash()
+                            ->maxLength(50),
                     ]),
                     Toggle::make('is_active')
                         ->label('Status aktif')
@@ -90,8 +90,8 @@ class SquadResource extends TenantResource
     public static function table(Table $table): Table
     {
         return parent::table($table)->columns([
-            TextColumn::make('code')->label('Kode')->searchable()->sortable(),
             TextColumn::make('name')->label('Nama')->searchable()->sortable(),
+            TextColumn::make('code')->label('Kode')->searchable()->sortable(),
             TextColumn::make('ageClass.name')->label('Usia')->searchable()->sortable(),
             TextColumn::make('is_active')
                 ->label('Status')

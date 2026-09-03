@@ -14,6 +14,6 @@ class NotificationFactory extends Factory
 
     public function definition(): array
     {
-        return ['tenant_id' => Tenant::factory(), 'user_id' => User::factory(), 'type' => 'announcement', 'title_indonesian' => 'Notifikasi', 'message_indonesian' => 'Pesan notifikasi.', 'title_english' => 'Notification', 'message_english' => 'Notification message.', 'data' => null, 'source_type' => null, 'source_id' => null, 'read_at' => null, 'created_at' => now()];
+        return ['tenant_id' => Tenant::factory(), 'user_id' => User::factory(), 'type' => 'announcement', 'title' => ['id' => 'Notifikasi', 'en' => 'Notification'], 'message' => ['id' => 'Pesan notifikasi.', 'en' => 'Notification message.'], 'data' => null, 'source_type' => null, 'source_id' => null, 'read_at' => null, 'created_at' => now()];
     }
 }
