@@ -49,7 +49,7 @@ test('admin can open canonical tenant web resource routes', function (): void {
 
     foreach ($routes as $route) {
         $this->actingAs($this->admin)
-            ->get('/app/' . $this->tenant->slug . '/' . $route)
+            ->get('/app/' . $route)
             ->assertOk();
     }
 });
@@ -67,15 +67,23 @@ test('platform panel uses a separate PlatformUser guard', function (): void {
         ->assertRedirect('/login-redirect');
 });
 
+test('tenant login accepts email only', function (): void {
+    $this->get('/app/login')
+        ->assertOk()
+        ->assertSee('Email')
+        ->assertDontSee('Email atau NISN')
+        ->assertDontSee('Username');
+});
+
 test('student remains denied from tenant web while coach has baseline access', function (): void {
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
 
     $this->actingAs($student)
-        ->get('/app/' . $this->tenant->slug . '/dashboard')
+        ->get('/app/dashboard')
         ->assertForbidden();
 
     $this->actingAs($coach)
-        ->get('/app/' . $this->tenant->slug . '/dashboard')
+        ->get('/app/dashboard')
         ->assertOk();
 });

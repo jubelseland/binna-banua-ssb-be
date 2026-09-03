@@ -6,6 +6,7 @@ use App\Exceptions\ApiException;
 use App\Models\Employee;
 use App\Models\EmployeeLeaveRequest;
 use App\Models\User;
+use App\Support\DocumentStorage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 
@@ -39,6 +40,10 @@ final class EmployeeLeaveService
             throw new ApiException('LEAVE_ATTACHMENT_INVALID', 'Lampiran izin tidak valid', 422);
         }
 
+        if (is_string($attachment) && filled($attachment)) {
+            DocumentStorage::assertManagedPath($attachment, 'employees/leaves');
+        }
+
         return EmployeeLeaveRequest::query()->create([
             'tenant_id' => $user->tenant_id,
             'employee_id' => $employee->id,
@@ -46,7 +51,7 @@ final class EmployeeLeaveService
             'end_date' => $data['end_date'],
             'reason' => $data['reason'],
             'attachment_path' => $attachment instanceof UploadedFile
-                ? $attachment->store('employees/leaves', 'local')
+                ? DocumentStorage::store($attachment, 'employees/leaves')
                 : $attachment,
             'status' => 'submitted',
         ]);

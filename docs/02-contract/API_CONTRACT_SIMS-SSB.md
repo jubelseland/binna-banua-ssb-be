@@ -40,7 +40,7 @@ Login PWA hanya untuk actor yang memiliki channel PWA:
 - Coach;
 - Employee/Custom Role.
 
-Tenant user login menggunakan `username OR email + password`; phone bukan login identifier. Minimal salah satu dari `username` atau `email` harus tersedia.
+Tenant user login menggunakan `email OR NISN + password`; NISN dicari pada data student yang terhubung melalui `students.user_id`. Username bukan login identifier dan phone juga bukan login identifier.
 
 `GET /api/v1/auth/me` mengembalikan authenticated account dan daftar actor contexts. Jika terdapat lebih dari satu distinct PWA actor context, client wajib mengirim atau memilih `active_actor` (`student`, `coach`, atau `employee`). Admin tidak memiliki Admin PWA mode.
 

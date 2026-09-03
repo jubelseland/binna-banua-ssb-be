@@ -72,6 +72,17 @@ class CoachProfileService
             throw new ApiException('RESOURCE_NOT_FOUND', 'Personel tidak ditemukan', 404);
         }
 
+        if ($employee->employee_type !== 'coach') {
+            throw new ApiException('INVALID_EMPLOYEE_TYPE', 'Profil Coach hanya dapat dibuat untuk Employee bertipe Pelatih', 422);
+        }
+
+        if (CoachProfile::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('employee_id', $employee->getKey())
+            ->exists()) {
+            throw new ApiException('COACH_PROFILE_ALREADY_EXISTS', 'Employee tersebut sudah memiliki Profil Coach', 422);
+        }
+
         return $this->profiles->create([...$attributes, 'tenant_id' => $user->tenant_id]);
     }
 
@@ -79,15 +90,32 @@ class CoachProfileService
     public function update(User $user, string $id, array $attributes): CoachProfile
     {
         $this->ensureAccess($user, true, 'coach.update');
+        $profile = $this->find($user, $id);
 
-        if (isset($attributes['employee_id']) && Employee::query()
-            ->where('tenant_id', $user->tenant_id)
-            ->whereKey($attributes['employee_id'])
-            ->doesntExist()) {
-            throw new ApiException('RESOURCE_NOT_FOUND', 'Personel tidak ditemukan', 404);
+        if (isset($attributes['employee_id'])) {
+            $employee = Employee::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->whereKey($attributes['employee_id'])
+                ->first();
+
+            if ($employee === null) {
+                throw new ApiException('RESOURCE_NOT_FOUND', 'Personel tidak ditemukan', 404);
+            }
+
+            if ($employee->employee_type !== 'coach') {
+                throw new ApiException('INVALID_EMPLOYEE_TYPE', 'Profil Coach hanya dapat dibuat untuk Employee bertipe Pelatih', 422);
+            }
+
+            if (CoachProfile::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->where('employee_id', $employee->getKey())
+                ->where('id', '!=', $profile->getKey())
+                ->exists()) {
+                throw new ApiException('COACH_PROFILE_ALREADY_EXISTS', 'Employee tersebut sudah memiliki Profil Coach', 422);
+            }
         }
 
-        return $this->profiles->update($this->find($user, $id), $attributes);
+        return $this->profiles->update($profile, $attributes);
     }
 
     public function delete(User $user, string $id): void

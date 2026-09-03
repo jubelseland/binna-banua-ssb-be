@@ -9,11 +9,14 @@ use App\Models\MarketplaceOrder;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentLeaveRequest;
+use App\Models\TenantLocation;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\ActorContextResolver;
 use App\Services\AttendanceLocationService;
 use App\Services\AttendanceQrService;
+use App\Services\AttendanceStatusService;
+use App\Support\ImageStorage;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -35,6 +38,11 @@ trait ApiControllerSupport
     protected function attendanceQrService(): AttendanceQrService
     {
         return app(AttendanceQrService::class);
+    }
+
+    protected function attendanceStatusService(): AttendanceStatusService
+    {
+        return app(AttendanceStatusService::class);
     }
 
     protected function studentActor(Request $request): array
@@ -250,17 +258,50 @@ trait ApiControllerSupport
 
     protected function attendanceInput(Request $request): array
     {
-        return $request->validate(['latitude' => ['required', 'numeric', 'between:-90,90'], 'longitude' => ['required', 'numeric', 'between:-180,180'], 'selfie' => ['nullable', 'file', 'image', 'max:10240']]);
+        return $request->validate([
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'selfie' => ['nullable', 'file', 'image', 'max:' . ImageStorage::MAX_SIZE_KB, 'mimetypes:' . implode(',', ImageStorage::acceptedMimeTypes())],
+        ]);
     }
 
     protected function validateLocation(User $user, array $data): float
     {
-        $setting = AttendanceSetting::query()->where('tenant_id', $user->tenant_id)->where('is_active', true)->first();
+        $setting = AttendanceSetting::query()->where('tenant_id', $user->tenant_id)->first();
         if ($setting === null) {
             throw new ApiException('ATTENDANCE_LOCATION_NOT_CONFIGURED', 'Lokasi absensi belum dikonfigurasi', 422);
         }
-        $distance = $this->distance((float) $setting->latitude, (float) $setting->longitude, (float) $data['latitude'], (float) $data['longitude']);
-        if ($distance > $setting->radius_meters) {
+
+        $locations = $user->tenant?->locations()
+            ->whereNotNull('maps_latitude')
+            ->whereNotNull('maps_longitude')
+            ->get(['maps_latitude', 'maps_longitude'])
+            ->map(fn (TenantLocation $location): array => [
+                'maps_latitude' => $location->maps_latitude,
+                'maps_longitude' => $location->maps_longitude,
+            ]) ?? collect();
+
+        if ($locations === null || $locations->isEmpty()) {
+            $locations = collect([[
+                'maps_latitude' => $setting->latitude,
+                'maps_longitude' => $setting->longitude,
+            ]]);
+        }
+
+        $locations = $locations->filter(fn (array $location): bool => $location['maps_latitude'] !== null && $location['maps_longitude'] !== null);
+
+        if ($locations->isEmpty()) {
+            throw new ApiException('ATTENDANCE_LOCATION_NOT_CONFIGURED', 'Lokasi absensi belum dikonfigurasi', 422);
+        }
+
+        $distance = $locations->min(fn (array $location): float => $this->distance(
+            (float) $location['maps_latitude'],
+            (float) $location['maps_longitude'],
+            (float) $data['latitude'],
+            (float) $data['longitude'],
+        ));
+
+        if ($distance === null || $distance > $setting->radius_meters) {
             throw new ApiException('ATTENDANCE_OUTSIDE_RADIUS', 'Lokasi berada di luar radius absensi', 422);
         }
 
@@ -272,6 +313,17 @@ trait ApiControllerSupport
         return (int) AttendanceSetting::query()->where('tenant_id', $user->tenant_id)->value('radius_meters');
     }
 
+    protected function attendanceStatus(User $user): string
+    {
+        $setting = AttendanceSetting::query()->where('tenant_id', $user->tenant_id)->first();
+
+        if ($setting === null) {
+            return 'present';
+        }
+
+        return $this->attendanceStatusService()->resolve($setting, $this->localNow($user));
+    }
+
     protected function selfiePath(Request $request): ?string
     {
         $setting = AttendanceSetting::query()->where('tenant_id', $request->user()->tenant_id)->first();
@@ -279,7 +331,9 @@ trait ApiControllerSupport
             throw new ApiException('SELFIE_REQUIRED', 'Selfie wajib diunggah', 422);
         }
 
-        return $request->hasFile('selfie') ? $request->file('selfie')->store('attendance/selfies', 'local') : null;
+        return $request->hasFile('selfie')
+            ? ImageStorage::storeWithVisibility($request->file('selfie'), 'attendance/selfies', 'private')
+            : null;
     }
 
     protected function ensureWeekday(User $user): void

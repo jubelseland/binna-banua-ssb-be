@@ -38,8 +38,10 @@ class EloquentUserRepository implements UserRepositoryInterface
         return $this->authQuery()
             ->where(function (Builder $query) use ($login): void {
                 $query
-                    ->where('username', $login)
-                    ->orWhere('email', $login);
+                    ->where('email', $login)
+                    ->orWhereHas('student', function (Builder $studentQuery) use ($login): void {
+                        $studentQuery->where('nisn', $login);
+                    });
             })
             ->first();
     }
@@ -95,7 +97,7 @@ class EloquentUserRepository implements UserRepositoryInterface
         $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
         $column = ltrim($sort, '-');
 
-        if (! in_array($column, ['created_at', 'name', 'username', 'email'], true)) {
+        if (! in_array($column, ['created_at', 'name', 'email'], true)) {
             $column = 'created_at';
             $direction = 'desc';
         }

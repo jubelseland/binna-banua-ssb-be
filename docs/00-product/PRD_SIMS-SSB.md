@@ -197,6 +197,7 @@ Student masuk Squad melalui `student_squad_memberships`.
 - Satu Student maksimal satu active squad membership pada satu waktu.
 - Membership lama tidak ditimpa; ditutup dan menjadi history.
 - Source: `manual`, `promotion`, `transfer`.
+- Membership dapat dikelola dari detail Student maupun detail Squad.
 
 ### 7.4 Coach Assignment
 

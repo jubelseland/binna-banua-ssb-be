@@ -7,6 +7,8 @@ use App\Models\HealthPartner;
 use App\Models\Injury;
 use App\Models\InjuryReferral;
 use App\Models\User;
+use App\Support\DocumentStorage;
+use Illuminate\Http\UploadedFile;
 
 final class InjuryReferralService
 {
@@ -15,6 +17,7 @@ final class InjuryReferralService
     {
         $this->ensureAccess($user, $injury, 'referral.create');
         $this->ensurePartner($user, (string) $data['health_partner_id']);
+        $data['document_path'] = $this->storeDocument($data['document_path'] ?? null);
 
         $referral = InjuryReferral::query()->create([
             'tenant_id' => $user->tenant_id,
@@ -33,7 +36,16 @@ final class InjuryReferralService
     public function update(User $user, InjuryReferral $referral, array $data): InjuryReferral
     {
         $this->ensureReferralAccess($user, $referral, 'referral.update');
+        $previousPath = $referral->document_path;
+
+        if (array_key_exists('document_path', $data)) {
+            $data['document_path'] = $this->storeDocument($data['document_path']);
+        }
         $referral->update($data);
+
+        if ($referral->document_path !== $previousPath) {
+            DocumentStorage::delete($previousPath);
+        }
 
         return $referral->refresh();
     }
@@ -73,5 +85,18 @@ final class InjuryReferralService
         if (! $user->hasRole('admin') && ! $user->hasPermission($permission)) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengelola rujukan', 403);
         }
+    }
+
+    private function storeDocument(mixed $document): mixed
+    {
+        if ($document instanceof UploadedFile) {
+            return DocumentStorage::store($document, 'injuries/referrals');
+        }
+
+        if (is_string($document) && filled($document)) {
+            DocumentStorage::assertManagedPath($document, 'injuries/referrals');
+        }
+
+        return $document;
     }
 }

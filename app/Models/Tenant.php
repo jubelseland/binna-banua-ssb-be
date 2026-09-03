@@ -40,6 +40,16 @@ class Tenant extends Model
         return $this->hasOne(TenantSetting::class);
     }
 
+    public function location(): HasOne
+    {
+        return $this->hasOne(TenantLocation::class)->where('slot', 1);
+    }
+
+    public function locations(): HasMany
+    {
+        return $this->hasMany(TenantLocation::class)->orderBy('slot');
+    }
+
     public function attendanceSettings(): HasOne
     {
         return $this->hasOne(AttendanceSetting::class);

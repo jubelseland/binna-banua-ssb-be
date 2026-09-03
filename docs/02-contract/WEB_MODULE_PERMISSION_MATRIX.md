@@ -108,6 +108,7 @@ Permission code berikut menjadi katalog system-defined. Implementasi boleh menam
 - `user.view`
 - `user.create`
 - `user.update`
+- `user.delete`
 - `user.activate`
 - `user.deactivate`
 - `user.reset_password`

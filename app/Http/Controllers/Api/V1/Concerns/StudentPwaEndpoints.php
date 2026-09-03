@@ -13,11 +13,11 @@ use App\Models\StudentLeaveRequest;
 use App\Models\Tournament;
 use App\Models\TournamentMatch;
 use App\Models\TrainingSession;
+use App\Support\DocumentStorage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 trait StudentPwaEndpoints
 {
@@ -86,14 +86,19 @@ trait StudentPwaEndpoints
     public function storeStudentLeave(Request $request): JsonResponse
     {
         [, $student] = $this->studentActor($request);
-        $data = $request->validate(['start_date' => ['required', 'date'], 'end_date' => ['required', 'date', 'after_or_equal:start_date'], 'reason' => ['required', 'string'], 'attachment' => ['nullable', 'file', 'max:10240']]);
+        $data = $request->validate([
+            'start_date' => ['required', 'date'],
+            'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+            'reason' => ['required', 'string'],
+            'attachment' => ['nullable', 'file', 'max:' . DocumentStorage::MAX_SIZE_KB, 'mimetypes:' . implode(',', DocumentStorage::acceptedMimeTypes())],
+        ]);
         $leave = StudentLeaveRequest::query()->create([
             'tenant_id' => $student->tenant_id,
             'student_id' => $student->id,
             'start_date' => $data['start_date'],
             'end_date' => $data['end_date'],
             'reason' => $data['reason'],
-            'attachment_path' => isset($data['attachment']) ? $data['attachment']->store('students/leaves', 'local') : null,
+            'attachment_path' => isset($data['attachment']) ? DocumentStorage::store($data['attachment'], 'students/leaves') : null,
             'status' => 'submitted',
         ]);
 
@@ -137,11 +142,11 @@ trait StudentPwaEndpoints
         [, $student] = $this->studentActor($request);
         $record = PlayerReport::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->whereKey($report)->first();
 
-        if ($record === null || ! Storage::disk('local')->exists($record->file_path)) {
+        if ($record === null || ! DocumentStorage::exists($record->file_path)) {
             throw $this->notFound('File raport tidak ditemukan');
         }
 
-        return Storage::disk('local')->download($record->file_path, $record->original_name);
+        return DocumentStorage::download($record->file_path, $record->original_name, $record->mime_type);
     }
 
     public function studentAchievements(Request $request): JsonResponse

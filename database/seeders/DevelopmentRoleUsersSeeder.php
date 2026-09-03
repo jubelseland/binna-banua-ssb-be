@@ -57,7 +57,6 @@ class DevelopmentRoleUsersSeeder extends Seeder
         Student::query()->updateOrCreate(
             ['tenant_id' => $tenant->id, 'user_id' => $student->id],
             [
-                'player_number' => 'DEV-001',
                 'name' => $student->name,
                 'birth_date' => '2012-01-01',
                 'gender' => 'male',

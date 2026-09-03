@@ -50,6 +50,7 @@ class EmployeeAttendanceResource extends TenantResource
             ->columns([
                 TextColumn::make('employee.full_name')->label('Employee')->searchable()->sortable(),
                 TextColumn::make('attendance_date')->label('Tanggal')->date()->sortable(),
+                TextColumn::make('status')->label('Status')->badge(),
                 TextColumn::make('check_in_at')->label('Check-in')->dateTime(),
                 TextColumn::make('check_out_at')->label('Check-out')->dateTime(),
                 TextColumn::make('check_in_distance_meters')->label('Jarak masuk (m)'),

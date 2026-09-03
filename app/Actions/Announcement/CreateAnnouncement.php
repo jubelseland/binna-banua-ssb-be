@@ -5,6 +5,8 @@ namespace App\Actions\Announcement;
 use App\Exceptions\ApiException;
 use App\Models\Announcement;
 use App\Models\User;
+use App\Support\DocumentStorage;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
 final class CreateAnnouncement
@@ -21,6 +23,14 @@ final class CreateAnnouncement
         }
 
         return DB::transaction(function () use ($user, $data): Announcement {
+            $attachmentPath = $data['attachment_path'] ?? null;
+
+            if ($attachmentPath instanceof UploadedFile) {
+                $attachmentPath = DocumentStorage::store($attachmentPath, 'announcements/attachments');
+            } elseif (is_string($attachmentPath) && filled($attachmentPath)) {
+                DocumentStorage::assertManagedPath($attachmentPath, 'announcements/attachments');
+            }
+
             $announcement = Announcement::query()->create([
                 'tenant_id' => $user->tenant_id,
                 'created_by' => $user->id,
@@ -28,7 +38,7 @@ final class CreateAnnouncement
                 'content_indonesian' => $data['content_indonesian'],
                 'title_english' => $data['title_english'],
                 'content_english' => $data['content_english'],
-                'attachment_path' => $data['attachment_path'] ?? null,
+                'attachment_path' => $attachmentPath,
                 'expires_at' => $data['expires_at'] ?? null,
                 'status' => 'draft',
             ]);

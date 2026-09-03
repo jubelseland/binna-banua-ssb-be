@@ -49,6 +49,239 @@
         gap: 1.25rem;
     }
 
+    .fi-panel-ssb .ssb-profile-tabs {
+        gap: 1.25rem;
+    }
+
+    .fi-panel-ssb .ssb-profile-tabs > .fi-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: stretch;
+        justify-content: flex-start;
+        gap: 0.65rem;
+        margin: 0;
+        padding: 0.5rem;
+        overflow: visible;
+        border: 1px solid #e2e8f0;
+        border-radius: 1rem;
+        background: #f8fafc;
+        box-shadow: 0 8px 20px rgb(15 23 42 / 0.04);
+    }
+
+    .fi-panel-ssb .ssb-profile-tabs .fi-tabs-item {
+        min-width: 10.5rem;
+        min-height: 3.35rem;
+        flex: 0 1 auto;
+        justify-content: flex-start;
+        gap: 0.7rem;
+        padding: 0.55rem 0.75rem;
+        border: 1px solid transparent;
+        border-radius: 0.75rem;
+        text-align: start;
+    }
+
+    .fi-panel-ssb .ssb-profile-tabs .fi-tabs-item > .fi-icon {
+        width: 2.25rem;
+        height: 2.25rem;
+        padding: 0.5rem;
+        border-radius: 0.65rem;
+        background: #eef2f7;
+        color: #64748b;
+    }
+
+    .fi-panel-ssb .ssb-profile-tabs .fi-tabs-item-label {
+        overflow: hidden;
+        font-size: 0.8125rem;
+        font-weight: 650;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .fi-panel-ssb .ssb-profile-tabs .fi-tabs-item.fi-active {
+        border-color: color-mix(in srgb, var(--primary-500) 26%, #e2e8f0);
+        background: #ffffff;
+        box-shadow: 0 6px 14px rgb(15 23 42 / 0.07);
+    }
+
+    .fi-panel-ssb .ssb-profile-tabs .fi-tabs-item.fi-active > .fi-icon {
+        background: color-mix(in srgb, var(--primary-500) 12%, #ffffff);
+        color: var(--primary-700);
+    }
+
+    .fi-panel-ssb .ssb-profile-tabs .fi-sc-tabs-tab.fi-active {
+        margin-top: 0;
+    }
+
+    .fi-panel-ssb .ssb-profile-tabs .fi-sc-tabs-tab > .fi-section {
+        box-shadow: 0 12px 30px rgb(15 23 42 / 0.055);
+    }
+
+    .fi-panel-ssb .ssb-profile-tabs .fi-section-header {
+        padding: 1.25rem 1.5rem;
+        background: linear-gradient(135deg, #ffffff 0%, #f8fbff 100%);
+    }
+
+    .fi-panel-ssb .ssb-profile-tabs .fi-section-header > .fi-icon {
+        width: 2.25rem;
+        height: 2.25rem;
+        padding: 0.5rem;
+        border-radius: 0.65rem;
+        background: color-mix(in srgb, var(--primary-500) 11%, #ffffff);
+        color: var(--primary-700);
+    }
+
+    .fi-panel-ssb .ssb-profile-tabs .fi-section-header-heading {
+        font-size: 1rem;
+        font-weight: 700;
+    }
+
+    .fi-panel-ssb .ssb-profile-tabs .fi-section-header-description {
+        margin-top: 0.15rem;
+        color: #64748b;
+        font-size: 0.8125rem;
+        line-height: 1.25rem;
+    }
+
+    .fi-panel-ssb .ssb-profile-tabs .fi-section-content-ctn > .fi-section-content {
+        padding: 1.5rem;
+    }
+
+    .fi-panel-ssb .ssb-google-map-picker {
+        display: grid;
+        gap: 0.875rem;
+        overflow: hidden;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.875rem;
+        background: #f8fafc;
+        padding: 1rem;
+    }
+
+    .fi-panel-ssb .ssb-google-map-picker__header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+    }
+
+    .fi-panel-ssb .ssb-google-map-picker__actions {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .fi-panel-ssb .ssb-google-map-picker__current {
+        display: inline-flex;
+        min-height: 2rem;
+        align-items: center;
+        gap: 0.35rem;
+        border: 1px solid color-mix(in srgb, var(--primary-500) 24%, #cbd5e1);
+        border-radius: 0.55rem;
+        background: #ffffff;
+        padding: 0.35rem 0.55rem;
+        color: var(--primary-700);
+        font-size: 0.6875rem;
+        font-weight: 700;
+        transition:
+            background-color 150ms ease,
+            border-color 150ms ease,
+            opacity 150ms ease;
+    }
+
+    .fi-panel-ssb .ssb-google-map-picker__current:hover {
+        border-color: var(--primary-500);
+        background: color-mix(in srgb, var(--primary-500) 7%, #ffffff);
+    }
+
+    .fi-panel-ssb .ssb-google-map-picker__current:disabled {
+        cursor: wait;
+        opacity: 0.6;
+    }
+
+    .fi-panel-ssb .ssb-google-map-picker__current svg {
+        width: 0.95rem;
+        height: 0.95rem;
+        fill: currentColor;
+    }
+
+    .fi-panel-ssb .ssb-google-map-picker__title {
+        margin: 0;
+        color: #0f172a;
+        font-size: 0.875rem;
+        font-weight: 700;
+    }
+
+    .fi-panel-ssb .ssb-google-map-picker__description,
+    .fi-panel-ssb .ssb-google-map-picker__status,
+    .fi-panel-ssb .ssb-google-map-picker__notice {
+        margin: 0.2rem 0 0;
+        color: #64748b;
+        font-size: 0.75rem;
+        line-height: 1.15rem;
+    }
+
+    .fi-panel-ssb .ssb-google-map-picker__badge {
+        flex: none;
+        border-radius: 9999px;
+        background: color-mix(in srgb, var(--primary-500) 12%, #ffffff);
+        padding: 0.35rem 0.6rem;
+        color: var(--primary-700);
+        font-size: 0.6875rem;
+        font-weight: 700;
+    }
+
+    .fi-panel-ssb .ssb-google-map-picker__search {
+        min-height: 2.5rem;
+        width: 100%;
+        border: 1px solid #cbd5e1;
+        border-radius: 0.65rem;
+        background: #ffffff;
+        padding: 0.6rem 0.75rem;
+        color: #0f172a;
+        font-size: 0.8125rem;
+        outline: none;
+    }
+
+    .fi-panel-ssb .ssb-google-map-picker__search:focus {
+        border-color: var(--primary-500);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-500) 16%, transparent);
+    }
+
+    .fi-panel-ssb .ssb-auto-map-field .fi-input-wrp {
+        border-style: dashed;
+        background: #f8fafc;
+        box-shadow: none;
+    }
+
+    .fi-panel-ssb .ssb-auto-map-field input {
+        color: #475569;
+        cursor: default;
+    }
+
+    .fi-panel-ssb .ssb-google-map-picker__canvas {
+        min-height: 20rem;
+        overflow: hidden;
+        border: 1px solid #cbd5e1;
+        border-radius: 0.75rem;
+        background:
+            linear-gradient(135deg, rgb(14 165 233 / 0.08), transparent),
+            #e2e8f0;
+    }
+
+    .fi-panel-ssb .ssb-google-map-picker__notice {
+        border-radius: 0.65rem;
+        background: #fff7ed;
+        padding: 0.65rem 0.75rem;
+        color: #9a3412;
+    }
+
+    .fi-panel-ssb .ssb-google-map-picker__notice code {
+        border-radius: 0.3rem;
+        background: rgb(154 52 18 / 0.08);
+        padding: 0.1rem 0.25rem;
+        font-size: 0.6875rem;
+    }
+
     .fi-panel-ssb .fi-header {
         gap: 1rem;
     }
@@ -294,6 +527,256 @@
     .fi-panel-ssb .ssb-operations-snapshot__table .ssb-operations-snapshot__table-primary {
         color: #0f172a;
         font-weight: 650;
+    }
+
+    .fi-panel-ssb .ssb-user-form,
+    .fi-panel-ssb .ssb-role-form,
+    .fi-panel-ssb .ssb-user-role-form {
+        overflow: hidden;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.9rem;
+        background: #ffffff;
+        box-shadow: 0 6px 18px rgb(15 23 42 / 0.045);
+    }
+
+    .fi-panel-ssb .ssb-user-role-form {
+        overflow: visible;
+    }
+
+    .fi-panel-ssb .ssb-user-role-form .fi-section-content-ctn,
+    .fi-panel-ssb .ssb-user-role-form .fi-section-content-ctn > .fi-section-content {
+        overflow: visible;
+    }
+
+    .ssb-user-role-form .fi-select-input-ctn > .fi-dropdown-panel,
+    .ssb-user-role-form .fi-dropdown-panel.fi-scrollable {
+        z-index: 60;
+        max-height: min(18rem, calc(100dvh - 12rem)) !important;
+        overflow-y: auto !important;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: thin;
+    }
+
+    .ssb-user-role-form,
+    .ssb-user-role-form .fi-section,
+    .ssb-user-role-form .fi-section-content-ctn,
+    .ssb-user-role-form .fi-section-content-ctn > .fi-section-content {
+        overflow: visible !important;
+    }
+
+    .fi-modal-window:has(.ssb-user-role-form),
+    .fi-modal-window:has(.ssb-user-role-form) .fi-modal-content {
+        overflow: visible !important;
+    }
+
+    .fi-panel-ssb .ssb-user-form .fi-section-header,
+    .fi-panel-ssb .ssb-role-form .fi-section-header,
+    .fi-panel-ssb .ssb-user-role-form .fi-section-header {
+        gap: 0.5rem;
+        padding: 1rem 1.15rem 0.8rem;
+        border-bottom: 1px solid #eef2f7;
+        background: linear-gradient(135deg, #ffffff 0%, #f8fbff 100%);
+    }
+
+    .fi-panel-ssb .ssb-user-form .fi-section-header-heading,
+    .fi-panel-ssb .ssb-role-form .fi-section-header-heading,
+    .fi-panel-ssb .ssb-user-role-form .fi-section-header-heading {
+        color: #0f172a;
+        font-size: 0.95rem;
+        font-weight: 750;
+        letter-spacing: -0.01em;
+    }
+
+    .fi-panel-ssb .ssb-user-form .fi-section-header-description,
+    .fi-panel-ssb .ssb-role-form .fi-section-header-description,
+    .fi-panel-ssb .ssb-user-role-form .fi-section-header-description {
+        margin-top: 0.2rem;
+        color: #64748b;
+        font-size: 0.75rem;
+        line-height: 1.15rem;
+    }
+
+    .fi-panel-ssb .ssb-user-form .fi-section-content-ctn > .fi-section-content,
+    .fi-panel-ssb .ssb-role-form .fi-section-content-ctn > .fi-section-content,
+    .fi-panel-ssb .ssb-user-role-form .fi-section-content-ctn > .fi-section-content {
+        padding: 1.1rem 1.15rem 1.2rem;
+    }
+
+    .fi-panel-ssb .ssb-user-form .fi-fo-field-wrp,
+    .fi-panel-ssb .ssb-role-form .fi-fo-field-wrp,
+    .fi-panel-ssb .ssb-user-role-form .fi-fo-field-wrp {
+        gap: 0.35rem;
+    }
+
+    .fi-panel-ssb .ssb-user-form .fi-fo-field-wrp-label,
+    .fi-panel-ssb .ssb-role-form .fi-fo-field-wrp-label,
+    .fi-panel-ssb .ssb-user-role-form .fi-fo-field-wrp-label {
+        color: #334155;
+        font-size: 0.75rem;
+        font-weight: 700;
+    }
+
+    .fi-panel-ssb .ssb-user-form .fi-input-wrp,
+    .fi-panel-ssb .ssb-role-form .fi-input-wrp,
+    .fi-panel-ssb .ssb-user-role-form .fi-input-wrp {
+        min-height: 2.6rem;
+        border: 1px solid #cbd5e1;
+        border-radius: 0.65rem;
+        background: #ffffff;
+        box-shadow: none;
+        transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+    }
+
+    .fi-panel-ssb .ssb-user-form .fi-input-wrp:focus-within,
+    .fi-panel-ssb .ssb-role-form .fi-input-wrp:focus-within,
+    .fi-panel-ssb .ssb-user-role-form .fi-input-wrp:focus-within {
+        border-color: var(--primary-500);
+        background: #ffffff;
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-500) 14%, transparent);
+    }
+
+    .fi-panel-ssb .ssb-user-form input,
+    .fi-panel-ssb .ssb-role-form input,
+    .fi-panel-ssb .ssb-user-role-form input,
+    .fi-panel-ssb .ssb-user-role-form button {
+        font-size: 0.8125rem;
+    }
+
+    .fi-panel-ssb .ssb-user-form .fi-fo-field-wrp-helper-text,
+    .fi-panel-ssb .ssb-role-form .fi-fo-field-wrp-helper-text,
+    .fi-panel-ssb .ssb-user-role-form .fi-fo-field-wrp-helper-text {
+        color: #64748b;
+        font-size: 0.7rem;
+        line-height: 1.1rem;
+    }
+
+    .fi-panel-ssb .ssb-role-permissions-table {
+        overflow: hidden;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.75rem;
+        background: #ffffff;
+        box-shadow: 0 4px 12px rgb(15 23 42 / 0.04);
+    }
+
+    .fi-panel-ssb .ssb-role-permissions-table__scroll {
+        overflow-x: auto;
+    }
+
+    .fi-panel-ssb .ssb-role-permissions-table__grid {
+        width: 100%;
+        min-width: 46rem;
+        border-collapse: collapse;
+        table-layout: fixed;
+        color: #475569;
+        font-size: 0.75rem;
+    }
+
+    .fi-panel-ssb .ssb-role-permissions-table__grid th {
+        padding: 0.6rem 0.75rem;
+        background: #f8fafc;
+        color: #64748b;
+        font-size: 0.65rem;
+        font-weight: 750;
+        letter-spacing: 0.045em;
+        text-align: left;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+    .fi-panel-ssb .ssb-role-permissions-table__grid th:last-child {
+        width: 8.5rem;
+        text-align: center;
+    }
+
+    .fi-panel-ssb .ssb-role-permissions-table__grid th:first-child {
+        width: 10rem;
+    }
+
+    .fi-panel-ssb .ssb-role-permissions-table__grid td {
+        border-top: 1px solid #eef2f7;
+        padding: 0.55rem 0.75rem;
+        vertical-align: top;
+    }
+
+    .fi-panel-ssb .ssb-role-permissions-table__grid tbody tr {
+        transition: background-color 150ms ease;
+    }
+
+    .fi-panel-ssb .ssb-role-permissions-table__grid tbody tr:hover {
+        background: #fbfdff;
+    }
+
+    .fi-panel-ssb .ssb-role-permissions-table__module {
+        color: #0f172a;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    .fi-panel-ssb .ssb-role-permissions-table__features {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+    }
+
+    .fi-panel-ssb .ssb-role-permissions-table__feature {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.3rem 0.85rem;
+        padding: 0.35rem 0.5rem;
+        border: 1px solid #f1f5f9;
+        border-radius: 0.5rem;
+        background: #f8fafc;
+    }
+
+    .fi-panel-ssb .ssb-role-permissions-table__feature-name {
+        min-width: 8.5rem;
+        color: #334155;
+        font-weight: 650;
+    }
+
+    .fi-panel-ssb .ssb-role-permissions-table__option,
+    .fi-panel-ssb .ssb-role-permissions-table__toggle {
+        display: inline-flex;
+        cursor: pointer;
+        align-items: center;
+        gap: 0.35rem;
+        color: #475569;
+        line-height: 1.2;
+        white-space: nowrap;
+    }
+
+    .fi-panel-ssb .ssb-role-permissions-table__toggle {
+        flex-direction: column;
+        justify-content: center;
+        gap: 0.25rem;
+        width: 100%;
+        color: #64748b;
+        font-size: 0.68rem;
+        text-align: center;
+    }
+
+    .fi-panel-ssb .ssb-role-permissions-table__checkbox {
+        width: 0.9rem;
+        height: 0.9rem;
+        margin: 0;
+        accent-color: var(--primary-600);
+    }
+
+    .fi-panel-ssb .ssb-role-permissions-table__checkbox:focus-visible {
+        outline: 2px solid var(--primary-500);
+        outline-offset: 2px;
+    }
+
+    @media (max-width: 767px) {
+        .fi-panel-ssb .ssb-role-permissions-table__grid {
+            min-width: 42rem;
+        }
+
+        .fi-panel-ssb .ssb-role-permissions-table__feature-name {
+            min-width: 7rem;
+        }
     }
 
     .fi-panel-ssb .ssb-operations-snapshot__activity-list {
@@ -1415,8 +1898,13 @@
     }
 
     .fi-panel-ssb .fi-sidebar-item-grouped-border {
+        position: relative;
+        display: flex;
         width: 1.5rem;
-        align-self: stretch;
+        height: 1.5rem;
+        flex: none;
+        align-items: center;
+        justify-content: center;
     }
 
     .fi-panel-ssb .fi-sidebar-item-grouped-border-part {
@@ -1696,6 +2184,25 @@
 
         .fi-panel-ssb .ssb-page-toolbar__tenant {
             max-width: 12rem;
+        }
+    }
+
+    @media (max-width: 639px) {
+        .fi-panel-ssb .ssb-profile-tabs > .fi-tabs {
+            display: flex;
+            justify-content: flex-start;
+            overflow-x: auto;
+            scrollbar-width: thin;
+        }
+
+        .fi-panel-ssb .ssb-profile-tabs .fi-tabs-item {
+            min-width: 13rem;
+            flex: 0 0 13rem;
+        }
+
+        .fi-panel-ssb .ssb-profile-tabs .fi-section-header,
+        .fi-panel-ssb .ssb-profile-tabs .fi-section-content-ctn > .fi-section-content {
+            padding-inline: 1.1rem;
         }
     }
 }

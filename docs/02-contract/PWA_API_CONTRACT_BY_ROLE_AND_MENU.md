@@ -64,6 +64,7 @@ Admin, Guardian, dan Superadmin tidak memiliki PWA contract.
 | GET | `/student/guardians` | Own guardians |
 | GET | `/student/ssb-profile` | Current tenant profile/location |
 
+Response profil Student dapat memuat `nik` dan `nisn` sebagai data identitas baca-saja. Data tersebut tidak dapat diubah melalui PWA.
 Student tidak mengelola registration/admin fields dari PWA.
 
 ### 3.2 Jadwal

@@ -7,6 +7,7 @@ use App\Models\PlayerReport;
 use App\Models\Student;
 use App\Models\TrainingPeriod;
 use App\Models\User;
+use App\Support\DocumentStorage;
 use Illuminate\Http\UploadedFile;
 
 final class PlayerReportService
@@ -44,10 +45,15 @@ final class PlayerReportService
 
         $report->fill(array_intersect_key($data, array_flip(['average_score'])));
         $file = $data['file'] ?? $data['file_path'] ?? null;
+        $previousPath = $report->file_path;
         if ($file instanceof UploadedFile || is_string($file)) {
             $report->fill($this->fileAttributes($file, $data));
         }
         $report->save();
+
+        if ($report->file_path !== $previousPath) {
+            DocumentStorage::delete($previousPath);
+        }
 
         return $report->refresh();
     }
@@ -57,19 +63,24 @@ final class PlayerReportService
     {
         if ($file instanceof UploadedFile) {
             return [
-                'file_path' => $file->store('students/reports', 'local'),
+                'file_path' => DocumentStorage::store($file, 'students/reports'),
                 'original_name' => $file->getClientOriginalName(),
                 'mime_type' => $file->getClientMimeType(),
                 'file_size' => $file->getSize(),
             ];
         }
 
-        return [
-            'file_path' => $file,
-            'original_name' => $data['original_name'] ?? null,
-            'mime_type' => $data['mime_type'] ?? null,
-            'file_size' => $data['file_size'] ?? null,
-        ];
+        $attributes = ['file_path' => $file];
+
+        DocumentStorage::assertManagedPath($file, 'students/reports');
+
+        foreach (['original_name', 'mime_type', 'file_size'] as $attribute) {
+            if (array_key_exists($attribute, $data)) {
+                $attributes[$attribute] = $data[$attribute];
+            }
+        }
+
+        return $attributes;
     }
 
     private function ensureStudent(User $user, string $id): void

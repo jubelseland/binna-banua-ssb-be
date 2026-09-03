@@ -7,7 +7,9 @@ use App\Models\AchievementType;
 use App\Models\PlayerAchievement;
 use App\Models\Student;
 use App\Models\User;
+use App\Support\DocumentStorage;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
@@ -20,6 +22,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
 class PlayerAchievementResource extends TenantResource
@@ -60,7 +63,14 @@ class PlayerAchievementResource extends TenantResource
             TextInput::make('organizer')->label('Penyelenggara')->maxLength(150),
             DatePicker::make('achievement_date')->label('Tanggal')->required(),
             TextInput::make('rank')->label('Peringkat')->maxLength(50),
-            FileUpload::make('certificate_path')->label('Sertifikat')->disk('public')->visibility('public'),
+            FileUpload::make('certificate_path')
+                ->label('Sertifikat')
+                ->disk('s3')
+                ->visibility('private')
+                ->maxSize(DocumentStorage::MAX_SIZE_KB)
+                ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
+                ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, 'students/certificates'))
+                ->dehydrateStateUsing(fn (mixed $state): mixed => DocumentStorage::guardPath($state, 'students/certificates')),
             Textarea::make('notes')->label('Catatan')->rows(3),
         ];
     }
@@ -74,6 +84,14 @@ class PlayerAchievementResource extends TenantResource
                 TextColumn::make('achievementType.name')->label('Jenis')->searchable(),
                 TextColumn::make('achievement_date')->label('Tanggal')->date()->sortable(),
                 TextColumn::make('rank')->label('Peringkat'),
+            ])
+            ->recordActions([
+                Action::make('viewCertificate')
+                    ->label('Lihat sertifikat')
+                    ->icon(Heroicon::OutlinedEye)
+                    ->url(fn (PlayerAchievement $record): ?string => DocumentStorage::temporaryUrl($record->certificate_path))
+                    ->openUrlInNewTab()
+                    ->visible(fn (PlayerAchievement $record): bool => static::canView($record) && filled($record->certificate_path)),
             ]);
     }
 

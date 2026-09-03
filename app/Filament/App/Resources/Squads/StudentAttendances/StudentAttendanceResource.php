@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Filament\App\Resources\StudentAttendances;
+namespace App\Filament\App\Resources\Squads\StudentAttendances;
 
 use App\Filament\App\Resources\TenantResource;
 use App\Models\Student;

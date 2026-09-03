@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\User;
 use App\Repositories\Contracts\EmployeeRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 
 class EmployeeService
 {
@@ -41,6 +42,7 @@ class EmployeeService
     public function create(User $user, array $attributes): Employee
     {
         $this->ensureAccess($user, true, 'employee.create');
+        $this->ensureUserIsAvailable($user, $attributes['user_id'] ?? null);
         $attributes['tenant_id'] = $user->tenant_id;
         $attributes['employment_status'] ??= 'active';
         $attributes['is_active'] ??= $attributes['employment_status'] === 'active';
@@ -53,6 +55,10 @@ class EmployeeService
     {
         $this->ensureAccess($user, true, 'employee.update');
         $employee = $this->find($user, $id);
+
+        if (array_key_exists('user_id', $attributes)) {
+            $this->ensureUserIsAvailable($user, $attributes['user_id'], (string) $employee->getKey());
+        }
 
         if (isset($attributes['employment_status'])) {
             $attributes['is_active'] = $attributes['employment_status'] === 'active';
@@ -89,6 +95,35 @@ class EmployeeService
 
         if (! $allowed) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengakses data personel', 403);
+        }
+    }
+
+    private function ensureUserIsAvailable(User $tenantUser, mixed $selectedUserId, ?string $exceptEmployeeId = null): void
+    {
+        if (blank($selectedUserId)) {
+            return;
+        }
+
+        $isAvailable = User::query()
+            ->where('tenant_id', $tenantUser->tenant_id)
+            ->whereKey($selectedUserId)
+            ->whereDoesntHave('student')
+            ->where(function (Builder $query) use ($exceptEmployeeId): void {
+                $query->whereDoesntHave('employee');
+
+                if ($exceptEmployeeId !== null) {
+                    $query->orWhereHas('employee', fn (Builder $employeeQuery): Builder => $employeeQuery
+                        ->whereKey($exceptEmployeeId));
+                }
+            })
+            ->exists();
+
+        if (! $isAvailable) {
+            throw new ApiException(
+                'USER_ALREADY_ASSIGNED',
+                'Akun sudah digunakan oleh Employee lain atau Siswa',
+                422,
+            );
         }
     }
 }

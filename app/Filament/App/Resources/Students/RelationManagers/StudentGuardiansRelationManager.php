@@ -23,6 +23,8 @@ class StudentGuardiansRelationManager extends RelationManager
 {
     protected static string $relationship = 'guardians';
 
+    protected static ?string $title = 'Orang Tua / Wali';
+
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
         $user = auth()->user();
@@ -52,7 +54,7 @@ class StudentGuardiansRelationManager extends RelationManager
             ])
             ->headerActions([
                 Action::make('createGuardian')
-                    ->label('Tambah Wali')
+                    ->label('Tambah Orang Tua / Wali')
                     ->schema($this->formComponents())
                     ->visible(fn (): bool => static::canManage())
                     ->action(function (array $data) use ($studentId): void {
@@ -95,7 +97,7 @@ class StudentGuardiansRelationManager extends RelationManager
     private function formComponents(): array
     {
         return [
-            TextInput::make('name')->label('Nama')->required(),
+            TextInput::make('name')->label('Nama orang tua / wali')->required(),
             Select::make('relation')->label('Hubungan')->options([
                 'father' => 'Ayah',
                 'mother' => 'Ibu',

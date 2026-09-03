@@ -138,7 +138,7 @@ test('tournament roster owns tournament session eligibility and enforces XOR ses
 });
 
 test('report achievement and health referral remain tenant and student scoped', function (): void {
-    Storage::fake('local');
+    Storage::fake('s3');
     $studentA = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $studentB = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $period = TrainingPeriod::factory()->create(['tenant_id' => $this->tenant->id]);

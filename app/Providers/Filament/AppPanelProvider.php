@@ -5,7 +5,7 @@ namespace App\Providers\Filament;
 use App\Filament\App\Pages\TenantProfile;
 use App\Filament\Pages\Auth\SsbLogin;
 use App\Filament\Pages\Dashboard;
-use App\Models\Tenant;
+use App\Http\Middleware\SetSingleTenant;
 use CharrafiMed\GlobalSearchModal\GlobalSearchModalPlugin;
 use Filament\Enums\DatabaseNotificationsPosition;
 use Filament\Enums\GlobalSearchPosition;
@@ -14,7 +14,6 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\NavigationGroup;
-use Filament\Navigation\NavigationItem;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -68,7 +67,10 @@ class AppPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::BODY_END,
-                fn (): string => Vite::withEntryPoints(['resources/js/ssb-tour.js'])->toHtml(),
+                fn (): string => Vite::withEntryPoints([
+                    'resources/js/ssb-tour.js',
+                    'resources/js/ssb-google-map-picker.js',
+                ])->toHtml(),
             )
             ->navigationGroups([
                 NavigationGroup::make('Data Master')
@@ -101,33 +103,20 @@ class AppPanelProvider extends PanelProvider
                 NavigationGroup::make('Notifikasi')
                     ->icon(Heroicon::OutlinedBell),
             ])
-            ->tenant(Tenant::class, slugAttribute: 'slug')
-            ->tenantProfile(TenantProfile::class)
             ->tenantSwitcher(false)
             ->tenantMenu(false)
-            ->navigationItems([
-                NavigationItem::make('Profil SSB & Pengaturan')
-                    ->group('Data Master')
-                    ->icon(Heroicon::OutlinedBuildingOffice)
-                    ->url(fn (): string => TenantProfile::getUrl())
-                    ->visible(fn (): bool => auth()->user()?->hasRole('admin')
-                        || auth()->user()?->hasPermission('tenant.profile.view')
-                        || auth()->user()?->hasPermission('tenant.profile.update')
-                        || auth()->user()?->hasPermission('tenant.settings.view')
-                        || auth()->user()?->hasPermission('tenant.settings.update')
-                        || auth()->user()?->hasPermission('tenant.attendance_settings.view')
-                        || auth()->user()?->hasPermission('tenant.attendance_settings.update')),
-            ])
             ->discoverResources(in: app_path('Filament/App/Resources'), for: 'App\\Filament\\App\\Resources')
             ->discoverPages(in: app_path('Filament/App/Pages'), for: 'App\\Filament\\App\\Pages')
             ->pages([
                 Dashboard::class,
+                TenantProfile::class,
             ])
             ->discoverWidgets(in: app_path('Filament/App/Widgets'), for: 'App\\Filament\\App\\Widgets')
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,
+                SetSingleTenant::class,
                 AuthenticateSession::class,
                 ShareErrorsFromSession::class,
                 PreventRequestForgery::class,

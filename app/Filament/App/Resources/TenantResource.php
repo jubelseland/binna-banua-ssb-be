@@ -3,6 +3,8 @@
 namespace App\Filament\App\Resources;
 
 use App\Models\User;
+use App\Support\DocumentStorage;
+use App\Support\ImageStorage;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
@@ -20,6 +22,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 /**
  * Shared permission and tenant-scope adapter for canonical Tenant Web resources.
@@ -193,7 +196,9 @@ abstract class TenantResource extends Resource
     protected static function makeFormComponent(string $name, string | array $definition): Component
     {
         $type = is_array($definition) ? ($definition['type'] ?? 'text') : $definition;
-        $label = str($name)->replace('_', ' ')->headline()->toString();
+        $label = is_array($definition) && isset($definition['label'])
+            ? $definition['label']
+            : str($name)->replace('_', ' ')->headline()->toString();
 
         if ($type === 'relation') {
             $model = $definition['model'];
@@ -212,10 +217,16 @@ abstract class TenantResource extends Resource
         }
 
         if ($type === 'select') {
-            return Select::make($name)
+            $select = Select::make($name)
                 ->label($label)
                 ->options($definition['options'] ?? [])
                 ->searchable();
+
+            if (($definition['required'] ?? false) === true) {
+                $select->required();
+            }
+
+            return $select;
         }
 
         if ($type === 'date') {
@@ -239,10 +250,60 @@ abstract class TenantResource extends Resource
         }
 
         if ($type === 'file') {
-            return FileUpload::make($name)
+            $type = 'document';
+        }
+
+        if ($type === 'image') {
+            $directory = is_array($definition) && isset($definition['directory'])
+                ? (string) $definition['directory']
+                : 'images';
+            $visibility = is_array($definition) && isset($definition['visibility'])
+                ? (string) $definition['visibility']
+                : 'public';
+
+            $image = FileUpload::make($name)
                 ->label($label)
-                ->disk('public')
-                ->visibility('public');
+                ->image()
+                ->disk('s3')
+                ->visibility($visibility)
+                ->maxSize(ImageStorage::MAX_SIZE_KB)
+                ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => ImageStorage::storeWithVisibility($file, $directory, $visibility))
+                ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, $directory));
+
+            if (is_array($definition) && ($definition['required'] ?? false) === true) {
+                $image->required();
+            }
+
+            return $image;
+        }
+
+        if ($type === 'document') {
+            $directory = is_array($definition) && isset($definition['directory'])
+                ? (string) $definition['directory']
+                : 'documents';
+            $acceptedMimeTypes = is_array($definition) && isset($definition['accepted_mime_types'])
+                ? (array) $definition['accepted_mime_types']
+                : DocumentStorage::acceptedMimeTypes();
+
+            $document = FileUpload::make($name)
+                ->label($label)
+                ->disk('s3')
+                ->visibility('private')
+                ->maxSize(DocumentStorage::MAX_SIZE_KB)
+                ->acceptedFileTypes($acceptedMimeTypes)
+                ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, $directory))
+                ->dehydrateStateUsing(fn (mixed $state): mixed => DocumentStorage::guardPath($state, $directory));
+
+            if (is_array($definition) && isset($definition['file_name_field'])) {
+                $document->storeFileNamesIn((string) $definition['file_name_field']);
+            }
+
+            if (is_array($definition) && ($definition['required'] ?? false) === true) {
+                $document->required();
+            }
+
+            return $document;
         }
 
         if ($type === 'password') {

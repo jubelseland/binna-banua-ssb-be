@@ -38,7 +38,7 @@ class SsbLogin extends FilamentLogin
 
     public function getSubheading(): string | Htmlable | null
     {
-        return 'Masukkan username atau email dan kata sandi untuk akses panel admin SSB.';
+        return 'Masukkan email dan kata sandi untuk akses dashboard SSB.';
     }
 
     /** @return array<string, mixed> */
@@ -52,20 +52,19 @@ class SsbLogin extends FilamentLogin
 
     protected function getEmailFormComponent(): Component
     {
-        return TextInput::make('login')
-            ->label('Username atau email')
+        return TextInput::make('email')
+            ->label('Email')
+            ->email()
             ->required()
-            ->autocomplete('username')
+            ->autocomplete('email')
             ->autofocus();
     }
 
     /** @param array<string, mixed> $data */
     protected function getCredentialsFromFormData(array $data): array
     {
-        $login = (string) $data['login'];
-
         return [
-            filter_var($login, FILTER_VALIDATE_EMAIL) !== false ? 'email' : 'username' => $login,
+            'email' => trim((string) $data['email']),
             'password' => $data['password'],
         ];
     }
@@ -73,7 +72,7 @@ class SsbLogin extends FilamentLogin
     protected function throwFailureValidationException(): never
     {
         throw ValidationException::withMessages([
-            'data.login' => 'Username, email, atau kata sandi salah.',
+            'data.email' => 'Email atau kata sandi salah.',
         ]);
     }
 

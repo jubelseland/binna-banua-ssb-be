@@ -46,7 +46,7 @@ test('admin plus coach keeps full tenant Web access but cannot enter PWA as admi
     $token = $admin->createToken('phase-12-security')->plainTextToken;
 
     $this->actingAs($admin)
-        ->get('/app/' . $this->tenant->slug . '/dashboard')
+        ->get('/app/dashboard')
         ->assertOk();
     $this->app['auth']->forgetGuards();
     $this->withToken($token)
@@ -95,6 +95,6 @@ test('custom role permission union is effective without role-name branching', fu
         ->and($employeeUser->hasPermission('employee.create'))->toBeTrue();
 
     $this->actingAs($employeeUser)
-        ->get('/app/' . $this->tenant->slug . '/employees')
+        ->get('/app/employees')
         ->assertOk();
 });

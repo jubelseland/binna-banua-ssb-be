@@ -7,8 +7,12 @@ use App\Filament\App\Resources\EmployeeLeaves\EmployeeLeaveResource;
 use App\Filament\App\Resources\Injuries\InjuryResource;
 use App\Filament\App\Resources\Roles\RoleResource;
 use App\Filament\App\Resources\Squads\SquadResource;
+use App\Filament\App\Resources\Students\Pages\EditStudent;
+use App\Filament\App\Resources\Students\RelationManagers\StudentGuardiansRelationManager;
+use App\Filament\App\Resources\Students\RelationManagers\StudentSquadMembershipsRelationManager;
 use App\Filament\App\Resources\Students\StudentResource;
 use App\Filament\App\Resources\TrainingSessions\TrainingSessionResource;
+use App\Filament\App\Resources\Users\UserResource;
 use App\Models\AgeClass;
 use App\Models\CoachSquadAssignment;
 use App\Models\Employee;
@@ -37,13 +41,77 @@ test('seeded roles match the canonical Web permission boundaries', function (): 
     $roles = Role::query()->where('tenant_id', $this->tenant->id)->get()->keyBy('code');
 
     expect($roles)->toHaveCount(3)
-        ->and(Permission::query()->count())->toBe(166)
-        ->and($roles['admin']->permissions()->count())->toBe(166)
+        ->and(Permission::query()->count())->toBe(count(PermissionCatalog::all()))
+        ->and($roles['admin']->permissions()->count())->toBe(count(PermissionCatalog::all()))
         ->and($roles['pelatih']->permissions()->pluck('code')->sort()->values()->all())->toBe(collect(PermissionCatalog::coachBaseline())->sort()->values()->all())
         ->and($roles['siswa']->permissions()->count())->toBe(0);
 
     $this->actingAs($this->admin);
-    expect(RoleResource::canDelete($roles['admin']))->toBeFalse();
+    $customRole = Role::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'code' => 'custom_role',
+        'is_system' => false,
+    ]);
+
+    expect(RoleResource::canDelete($roles['admin']))->toBeFalse()
+        ->and(RoleResource::canDelete($customRole))->toBeTrue()
+        ->and(UserResource::canDelete($this->admin))->toBeFalse();
+
+    $regularUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
+
+    expect(UserResource::canDelete($regularUser))->toBeTrue();
+});
+
+test('student resource exposes identifiers and squad membership from the student detail', function (): void {
+    expect((new Student)->getFillable())
+        ->toContain('nik')
+        ->toContain('nisn')
+        ->not->toContain('player_number')
+        ->and(StudentResource::getRelations())
+        ->toContain(StudentSquadMembershipsRelationManager::class)
+        ->and(StudentResource::getPages())
+        ->toHaveKey('edit')
+        ->not->toHaveKey('view')
+        ->and(StudentGuardiansRelationManager::getTitle(new Student, EditStudent::class))
+        ->toBe('Orang Tua / Wali');
+});
+
+test('role management uses user-friendly labels and shows role user counts', function (): void {
+    Role::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'code' => 'custom_role',
+        'is_system' => false,
+    ]);
+
+    $this->actingAs($this->admin)
+        ->get('/app/roles')
+        ->assertOk()
+        ->assertSee('Peran & Izin')
+        ->assertSee('Nama')
+        ->assertSee('Role')
+        ->assertSee('Pengguna')
+        ->assertSee('Akses Fitur Dashboard')
+        ->assertSee('Atur Akses Fitur')
+        ->assertSee('Hapus')
+        ->assertSee('Tambah Role')
+        ->assertDontSee('Jenis Role')
+        ->assertDontSee('Is System');
+});
+
+test('user management uses clear labels and a single role action', function (): void {
+    User::factory()->create(['tenant_id' => $this->tenant->id]);
+
+    $this->actingAs($this->admin)
+        ->get('/app/users')
+        ->assertOk()
+        ->assertSee('Nama Pengguna')
+        ->assertSee('Alamat Email')
+        ->assertSee('Peran')
+        ->assertSee('Status Akun')
+        ->assertSee('Atur Peran')
+        ->assertSee('Hapus Pengguna')
+        ->assertDontSee('Username')
+        ->assertDontSee('Roles');
 });
 
 test('custom Web role visibility is permission-driven and tenant-isolated', function (): void {
@@ -56,7 +124,7 @@ test('custom Web role visibility is permission-driven and tenant-isolated', func
     $otherAgeClass = AgeClass::factory()->create();
 
     $this->actingAs($customUser)
-        ->get('/app/' . $this->tenant->slug . '/age-classes')
+        ->get('/app/age-classes')
         ->assertOk();
 
     expect(AgeClassResource::canViewAny())->toBeTrue()
@@ -67,11 +135,11 @@ test('custom Web role visibility is permission-driven and tenant-isolated', func
     expect(AgeClassResource::getEloquentQuery()->pluck('id')->all())->toBe([$ageClass->id]);
 
     $this->actingAs($customUser)
-        ->get('/app/' . $this->tenant->slug . '/squads')
+        ->get('/app/squads')
         ->assertForbidden();
 
     $this->actingAs($customUser)
-        ->get('/app/' . $this->tenant->slug . '/dashboard')
+        ->get('/app/dashboard')
         ->assertForbidden();
 });
 
@@ -83,7 +151,7 @@ test('tenant profile visibility accepts canonical view permissions', function ()
     $customRole->users()->attach($customUser->id);
 
     $this->actingAs($customUser)
-        ->get('/app/' . $this->tenant->slug . '/profile')
+        ->get('/app/profile')
         ->assertOk();
 
     expect(TenantProfile::canView($this->tenant))->toBeTrue();

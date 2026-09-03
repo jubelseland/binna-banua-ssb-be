@@ -2,6 +2,7 @@
 
 use App\Models\Role;
 use App\Models\Tenant;
+use App\Models\TenantLocation;
 use App\Models\User;
 
 test('tenant dashboard keeps the protected visual shell and renders canonical data', function (): void {
@@ -15,7 +16,7 @@ test('tenant dashboard keeps the protected visual shell and renders canonical da
     $user = User::factory()->create(['tenant_id' => $tenant->id]);
     $user->roles()->attach($role->id);
 
-    $response = $this->actingAs($user)->get('/app/' . $tenant->slug . '/dashboard');
+    $response = $this->actingAs($user)->get('/app/dashboard');
 
     $response->assertOk()
         ->assertSee('Ringkasan operasional')
@@ -27,7 +28,45 @@ test('student actor cannot enter the tenant web panel', function (): void {
     $tenant = Tenant::factory()->create();
     $student = User::factory()->asStudent()->create(['tenant_id' => $tenant->id]);
 
-    $response = $this->actingAs($student)->get('/app/' . $tenant->slug . '/dashboard');
+    $response = $this->actingAs($student)->get('/app/dashboard');
 
     $response->assertForbidden();
+});
+
+test('tenant profile navigation is marked active on the profile page', function (): void {
+    $tenant = Tenant::factory()->create();
+    TenantLocation::factory()->create(['tenant_id' => $tenant->id, 'slot' => 1]);
+    TenantLocation::factory()->create(['tenant_id' => $tenant->id, 'slot' => 2]);
+    $role = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    $user->roles()->attach($role->id);
+
+    $response = $this->actingAs($user)->get('/app/profile');
+
+    $response->assertOk()
+        ->assertSee('Profil SSB & Pengaturan')
+        ->assertSee('Pengaturan SSB')
+        ->assertSee('Profil SSB')
+        ->assertSee('Informasi Kontak')
+        ->assertSee('Kontak & Lokasi')
+        ->assertSee('Lokasi SSB')
+        ->assertSee('Informasi Lokasi SSB')
+        ->assertSee('Titik Lokasi 1')
+        ->assertSee('Tambah Titik Lokasi Absen')
+        ->assertSee('Hapus Titik Lokasi')
+        ->assertSee('Pengaturan Umum')
+        ->assertSee('Konfigurasi Umum')
+        ->assertSee('Pengaturan Absensi')
+        ->assertSee('Konfigurasi Absensi')
+        ->assertSee('Jam Masuk Kerja')
+        ->assertSee('Toleransi Keterlambatan')
+        ->assertSee('Radius Absensi')
+        ->assertDontSee('Absensi aktif')
+        ->assertDontSee('Slug')
+        ->assertSee('aria-current="page"', false);
 });

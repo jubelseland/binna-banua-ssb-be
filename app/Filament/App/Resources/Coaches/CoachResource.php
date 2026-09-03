@@ -4,7 +4,6 @@ namespace App\Filament\App\Resources\Coaches;
 
 use App\Filament\App\Resources\TenantResource;
 use App\Models\CoachProfile;
-use App\Models\Employee;
 use App\Models\User;
 use App\Services\CoachProfileService;
 use App\Services\EmployeeService;
@@ -20,6 +19,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 class CoachResource extends TenantResource
@@ -104,14 +104,25 @@ class CoachResource extends TenantResource
         return [
             Select::make('employee_id')
                 ->label('Employee')
-                ->options(fn (): array => Employee::query()
-                    ->where('tenant_id', auth()->user()?->tenant_id)
-                    ->orderBy('full_name')
-                    ->pluck('full_name', 'id')
-                    ->all())
+                ->relationship(
+                    'employee',
+                    'full_name',
+                    fn (Builder $query, ?CoachProfile $record): Builder => $query
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->where('employee_type', 'coach')
+                        ->where(function (Builder $query) use ($record): void {
+                            $query->whereDoesntHave('coachProfile');
+
+                            if ($record?->employee_id !== null) {
+                                $query->orWhereHas('coachProfile', fn (Builder $profileQuery): Builder => $profileQuery
+                                    ->whereKey($record->getKey()));
+                            }
+                        }),
+                )
                 ->searchable()
                 ->preload()
-                ->required(),
+                ->required()
+                ->helperText('Hanya Employee dengan tipe Pelatih yang dapat dibuatkan profil Coach.'),
             TextInput::make('specialization')->label('Spesialisasi')->maxLength(150),
             TextInput::make('license_number')->label('Nomor lisensi')->maxLength(100),
             Textarea::make('coaching_notes')->label('Catatan coaching')->rows(3),

@@ -14,6 +14,6 @@ class EmployeeAttendanceEntryFactory extends Factory
 
     public function definition(): array
     {
-        return ['tenant_id' => Tenant::factory(), 'employee_id' => Employee::factory(), 'attendance_date' => now()->toDateString(), 'check_in_at' => now(), 'check_out_at' => null, 'check_in_latitude' => null, 'check_in_longitude' => null, 'check_out_latitude' => null, 'check_out_longitude' => null, 'check_in_distance_meters' => null, 'check_out_distance_meters' => null, 'check_in_radius_snapshot' => null, 'check_out_radius_snapshot' => null, 'check_in_selfie_path' => null, 'check_out_selfie_path' => null, 'notes' => null];
+        return ['tenant_id' => Tenant::factory(), 'employee_id' => Employee::factory(), 'attendance_date' => now()->toDateString(), 'status' => 'present', 'check_in_at' => now(), 'check_out_at' => null, 'check_in_latitude' => null, 'check_in_longitude' => null, 'check_out_latitude' => null, 'check_out_longitude' => null, 'check_in_distance_meters' => null, 'check_out_distance_meters' => null, 'check_in_radius_snapshot' => null, 'check_out_radius_snapshot' => null, 'check_in_selfie_path' => null, 'check_out_selfie_path' => null, 'notes' => null];
     }
 }

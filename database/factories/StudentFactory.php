@@ -14,7 +14,7 @@ class StudentFactory extends Factory
 
     public function definition(): array
     {
-        return ['tenant_id' => Tenant::factory(), 'user_id' => null, 'player_number' => fake()->unique()->numerify('P-#####'), 'nik' => fake()->numerify('################'), 'nisn' => fake()->numerify('############'), 'name' => fake()->name(), 'birth_date' => fake()->dateTimeBetween('-18 years', '-6 years')->format('Y-m-d'), 'gender' => fake()->randomElement(['male', 'female']), 'address' => fake()->address(), 'photo_path' => null, 'join_date' => null, 'registration_status' => 'submitted', 'registration_submitted_at' => now(), 'registration_reviewed_at' => null, 'registration_reviewed_by' => null, 'registration_notes' => null, 'player_status' => 'pending'];
+        return ['tenant_id' => Tenant::factory(), 'user_id' => null, 'nik' => fake()->numerify('################'), 'nisn' => fake()->numerify('############'), 'name' => fake()->name(), 'birth_date' => fake()->dateTimeBetween('-18 years', '-6 years')->format('Y-m-d'), 'gender' => fake()->randomElement(['male', 'female']), 'address' => fake()->address(), 'photo_path' => null, 'join_date' => null, 'registration_status' => 'submitted', 'registration_submitted_at' => now(), 'registration_reviewed_at' => null, 'registration_reviewed_by' => null, 'registration_notes' => null, 'player_status' => 'pending'];
     }
 
     public function active(): static

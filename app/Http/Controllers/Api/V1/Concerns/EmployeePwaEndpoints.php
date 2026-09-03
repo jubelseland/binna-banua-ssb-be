@@ -7,6 +7,7 @@ use App\Models\EmployeeAttendanceEntry;
 use App\Models\EmployeeLeaveRequest;
 use App\Models\User;
 use App\Services\EmployeeLeaveService;
+use App\Support\DocumentStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -81,7 +82,7 @@ trait EmployeePwaEndpoints
         $data = $this->attendanceInput($request);
         $distance = $this->validateLocation($user, $data);
         $date = $this->localNow($user)->toDateString();
-        $entry = EmployeeAttendanceEntry::query()->firstOrCreate(['tenant_id' => $user->tenant_id, 'employee_id' => $employee->id, 'attendance_date' => $date], ['check_in_at' => now(), 'check_in_latitude' => $data['latitude'], 'check_in_longitude' => $data['longitude'], 'check_in_distance_meters' => $distance, 'check_in_radius_snapshot' => $this->radius($user), 'check_in_selfie_path' => $this->selfiePath($request)]);
+        $entry = EmployeeAttendanceEntry::query()->firstOrCreate(['tenant_id' => $user->tenant_id, 'employee_id' => $employee->id, 'attendance_date' => $date], ['status' => $this->attendanceStatus($user), 'check_in_at' => now(), 'check_in_latitude' => $data['latitude'], 'check_in_longitude' => $data['longitude'], 'check_in_distance_meters' => $distance, 'check_in_radius_snapshot' => $this->radius($user), 'check_in_selfie_path' => $this->selfiePath($request)]);
 
         return $this->success($entry->toArray());
     }
@@ -113,7 +114,12 @@ trait EmployeePwaEndpoints
     public function storeEmployeeLeave(Request $request): JsonResponse
     {
         [$user, $employee] = $this->employeeActor($request);
-        $data = $request->validate(['start_date' => ['required', 'date'], 'end_date' => ['required', 'date', 'after_or_equal:start_date'], 'reason' => ['required', 'string'], 'attachment' => ['nullable', 'file', 'max:10240']]);
+        $data = $request->validate([
+            'start_date' => ['required', 'date'],
+            'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+            'reason' => ['required', 'string'],
+            'attachment' => ['nullable', 'file', 'max:' . DocumentStorage::MAX_SIZE_KB, 'mimetypes:' . implode(',', DocumentStorage::acceptedMimeTypes())],
+        ]);
         $leave = app(EmployeeLeaveService::class)->createForPwa($user, [
             ...$data,
             'employee_id' => $employee->id,

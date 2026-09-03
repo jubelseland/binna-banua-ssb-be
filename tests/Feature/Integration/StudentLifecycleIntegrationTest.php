@@ -8,6 +8,7 @@ use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 
 beforeEach(function (): void {
     $this->seed();
@@ -22,7 +23,11 @@ test('admin student registration reaches an authenticatable accepted student exa
         'birth_date' => '2015-05-01',
         'gender' => 'female',
         'address' => 'Phase 12 Address',
+        'nik' => '3174010101010001',
+        'nisn' => '1234567890',
     ]);
+
+    expect(Schema::hasColumn('students', 'player_number'))->toBeFalse();
 
     expect($student->user_id)->toBeNull()
         ->and($student->registration_status)->toBe('submitted')
@@ -41,20 +46,33 @@ test('admin student registration reaches an authenticatable accepted student exa
         ->and($user->refresh()->roles()->where('code', 'siswa')->count())->toBe(1);
 
     $login = $this->postJson('/api/v1/auth/login', [
-        'login' => $user->username,
+        'login' => $student->nisn,
+        'password' => 'student-password',
+    ])->assertOk()->assertJsonMissingPath('data.user.username');
+    $studentToken = $login->json('data.token');
+
+    $this->postJson('/api/v1/auth/login', [
+        'login' => $user->email,
         'password' => 'student-password',
     ])->assertOk();
-    $studentToken = $login->json('data.token');
+
+    $this->postJson('/api/v1/auth/login', [
+        'login' => $user->username,
+        'password' => 'student-password',
+    ])->assertUnprocessable();
 
     $this->app['auth']->forgetGuards();
     $this->withToken($studentToken)
         ->getJson('/api/v1/pwa/student/me')
         ->assertOk()
-        ->assertJsonPath('data.id', $student->id);
+        ->assertJsonPath('data.id', $student->id)
+        ->assertJsonPath('data.nik', '3174010101010001')
+        ->assertJsonPath('data.nisn', '1234567890')
+        ->assertJsonMissingPath('data.player_number');
 
     $this->app['auth']->forgetGuards();
     $this->actingAs($user, 'web')
-        ->get('/app/' . $this->tenant->slug . '/dashboard')
+        ->get('/app/dashboard')
         ->assertForbidden();
 });
 

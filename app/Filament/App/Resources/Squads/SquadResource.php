@@ -7,6 +7,8 @@ use App\Models\Squad;
 use App\Models\User;
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
@@ -19,11 +21,11 @@ class SquadResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Siswa';
 
-    protected static ?string $navigationLabel = 'Team / Squad';
+    protected static ?string $navigationLabel = 'Squad';
 
-    protected static ?string $modelLabel = 'Team / Squad';
+    protected static ?string $modelLabel = 'Squad';
 
-    protected static ?string $pluralModelLabel = 'Team / Squad';
+    protected static ?string $pluralModelLabel = 'Squad';
 
     protected static string $viewPermission = 'squad.view';
 
@@ -33,11 +35,25 @@ class SquadResource extends TenantResource
 
     protected static ?string $deletePermission = 'squad.delete';
 
-    protected static array $formFields = ['age_class_id' => ['type' => 'relation', 'model' => 'App\Models\AgeClass', 'display' => 'name'], 'name' => 'text', 'code' => 'text', 'is_active' => 'boolean'];
+    protected static array $formFields = [
+        'age_class_id' => ['type' => 'relation', 'model' => 'App\Models\AgeClass', 'display' => 'name', 'label' => 'Usia'],
+        'name' => ['type' => 'text', 'label' => 'Nama'],
+        'code' => ['type' => 'text', 'label' => 'Kode'],
+        'is_active' => ['type' => 'boolean', 'label' => 'Status'],
+    ];
 
-    protected static array $tableFields = ['code' => 'text', 'name' => 'text', 'ageClass.name' => 'text', 'is_active' => 'badge'];
-
-    protected static array $filters = [];
+    public static function table(Table $table): Table
+    {
+        return parent::table($table)->columns([
+            TextColumn::make('code')->label('Kode')->searchable()->sortable(),
+            TextColumn::make('name')->label('Nama')->searchable()->sortable(),
+            TextColumn::make('ageClass.name')->label('Usia')->searchable()->sortable(),
+            TextColumn::make('is_active')
+                ->label('Status')
+                ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                ->badge(),
+        ]);
+    }
 
     public static function getPages(): array
     {

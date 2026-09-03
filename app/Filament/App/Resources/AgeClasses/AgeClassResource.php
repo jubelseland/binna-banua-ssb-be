@@ -6,6 +6,8 @@ use App\Filament\App\Resources\TenantResource;
 use App\Models\AgeClass;
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
 use UnitEnum;
 
 class AgeClassResource extends TenantResource
@@ -16,11 +18,11 @@ class AgeClassResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Siswa';
 
-    protected static ?string $navigationLabel = 'Kelas Umur';
+    protected static ?string $navigationLabel = 'Usia';
 
-    protected static ?string $modelLabel = 'Kelas Umur';
+    protected static ?string $modelLabel = 'Usia';
 
-    protected static ?string $pluralModelLabel = 'Kelas Umur';
+    protected static ?string $pluralModelLabel = 'Usia';
 
     protected static string $viewPermission = 'age_class.view';
 
@@ -30,11 +32,25 @@ class AgeClassResource extends TenantResource
 
     protected static ?string $deletePermission = 'age_class.delete';
 
-    protected static array $formFields = ['code' => 'text', 'name' => 'text', 'age' => 'number', 'is_active' => 'boolean'];
+    protected static array $formFields = [
+        'code' => ['type' => 'text', 'label' => 'Kode'],
+        'name' => ['type' => 'text', 'label' => 'Nama'],
+        'age' => ['type' => 'number', 'label' => 'Usia'],
+        'is_active' => ['type' => 'boolean', 'label' => 'Status'],
+    ];
 
-    protected static array $tableFields = ['code' => 'text', 'name' => 'text', 'age' => 'text', 'is_active' => 'badge'];
-
-    protected static array $filters = [];
+    public static function table(Table $table): Table
+    {
+        return parent::table($table)->columns([
+            TextColumn::make('code')->label('Kode')->searchable()->sortable(),
+            TextColumn::make('name')->label('Nama')->searchable()->sortable(),
+            TextColumn::make('age')->label('Usia')->formatStateUsing(fn (int $state): string => $state . ' tahun')->sortable(),
+            TextColumn::make('is_active')
+                ->label('Status')
+                ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                ->badge(),
+        ]);
+    }
 
     public static function getPages(): array
     {

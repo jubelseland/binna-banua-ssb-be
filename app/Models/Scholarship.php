@@ -18,6 +18,19 @@ class Scholarship extends Model
 
     protected $casts = ['discount_value' => 'decimal:2', 'is_active' => 'boolean'];
 
+    protected static function booted(): void
+    {
+        static::saving(function (Scholarship $scholarship): void {
+            if ($scholarship->discount_type === 'full') {
+                $scholarship->discount_value = null;
+            }
+
+            if ($scholarship->discount_type === 'percentage' && is_numeric($scholarship->discount_value)) {
+                $scholarship->discount_value = min((float) $scholarship->discount_value, 100);
+            }
+        });
+    }
+
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);

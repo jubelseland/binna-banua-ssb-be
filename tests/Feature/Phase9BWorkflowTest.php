@@ -16,6 +16,7 @@ use App\Models\Role;
 use App\Models\Squad;
 use App\Models\StudentLeaveRequest;
 use App\Models\Tenant;
+use App\Models\TenantLocation;
 use App\Models\User;
 
 beforeEach(function (): void {
@@ -66,6 +67,42 @@ test('custom employee uses weekday attendance and cannot use student actor route
     $this->withToken($token)->postJson('/api/v1/pwa/employee/attendance/check-in', ['latitude' => -6.2, 'longitude' => 106.8])->assertOk();
     expect($employee->attendanceEntries()->count())->toBe(1);
     $this->withToken($token)->getJson('/api/v1/pwa/student/me')->assertStatus(403);
+});
+
+test('employee attendance accepts either of the two configured locations without an active toggle', function (): void {
+    AttendanceSetting::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'latitude' => -6.2,
+        'longitude' => 106.8,
+        'radius_meters' => 100,
+        'require_selfie' => false,
+        'is_active' => false,
+    ]);
+    TenantLocation::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Lapangan Utama',
+        'slot' => 1,
+        'maps_latitude' => -6.2,
+        'maps_longitude' => 106.8,
+    ]);
+    TenantLocation::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Lapangan Cabang',
+        'slot' => 2,
+        'maps_latitude' => -6.21,
+        'maps_longitude' => 106.81,
+    ]);
+    $employeeUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $employee = Employee::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $employeeUser->id]);
+    $customRole = Role::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'operations_staff', 'is_system' => false]);
+    $customRole->users()->attach($employeeUser->id);
+    $token = $employeeUser->createToken('two-location-attendance')->plainTextToken;
+
+    $this->withToken($token)
+        ->postJson('/api/v1/pwa/employee/attendance/check-in', ['latitude' => -6.21, 'longitude' => 106.81])
+        ->assertOk();
+
+    expect($employee->attendanceEntries()->count())->toBe(1);
 });
 
 test('admin can review an employee leave request', function (): void {

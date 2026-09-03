@@ -11,7 +11,7 @@ final class PermissionCatalog
             'tenant.profile.view', 'tenant.profile.update', 'tenant.settings.view',
             'tenant.settings.update', 'tenant.attendance_settings.view', 'tenant.attendance_settings.update',
         ],
-        'user' => ['user.view', 'user.create', 'user.update', 'user.activate', 'user.deactivate', 'user.reset_password', 'user.assign_role'],
+        'user' => ['user.view', 'user.create', 'user.update', 'user.delete', 'user.activate', 'user.deactivate', 'user.reset_password', 'user.assign_role'],
         'role' => ['role.view', 'role.create', 'role.update', 'role.delete', 'role.duplicate', 'role.assign_permission'],
         'employee' => ['employee.view', 'employee.create', 'employee.update', 'employee.activate', 'employee.deactivate'],
         'coach' => ['coach.view', 'coach.create', 'coach.update', 'coach.activate', 'coach.deactivate'],

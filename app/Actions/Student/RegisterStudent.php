@@ -5,6 +5,7 @@ namespace App\Actions\Student;
 use App\Exceptions\ApiException;
 use App\Models\Student;
 use App\Models\Tenant;
+use App\Support\DocumentStorage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +23,6 @@ final class RegisterStudent
             $student = Student::query()->create([
                 'tenant_id' => $tenant->id,
                 'user_id' => null,
-                'player_number' => null,
                 'nik' => $data['nik'] ?? null,
                 'nisn' => $data['nisn'] ?? null,
                 'name' => $data['name'],
@@ -44,7 +44,7 @@ final class RegisterStudent
                 $student->documents()->create([
                     'tenant_id' => $tenant->id,
                     'document_type' => $document['document_type'],
-                    'file_path' => $file->store('students/documents', 'local'),
+                    'file_path' => DocumentStorage::store($file, 'students/documents'),
                     'original_name' => $file->getClientOriginalName(),
                     'mime_type' => $file->getClientMimeType(),
                     'file_size' => $file->getSize(),

@@ -136,7 +136,7 @@ Tidak ada title/content/link/button.
 | updated_at | timestamp | NOT NULL |
 
 Recommended unique indexes: `(tenant_id, username)` when username not null, `(tenant_id, email)` when email not null.
-CHECK/invariant: `username IS NOT NULL OR email IS NOT NULL`. Tenant login menggunakan `username OR email + password`; phone bukan login identifier.
+CHECK/invariant: `username IS NOT NULL OR email IS NOT NULL`. Tenant login menggunakan `email OR NISN + password`; NISN dicari melalui relasi `students.user_id`. Username hanya data legacy dan bukan login identifier.
 `users.name` adalah account/display name.
 
 ## 4.2 `roles`
@@ -243,7 +243,6 @@ Custom Role user wajib memiliki Employee record.
 | id | uuid | PK |
 | tenant_id | uuid | FK tenants, NOT NULL |
 | user_id | uuid | FK users, UNIQUE, NULL |
-| player_number | varchar(50) | NULL |
 | nik | varchar(32) | NULL |
 | nisn | varchar(32) | NULL |
 | name | varchar(150) | NOT NULL |
@@ -261,7 +260,7 @@ Custom Role user wajib memiliki Employee record.
 | created_at | timestamp | NOT NULL |
 | updated_at | timestamp | NOT NULL |
 
-Recommended partial unique indexes per tenant when populated: `player_number`, `nik`, `nisn`.
+Recommended partial unique indexes per tenant when populated: `nik`, `nisn`.
 
 Registration statuses: `draft/submitted/under_review/accepted/rejected/waitlisted`.
 

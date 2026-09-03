@@ -1,9 +1,9 @@
 <?php
 
-namespace App\Filament\App\Resources\StudentAttendances\Pages;
+namespace App\Filament\App\Resources\Squads\StudentAttendances\Pages;
 
 use App\Filament\App\Resources\Pages\ManageTenantRecords;
-use App\Filament\App\Resources\StudentAttendances\StudentAttendanceResource;
+use App\Filament\App\Resources\Squads\StudentAttendances\StudentAttendanceResource;
 use App\Models\Student;
 use App\Models\TrainingSession;
 use App\Models\User;

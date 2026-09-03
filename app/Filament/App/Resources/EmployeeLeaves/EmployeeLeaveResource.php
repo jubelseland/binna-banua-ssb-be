@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\EmployeeLeaveRequest;
 use App\Models\User;
 use App\Services\EmployeeLeaveService;
+use App\Support\DocumentStorage;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -21,6 +22,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
 class EmployeeLeaveResource extends TenantResource
@@ -52,6 +54,12 @@ class EmployeeLeaveResource extends TenantResource
     public static function table(Table $table): Table
     {
         return parent::table($table)->recordActions([
+            Action::make('viewAttachment')
+                ->label('Lihat lampiran')
+                ->icon(Heroicon::OutlinedEye)
+                ->url(fn (EmployeeLeaveRequest $record): ?string => DocumentStorage::temporaryUrl($record->attachment_path))
+                ->openUrlInNewTab()
+                ->visible(fn (EmployeeLeaveRequest $record): bool => static::canView($record) && filled($record->attachment_path)),
             Action::make('approve')
                 ->label('Approve')
                 ->color('success')
@@ -102,11 +110,14 @@ class EmployeeLeaveResource extends TenantResource
             DatePicker::make('start_date')->label('Mulai')->required(),
             DatePicker::make('end_date')->label('Selesai')->required()->afterOrEqual('start_date'),
             Textarea::make('reason')->label('Alasan')->required()->rows(3),
-            FileUpload::make('attachment')
+            FileUpload::make('attachment_path')
                 ->label('Lampiran')
-                ->disk('local')
+                ->disk('s3')
                 ->visibility('private')
-                ->maxSize(10240),
+                ->maxSize(DocumentStorage::MAX_SIZE_KB)
+                ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
+                ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, 'employees/leaves'))
+                ->dehydrateStateUsing(fn (mixed $state): mixed => DocumentStorage::guardPath($state, 'employees/leaves')),
         ];
     }
 

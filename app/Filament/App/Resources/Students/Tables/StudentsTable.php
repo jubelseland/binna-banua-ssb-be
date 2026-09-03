@@ -12,7 +12,7 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
-use Filament\Actions\ViewAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -22,11 +22,23 @@ class StudentsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->recordUrl(fn (Student $record): ?string => StudentResource::canEdit($record)
+                ? StudentResource::getUrl('edit', ['record' => $record])
+                : null)
             ->columns([
                 TextColumn::make('name')
                     ->label('Nama')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('nisn')
+                    ->label('NISN')
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('nik')
+                    ->label('NIK')
+                    ->searchable()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('birth_date')
                     ->label('Tanggal lahir')
                     ->date()
@@ -68,8 +80,10 @@ class StudentsTable
                     ]),
             ])
             ->recordActions([
-                ViewAction::make(),
                 EditAction::make()
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Edit siswa')
                     ->visible(fn (Student $record): bool => StudentResource::canEdit($record))
                     ->after(function (Student $record): void {
                         $previousPhotoPath = $record->getPrevious()['photo_path'] ?? null;
@@ -80,6 +94,9 @@ class StudentsTable
                     }),
                 Action::make('review')
                     ->label('Review')
+                    ->icon(Heroicon::OutlinedMagnifyingGlass)
+                    ->iconButton()
+                    ->tooltip('Review pendaftaran')
                     ->color('info')
                     ->visible(fn (Student $record): bool => ($user = auth()->user()) instanceof User
                         && ($user->hasRole('admin') || $user->hasPermission('student.registration.review'))
@@ -91,6 +108,9 @@ class StudentsTable
                     }),
                 Action::make('accept')
                     ->label('Terima')
+                    ->icon(Heroicon::OutlinedCheckCircle)
+                    ->iconButton()
+                    ->tooltip('Terima pendaftaran')
                     ->color('success')
                     ->visible(fn (Student $record): bool => ($user = auth()->user()) instanceof User
                         && ($user->hasRole('admin') || $user->hasPermission('student.registration.accept'))
@@ -102,6 +122,9 @@ class StudentsTable
                     }),
                 Action::make('reject')
                     ->label('Tolak')
+                    ->icon(Heroicon::OutlinedXCircle)
+                    ->iconButton()
+                    ->tooltip('Tolak pendaftaran')
                     ->color('danger')
                     ->visible(fn (Student $record): bool => ($user = auth()->user()) instanceof User
                         && ($user->hasRole('admin') || $user->hasPermission('student.registration.reject'))
@@ -113,6 +136,9 @@ class StudentsTable
                     }),
                 Action::make('activate')
                     ->label('Aktifkan pemain')
+                    ->icon(Heroicon::OutlinedPlayCircle)
+                    ->iconButton()
+                    ->tooltip('Aktifkan pemain')
                     ->color('success')
                     ->visible(fn (Student $record): bool => $record->registration_status === 'accepted' && $record->player_status !== 'active' && static::can('student.activate', $record))
                     ->action(function (Student $record): void {
@@ -121,6 +147,9 @@ class StudentsTable
                     }),
                 Action::make('setInactive')
                     ->label('Set tidak aktif')
+                    ->icon(Heroicon::OutlinedPauseCircle)
+                    ->iconButton()
+                    ->tooltip('Set tidak aktif')
                     ->color('warning')
                     ->visible(fn (Student $record): bool => $record->player_status === 'active' && static::can('student.set_inactive', $record))
                     ->action(function (Student $record): void {
@@ -129,6 +158,9 @@ class StudentsTable
                     }),
                 Action::make('setAlumni')
                     ->label('Set alumni')
+                    ->icon(Heroicon::OutlinedAcademicCap)
+                    ->iconButton()
+                    ->tooltip('Set alumni')
                     ->color('gray')
                     ->requiresConfirmation()
                     ->visible(fn (Student $record): bool => in_array($record->player_status, ['active', 'inactive'], true) && static::can('student.set_alumni', $record))
@@ -137,6 +169,9 @@ class StudentsTable
                         $record->update(['player_status' => 'alumni']);
                     }),
                 DeleteAction::make()
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip('Hapus siswa')
                     ->visible(fn (Student $record): bool => StudentResource::canDelete($record)),
             ])
             ->toolbarActions([

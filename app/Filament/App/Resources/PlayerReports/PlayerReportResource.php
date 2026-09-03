@@ -8,6 +8,7 @@ use App\Models\Student;
 use App\Models\TrainingPeriod;
 use App\Models\User;
 use App\Services\PlayerReportService;
+use App\Support\DocumentStorage;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
@@ -22,6 +23,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
 class PlayerReportResource extends TenantResource
@@ -58,7 +60,16 @@ class PlayerReportResource extends TenantResource
             Select::make('student_id')->label('Siswa')->options(fn (): array => Student::query()->where('tenant_id', auth()->user()?->tenant_id)->orderBy('name')->pluck('name', 'id')->all())->searchable()->preload()->required(),
             Select::make('training_period_id')->label('Periode latihan')->options(fn (): array => TrainingPeriod::query()->where('tenant_id', auth()->user()?->tenant_id)->orderByDesc('start_date')->pluck('name', 'id')->all())->searchable()->preload()->required(),
             TextInput::make('average_score')->label('Nilai rata-rata')->numeric()->required(),
-            FileUpload::make('file_path')->label('File raport')->disk('public')->visibility('public')->required(fn (string $operation): bool => $operation === 'create'),
+            FileUpload::make('file_path')
+                ->label('File raport')
+                ->disk('s3')
+                ->visibility('private')
+                ->maxSize(DocumentStorage::MAX_SIZE_KB)
+                ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
+                ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, 'students/reports'))
+                ->dehydrateStateUsing(fn (mixed $state): mixed => DocumentStorage::guardPath($state, 'students/reports'))
+                ->storeFileNamesIn('original_name')
+                ->required(fn (string $operation): bool => $operation === 'create'),
         ];
     }
 
@@ -75,6 +86,12 @@ class PlayerReportResource extends TenantResource
                 SelectFilter::make('training_period_id')->label('Periode')->options(fn (): array => TrainingPeriod::query()->where('tenant_id', auth()->user()?->tenant_id)->pluck('name', 'id')->all()),
             ])
             ->recordActions([
+                Action::make('viewReport')
+                    ->label('Lihat raport')
+                    ->icon(Heroicon::OutlinedEye)
+                    ->url(fn (PlayerReport $record): ?string => DocumentStorage::temporaryUrl($record->file_path, $record->original_name, $record->mime_type))
+                    ->openUrlInNewTab()
+                    ->visible(fn (PlayerReport $record): bool => static::canView($record) && filled($record->file_path)),
                 Action::make('editReport')
                     ->label('Edit')
                     ->schema(static::formComponents())

@@ -30,7 +30,16 @@ class HomeBannerResource extends TenantResource
 
     protected static ?string $deletePermission = 'home_banner.delete';
 
-    protected static array $formFields = ['image_path' => 'file', 'sort_order' => 'number', 'is_active' => 'boolean'];
+    protected static array $formFields = [
+        'image_path' => [
+            'type' => 'image',
+            'label' => 'Banner',
+            'directory' => 'home-banners',
+            'required' => true,
+        ],
+        'sort_order' => 'number',
+        'is_active' => 'boolean',
+    ];
 
     protected static array $tableFields = ['image_path' => 'text', 'sort_order' => 'text', 'is_active' => 'badge'];
 

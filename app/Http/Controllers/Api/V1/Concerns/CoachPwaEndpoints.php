@@ -46,7 +46,7 @@ trait CoachPwaEndpoints
         $this->ensureSessionActive($record);
         $data = $this->attendanceInput($request);
         $distance = $this->validateLocation($user, $data);
-        $entry = CoachAttendanceEntry::query()->firstOrCreate(['tenant_id' => $user->tenant_id, 'training_session_id' => $record->id, 'coach_profile_id' => $coach->id], ['check_in_at' => now(), 'check_in_latitude' => $data['latitude'], 'check_in_longitude' => $data['longitude'], 'check_in_distance_meters' => $distance, 'check_in_radius_snapshot' => $this->radius($user), 'check_in_selfie_path' => $this->selfiePath($request), 'status' => 'present']);
+        $entry = CoachAttendanceEntry::query()->firstOrCreate(['tenant_id' => $user->tenant_id, 'training_session_id' => $record->id, 'coach_profile_id' => $coach->id], ['check_in_at' => now(), 'check_in_latitude' => $data['latitude'], 'check_in_longitude' => $data['longitude'], 'check_in_distance_meters' => $distance, 'check_in_radius_snapshot' => $this->radius($user), 'check_in_selfie_path' => $this->selfiePath($request), 'status' => $this->attendanceStatus($user)]);
 
         return $this->success($entry->toArray(), 'Check-in Coach berhasil');
     }

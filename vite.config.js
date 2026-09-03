@@ -11,6 +11,7 @@ export default defineConfig({
                 'resources/css/filament/admin/theme.css',
                 'resources/css/filament/ssb/theme.css',
                 'resources/js/ssb-tour.js',
+                'resources/js/ssb-google-map-picker.js',
             ],
             refresh: [
                 ...refreshPaths,

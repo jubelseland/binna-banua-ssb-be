@@ -7,6 +7,7 @@ use App\Actions\Announcement\PublishAnnouncement;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\Announcement;
 use App\Models\User;
+use App\Support\DocumentStorage;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
@@ -19,6 +20,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
 class AnnouncementResource extends TenantResource
@@ -41,7 +43,7 @@ class AnnouncementResource extends TenantResource
 
     protected static ?string $updatePermission = 'announcement.update';
 
-    protected static array $formFields = ['title_indonesian' => 'text', 'content_indonesian' => 'textarea', 'title_english' => 'text', 'content_english' => 'textarea', 'attachment_path' => 'file', 'status' => 'badge', 'published_at' => 'datetime', 'expires_at' => 'datetime'];
+    protected static array $formFields = ['title_indonesian' => 'text', 'content_indonesian' => 'textarea', 'title_english' => 'text', 'content_english' => 'textarea', 'attachment_path' => ['type' => 'document', 'directory' => 'announcements/attachments'], 'status' => 'badge', 'published_at' => 'datetime', 'expires_at' => 'datetime'];
 
     protected static array $tableFields = ['title_indonesian' => 'text', 'title_english' => 'text', 'status' => 'badge', 'published_at' => 'datetime', 'expires_at' => 'datetime'];
 
@@ -61,6 +63,12 @@ class AnnouncementResource extends TenantResource
                 SelectFilter::make('status')->options(static::$filters['status']),
             ])
             ->recordActions([
+                Action::make('viewAttachment')
+                    ->label('Lihat lampiran')
+                    ->icon(Heroicon::OutlinedEye)
+                    ->url(fn (Announcement $record): ?string => DocumentStorage::temporaryUrl($record->attachment_path))
+                    ->openUrlInNewTab()
+                    ->visible(fn (Announcement $record): bool => static::canView($record) && filled($record->attachment_path)),
                 Action::make('editAnnouncement')
                     ->label('Edit')
                     ->schema(static::announcementFormComponents())
@@ -114,7 +122,14 @@ class AnnouncementResource extends TenantResource
             Textarea::make('content_indonesian')->label('Konten Indonesia')->required()->rows(4),
             TextInput::make('title_english')->label('English title')->required()->maxLength(200),
             Textarea::make('content_english')->label('English content')->required()->rows(4),
-            FileUpload::make('attachment_path')->label('Lampiran')->disk('public')->visibility('public'),
+            FileUpload::make('attachment_path')
+                ->label('Lampiran')
+                ->disk('s3')
+                ->visibility('private')
+                ->maxSize(DocumentStorage::MAX_SIZE_KB)
+                ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
+                ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, 'announcements/attachments'))
+                ->dehydrateStateUsing(fn (mixed $state): mixed => DocumentStorage::guardPath($state, 'announcements/attachments')),
             DateTimePicker::make('expires_at')->label('Berakhir')->nullable(),
         ];
     }

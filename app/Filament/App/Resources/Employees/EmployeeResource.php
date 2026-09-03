@@ -19,6 +19,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 class EmployeeResource extends TenantResource
@@ -41,7 +42,7 @@ class EmployeeResource extends TenantResource
 
     protected static ?string $updatePermission = 'employee.update';
 
-    protected static array $formFields = ['user_id' => ['type' => 'relation', 'model' => 'App\Models\User', 'display' => 'name'], 'employee_number' => 'text', 'full_name' => 'text', 'employee_type' => 'text', 'phone' => 'text', 'address' => 'textarea', 'birth_date' => 'date', 'join_date' => 'date', 'employment_status' => 'text'];
+    protected static array $formFields = ['user_id' => ['type' => 'relation', 'model' => 'App\Models\User', 'display' => 'name'], 'employee_number' => 'text', 'full_name' => 'text', 'employee_type' => 'text', 'phone' => 'text', 'address' => 'textarea', 'birth_date' => 'date', 'join_date' => 'date', 'employment_status' => 'select'];
 
     protected static array $tableFields = ['employee_number' => 'text', 'full_name' => 'text', 'employee_type' => 'text', 'employment_status' => 'badge', 'is_active' => 'badge'];
 
@@ -102,22 +103,47 @@ class EmployeeResource extends TenantResource
         return [
             Select::make('user_id')
                 ->label('Akun User')
-                ->options(fn (): array => User::query()
-                    ->where('tenant_id', auth()->user()?->tenant_id)
-                    ->orderBy('name')
-                    ->pluck('name', 'id')
-                    ->all())
+                ->relationship(
+                    'user',
+                    'name',
+                    fn (Builder $query, ?Employee $record): Builder => $query
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->whereDoesntHave('student')
+                        ->where(function (Builder $query) use ($record): void {
+                            $query->whereDoesntHave('employee');
+
+                            if ($record?->user_id !== null) {
+                                $query->orWhereHas('employee', fn (Builder $employeeQuery): Builder => $employeeQuery
+                                    ->whereKey($record->getKey()));
+                            }
+                        }),
+                )
                 ->searchable()
                 ->preload()
-                ->nullable(),
+                ->nullable()
+                ->helperText('Hanya akun yang belum terhubung ke Employee atau Siswa.'),
             TextInput::make('employee_number')->label('Nomor Employee')->maxLength(50),
             TextInput::make('full_name')->label('Nama lengkap')->required()->maxLength(150),
-            TextInput::make('employee_type')->label('Tipe Employee')->maxLength(50),
+            Select::make('employee_type')
+                ->label('Tipe Pegawai')
+                ->options([
+                    'coach' => 'Pelatih',
+                    'staff' => 'Staff / Administrasi',
+                ])
+                ->required()
+                ->helperText('Pelatih perlu Profil Coach dan role pelatih. Staff memakai Custom Role sesuai tugasnya.'),
             TextInput::make('phone')->label('Telepon')->maxLength(30),
             Textarea::make('address')->label('Alamat')->rows(3),
             DatePicker::make('birth_date')->label('Tanggal lahir')->nullable(),
             DatePicker::make('join_date')->label('Tanggal bergabung')->nullable(),
-            TextInput::make('employment_status')->label('Status kepegawaian')->maxLength(30),
+            Select::make('employment_status')
+                ->label('Status kepegawaian')
+                ->options([
+                    'active' => 'Aktif',
+                    'inactive' => 'Tidak aktif',
+                ])
+                ->default('active')
+                ->required(),
         ];
     }
 

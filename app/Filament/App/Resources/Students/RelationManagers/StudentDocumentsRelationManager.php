@@ -6,15 +6,20 @@ use App\Models\Student;
 use App\Models\StudentDocument;
 use App\Models\User;
 use App\Services\StudentDocumentService;
+use App\Support\DocumentStorage;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class StudentDocumentsRelationManager extends RelationManager
 {
@@ -42,9 +47,9 @@ class StudentDocumentsRelationManager extends RelationManager
         return $table
             ->columns([
                 TextColumn::make('document_type')->label('Jenis dokumen')->badge(),
-                TextColumn::make('original_name')->label('Nama file'),
-                TextColumn::make('mime_type')->label('Tipe'),
-                TextColumn::make('file_size')->label('Ukuran')->numeric(),
+                TextColumn::make('original_name')
+                    ->label('File')
+                    ->state(fn (StudentDocument $record): string => $record->original_name ?: basename($record->file_path)),
             ])
             ->headerActions([
                 Action::make('createDocument')
@@ -59,6 +64,12 @@ class StudentDocumentsRelationManager extends RelationManager
                     }),
             ])
             ->recordActions([
+                Action::make('viewDocument')
+                    ->label('Lihat dokumen')
+                    ->icon(Heroicon::OutlinedEye)
+                    ->url(fn (StudentDocument $record): ?string => DocumentStorage::temporaryUrl($record->file_path, $record->original_name, $record->mime_type))
+                    ->openUrlInNewTab()
+                    ->visible(fn (StudentDocument $record): bool => static::canManage() && filled($record->file_path)),
                 Action::make('editDocument')
                     ->label('Edit')
                     ->schema($this->formComponents())
@@ -88,15 +99,35 @@ class StudentDocumentsRelationManager extends RelationManager
     private function formComponents(): array
     {
         return [
-            TextInput::make('document_type')->label('Jenis dokumen')->required(),
+            Select::make('document_type')
+                ->label('Jenis dokumen')
+                ->options([
+                    'identity' => 'Identitas',
+                    'family_card' => 'Kartu Keluarga',
+                    'birth_certificate' => 'Akta Kelahiran',
+                    'health' => 'Dokumen Kesehatan',
+                    'consent' => 'Surat Persetujuan',
+                ])
+                ->searchable()
+                ->preload()
+                ->createOptionForm([
+                    TextInput::make('name')
+                        ->label('Jenis dokumen baru')
+                        ->required()
+                        ->maxLength(100),
+                ])
+                ->createOptionUsing(fn (array $data): string => Str::squish($data['name']))
+                ->required(),
             FileUpload::make('file_path')
                 ->label('File')
-                ->disk('public')
-                ->visibility('public')
+                ->disk('s3')
+                ->visibility('private')
+                ->maxSize(DocumentStorage::MAX_SIZE_KB)
+                ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
+                ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, 'students/documents'))
+                ->dehydrateStateUsing(fn (mixed $state): mixed => DocumentStorage::guardPath($state, 'students/documents'))
+                ->storeFileNamesIn('original_name')
                 ->required(fn (string $operation): bool => $operation === 'create'),
-            TextInput::make('original_name')->label('Nama file'),
-            TextInput::make('mime_type')->label('MIME type'),
-            TextInput::make('file_size')->label('Ukuran')->numeric(),
         ];
     }
 

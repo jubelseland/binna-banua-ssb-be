@@ -59,12 +59,19 @@ class SquadMembershipService
      */
     public function assign(User $user, Student $student, Squad $squad, array $attributes): StudentSquadMembership
     {
-        $this->ensureManage($user);
+        $this->ensureManage($user, 'squad.student.assign');
         $startsAt = Carbon::parse($attributes['starts_at'] ?? now()->toDateString());
 
         if ((string) $student->tenant_id !== (string) $user->tenant_id
             || (string) $squad->tenant_id !== (string) $user->tenant_id) {
             throw new ApiException('RESOURCE_NOT_FOUND', 'Siswa atau squad tidak ditemukan', 404);
+        }
+
+        $studentAge = $student->birth_date?->age;
+        $squad->loadMissing('ageClass');
+
+        if ($studentAge === null || $squad->ageClass?->age !== $studentAge) {
+            throw new ApiException('SQUAD_AGE_MISMATCH', 'Squad tidak sesuai dengan usia siswa', 422);
         }
 
         return DB::transaction(function () use ($student, $squad, $startsAt, $attributes): StudentSquadMembership {
@@ -94,6 +101,7 @@ class SquadMembershipService
                 'squad_id' => $squad->getKey(),
                 'starts_at' => $startsAt->toDateString(),
                 'status' => StudentSquadMembership::STATUS_ACTIVE,
+                'source' => StudentSquadMembership::SOURCE_MANUAL,
                 'notes' => $attributes['notes'] ?? null,
             ]);
         });
