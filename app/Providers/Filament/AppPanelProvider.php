@@ -7,6 +7,8 @@ use App\Filament\App\Pages\TenantProfile;
 use App\Filament\Pages\Auth\SsbLogin;
 use App\Filament\Pages\Dashboard;
 use App\Http\Middleware\SetSingleTenant;
+use App\Models\User;
+use App\Support\SidebarMascot;
 use CharrafiMed\GlobalSearchModal\GlobalSearchModalPlugin;
 use Filament\Enums\DatabaseNotificationsPosition;
 use Filament\Enums\GlobalSearchPosition;
@@ -64,7 +66,7 @@ class AppPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::USER_MENU_AFTER,
-                fn (): string => view('filament.ssb.sidebar-account-footer')->render(),
+                fn (): string => $this->sidebarAccountFooterView(),
             )
             ->renderHook(
                 PanelsRenderHook::BODY_END,
@@ -133,5 +135,24 @@ class AppPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::Sky,
             ]);
+    }
+
+    private function sidebarAccountFooterView(): string
+    {
+        $authenticated = auth()->user();
+        $user = $authenticated instanceof User ? $authenticated : null;
+
+        $nameParts = preg_split('/\s+/', trim((string) $user?->name), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $initials = collect($nameParts)
+            ->map(fn (string $part): string => mb_strtoupper(mb_substr($part, 0, 1)))
+            ->take(2)
+            ->implode('');
+
+        return view('filament.ssb.sidebar-account-footer', [
+            'user' => $user,
+            'roleName' => $user instanceof User ? $user->roles()->value('roles.name') : null,
+            'mascotUrl' => SidebarMascot::randomUrl(),
+            'initials' => $initials,
+        ])->render();
     }
 }

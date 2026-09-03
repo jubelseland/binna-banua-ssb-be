@@ -41,6 +41,19 @@
     display: none !important;
 }
 
+html.js-landing .landing-reveal {
+    opacity: 0;
+    transform: translate3d(0, 1.5rem, 0);
+    transition:
+        opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.js-landing .landing-reveal.is-visible {
+    opacity: 1;
+    transform: none;
+}
+
 @keyframes landing-marquee {
     to {
         transform: translateX(-50%);
@@ -257,6 +270,12 @@ footer .landing-wordmark {
     .landing-cloud-strip,
     .landing-cloud-strip-slow {
         animation: none;
+    }
+
+    html.js-landing .landing-reveal {
+        opacity: 1;
+        transform: none;
+        transition: none;
     }
 
     .landing-flow-progress {

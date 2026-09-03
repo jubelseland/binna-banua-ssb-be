@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="scroll-smooth bg-paper">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="bg-paper" data-landing>
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,7 +18,13 @@
             rel="stylesheet"
         >
 
-        @vite(['resources/css/app.css', 'resources/js/app.js'])
+        <script>
+            if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                document.documentElement.classList.add('js-landing')
+            }
+        </script>
+
+        @vite(['resources/css/app.css', 'resources/js/app.js', 'resources/js/landing.js'])
     </head>
     <body class="min-h-screen bg-paper font-marketing text-ink antialiased selection:bg-pitch selection:text-white">
         <a

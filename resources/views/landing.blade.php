@@ -4,7 +4,7 @@
     <x-marketing.header />
 
     <main id="main-content">
-        <section class="relative overflow-hidden bg-white">
+        <section class="landing-reveal is-visible relative overflow-hidden bg-white" data-landing-reveal>
             <x-marketing.hero-sky />
             <x-marketing.splash-cursor />
 
@@ -62,7 +62,7 @@
             </div>
         </section>
 
-        <section id="fitur" class="relative scroll-mt-28 bg-white">
+        <section id="fitur" class="landing-reveal relative scroll-mt-28 bg-white" data-landing-reveal>
             <div class="relative z-10 mx-auto flex w-full max-w-6xl flex-col gap-10 px-6 py-16 md:py-20">
                 <div class="max-w-2xl text-left">
                     <h2 class="text-3xl font-bold tracking-tight text-balance text-ink md:text-4xl">
@@ -112,7 +112,7 @@
             </div>
         </section>
 
-        <section class="relative bg-white pt-4 pb-28 md:pb-36">
+        <section class="landing-reveal relative bg-white pt-4 pb-28 md:pb-36" data-landing-reveal>
             <div class="pointer-events-none absolute inset-0">
                 <img src="{{ asset('images/landing/sky-hero.jpg') }}" alt=""
                     class="landing-sky-field absolute inset-0 size-full object-cover">
@@ -156,7 +156,7 @@
             </div>
         </section>
 
-        <section id="untuk-siapa" class="scroll-mt-28 bg-white py-16 md:py-20">
+        <section id="untuk-siapa" class="landing-reveal scroll-mt-28 bg-white py-16 md:py-20" data-landing-reveal>
             <div class="mx-auto grid max-w-6xl items-start gap-12 px-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
                 <div class="lg:sticky lg:top-28">
                     <span
@@ -188,7 +188,7 @@
 
         <x-marketing.how-it-works />
 
-        <section class="relative overflow-hidden pt-20 pb-24 md:pt-24 md:pb-28">
+        <section class="landing-reveal relative overflow-hidden pt-20 pb-24 md:pt-24 md:pb-28" data-landing-reveal>
             <x-marketing.sky-wash />
 
             <div class="relative z-10 mx-auto flex max-w-6xl flex-col items-center gap-16 px-6 lg:flex-row lg:gap-24">
@@ -230,7 +230,7 @@
             </div>
         </section>
 
-        <section class="bg-white py-16 md:py-20">
+        <section class="landing-reveal bg-white py-16 md:py-20" data-landing-reveal>
             <div class="mx-auto grid max-w-6xl items-start gap-12 px-6 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16">
                 <div class="lg:sticky lg:top-28">
                     <p class="text-sm font-semibold tracking-[0.16em] text-pitch uppercase">FAQ</p>
@@ -258,7 +258,7 @@
             </div>
         </section>
 
-        <section class="bg-white px-6 py-12 md:px-10 md:py-16">
+        <section class="landing-reveal bg-white px-6 py-12 md:px-10 md:py-16" data-landing-reveal>
             <div class="relative mx-auto max-w-6xl overflow-hidden rounded-[1.75rem] px-6 py-14 text-white md:rounded-[2rem] md:px-12 md:py-20">
                 <img
                     src="{{ asset('images/landing/login-img.jpeg') }}"
