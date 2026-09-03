@@ -34,7 +34,6 @@ class StudentAttendanceEntryResource extends JsonResource
                 return [
                     'id' => (string) $student->id,
                     'name' => $student->name,
-                    'player_number' => $student->player_number,
                 ];
             }),
             'training_session' => TrainingSessionResource::make($this->whenLoaded('trainingSession')),

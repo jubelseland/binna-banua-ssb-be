@@ -2,12 +2,17 @@
 
 namespace App\Filament\App\Resources\Students\Tables;
 
+use App\Actions\Student\ReviewStudentRegistration;
+use App\Filament\App\Resources\Students\StudentResource;
 use App\Models\Student;
+use App\Models\User;
 use App\Support\StudentPhotoStorage;
+use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -17,16 +22,24 @@ class StudentsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->recordUrl(fn (Student $record): ?string => StudentResource::canEdit($record)
+                ? StudentResource::getUrl('edit', ['record' => $record])
+                : null)
             ->columns([
                 TextColumn::make('name')
                     ->label('Nama')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('batch.name')
-                    ->label('Kelompok')
+                TextColumn::make('nisn')
+                    ->label('NISN')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('birthdate')
+                TextColumn::make('nik')
+                    ->label('NIK')
+                    ->searchable()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('birth_date')
                     ->label('Tanggal lahir')
                     ->date()
                     ->sortable(),
@@ -38,20 +51,29 @@ class StudentsTable
                     ->date()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('status')
-                    ->label('Status')
+                TextColumn::make('registration_status')
+                    ->label('Status pendaftaran')
+                    ->badge()
+                    ->sortable(),
+                TextColumn::make('player_status')
+                    ->label('Status pemain')
                     ->badge()
                     ->sortable(),
             ])
             ->filters([
-                SelectFilter::make('batch_id')
-                    ->label('Kelompok')
-                    ->relationship('batch', 'name')
-                    ->searchable()
-                    ->preload(),
-                SelectFilter::make('status')
-                    ->label('Status')
+                SelectFilter::make('registration_status')
+                    ->label('Status pendaftaran')
                     ->options([
+                        'submitted' => 'Diajukan',
+                        'under_review' => 'Sedang ditinjau',
+                        'accepted' => 'Diterima',
+                        'rejected' => 'Ditolak',
+                        'waitlisted' => 'Daftar tunggu',
+                    ]),
+                SelectFilter::make('player_status')
+                    ->label('Status pemain')
+                    ->options([
+                        'pending' => 'Menunggu',
                         'active' => 'Aktif',
                         'inactive' => 'Tidak aktif',
                         'alumni' => 'Alumni',
@@ -59,19 +81,112 @@ class StudentsTable
             ])
             ->recordActions([
                 EditAction::make()
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Edit siswa')
+                    ->visible(fn (Student $record): bool => StudentResource::canEdit($record))
                     ->after(function (Student $record): void {
-                        $previousPhotoPath = $record->getPrevious()['photo_url'] ?? null;
+                        $previousPhotoPath = $record->getPrevious()['photo_path'] ?? null;
 
-                        if (filled($previousPhotoPath) && $previousPhotoPath !== $record->photo_url) {
+                        if (filled($previousPhotoPath) && $previousPhotoPath !== $record->photo_path) {
                             StudentPhotoStorage::delete($previousPhotoPath);
                         }
                     }),
-                DeleteAction::make(),
+                Action::make('review')
+                    ->label('Review')
+                    ->icon(Heroicon::OutlinedMagnifyingGlass)
+                    ->iconButton()
+                    ->tooltip('Review pendaftaran')
+                    ->color('info')
+                    ->visible(fn (Student $record): bool => ($user = auth()->user()) instanceof User
+                        && ($user->hasRole('admin') || $user->hasPermission('student.registration.review'))
+                        && $record->registration_status === 'submitted')
+                    ->action(function (Student $record): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && static::can('student.registration.review', $record), 403);
+                        app(ReviewStudentRegistration::class)($record, $user, 'review');
+                    }),
+                Action::make('accept')
+                    ->label('Terima')
+                    ->icon(Heroicon::OutlinedCheckCircle)
+                    ->iconButton()
+                    ->tooltip('Terima pendaftaran')
+                    ->color('success')
+                    ->visible(fn (Student $record): bool => ($user = auth()->user()) instanceof User
+                        && ($user->hasRole('admin') || $user->hasPermission('student.registration.accept'))
+                        && in_array($record->registration_status, ['submitted', 'under_review'], true))
+                    ->action(function (Student $record): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && static::can('student.registration.accept', $record), 403);
+                        app(ReviewStudentRegistration::class)($record, $user, 'accept');
+                    }),
+                Action::make('reject')
+                    ->label('Tolak')
+                    ->icon(Heroicon::OutlinedXCircle)
+                    ->iconButton()
+                    ->tooltip('Tolak pendaftaran')
+                    ->color('danger')
+                    ->visible(fn (Student $record): bool => ($user = auth()->user()) instanceof User
+                        && ($user->hasRole('admin') || $user->hasPermission('student.registration.reject'))
+                        && in_array($record->registration_status, ['submitted', 'under_review'], true))
+                    ->action(function (Student $record): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && static::can('student.registration.reject', $record), 403);
+                        app(ReviewStudentRegistration::class)($record, $user, 'reject');
+                    }),
+                Action::make('activate')
+                    ->label('Aktifkan pemain')
+                    ->icon(Heroicon::OutlinedPlayCircle)
+                    ->iconButton()
+                    ->tooltip('Aktifkan pemain')
+                    ->color('success')
+                    ->visible(fn (Student $record): bool => $record->registration_status === 'accepted' && $record->player_status !== 'active' && static::can('student.activate', $record))
+                    ->action(function (Student $record): void {
+                        abort_unless(static::can('student.activate', $record), 403);
+                        $record->update(['player_status' => 'active']);
+                    }),
+                Action::make('setInactive')
+                    ->label('Set tidak aktif')
+                    ->icon(Heroicon::OutlinedPauseCircle)
+                    ->iconButton()
+                    ->tooltip('Set tidak aktif')
+                    ->color('warning')
+                    ->visible(fn (Student $record): bool => $record->player_status === 'active' && static::can('student.set_inactive', $record))
+                    ->action(function (Student $record): void {
+                        abort_unless(static::can('student.set_inactive', $record), 403);
+                        $record->update(['player_status' => 'inactive']);
+                    }),
+                Action::make('setAlumni')
+                    ->label('Set alumni')
+                    ->icon(Heroicon::OutlinedAcademicCap)
+                    ->iconButton()
+                    ->tooltip('Set alumni')
+                    ->color('gray')
+                    ->requiresConfirmation()
+                    ->visible(fn (Student $record): bool => in_array($record->player_status, ['active', 'inactive'], true) && static::can('student.set_alumni', $record))
+                    ->action(function (Student $record): void {
+                        abort_unless(static::can('student.set_alumni', $record), 403);
+                        $record->update(['player_status' => 'alumni']);
+                    }),
+                DeleteAction::make()
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip('Hapus siswa')
+                    ->visible(fn (Student $record): bool => StudentResource::canDelete($record)),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),
             ]);
+    }
+
+    private static function can(string $permission, Student $record): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User
+            && (string) $user->tenant_id === (string) $record->tenant_id
+            && ($user->hasRole('admin') || $user->hasPermission($permission));
     }
 }

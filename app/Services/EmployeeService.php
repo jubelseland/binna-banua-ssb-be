@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\User;
 use App\Repositories\Contracts\EmployeeRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 
 class EmployeeService
 {
@@ -40,19 +41,9 @@ class EmployeeService
     /** @param array<string, mixed> $attributes */
     public function create(User $user, array $attributes): Employee
     {
-        $this->ensureAccess($user);
+        $this->ensureAccess($user, true, 'employee.create');
+        $this->ensureUserIsAvailable($user, $attributes['user_id'] ?? null);
         $attributes['tenant_id'] = $user->tenant_id;
-        $attributes['name'] = $attributes['name'] ?? $attributes['full_name'];
-        $attributes['full_name'] = $attributes['full_name'] ?? $attributes['name'];
-        $attributes['email'] ??= sprintf('employee-%s@ssb.local', $attributes['employee_number']);
-        if (isset($attributes['birth_date'])) {
-            $attributes['date_of_birth'] = $attributes['birth_date'];
-            unset($attributes['birth_date']);
-        }
-        $attributes['hire_date'] = $attributes['hire_date'] ?? $attributes['join_date'] ?? now()->toDateString();
-        $attributes['join_date'] = $attributes['join_date'] ?? $attributes['hire_date'];
-        $attributes['employment_type'] ??= 'full_time';
-        $attributes['job_title'] ??= $attributes['employee_type'] ?? 'Staff SSB';
         $attributes['employment_status'] ??= 'active';
         $attributes['is_active'] ??= $attributes['employment_status'] === 'active';
 
@@ -62,16 +53,11 @@ class EmployeeService
     /** @param array<string, mixed> $attributes */
     public function update(User $user, string $id, array $attributes): Employee
     {
-        $this->ensureAccess($user);
+        $this->ensureAccess($user, true, 'employee.update');
         $employee = $this->find($user, $id);
 
-        if (isset($attributes['full_name'])) {
-            $attributes['name'] = $attributes['full_name'];
-        }
-
-        if (isset($attributes['birth_date'])) {
-            $attributes['date_of_birth'] = $attributes['birth_date'];
-            unset($attributes['birth_date']);
+        if (array_key_exists('user_id', $attributes)) {
+            $this->ensureUserIsAvailable($user, $attributes['user_id'], (string) $employee->getKey());
         }
 
         if (isset($attributes['employment_status'])) {
@@ -83,21 +69,61 @@ class EmployeeService
 
     public function delete(User $user, string $id): void
     {
-        $this->ensureAccess($user);
+        $this->ensureAccess($user, true, 'employee.update');
         $this->employees->delete($this->find($user, $id));
     }
 
-    private function ensureAccess(User $user, bool $write = true): void
+    public function setActive(User $user, string $id, bool $active): Employee
+    {
+        $employee = $this->find($user, $id);
+        $this->ensureAccess($user, true, $active ? 'employee.activate' : 'employee.deactivate');
+
+        return $this->employees->update($employee, [
+            'is_active' => $active,
+            'employment_status' => $active ? 'active' : 'inactive',
+        ]);
+    }
+
+    private function ensureAccess(User $user, bool $write = true, ?string $writePermission = null): void
     {
         if ($user->tenant_id === null) {
             throw new ApiException('FORBIDDEN_ROLE', 'Akun belum terhubung ke SSB', 403);
         }
 
         $allowed = $user->hasRole('admin')
-            || $user->hasPermission($write ? 'staff.employee.manage' : 'staff.employee.view');
+            || $user->hasPermission($writePermission ?? ($write ? 'employee.update' : 'employee.view'));
 
         if (! $allowed) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengakses data personel', 403);
+        }
+    }
+
+    private function ensureUserIsAvailable(User $tenantUser, mixed $selectedUserId, ?string $exceptEmployeeId = null): void
+    {
+        if (blank($selectedUserId)) {
+            return;
+        }
+
+        $isAvailable = User::query()
+            ->where('tenant_id', $tenantUser->tenant_id)
+            ->whereKey($selectedUserId)
+            ->whereDoesntHave('student')
+            ->where(function (Builder $query) use ($exceptEmployeeId): void {
+                $query->whereDoesntHave('employee');
+
+                if ($exceptEmployeeId !== null) {
+                    $query->orWhereHas('employee', fn (Builder $employeeQuery): Builder => $employeeQuery
+                        ->whereKey($exceptEmployeeId));
+                }
+            })
+            ->exists();
+
+        if (! $isAvailable) {
+            throw new ApiException(
+                'USER_ALREADY_ASSIGNED',
+                'Akun sudah digunakan oleh Employee lain atau Siswa',
+                422,
+            );
         }
     }
 }

@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Filament\App\Resources\FinancePayments;
+
+use App\Filament\App\Resources\TenantResource;
+use App\Models\FinancePayment;
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
+use UnitEnum;
+
+class FinancePaymentResource extends TenantResource
+{
+    protected static ?string $model = FinancePayment::class;
+
+    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
+
+    protected static string | UnitEnum | null $navigationGroup = 'Finance';
+
+    protected static ?string $navigationLabel = 'Pembayaran';
+
+    protected static ?string $modelLabel = 'Pembayaran';
+
+    protected static ?string $pluralModelLabel = 'Pembayaran';
+
+    protected static string $viewPermission = 'finance_payment.view';
+
+    protected static array $formFields = ['finance_bill_id' => ['type' => 'relation', 'model' => 'FinanceBill', 'display' => 'title'], 'payment_attempt_id' => ['type' => 'relation', 'model' => 'FinancePaymentAttempt', 'display' => 'external_reference'], 'amount_paid' => 'number', 'fee_amount' => 'number', 'paid_at' => 'datetime', 'settled_at' => 'datetime'];
+
+    protected static array $tableFields = ['financeBill.title' => 'text', 'amount_paid' => 'text', 'paid_at' => 'datetime', 'settled_at' => 'datetime'];
+
+    protected static array $filters = [];
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => Pages\ManageFinancePayments::route('/'),
+        ];
+    }
+}

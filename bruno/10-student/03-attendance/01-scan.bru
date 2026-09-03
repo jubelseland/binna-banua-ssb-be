@@ -1,0 +1,25 @@
+meta {
+  name: Scan Student Attendance QR
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/attendance/scan
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "qr_token": "{{qrToken}}"
+  }
+}
+

@@ -1,0 +1,17 @@
+meta {
+  name: PWA Home
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/home
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}
+

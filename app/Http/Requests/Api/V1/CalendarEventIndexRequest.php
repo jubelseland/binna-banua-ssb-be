@@ -4,7 +4,6 @@ namespace App\Http\Requests\Api\V1;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class CalendarEventIndexRequest extends FormRequest
 {
@@ -19,7 +18,6 @@ class CalendarEventIndexRequest extends FormRequest
         return [
             'from' => ['sometimes', 'date'],
             'to' => ['sometimes', 'date', 'after_or_equal:from'],
-            'squad_id' => ['sometimes', 'uuid', Rule::exists('squads', 'id')->where('tenant_id', $this->user()?->tenant_id)],
         ];
     }
 }

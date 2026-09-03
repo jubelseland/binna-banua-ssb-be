@@ -11,23 +11,15 @@ final class ApiAccess
     {
         $roleNames = $user->roleNames();
 
-        if (in_array('orang_tua', $roleNames, true) && ! self::hasApiRole($roleNames)) {
+        if (in_array('admin', $roleNames, true)) {
             throw new ApiException(
                 errorCode: 'FORBIDDEN_ROLE',
-                message: 'Akun orang tua tidak dapat digunakan. Gunakan akun siswa',
+                message: 'Akun admin hanya digunakan di Web Tenant',
                 status: 403,
             );
         }
 
-        if (in_array('admin', $roleNames, true) && ! self::hasApiRole($roleNames)) {
-            throw new ApiException(
-                errorCode: 'FORBIDDEN_ROLE',
-                message: 'Akun admin hanya dapat digunakan di panel web, bukan PWA',
-                status: 403,
-            );
-        }
-
-        if (! $user->canAccessApi()) {
+        if (! self::hasApiRole($user, $roleNames)) {
             throw new ApiException(
                 errorCode: 'FORBIDDEN_ROLE',
                 message: 'Anda tidak memiliki akses ke aplikasi PWA',
@@ -39,14 +31,15 @@ final class ApiAccess
     /**
      * @param  list<string>  $roleNames
      */
-    private static function hasApiRole(array $roleNames): bool
+    private static function hasApiRole(User $user, array $roleNames): bool
     {
         foreach ($roleNames as $roleName) {
-            if (IdentityCatalog::canAccessApi($roleName)) {
+            if (in_array($roleName, ['pelatih', 'siswa'], true)) {
                 return true;
             }
         }
 
-        return false;
+        return $user->employee !== null
+            && $user->roles()->where('roles.is_system', false)->exists();
     }
 }

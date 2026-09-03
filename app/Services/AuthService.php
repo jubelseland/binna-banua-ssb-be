@@ -28,7 +28,7 @@ class AuthService
 
         if ($user === null || ! Hash::check($credentials['password'], $user->password)) {
             throw ValidationException::withMessages([
-                'login' => ['Username, email, atau password salah'],
+                'login' => ['Email, NISN, atau password salah'],
             ]);
         }
 

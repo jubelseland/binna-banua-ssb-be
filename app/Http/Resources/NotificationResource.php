@@ -2,12 +2,12 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Notification;
 use DateTimeInterface;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Notifications\DatabaseNotification;
 
-/** @mixin DatabaseNotification */
+/** @mixin Notification */
 class NotificationResource extends JsonResource
 {
     /** @return array<string, mixed> */
@@ -15,9 +15,15 @@ class NotificationResource extends JsonResource
     {
         return [
             'id' => (string) $this->id,
-            'type' => $this->data['type'] ?? $this->type,
-            'title' => $this->data['title'] ?? null,
-            'message' => $this->data['message'] ?? null,
+            'type' => $this->type,
+            'title' => [
+                'id' => $this->title_indonesian,
+                'en' => $this->title_english,
+            ],
+            'message' => [
+                'id' => $this->message_indonesian,
+                'en' => $this->message_english,
+            ],
             'data' => $this->data,
             'read_at' => $this->read_at instanceof DateTimeInterface ? $this->read_at->toISOString() : null,
             'created_at' => $this->created_at instanceof DateTimeInterface ? $this->created_at->toISOString() : null,

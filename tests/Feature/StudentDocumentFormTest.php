@@ -1,0 +1,30 @@
+<?php
+
+use App\Filament\App\Resources\Students\RelationManagers\StudentDocumentsRelationManager;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
+use Filament\Schemas\Components\Component;
+
+test('student document upload form only asks for type and file', function (): void {
+    $manager = (new ReflectionMethod(StudentDocumentsRelationManager::class, 'formComponents'))
+        ->getDeclaringClass()
+        ->newInstanceWithoutConstructor();
+    $formComponentsMethod = new ReflectionMethod(StudentDocumentsRelationManager::class, 'formComponents');
+    $formComponentsMethod->setAccessible(true);
+    $components = $formComponentsMethod->invoke($manager);
+
+    expect(array_map(
+        fn (Component $component): ?string => $component->getName(),
+        $components,
+    ))->toBe(['document_type', 'file_path']);
+
+    $documentType = $components[0];
+    $file = $components[1];
+
+    expect($documentType)
+        ->toBeInstanceOf(Select::class)
+        ->and($documentType->getCreateOptionUsing())
+        ->not->toBeNull()
+        ->and($file)
+        ->toBeInstanceOf(FileUpload::class);
+});

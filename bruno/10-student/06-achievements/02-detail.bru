@@ -1,0 +1,18 @@
+meta {
+  name: Student Achievement Detail
+  type: http
+  seq: 38
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/achievements/{{achievementId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}
+

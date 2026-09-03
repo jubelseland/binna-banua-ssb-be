@@ -3,10 +3,10 @@
 namespace App\Services;
 
 use App\Exceptions\ApiException;
+use App\Models\Notification;
 use App\Models\User;
 use App\Repositories\Contracts\NotificationRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Notifications\DatabaseNotification;
 
 class NotificationService
 {
@@ -16,7 +16,7 @@ class NotificationService
 
     /**
      * @param  array<string, mixed>  $filters
-     * @return LengthAwarePaginator<int, DatabaseNotification>
+     * @return LengthAwarePaginator<int, Notification>
      */
     public function paginate(User $user, array $filters): LengthAwarePaginator
     {

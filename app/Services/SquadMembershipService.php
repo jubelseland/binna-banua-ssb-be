@@ -30,7 +30,7 @@ class SquadMembershipService
      */
     public function paginate(User $user, array $filters): LengthAwarePaginator
     {
-        $this->ensureManage($user);
+        $this->ensureManage($user, 'squad.view');
 
         return $this->memberships->paginateForTenant(
             $user,
@@ -42,7 +42,7 @@ class SquadMembershipService
 
     public function find(User $user, string $id): StudentSquadMembership
     {
-        $this->ensureManage($user);
+        $this->ensureManage($user, 'squad.student.assign');
         $membership = $this->memberships->findByTenant($user, $id);
 
         if ($membership === null) {
@@ -59,12 +59,28 @@ class SquadMembershipService
      */
     public function assign(User $user, Student $student, Squad $squad, array $attributes): StudentSquadMembership
     {
-        $this->ensureManage($user);
-        $this->ensureCapacity($squad);
-
+        $this->ensureManage($user, 'squad.student.assign');
         $startsAt = Carbon::parse($attributes['starts_at'] ?? now()->toDateString());
 
+        if ((string) $student->tenant_id !== (string) $user->tenant_id
+            || (string) $squad->tenant_id !== (string) $user->tenant_id) {
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Siswa atau squad tidak ditemukan', 404);
+        }
+
+        $studentAge = $student->birth_date?->age;
+        $squad->loadMissing('ageClass');
+
+        if ($studentAge === null || $squad->ageClass?->age !== $studentAge) {
+            throw new ApiException('SQUAD_AGE_MISMATCH', 'Squad tidak sesuai dengan usia siswa', 422);
+        }
+
         return DB::transaction(function () use ($student, $squad, $startsAt, $attributes): StudentSquadMembership {
+            Student::query()
+                ->where('tenant_id', $student->tenant_id)
+                ->whereKey($student->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
             $active = $this->memberships->activeForStudent($student);
 
             if ($active !== null) {
@@ -74,7 +90,8 @@ class SquadMembershipService
 
                 $this->memberships->update($active, [
                     'ends_at' => $startsAt->toDateString(),
-                    'status' => StudentSquadMembership::STATUS_TRANSFERRED,
+                    'status' => StudentSquadMembership::STATUS_ENDED,
+                    'source' => StudentSquadMembership::SOURCE_TRANSFER,
                 ]);
             }
 
@@ -84,6 +101,7 @@ class SquadMembershipService
                 'squad_id' => $squad->getKey(),
                 'starts_at' => $startsAt->toDateString(),
                 'status' => StudentSquadMembership::STATUS_ACTIVE,
+                'source' => StudentSquadMembership::SOURCE_MANUAL,
                 'notes' => $attributes['notes'] ?? null,
             ]);
         });
@@ -112,7 +130,7 @@ class SquadMembershipService
     /** @param array<string, mixed> $attributes */
     public function assignCoach(User $user, array $attributes): CoachSquadAssignment
     {
-        $this->ensureManage($user);
+        $this->ensureManage($user, 'squad.coach.assign');
 
         $squad = Squad::query()->whereKey($attributes['squad_id'])->first();
 
@@ -126,39 +144,63 @@ class SquadMembershipService
             throw new ApiException('RESOURCE_NOT_FOUND', 'Profil pelatih tidak ditemukan', 404);
         }
 
-        if ($this->assignments->activeAssignmentFor((string) $squad->getKey(), (string) $coachProfile->getKey()) !== null) {
-            throw new ApiException('COACH_ALREADY_ASSIGNED', 'Pelatih ini sudah aktif pada squad tersebut', 409);
+        if ((string) $squad->tenant_id !== (string) $user->tenant_id
+            || (string) $coachProfile->tenant_id !== (string) $user->tenant_id) {
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Squad atau profil pelatih tidak ditemukan', 404);
         }
 
-        if ($attributes['assignment_type'] === CoachSquadAssignment::TYPE_HEAD
-            && $this->assignments->activeHeadCoach((string) $squad->getKey()) !== null) {
-            throw new ApiException('HEAD_COACH_EXISTS', 'Squad ini sudah memiliki pelatih utama aktif', 409);
-        }
+        return DB::transaction(function () use ($user, $squad, $coachProfile, $attributes): CoachSquadAssignment {
+            Squad::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->whereKey($squad->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        return $this->assignments->create([
-            'tenant_id' => $squad->tenant_id,
-            'squad_id' => $squad->getKey(),
-            'coach_profile_id' => $coachProfile->getKey(),
-            'assignment_type' => $attributes['assignment_type'],
-            'starts_at' => $attributes['starts_at'] ?? now()->toDateString(),
-            'ends_at' => $attributes['ends_at'] ?? null,
-        ]);
+            if ($this->assignments->activeAssignmentFor((string) $squad->getKey(), (string) $coachProfile->getKey()) !== null) {
+                throw new ApiException('COACH_ALREADY_ASSIGNED', 'Pelatih ini sudah aktif pada squad tersebut', 409);
+            }
+
+            if ($attributes['assignment_type'] === CoachSquadAssignment::TYPE_HEAD
+                && $this->assignments->activeHeadCoach((string) $squad->getKey()) !== null) {
+                throw new ApiException('HEAD_COACH_EXISTS', 'Squad ini sudah memiliki pelatih utama aktif', 409);
+            }
+
+            return $this->assignments->create([
+                'tenant_id' => $squad->tenant_id,
+                'squad_id' => $squad->getKey(),
+                'coach_profile_id' => $coachProfile->getKey(),
+                'assignment_type' => $attributes['assignment_type'],
+                'starts_at' => $attributes['starts_at'] ?? now()->toDateString(),
+                'ends_at' => $attributes['ends_at'] ?? null,
+            ]);
+        });
     }
 
-    private function ensureCapacity(Squad $squad): void
+    public function endCoachAssignment(User $user, string $id): CoachSquadAssignment
     {
-        if ($squad->capacity !== null && $this->squads->activeMemberCount($squad) >= $squad->capacity) {
-            throw new ApiException('SQUAD_CAPACITY_FULL', 'Kapasitas squad sudah penuh', 409);
+        $this->ensureManage($user, 'squad.coach.end_assignment');
+
+        $assignment = CoachSquadAssignment::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereKey($id)
+            ->first();
+
+        if ($assignment === null) {
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Assignment coach tidak ditemukan', 404);
         }
+
+        $assignment->update(['is_active' => false, 'ends_at' => now()->toDateString()]);
+
+        return $assignment->refresh();
     }
 
-    private function ensureManage(User $user): void
+    private function ensureManage(User $user, string $permission): void
     {
         if ($user->tenant_id === null) {
             throw new ApiException('FORBIDDEN_ROLE', 'Akun belum terhubung ke SSB', 403);
         }
 
-        if (! $user->can('manage', Squad::class)) {
+        if (! $user->hasPermission($permission)) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengelola squad', 403);
         }
     }

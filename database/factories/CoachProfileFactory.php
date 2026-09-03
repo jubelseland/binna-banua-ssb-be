@@ -4,25 +4,16 @@ namespace Database\Factories;
 
 use App\Models\CoachProfile;
 use App\Models\Employee;
+use App\Models\Tenant;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-/**
- * @extends Factory<CoachProfile>
- */
+/** @extends Factory<CoachProfile> */
 class CoachProfileFactory extends Factory
 {
-    /** @return array<string, mixed> */
+    protected $model = CoachProfile::class;
+
     public function definition(): array
     {
-        return [
-            'tenant_id' => fn (array $attributes): string => (string) Employee::withoutGlobalScopes()
-                ->findOrFail($attributes['employee_id'])
-                ->tenant_id,
-            'employee_id' => Employee::factory()->state(['employee_type' => 'coach']),
-            'specialization' => fake()->randomElement(['Teknik dasar', 'Kiper', 'Fisik']),
-            'license_number' => fake()->unique()->bothify('LIC-####'),
-            'coaching_notes' => fake()->optional()->sentence(),
-            'is_active' => true,
-        ];
+        return ['tenant_id' => Tenant::factory(), 'employee_id' => Employee::factory(), 'specialization' => fake()->randomElement(['Youth Development', 'Goalkeeping', 'Conditioning']), 'license_number' => fake()->bothify('LIC-####'), 'coaching_notes' => fake()->optional()->sentence()];
     }
 }

@@ -1,0 +1,18 @@
+meta {
+  name: Get Student Attendance QR
+  type: http
+  seq: 57
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/sessions/{{sessionId}}/attendance/qr
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}
+

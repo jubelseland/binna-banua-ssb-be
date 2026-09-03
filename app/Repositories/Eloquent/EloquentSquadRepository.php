@@ -9,7 +9,6 @@ use App\Repositories\Contracts\SquadRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
-use Illuminate\Support\Collection;
 
 class EloquentSquadRepository implements SquadRepositoryInterface
 {
@@ -18,24 +17,21 @@ class EloquentSquadRepository implements SquadRepositoryInterface
     {
         $query = Squad::query()
             ->where('squads.tenant_id', $user->tenant_id)
-            ->with(['ageGroup', 'trainingPeriod'])
+            ->with('ageClass')
             ->withCount(['memberships as active_members_count' => $this->activeMembership(...)]);
 
-        if (isset($filters['age_group_id'])) {
-            $query->where('age_group_id', $filters['age_group_id']);
-        }
-
-        if (isset($filters['training_period_id'])) {
-            $query->where('training_period_id', $filters['training_period_id']);
+        if (isset($filters['age_class_id'])) {
+            $query->where('age_class_id', $filters['age_class_id']);
         }
 
         if (isset($filters['status'])) {
-            $query->where('status', $filters['status']);
+            $query->where('is_active', $filters['status'] === 'active');
         }
 
         if (isset($filters['coach_profile_id'])) {
             $coachProfileId = $filters['coach_profile_id'];
             $query->whereHas('coachAssignments', fn (Builder $builder): Builder => $builder
+                ->where('is_active', true)
                 ->whereNull('ends_at')
                 ->where('coach_profile_id', $coachProfileId));
         }
@@ -51,8 +47,7 @@ class EloquentSquadRepository implements SquadRepositoryInterface
             ->where('squads.tenant_id', $user->tenant_id)
             ->whereKey($id)
             ->with([
-                'ageGroup',
-                'trainingPeriod',
+                'ageClass',
                 'coachAssignments' => fn (Relation $relation): mixed => $relation
                     ->whereNull('ends_at')
                     ->with('coachProfile.employee'),
@@ -72,18 +67,6 @@ class EloquentSquadRepository implements SquadRepositoryInterface
             ->orderBy('starts_at')
             ->paginate($perPage)
             ->withQueryString();
-    }
-
-    public function forTrainingPeriod(string $tenantId, string $trainingPeriodId): Collection
-    {
-        return Squad::query()
-            ->withoutGlobalScopes()
-            ->where('squads.tenant_id', $tenantId)
-            ->where('training_period_id', $trainingPeriodId)
-            ->where('status', 'active')
-            ->withCount(['memberships as active_members_count' => $this->activeMembership(...)])
-            ->orderBy('name')
-            ->get();
     }
 
     public function activeMemberCount(Squad $squad): int
@@ -112,7 +95,7 @@ class EloquentSquadRepository implements SquadRepositoryInterface
         $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
         $column = ltrim($sort, '-');
 
-        if (! in_array($column, ['name', 'status', 'created_at'], true)) {
+        if (! in_array($column, ['name', 'is_active', 'created_at'], true)) {
             $column = 'name';
             $direction = 'asc';
         }

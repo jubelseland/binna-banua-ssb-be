@@ -1,0 +1,17 @@
+meta {
+  name: Mark Notification Read
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/notifications/{{notificationId}}/read
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}
+

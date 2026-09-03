@@ -2,66 +2,146 @@
 
 namespace App\Filament\App\Resources\Coaches;
 
-use App\Filament\App\Resources\Coaches\Pages\CreateCoach;
-use App\Filament\App\Resources\Coaches\Pages\EditCoach;
-use App\Filament\App\Resources\Coaches\Pages\ListCoaches;
-use App\Filament\App\Resources\Coaches\Schemas\CoachForm;
-use App\Filament\App\Resources\Coaches\Tables\CoachesTable;
-use App\Models\Coach;
+use App\Filament\App\Resources\TenantResource;
+use App\Models\CoachProfile;
+use App\Models\User;
+use App\Services\CoachProfileService;
+use App\Services\EmployeeService;
 use BackedEnum;
-use Filament\Resources\Resource;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
-class CoachResource extends Resource
+class CoachResource extends TenantResource
 {
-    protected static ?string $model = Coach::class;
+    protected static ?string $model = CoachProfile::class;
 
-    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedAcademicCap;
+    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Data Master';
-
-    protected static ?string $recordTitleAttribute = 'name';
+    protected static string | UnitEnum | null $navigationGroup = 'Personel';
 
     protected static ?string $navigationLabel = 'Pelatih';
 
-    protected static ?string $modelLabel = 'pelatih';
+    protected static ?string $modelLabel = 'Pelatih';
 
-    protected static ?string $pluralModelLabel = 'pelatih';
+    protected static ?string $pluralModelLabel = 'Pelatih';
+
+    protected static string $viewPermission = 'coach.view';
+
+    protected static ?string $createPermission = 'coach.create';
+
+    protected static ?string $updatePermission = 'coach.update';
+
+    protected static array $formFields = ['employee_id' => ['type' => 'relation', 'model' => 'App\Models\Employee', 'display' => 'full_name'], 'specialization' => 'text', 'license_number' => 'text', 'coaching_notes' => 'textarea'];
+
+    protected static array $tableFields = ['employee.full_name' => 'text', 'specialization' => 'text', 'license_number' => 'text'];
+
+    protected static array $filters = [];
 
     public static function form(Schema $schema): Schema
     {
-        return CoachForm::configure($schema);
+        return $schema->components(static::coachFormComponents());
     }
 
     public static function table(Table $table): Table
     {
-        return CoachesTable::configure($table);
+        return $table->columns([
+            TextColumn::make('employee.full_name')->label('Nama')->searchable()->sortable(),
+            TextColumn::make('specialization')->label('Spesialisasi'),
+            TextColumn::make('license_number')->label('Lisensi'),
+            IconColumn::make('employee.is_active')->label('Aktif')->boolean(),
+        ])->recordActions([
+            Action::make('editCoach')
+                ->label('Edit')
+                ->schema(static::coachFormComponents())
+                ->fillForm(fn (CoachProfile $record): array => $record->only(['employee_id', 'specialization', 'license_number', 'coaching_notes']))
+                ->visible(fn (CoachProfile $record): bool => static::canEdit($record))
+                ->action(function (CoachProfile $record, array $data): void {
+                    $user = auth()->user();
+                    abort_unless($user instanceof User && static::canEdit($record), 403);
+                    app(CoachProfileService::class)->update($user, (string) $record->id, $data);
+                    Notification::make()->success()->title('Profil coach diperbarui')->send();
+                }),
+            Action::make('activate')
+                ->label('Aktifkan')
+                ->color('success')
+                ->visible(fn (CoachProfile $record): bool => $record->employee?->is_active === false && static::canStatus($record, 'coach.activate'))
+                ->action(function (CoachProfile $record): void {
+                    $user = auth()->user();
+                    abort_unless($user instanceof User && static::canStatus($record, 'coach.activate'), 403);
+                    abort_unless($record->employee !== null, 404);
+                    app(EmployeeService::class)->setActive($user, (string) $record->employee->id, true);
+                    Notification::make()->success()->title('Coach diaktifkan')->send();
+                }),
+            Action::make('deactivate')
+                ->label('Nonaktifkan')
+                ->color('warning')
+                ->requiresConfirmation()
+                ->visible(fn (CoachProfile $record): bool => $record->employee?->is_active === true && static::canStatus($record, 'coach.deactivate'))
+                ->action(function (CoachProfile $record): void {
+                    $user = auth()->user();
+                    abort_unless($user instanceof User && static::canStatus($record, 'coach.deactivate'), 403);
+                    abort_unless($record->employee !== null, 404);
+                    app(EmployeeService::class)->setActive($user, (string) $record->employee->id, false);
+                    Notification::make()->success()->title('Coach dinonaktifkan')->send();
+                }),
+        ]);
     }
 
-    public static function getEloquentQuery(): Builder
-    {
-        return parent::getEloquentQuery()
-            ->where('tenant_id', auth()->user()?->tenant_id)
-            ->with(['user:id,tenant_id,name,email,phone,role']);
-    }
-
-    public static function getRelations(): array
+    /** @return array<int, Component> */
+    public static function coachFormComponents(): array
     {
         return [
-            //
+            Select::make('employee_id')
+                ->label('Employee')
+                ->relationship(
+                    'employee',
+                    'full_name',
+                    fn (Builder $query, ?CoachProfile $record): Builder => $query
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->where('employee_type', 'coach')
+                        ->where(function (Builder $query) use ($record): void {
+                            $query->whereDoesntHave('coachProfile');
+
+                            if ($record?->employee_id !== null) {
+                                $query->orWhereHas('coachProfile', fn (Builder $profileQuery): Builder => $profileQuery
+                                    ->whereKey($record->getKey()));
+                            }
+                        }),
+                )
+                ->searchable()
+                ->preload()
+                ->required()
+                ->helperText('Hanya Employee dengan tipe Pelatih yang dapat dibuatkan profil Coach.'),
+            TextInput::make('specialization')->label('Spesialisasi')->maxLength(150),
+            TextInput::make('license_number')->label('Nomor lisensi')->maxLength(100),
+            Textarea::make('coaching_notes')->label('Catatan coaching')->rows(3),
         ];
+    }
+
+    private static function canStatus(CoachProfile $record, string $permission): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User
+            && (string) $record->tenant_id === (string) $user->tenant_id
+            && ($user->hasRole('admin') || $user->hasPermission($permission));
     }
 
     public static function getPages(): array
     {
         return [
-            'index' => ListCoaches::route('/'),
-            'create' => CreateCoach::route('/create'),
-            'edit' => EditCoach::route('/{record}/edit'),
+            'index' => Pages\ManageCoaches::route('/'),
         ];
     }
 }

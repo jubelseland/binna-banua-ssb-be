@@ -6,23 +6,16 @@ use App\Models\Tenant;
 use App\Models\TrainingPeriod;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-/**
- * @extends Factory<TrainingPeriod>
- */
+/** @extends Factory<TrainingPeriod> */
 class TrainingPeriodFactory extends Factory
 {
-    /** @return array<string, mixed> */
+    protected $model = TrainingPeriod::class;
+
     public function definition(): array
     {
-        $year = fake()->numberBetween(2024, 2030);
+        $start = now()->startOfYear();
 
-        return [
-            'tenant_id' => Tenant::factory(),
-            'name' => "Periode {$year}",
-            'start_date' => "{$year}-01-01",
-            'end_date' => "{$year}-12-31",
-            'is_active' => false,
-        ];
+        return ['tenant_id' => Tenant::factory(), 'name' => 'Training Period ' . fake()->year(), 'start_date' => $start->toDateString(), 'end_date' => $start->copy()->endOfYear()->toDateString(), 'reference_year' => $start->year, 'is_active' => false];
     }
 
     public function active(): static

@@ -5,25 +5,12 @@ namespace App\Support;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use RuntimeException;
 
 final class StudentPhotoStorage
 {
     public static function store(UploadedFile $file): string
     {
-        $path = 'students/photos/' . (string) Str::uuid() . '.webp';
-        $contents = ImageOptimizer::optimizeToWebp($file->getRealPath());
-
-        $stored = Storage::disk('s3')->put($path, $contents, [
-            'visibility' => 'public',
-            'ContentType' => 'image/webp',
-        ]);
-
-        if (! $stored) {
-            throw new RuntimeException('Foto siswa gagal disimpan.');
-        }
-
-        return $path;
+        return ImageStorage::storeWithVisibility($file, 'students/photos', 'private');
     }
 
     public static function url(?string $path): ?string
@@ -32,16 +19,15 @@ final class StudentPhotoStorage
             return null;
         }
 
-        if (Str::startsWith($path, ['http://', 'https://', 'data:'])) {
-            return $path;
-        }
+        ImageStorage::assertManagedPath($path, 'students/photos');
 
-        return Storage::disk('s3')->url($path);
+        return ImageStorage::temporaryUrl($path);
     }
 
     public static function delete(?string $path): void
     {
         if (filled($path) && ! Str::startsWith($path, ['http://', 'https://', 'data:'])) {
+            ImageStorage::assertManagedPath($path, 'students/photos');
             Storage::disk('s3')->delete($path);
         }
     }

@@ -2,8 +2,10 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\App\Pages\TenantProfile;
 use App\Filament\Pages\Auth\SsbLogin;
-use App\Models\Tenant;
+use App\Filament\Pages\Dashboard;
+use App\Http\Middleware\SetSingleTenant;
 use CharrafiMed\GlobalSearchModal\GlobalSearchModalPlugin;
 use Filament\Enums\DatabaseNotificationsPosition;
 use Filament\Enums\GlobalSearchPosition;
@@ -12,7 +14,6 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\NavigationGroup;
-use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -66,7 +67,10 @@ class AppPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::BODY_END,
-                fn (): string => Vite::withEntryPoints(['resources/js/ssb-tour.js'])->toHtml(),
+                fn (): string => Vite::withEntryPoints([
+                    'resources/js/ssb-tour.js',
+                    'resources/js/ssb-google-map-picker.js',
+                ])->toHtml(),
             )
             ->navigationGroups([
                 NavigationGroup::make('Data Master')
@@ -78,20 +82,41 @@ class AppPanelProvider extends PanelProvider
                 NavigationGroup::make('Akun & Akses')
                     ->icon(Heroicon::OutlinedKey)
                     ->extraSidebarAttributes(['id' => 'ssb-tour-akun-akses']),
+                NavigationGroup::make('Personel')
+                    ->icon(Heroicon::OutlinedBriefcase),
+                NavigationGroup::make('Siswa')
+                    ->icon(Heroicon::OutlinedUserGroup),
+                NavigationGroup::make('Latihan')
+                    ->icon(Heroicon::OutlinedCalendarDays),
+                NavigationGroup::make('Raport & Prestasi')
+                    ->icon(Heroicon::OutlinedAcademicCap),
+                NavigationGroup::make('Turnamen')
+                    ->icon(Heroicon::OutlinedTrophy),
+                NavigationGroup::make('Kesehatan')
+                    ->icon(Heroicon::OutlinedHeart),
+                NavigationGroup::make('Finance')
+                    ->icon(Heroicon::OutlinedBanknotes),
+                NavigationGroup::make('Marketplace')
+                    ->icon(Heroicon::OutlinedShoppingBag),
+                NavigationGroup::make('Content Management')
+                    ->icon(Heroicon::OutlinedMegaphone),
+                NavigationGroup::make('Notifikasi')
+                    ->icon(Heroicon::OutlinedBell),
             ])
-            ->tenant(Tenant::class, slugAttribute: 'slug')
             ->tenantSwitcher(false)
             ->tenantMenu(false)
             ->discoverResources(in: app_path('Filament/App/Resources'), for: 'App\\Filament\\App\\Resources')
             ->discoverPages(in: app_path('Filament/App/Pages'), for: 'App\\Filament\\App\\Pages')
             ->pages([
                 Dashboard::class,
+                TenantProfile::class,
             ])
             ->discoverWidgets(in: app_path('Filament/App/Widgets'), for: 'App\\Filament\\App\\Widgets')
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,
+                SetSingleTenant::class,
                 AuthenticateSession::class,
                 ShareErrorsFromSession::class,
                 PreventRequestForgery::class,

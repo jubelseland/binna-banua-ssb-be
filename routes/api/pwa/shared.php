@@ -1,0 +1,32 @@
+<?php
+
+use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\Pwa\MarketplaceController;
+use App\Http\Controllers\Api\V1\Pwa\SharedController;
+use Illuminate\Support\Facades\Route;
+
+Route::middleware('auth:sanctum')->group(function (): void {
+    Route::middleware(['tenant', 'api-access'])->prefix('pwa')->group(function (): void {
+        Route::get('/me', [AuthController::class, 'me']);
+        Route::get('/home', [SharedController::class, 'home']);
+        Route::get('/home/banners', [SharedController::class, 'banners']);
+        Route::post('/push-tokens', [SharedController::class, 'markPushToken']);
+        Route::delete('/push-tokens/{token}', [SharedController::class, 'removePushToken']);
+
+        Route::prefix('marketplace')->group(function (): void {
+            Route::get('/categories', [MarketplaceController::class, 'marketplaceCategories']);
+            Route::get('/products', [MarketplaceController::class, 'marketplaceProducts']);
+            Route::get('/products/{product}', [MarketplaceController::class, 'marketplaceProduct']);
+            Route::post('/orders', [MarketplaceController::class, 'storeMarketplaceOrder']);
+            Route::get('/orders', [MarketplaceController::class, 'marketplaceOrders']);
+            Route::get('/orders/{order}', [MarketplaceController::class, 'marketplaceOrder']);
+            Route::post('/orders/{order}/cancel', [MarketplaceController::class, 'cancelMarketplaceOrder']);
+        });
+
+        Route::get('/notifications', [NotificationController::class, 'index']);
+        Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount']);
+        Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
+        Route::post('/notifications/{id}/read', [NotificationController::class, 'markAsRead']);
+    });
+});

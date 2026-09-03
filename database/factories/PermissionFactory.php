@@ -5,18 +5,13 @@ namespace Database\Factories;
 use App\Models\Permission;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-/**
- * @extends Factory<Permission>
- */
+/** @extends Factory<Permission> */
 class PermissionFactory extends Factory
 {
-    /**
-     * @return array<string, mixed>
-     */
+    protected $model = Permission::class;
+
     public function definition(): array
     {
-        return [
-            'name' => fake()->unique()->lexify('module.??????.view'),
-        ];
+        return ['code' => fake()->unique()->slug(2), 'module' => 'development', 'action' => 'view', 'description' => null];
     }
 }

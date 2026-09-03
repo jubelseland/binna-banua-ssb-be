@@ -16,7 +16,7 @@ class EloquentSquadMembershipRepository implements SquadMembershipRepositoryInte
     {
         $query = StudentSquadMembership::query()
             ->where('student_squad_memberships.tenant_id', $user->tenant_id)
-            ->with(['student', 'squad.ageGroup']);
+            ->with(['student', 'squad.ageClass']);
 
         if (isset($filters['squad_id'])) {
             $query->where('squad_id', $filters['squad_id']);
@@ -62,7 +62,7 @@ class EloquentSquadMembershipRepository implements SquadMembershipRepositoryInte
         return StudentSquadMembership::query()
             ->where('student_squad_memberships.tenant_id', $user->tenant_id)
             ->whereKey($id)
-            ->with(['student', 'squad.ageGroup'])
+            ->with(['student', 'squad.ageClass'])
             ->first();
     }
 
@@ -73,7 +73,7 @@ class EloquentSquadMembershipRepository implements SquadMembershipRepositoryInte
             ->where('student_squad_memberships.tenant_id', $student->tenant_id)
             ->where('student_id', $student->getKey())
             ->active()
-            ->with('squad.ageGroup')
+            ->with('squad.ageClass')
             ->first();
     }
 
@@ -83,7 +83,7 @@ class EloquentSquadMembershipRepository implements SquadMembershipRepositoryInte
             ->withoutGlobalScopes()
             ->where('student_squad_memberships.tenant_id', $tenantId)
             ->active()
-            ->with('squad.ageGroup')
+            ->with('squad.ageClass')
             ->get();
     }
 
@@ -96,7 +96,7 @@ class EloquentSquadMembershipRepository implements SquadMembershipRepositoryInte
     {
         $membership->update($attributes);
 
-        return $membership->refresh()->load(['student', 'squad.ageGroup']);
+        return $membership->refresh()->load(['student', 'squad.ageClass']);
     }
 
     /** @return array{0: string, 1: 'asc'|'desc'} */

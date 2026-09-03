@@ -18,10 +18,6 @@ class EloquentUserRepository implements UserRepositoryInterface
         $query = User::query()
             ->where('tenant_id', $user->tenant_id);
 
-        if (isset($filters['role'])) {
-            $query->where('role', $filters['role']);
-        }
-
         [$column, $direction] = $this->parseSort($sort);
 
         return $query
@@ -42,20 +38,22 @@ class EloquentUserRepository implements UserRepositoryInterface
         return $this->authQuery()
             ->where(function (Builder $query) use ($login): void {
                 $query
-                    ->where('username', $login)
-                    ->orWhere('email', $login);
+                    ->where('email', $login)
+                    ->orWhereHas('student', function (Builder $studentQuery) use ($login): void {
+                        $studentQuery->where('nisn', $login);
+                    });
             })
             ->first();
     }
 
     private function authQuery(): Builder
     {
-        return User::query()->with(['roles.permissions', 'student', 'coach', 'employee.coachProfile', 'coachProfile']);
+        return User::query()->with(['roles.permissions', 'student', 'employee.coachProfile', 'coachProfile']);
     }
 
     public function loadAuthContext(User $user): User
     {
-        $user->load(['roles.permissions', 'student', 'coach', 'employee.coachProfile', 'coachProfile']);
+        $user->load(['roles.permissions', 'student', 'employee.coachProfile', 'coachProfile']);
 
         return $user;
     }
@@ -99,7 +97,7 @@ class EloquentUserRepository implements UserRepositoryInterface
         $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
         $column = ltrim($sort, '-');
 
-        if (! in_array($column, ['created_at', 'name', 'username', 'email', 'role'], true)) {
+        if (! in_array($column, ['created_at', 'name', 'email'], true)) {
             $column = 'created_at';
             $direction = 'desc';
         }

@@ -1,0 +1,23 @@
+meta {
+  name: Coach Session Check-in
+  type: http
+  seq: 53
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/sessions/{{sessionId}}/check-in
+  body: multipart-form
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}
+
+body:multipart-form {
+  latitude 13.7563
+  longitude 100.5018
+}
+

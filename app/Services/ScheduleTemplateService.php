@@ -5,11 +5,10 @@ namespace App\Services;
 use App\Exceptions\ApiException;
 use App\Models\CoachProfile;
 use App\Models\Squad;
+use App\Models\TournamentTeam;
 use App\Models\TrainingScheduleTemplate;
-use App\Models\TrainingSession;
 use App\Models\User;
 use App\Repositories\Contracts\TrainingScheduleTemplateRepositoryInterface;
-use App\Repositories\Contracts\TrainingSessionRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
@@ -17,9 +16,7 @@ class ScheduleTemplateService
 {
     public function __construct(
         private TrainingScheduleTemplateRepositoryInterface $templates,
-        private TrainingSessionRepositoryInterface $sessions,
         private TrainingSessionGenerator $generator,
-        private ScheduleConflictService $conflicts,
     ) {}
 
     /**
@@ -45,26 +42,19 @@ class ScheduleTemplateService
     public function create(User $user, array $attributes): TrainingScheduleTemplate
     {
         $this->ensureTenant($user);
-        $this->ensureCanManage($user);
+        $this->ensureCanManage($user, 'schedule.create');
 
-        $squad = Squad::query()->whereKey($attributes['squad_id'])->first();
-        $coach = CoachProfile::query()->whereKey($attributes['coach_profile_id'])->first();
+        $squad = isset($attributes['squad_id']) ? Squad::query()->where('tenant_id', $user->tenant_id)->whereKey($attributes['squad_id'])->first() : null;
+        $tournamentTeam = isset($attributes['tournament_team_id']) ? TournamentTeam::query()->where('tenant_id', $user->tenant_id)->whereKey($attributes['tournament_team_id'])->first() : null;
+        $coach = isset($attributes['coach_profile_id']) ? CoachProfile::query()->where('tenant_id', $user->tenant_id)->whereKey($attributes['coach_profile_id'])->first() : null;
 
-        if ($squad === null || $coach === null) {
-            throw new ApiException('RESOURCE_NOT_FOUND', 'Squad atau pelatih tidak ditemukan', 404);
+        if (($squad === null) === ($tournamentTeam === null)) {
+            throw new ApiException('SCHEDULE_OWNER_INVALID', 'Schedule harus memiliki tepat satu Squad atau Tournament Team', 422);
         }
-
-        if ((string) $squad->tenant_id !== (string) $user->tenant_id || (string) $coach->tenant_id !== (string) $user->tenant_id) {
-            throw new ApiException('RESOURCE_NOT_FOUND', 'Squad atau pelatih tidak ditemukan', 404);
-        }
-
-        $this->assertTimeRange($attributes['start_time'], $attributes['end_time']);
 
         $attributes['tenant_id'] = $user->tenant_id;
-        $attributes['training_period_id'] = $squad->training_period_id;
-        $attributes['start_time'] = $this->conflicts->normalizeTime($attributes['start_time']);
-        $attributes['end_time'] = $this->conflicts->normalizeTime($attributes['end_time']);
         $attributes['is_active'] = $attributes['is_active'] ?? true;
+        $this->assertConflict($user, $attributes);
 
         return DB::transaction(function () use ($attributes): TrainingScheduleTemplate {
             $template = $this->templates->create($attributes);
@@ -80,7 +70,7 @@ class ScheduleTemplateService
     public function update(User $user, string $id, array $attributes): TrainingScheduleTemplate
     {
         $this->ensureTenant($user);
-        $this->ensureCanManage($user);
+        $this->ensureCanManage($user, 'schedule.update');
 
         $template = $this->templates->findByTenant($user, $id);
 
@@ -88,62 +78,30 @@ class ScheduleTemplateService
             throw new ApiException('RESOURCE_NOT_FOUND', 'Template jadwal tidak ditemukan', 404);
         }
 
-        if (isset($attributes['start_time'], $attributes['end_time'])) {
-            $this->assertTimeRange($attributes['start_time'], $attributes['end_time']);
+        if (array_key_exists('squad_id', $attributes) || array_key_exists('tournament_team_id', $attributes)) {
+            $ownerSquad = $attributes['squad_id'] ?? $template->squad_id;
+            $ownerTeam = $attributes['tournament_team_id'] ?? $template->tournament_team_id;
+            if (($ownerSquad === null) === ($ownerTeam === null)) {
+                throw new ApiException('SCHEDULE_OWNER_INVALID', 'Schedule harus memiliki tepat satu owner', 422);
+            }
         }
-
-        if (isset($attributes['start_time'])) {
-            $attributes['start_time'] = $this->conflicts->normalizeTime($attributes['start_time']);
+        if (isset($attributes['squad_id']) && Squad::query()->where('tenant_id', $user->tenant_id)->whereKey($attributes['squad_id'])->doesntExist()) {
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Squad jadwal tidak ditemukan', 404);
         }
-
-        if (isset($attributes['end_time'])) {
-            $attributes['end_time'] = $this->conflicts->normalizeTime($attributes['end_time']);
+        if (isset($attributes['tournament_team_id']) && TournamentTeam::query()->where('tenant_id', $user->tenant_id)->whereKey($attributes['tournament_team_id'])->doesntExist()) {
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Tournament Team jadwal tidak ditemukan', 404);
         }
+        if (isset($attributes['coach_profile_id']) && CoachProfile::query()->where('tenant_id', $user->tenant_id)->whereKey($attributes['coach_profile_id'])->doesntExist()) {
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Coach jadwal tidak ditemukan', 404);
+        }
+        $this->assertConflict($user, array_merge($template->toArray(), $attributes), $template->id);
 
         return DB::transaction(function () use ($template, $attributes): TrainingScheduleTemplate {
             $updated = $this->templates->update($template, $attributes);
-            $this->syncFutureSessions($updated);
             $this->generator->generateForTemplate($updated);
 
             return $updated;
         });
-    }
-
-    private function syncFutureSessions(TrainingScheduleTemplate $template): void
-    {
-        $today = $this->generator->tenantToday((string) $template->tenant_id);
-
-        TrainingSession::query()
-            ->withoutGlobalScopes()
-            ->where('schedule_template_id', $template->id)
-            ->where('status', TrainingSession::STATUS_SCHEDULED)
-            ->whereDate('session_date', '>=', $today)
-            ->get()
-            ->each(function (TrainingSession $session) use ($template): void {
-                $this->conflicts->assertNoOverlap(
-                    (string) $template->tenant_id,
-                    (string) $template->squad_id,
-                    (string) $template->coach_profile_id,
-                    $session->session_date->toDateString(),
-                    $template->start_time,
-                    $template->end_time,
-                    (string) $session->id,
-                );
-
-                $this->sessions->update($session, [
-                    'coach_profile_id' => $template->coach_profile_id,
-                    'start_time' => $this->conflicts->normalizeTime($template->start_time),
-                    'end_time' => $this->conflicts->normalizeTime($template->end_time),
-                    'location' => $template->location,
-                ]);
-            });
-    }
-
-    private function assertTimeRange(mixed $start, mixed $end): void
-    {
-        if ($this->conflicts->normalizeTime($start) >= $this->conflicts->normalizeTime($end)) {
-            throw new ApiException('SCHEDULE_INVALID_RANGE', 'Jam selesai harus setelah jam mulai', 422);
-        }
     }
 
     private function ensureTenant(User $user): void
@@ -155,15 +113,42 @@ class ScheduleTemplateService
 
     private function ensureCanView(User $user): void
     {
-        if (! $user->can('viewAny', TrainingScheduleTemplate::class)) {
+        if (! $user->hasPermission('schedule.view')) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin melihat template jadwal', 403);
         }
     }
 
-    private function ensureCanManage(User $user): void
+    private function ensureCanManage(User $user, string $permission): void
     {
-        if (! $user->can('manage', TrainingScheduleTemplate::class)) {
+        if (! $user->hasPermission($permission)) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengelola template jadwal', 403);
+        }
+    }
+
+    /** @param array<string, mixed> $attributes */
+    private function assertConflict(User $user, array $attributes, ?string $except = null): void
+    {
+        $ownerColumn = ($attributes['tournament_team_id'] ?? null) !== null ? 'tournament_team_id' : 'squad_id';
+        $ownerId = $attributes[$ownerColumn] ?? null;
+        if ($ownerId === null) {
+            return;
+        }
+        $query = TrainingScheduleTemplate::query()->where('tenant_id', $user->tenant_id)->where($ownerColumn, $ownerId)->where('day_of_week', $attributes['day_of_week'])->where('start_time', '<', $attributes['end_time'])->where('end_time', '>', $attributes['start_time'])->whereDate('starts_on', '<=', $attributes['ends_on'])->whereDate('ends_on', '>=', $attributes['starts_on']);
+        if ($except !== null) {
+            $query->where('id', '!=', $except);
+        }
+        if ($query->exists()) {
+            throw new ApiException('SCHEDULE_TEAM_OVERLAP', 'Jadwal Squad atau Tournament Team overlap', 422);
+        }
+
+        if (($attributes['coach_profile_id'] ?? null) !== null) {
+            $coachQuery = TrainingScheduleTemplate::query()->where('tenant_id', $user->tenant_id)->where('coach_profile_id', $attributes['coach_profile_id'])->where('day_of_week', $attributes['day_of_week'])->where('start_time', '<', $attributes['end_time'])->where('end_time', '>', $attributes['start_time'])->whereDate('starts_on', '<=', $attributes['ends_on'])->whereDate('ends_on', '>=', $attributes['starts_on']);
+            if ($except !== null) {
+                $coachQuery->where('id', '!=', $except);
+            }
+            if ($coachQuery->exists()) {
+                throw new ApiException('SCHEDULE_COACH_OVERLAP', 'Jadwal Coach overlap', 422);
+            }
         }
     }
 }
