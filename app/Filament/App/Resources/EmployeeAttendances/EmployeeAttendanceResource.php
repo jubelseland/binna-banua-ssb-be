@@ -27,11 +27,13 @@ class EmployeeAttendanceResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Personel';
 
-    protected static ?string $navigationLabel = 'Absensi Employee';
+    protected static ?int $navigationSort = 2;
 
-    protected static ?string $modelLabel = 'Absensi Employee';
+    protected static ?string $navigationLabel = 'Absensi Pegawai dan Pelatih';
 
-    protected static ?string $pluralModelLabel = 'Absensi Employee';
+    protected static ?string $modelLabel = 'Absensi Pegawai dan Pelatih';
+
+    protected static ?string $pluralModelLabel = 'Absensi Pegawai dan Pelatih';
 
     protected static string $viewPermission = 'employee_attendance.view';
 
@@ -48,7 +50,7 @@ class EmployeeAttendanceResource extends TenantResource
     {
         return $table
             ->columns([
-                TextColumn::make('employee.full_name')->label('Employee')->searchable()->sortable(),
+                TextColumn::make('employee.full_name')->label('Pegawai')->searchable()->sortable(),
                 TextColumn::make('attendance_date')->label('Tanggal')->date()->sortable(),
                 TextColumn::make('status')->label('Status')->badge(),
                 TextColumn::make('check_in_at')->label('Check-in')->dateTime(),
@@ -63,6 +65,7 @@ class EmployeeAttendanceResource extends TenantResource
                         filled($data['date'] ?? null),
                         fn (Builder $dateQuery): Builder => $dateQuery->whereDate('attendance_date', $data['date']),
                     )),
+                static::employeeRoleFilter(),
             ])
             ->recordActions([
                 Action::make('override')
@@ -74,7 +77,7 @@ class EmployeeAttendanceResource extends TenantResource
                         abort_unless(static::canEdit($record), 403);
 
                         $record->update($data);
-                        Notification::make()->success()->title('Absensi employee dikoreksi')->send();
+                        Notification::make()->success()->title('Absensi pegawai dikoreksi')->send();
                     }),
             ]);
     }

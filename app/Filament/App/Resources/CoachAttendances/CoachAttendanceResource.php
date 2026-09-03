@@ -38,6 +38,11 @@ class CoachAttendanceResource extends TenantResource
 
     protected static ?string $updatePermission = 'coach_attendance.override';
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components([

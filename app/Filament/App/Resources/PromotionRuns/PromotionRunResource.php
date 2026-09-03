@@ -38,6 +38,11 @@ class PromotionRunResource extends TenantResource
 
     protected static array $filters = [];
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     /** @return array<int, Component> */
     public static function previewFormComponents(): array
     {
@@ -63,7 +68,7 @@ class PromotionRunResource extends TenantResource
     private static function periodSelect(): Select
     {
         return Select::make('training_period_id')
-            ->label('Periode latihan')
+            ->label('Periode akademik')
             ->options(fn (): array => TrainingPeriod::query()
                 ->where('tenant_id', auth()->user()?->tenant_id)
                 ->orderByDesc('start_date')

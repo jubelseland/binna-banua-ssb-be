@@ -22,13 +22,15 @@ class MarketplaceOrderResource extends TenantResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Marketplace';
+    protected static string | UnitEnum | null $navigationGroup = 'Toko Merchandise';
 
-    protected static ?string $navigationLabel = 'Pesanan Marketplace';
+    protected static ?int $navigationSort = 3;
 
-    protected static ?string $modelLabel = 'Pesanan Marketplace';
+    protected static ?string $navigationLabel = 'Riwayat Pesanan';
 
-    protected static ?string $pluralModelLabel = 'Pesanan Marketplace';
+    protected static ?string $modelLabel = 'Riwayat Pesanan';
+
+    protected static ?string $pluralModelLabel = 'Riwayat Pesanan';
 
     protected static string $viewPermission = 'marketplace.order.view';
 
@@ -36,14 +38,14 @@ class MarketplaceOrderResource extends TenantResource
 
     protected static array $tableFields = ['order_number' => 'text', 'buyer.name' => 'text', 'status' => 'badge', 'payment_method' => 'badge', 'completed_at' => 'datetime'];
 
-    protected static array $filters = ['status' => ['pending' => 'Pending', 'completed' => 'Completed', 'cancelled' => 'Cancelled'], 'payment_method' => ['cash' => 'Cash', 'transfer' => 'Transfer', 'qris' => 'QRIS']];
+    protected static array $filters = ['status' => ['pending' => 'Menunggu', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan'], 'payment_method' => ['cash' => 'Tunai', 'transfer' => 'Transfer', 'qris' => 'QRIS']];
 
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
             Select::make('payment_method')
                 ->label('Metode pembayaran')
-                ->options(['cash' => 'Cash', 'transfer' => 'Transfer', 'qris' => 'QRIS'])
+                ->options(['cash' => 'Tunai', 'transfer' => 'Transfer', 'qris' => 'QRIS'])
                 ->required(),
             Textarea::make('sale_note')->label('Catatan penjualan')->rows(3),
         ]);
@@ -53,13 +55,13 @@ class MarketplaceOrderResource extends TenantResource
     {
         return parent::table($table)->recordActions([
             Action::make('complete')
-                ->label('Complete')
+                ->label('Selesaikan')
                 ->color('success')
                 ->requiresConfirmation()
                 ->schema([
                     Select::make('payment_method')
                         ->label('Metode pembayaran')
-                        ->options(['cash' => 'Cash', 'transfer' => 'Transfer', 'qris' => 'QRIS'])
+                        ->options(['cash' => 'Tunai', 'transfer' => 'Transfer', 'qris' => 'QRIS'])
                         ->required(),
                     Textarea::make('sale_note')->label('Catatan penjualan')->rows(3),
                 ])

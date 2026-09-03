@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources;
 
+use App\Models\Role;
 use App\Models\User;
 use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
@@ -22,6 +23,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 /**
@@ -170,6 +172,37 @@ abstract class TenantResource extends Resource
     protected static function isCoachScoped(User $user): bool
     {
         return $user->hasRole('pelatih') && ! $user->hasRole('admin');
+    }
+
+    protected static function employeeRoleFilter(): SelectFilter
+    {
+        return SelectFilter::make('employee_role')
+            ->label('Peran')
+            ->options(fn (): array => Role::query()
+                ->where('tenant_id', auth()->user()?->tenant_id)
+                ->whereNotIn('code', ['admin', 'siswa'])
+                ->orderBy('name')
+                ->pluck('name', 'id')
+                ->all())
+            ->query(function (Builder $query, array $data): Builder {
+                $roleId = $data['value'] ?? null;
+
+                if (blank($roleId)) {
+                    return $query;
+                }
+
+                return $query->whereHas('employee.user', function (Builder $userQuery) use ($roleId): void {
+                    $userQuery->whereExists(function (QueryBuilder $roleQuery) use ($roleId): void {
+                        $roleQuery
+                            ->selectRaw('1')
+                            ->from('user_roles')
+                            ->join('roles', 'roles.id', '=', 'user_roles.role_id')
+                            ->whereColumn('user_roles.user_id', 'users.id')
+                            ->where('user_roles.role_id', $roleId)
+                            ->where('roles.tenant_id', auth()->user()?->tenant_id);
+                    });
+                });
+            });
     }
 
     protected static function belongsToCurrentTenant(Model $record): bool

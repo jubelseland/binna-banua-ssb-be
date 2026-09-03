@@ -5,6 +5,7 @@ namespace App\Actions\Marketplace;
 use App\Exceptions\ApiException;
 use App\Models\MarketplaceOrder;
 use App\Models\MarketplaceProduct;
+use App\Models\MarketplaceProductVariant;
 use App\Models\User;
 use App\Services\MarketplaceOrderService;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +17,7 @@ final class CreateMarketplaceOrder
     ) {}
 
     /**
-     * @param  array{items: array<int, array{product_id: string, quantity: int}>}  $data
+     * @param  array{items: array<int, array{product_id: string, variant_id?: string|null, quantity: int}>}  $data
      */
     public function __invoke(User $buyer, array $data): MarketplaceOrder
     {
@@ -35,12 +36,35 @@ final class CreateMarketplaceOrder
                     throw new ApiException('RESOURCE_NOT_FOUND', 'Produk tidak ditemukan', 404);
                 }
 
-                if ($product->stock_quantity < $line['quantity']) {
-                    throw new ApiException('ORDER_OUT_OF_STOCK', 'Stok produk tidak mencukupi', 422);
+                $variant = null;
+
+                if (filled($line['variant_id'] ?? null)) {
+                    $variant = MarketplaceProductVariant::query()
+                        ->where('tenant_id', $buyer->tenant_id)
+                        ->where('marketplace_product_id', $product->id)
+                        ->where('is_active', true)
+                        ->whereKey($line['variant_id'])
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($variant === null) {
+                        throw new ApiException('RESOURCE_NOT_FOUND', 'Varian produk tidak ditemukan', 404);
+                    }
+
+                    if ($variant->stock_quantity < $line['quantity']) {
+                        throw new ApiException('ORDER_OUT_OF_STOCK', 'Stok varian produk tidak mencukupi', 422);
+                    }
+
+                    $variant->decrement('stock_quantity', $line['quantity']);
+                } else {
+                    if ($product->stock_quantity < $line['quantity']) {
+                        throw new ApiException('ORDER_OUT_OF_STOCK', 'Stok produk tidak mencukupi', 422);
+                    }
+
+                    $product->decrement('stock_quantity', $line['quantity']);
                 }
 
-                $product->decrement('stock_quantity', $line['quantity']);
-                $items[] = [$product, $line['quantity']];
+                $items[] = [$product, $variant, $line['quantity']];
             }
 
             $order = MarketplaceOrder::query()->create([
@@ -50,18 +74,21 @@ final class CreateMarketplaceOrder
                 'status' => 'pending',
             ]);
 
-            foreach ($items as [$product, $quantity]) {
+            foreach ($items as [$product, $variant, $quantity]) {
                 $order->orderItems()->create([
                     'tenant_id' => $buyer->tenant_id,
                     'marketplace_product_id' => $product->id,
+                    'marketplace_product_variant_id' => $variant?->id,
                     'product_name_snapshot' => $product->translationPayload('name'),
-                    'unit_price_snapshot' => $product->price,
+                    'color_snapshot' => $variant?->color,
+                    'size_snapshot' => $variant?->size,
+                    'unit_price_snapshot' => $variant?->price ?? $product->price,
                     'quantity' => $quantity,
                     'created_at' => now(),
                 ]);
             }
 
-            return $order->load('orderItems');
+            return $order->load(['orderItems.product', 'orderItems.variant']);
         });
     }
 }

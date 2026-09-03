@@ -33,6 +33,8 @@ class RoleResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Akun & Akses';
 
+    protected static ?int $navigationSort = 1;
+
     protected static ?string $navigationLabel = 'Peran & Izin';
 
     protected static ?string $modelLabel = 'Peran';

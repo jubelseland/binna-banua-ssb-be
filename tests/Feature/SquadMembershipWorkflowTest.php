@@ -24,8 +24,8 @@ beforeEach(function (): void {
 });
 
 test('age and squad modules use concise consistent names', function (): void {
-    expect(AgeClassResource::getNavigationLabel())->toBe('Usia')
-        ->and(AgeClassResource::getModelLabel())->toBe('Usia')
+    expect(AgeClassResource::getNavigationLabel())->toBe('Kelompok Usia')
+        ->and(AgeClassResource::getModelLabel())->toBe('Kelompok Usia')
         ->and(SquadResource::getNavigationLabel())->toBe('Tim')
         ->and(SquadResource::getModelLabel())->toBe('Tim');
 });

@@ -21,6 +21,8 @@ class TournamentTeamResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Turnamen';
 
+    protected static ?int $navigationSort = 2;
+
     protected static ?string $navigationLabel = 'Tournament Team';
 
     protected static ?string $modelLabel = 'Tournament Team';

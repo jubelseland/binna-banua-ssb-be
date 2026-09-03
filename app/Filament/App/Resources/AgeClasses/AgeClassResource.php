@@ -25,11 +25,13 @@ class AgeClassResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Siswa';
 
-    protected static ?string $navigationLabel = 'Usia';
+    protected static ?int $navigationSort = 1;
 
-    protected static ?string $modelLabel = 'Usia';
+    protected static ?string $navigationLabel = 'Kelompok Usia';
 
-    protected static ?string $pluralModelLabel = 'Usia';
+    protected static ?string $modelLabel = 'Kelompok Usia';
+
+    protected static ?string $pluralModelLabel = 'Kelompok Usia';
 
     protected static string $viewPermission = 'age_class.view';
 
@@ -42,11 +44,11 @@ class AgeClassResource extends TenantResource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('Informasi Usia')
+            Section::make('Informasi Kelompok Usia')
                 ->columnSpanFull()
                 ->schema([
                     TextInput::make('name')
-                        ->label('Nama Usia')
+                        ->label('Nama Kelompok Usia')
                         ->placeholder('Contoh: Under 12')
                         ->required()
                         ->maxLength(100)
@@ -62,7 +64,7 @@ class AgeClassResource extends TenantResource
                         ->label('Status aktif')
                         ->default(true),
                     TextInput::make('code')
-                        ->label('Kode Usia')
+                        ->label('Kode Kelompok Usia')
                         ->placeholder('Contoh: u_12')
                         ->helperText('Kode otomatis dari nama, lowercase dan spasi diganti underscore. Kode tetap bisa diedit.')
                         ->required()
@@ -74,7 +76,7 @@ class AgeClassResource extends TenantResource
                             ignoreRecord: true,
                             modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
                         )
-                        ->validationMessages(['unique' => 'Kode usia sudah digunakan.']),
+                        ->validationMessages(['unique' => 'Kode kelompok usia sudah digunakan.']),
                 ]),
         ]);
     }

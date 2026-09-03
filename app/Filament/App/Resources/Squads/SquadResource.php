@@ -29,6 +29,8 @@ class SquadResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Siswa';
 
+    protected static ?int $navigationSort = 3;
+
     protected static ?string $navigationLabel = 'Tim';
 
     protected static ?string $modelLabel = 'Tim';
@@ -50,7 +52,7 @@ class SquadResource extends TenantResource
                 ->columnSpanFull()
                 ->schema([
                     Select::make('age_class_id')
-                        ->label('Usia')
+                        ->label('Kelompok Usia')
                         ->relationship(
                             'ageClass',
                             'name',
@@ -92,7 +94,7 @@ class SquadResource extends TenantResource
         return parent::table($table)->columns([
             TextColumn::make('name')->label('Nama')->searchable()->sortable(),
             TextColumn::make('code')->label('Kode')->searchable()->sortable(),
-            TextColumn::make('ageClass.name')->label('Usia')->searchable()->sortable(),
+            TextColumn::make('ageClass.name')->label('Kelompok Usia')->searchable()->sortable(),
             TextColumn::make('is_active')
                 ->label('Status')
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')

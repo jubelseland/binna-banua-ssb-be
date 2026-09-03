@@ -37,11 +37,11 @@ class ListTeams extends Page implements HasTable
 
     protected static string | UnitEnum | null $navigationGroup = 'Siswa';
 
-    protected static ?string $navigationLabel = 'List Tim';
+    protected static ?string $navigationLabel = 'Import Siswa ke Tim';
 
-    protected static ?string $title = 'List Tim';
+    protected static ?string $title = 'Tim';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 4;
 
     protected string $view = 'filament.app.pages.list-teams';
 

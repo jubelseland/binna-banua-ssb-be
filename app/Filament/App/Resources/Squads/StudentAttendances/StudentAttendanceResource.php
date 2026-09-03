@@ -36,6 +36,8 @@ class StudentAttendanceResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Siswa';
 
+    protected static ?int $navigationSort = 5;
+
     protected static ?string $navigationLabel = 'Absensi Siswa';
 
     protected static ?string $modelLabel = 'Absensi Siswa';

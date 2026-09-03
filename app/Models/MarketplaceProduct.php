@@ -65,4 +65,9 @@ class MarketplaceProduct extends Model
     {
         return $this->hasMany(MarketplaceOrderItem::class);
     }
+
+    public function variants(): HasMany
+    {
+        return $this->hasMany(MarketplaceProductVariant::class);
+    }
 }

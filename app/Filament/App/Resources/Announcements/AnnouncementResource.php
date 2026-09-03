@@ -29,13 +29,15 @@ class AnnouncementResource extends TenantResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Content Management';
+    protected static string | UnitEnum | null $navigationGroup = 'Manajemen Konten';
 
-    protected static ?string $navigationLabel = 'Announcement';
+    protected static ?int $navigationSort = 2;
 
-    protected static ?string $modelLabel = 'Announcement';
+    protected static ?string $navigationLabel = 'Pengumuman';
 
-    protected static ?string $pluralModelLabel = 'Announcement';
+    protected static ?string $modelLabel = 'Pengumuman';
+
+    protected static ?string $pluralModelLabel = 'Pengumuman';
 
     protected static string $viewPermission = 'announcement.view';
 
@@ -83,7 +85,7 @@ class AnnouncementResource extends TenantResource
                         $record->update($data);
                     }),
                 Action::make('publish')
-                    ->label('Publish')
+                    ->label('Publikasikan')
                     ->color('success')
                     ->requiresConfirmation()
                     ->visible(fn (Announcement $record): bool => $record->status === 'draft' && static::canPublish())
@@ -92,10 +94,10 @@ class AnnouncementResource extends TenantResource
                         abort_unless($user instanceof User && static::canPublish() && static::belongsToCurrentTenant($record), 403);
 
                         app(PublishAnnouncement::class)($record, $user);
-                        Notification::make()->success()->title('Announcement dipublikasikan')->send();
+                        Notification::make()->success()->title('Pengumuman dipublikasikan')->send();
                     }),
                 Action::make('archive')
-                    ->label('Archive')
+                    ->label('Arsipkan')
                     ->color('warning')
                     ->requiresConfirmation()
                     ->visible(fn (Announcement $record): bool => $record->status === 'published' && static::canArchive())
@@ -104,7 +106,7 @@ class AnnouncementResource extends TenantResource
                         abort_unless($user instanceof User && static::canArchive() && static::belongsToCurrentTenant($record), 403);
 
                         app(ArchiveAnnouncement::class)($record, $user);
-                        Notification::make()->success()->title('Announcement diarsipkan')->send();
+                        Notification::make()->success()->title('Pengumuman diarsipkan')->send();
                     }),
                 Action::make('deleteDraft')
                     ->label('Hapus draft')

@@ -17,15 +17,11 @@ final class SaveTrainingPeriod
         $permission ??= $period === null ? 'training_period.create' : 'training_period.update';
 
         if ($user->tenant_id === null || (! $user->hasRole('admin') && ! $user->hasPermission($permission))) {
-            throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengelola periode latihan', 403);
+            throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengelola periode akademik', 403);
         }
 
         $start = Carbon::parse($data['start_date'] ?? $period?->start_date);
-        $end = Carbon::parse($data['end_date'] ?? $period?->end_date);
-
-        if ($end->lt($start)) {
-            throw new ApiException('TRAINING_PERIOD_INVALID_RANGE', 'Tanggal selesai tidak boleh mendahului tanggal mulai', 422);
-        }
+        $end = $start->copy()->addMonthsNoOverflow(4)->subDay();
 
         return DB::transaction(function () use ($user, $data, $period, $start, $end): TrainingPeriod {
             Tenant::query()
@@ -41,7 +37,7 @@ final class SaveTrainingPeriod
                 ->exists();
 
             if ($overlap) {
-                throw new ApiException('TRAINING_PERIOD_OVERLAP', 'Periode latihan overlap', 422);
+            throw new ApiException('TRAINING_PERIOD_OVERLAP', 'Periode akademik overlap', 422);
             }
 
             $attributes = [

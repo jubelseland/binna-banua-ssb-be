@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\MarketplaceProductService;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\ViewAction;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
@@ -21,13 +22,15 @@ class MarketplaceProductResource extends TenantResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Marketplace';
+    protected static string | UnitEnum | null $navigationGroup = 'Toko Merchandise';
 
-    protected static ?string $navigationLabel = 'Produk Marketplace';
+    protected static ?int $navigationSort = 2;
 
-    protected static ?string $modelLabel = 'Produk Marketplace';
+    protected static ?string $navigationLabel = 'Produk';
 
-    protected static ?string $pluralModelLabel = 'Produk Marketplace';
+    protected static ?string $modelLabel = 'Produk';
+
+    protected static ?string $pluralModelLabel = 'Produk';
 
     protected static string $viewPermission = 'marketplace.product.view';
 
@@ -40,7 +43,7 @@ class MarketplaceProductResource extends TenantResource
         'name_id' => 'text',
         'description_id' => 'textarea',
         'image_path' => ['type' => 'image', 'label' => 'Gambar produk', 'directory' => 'marketplace-products'],
-        'price' => 'number',
+        'price' => ['type' => 'number', 'label' => 'Harga dasar (produk tanpa varian)'],
         'is_active' => 'boolean',
     ];
 
@@ -51,6 +54,7 @@ class MarketplaceProductResource extends TenantResource
     public static function table(Table $table): Table
     {
         return parent::table($table)->recordActions([
+            ViewAction::make(),
             Action::make('updateStock')
                 ->label('Ubah stok')
                 ->schema([TextInput::make('stock_quantity')->label('Jumlah stok')->numeric()->integer()->minValue(0)->required()])
@@ -79,6 +83,12 @@ class MarketplaceProductResource extends TenantResource
     {
         return [
             'index' => Pages\ManageMarketplaceProducts::route('/'),
+            'view' => Pages\ViewMarketplaceProduct::route('/{record}'),
         ];
+    }
+
+    public static function getRelations(): array
+    {
+        return [RelationManagers\MarketplaceProductVariantsRelationManager::class];
     }
 }

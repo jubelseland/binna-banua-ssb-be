@@ -14,13 +14,15 @@ class HomeBannerResource extends TenantResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Content Management';
+    protected static string | UnitEnum | null $navigationGroup = 'Manajemen Konten';
 
-    protected static ?string $navigationLabel = 'Home Banner';
+    protected static ?int $navigationSort = 1;
 
-    protected static ?string $modelLabel = 'Home Banner';
+    protected static ?string $navigationLabel = 'Banner Beranda';
 
-    protected static ?string $pluralModelLabel = 'Home Banner';
+    protected static ?string $modelLabel = 'Banner Beranda';
+
+    protected static ?string $pluralModelLabel = 'Banner Beranda';
 
     protected static string $viewPermission = 'home_banner.view';
 

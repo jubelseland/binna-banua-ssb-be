@@ -39,6 +39,11 @@ class HealthPartnerResource extends TenantResource
 
     protected static array $filters = [];
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components([

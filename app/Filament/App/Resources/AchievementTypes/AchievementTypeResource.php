@@ -16,11 +16,13 @@ class AchievementTypeResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Raport & Prestasi';
 
-    protected static ?string $navigationLabel = 'Achievement Types';
+    protected static ?int $navigationSort = 1;
 
-    protected static ?string $modelLabel = 'Achievement Types';
+    protected static ?string $navigationLabel = 'Jenis Prestasi';
 
-    protected static ?string $pluralModelLabel = 'Achievement Types';
+    protected static ?string $modelLabel = 'Jenis Prestasi';
+
+    protected static ?string $pluralModelLabel = 'Jenis Prestasi';
 
     protected static string $viewPermission = 'achievement_type.view';
 

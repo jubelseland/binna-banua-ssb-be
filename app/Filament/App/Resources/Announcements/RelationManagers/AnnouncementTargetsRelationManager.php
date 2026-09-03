@@ -80,7 +80,7 @@ class AnnouncementTargetsRelationManager extends RelationManager
                 'age_class' => 'Age Class',
                 'squad' => 'Squad',
                 'student' => 'Student',
-                'employee' => 'Employee',
+                'employee' => 'Pegawai',
             ])->required(),
             TextInput::make('target_id')->label('Target ID')->nullable(),
         ];

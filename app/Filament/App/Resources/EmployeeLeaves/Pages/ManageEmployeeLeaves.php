@@ -25,7 +25,7 @@ class ManageEmployeeLeaves extends ManageTenantRecords
                     abort_unless($user instanceof User, 403);
 
                     app(EmployeeLeaveService::class)->createForWeb($user, $data);
-                    Notification::make()->success()->title('Izin Employee diajukan')->send();
+                    Notification::make()->success()->title('Izin pegawai diajukan')->send();
                 }),
         ];
     }
