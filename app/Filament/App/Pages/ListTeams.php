@@ -3,24 +3,30 @@
 namespace App\Filament\App\Pages;
 
 use App\Filament\App\Resources\Squads\SquadResource;
+use App\Imports\GlobalSquadStudentImport;
 use App\Models\Squad;
-use App\Models\Student;
 use App\Models\User;
-use App\Services\SquadMembershipService;
 use BackedEnum;
 use Filament\Actions\Action;
-use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\FileUpload;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Actions as SchemaActions;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException as IlluminateValidationException;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Maatwebsite\Excel\Facades\Excel;
+use Maatwebsite\Excel\Validators\Failure;
+use Maatwebsite\Excel\Validators\ValidationException;
+use Throwable;
 use UnitEnum;
 
 class ListTeams extends Page implements HasTable
@@ -47,6 +53,66 @@ class ListTeams extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
+            ->headerActions([
+                Action::make('importStudentsGlobally')
+                    ->label('Import Siswa ke Tim')
+                    ->icon(Heroicon::OutlinedArrowUpTray)
+                    ->modalHeading('Import Siswa ke Tim')
+                    ->modalDescription('Gunakan satu template untuk memasukkan siswa ke banyak Tim. Kode Tim pada setiap baris menentukan Tim tujuan.')
+                    ->modalWidth('3xl')
+                    ->modalSubmitActionLabel('Import Siswa')
+                    ->schema(static::globalImportForm())
+                    ->visible(fn (): bool => static::canAssign())
+                    ->action(function (array $data): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User, 403);
+                        $file = $data['file'] ?? null;
+
+                        if (! $file instanceof TemporaryUploadedFile) {
+                            Notification::make()->danger()->title('File Excel tidak ditemukan')->send();
+
+                            return;
+                        }
+
+                        $import = new GlobalSquadStudentImport($user);
+
+                        try {
+                            Excel::import($import, $file);
+                        } catch (ValidationException $exception) {
+                            $details = collect($exception->failures())
+                                ->take(3)
+                                ->map(fn (Failure $failure): string => "Baris {$failure->row()}: " . implode(', ', $failure->errors()))
+                                ->implode(' | ');
+
+                            Notification::make()
+                                ->danger()
+                                ->title('Import siswa ke Tim gagal')
+                                ->body($details ?: 'Periksa kembali format dan isi file Excel.')
+                                ->send();
+
+                            return;
+                        } catch (IlluminateValidationException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Import siswa ke Tim gagal')
+                                ->body(collect($exception->errors())->flatten()->take(3)->implode(' | '))
+                                ->send();
+
+                            return;
+                        } catch (Throwable $exception) {
+                            Log::error('Global squad student import failed.', ['exception' => $exception]);
+                            Notification::make()->danger()->title('Import siswa ke Tim gagal')->body('Periksa kembali data Excel lalu coba lagi.')->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('Import siswa ke Tim berhasil')
+                            ->body("{$import->importedRows()} siswa berhasil dimasukkan ke Tim.")
+                            ->send();
+                    }),
+            ])
             ->columns([
                 TextColumn::make('code')
                     ->label('Kode Tim')
@@ -70,27 +136,17 @@ class ListTeams extends Page implements HasTable
                     ->sortable(),
             ])
             ->recordActions([
-                Action::make('assignStudents')
-                    ->label('Assign Siswa')
-                    ->schema(fn (Squad $record): array => static::assignmentForm($record))
-                    ->visible(fn (): bool => static::canAssign())
-                    ->action(function (Squad $record, array $data): void {
-                        $user = auth()->user();
-                        abort_unless($user instanceof User, 403);
-
-                        $count = app(SquadMembershipService::class)->assignMany(
-                            $user,
-                            $record,
-                            array_values(array_filter((array) ($data['student_ids'] ?? []), filled(...))),
-                            $data,
-                        );
-
-                        Notification::make()
-                            ->success()
-                            ->title('Siswa berhasil di-assign')
-                            ->body("{$count} siswa masuk ke tim {$record->name}.")
-                            ->send();
-                    }),
+                Action::make('viewTeam')
+                    ->label('Lihat Detail')
+                    ->icon(Heroicon::OutlinedEye)
+                    ->url(fn (Squad $record): string => SquadResource::getUrl('view', ['record' => $record]))
+                    ->visible(fn (Squad $record): bool => SquadResource::canView($record)),
+                Action::make('exportStudents')
+                    ->label('Export Siswa')
+                    ->icon(Heroicon::OutlinedArrowDownTray)
+                    ->url(fn (Squad $record): string => route('teams.students.export', ['squad' => $record->getKey()]))
+                    ->openUrlInNewTab()
+                    ->visible(fn (): bool => SquadResource::canViewAny()),
             ]);
     }
 
@@ -103,60 +159,43 @@ class ListTeams extends Page implements HasTable
             ]);
     }
 
-    /** @return array<int, Component> */
-    private static function assignmentForm(Squad $squad): array
-    {
-        return [
-            Select::make('student_ids')
-                ->label('Siswa')
-                ->options(static::eligibleStudentOptions($squad))
-                ->multiple()
-                ->searchable()
-                ->preload()
-                ->required()
-                ->helperText('Pilih satu siswa untuk assign satu per satu, atau beberapa siswa sekaligus. Hanya siswa dengan usia yang sesuai kelompok usia tim yang tersedia.'),
-            DatePicker::make('starts_at')
-                ->label('Tanggal mulai')
-                ->default(now()->toDateString())
-                ->required(),
-            Textarea::make('notes')
-                ->label('Catatan')
-                ->rows(3),
-        ];
-    }
-
-    /** @return array<string, string> */
-    private static function eligibleStudentOptions(Squad $squad): array
-    {
-        $user = auth()->user();
-        $age = $squad->ageClass?->age;
-
-        if (! $user instanceof User || $age === null || (string) $squad->tenant_id !== (string) $user->tenant_id) {
-            return [];
-        }
-
-        $today = now()->startOfDay();
-        $latestBirthDate = $today->copy()->subYears($age);
-        $earliestBirthDate = $today->copy()->subYears($age + 1)->addDay();
-
-        return Student::query()
-            ->where('tenant_id', $user->tenant_id)
-            ->whereBetween('birth_date', [$earliestBirthDate->toDateString(), $latestBirthDate->toDateString()])
-            ->whereDoesntHave('squadMemberships', fn (Builder $query): Builder => $query
-                ->where('squad_id', $squad->getKey())
-                ->where('status', 'active'))
-            ->orderBy('name')
-            ->get()
-            ->mapWithKeys(fn (Student $student): array => [
-                $student->getKey() => $student->name . ($student->nisn ? ' (' . $student->nisn . ')' : ''),
-            ])
-            ->all();
-    }
-
     private static function canAssign(): bool
     {
         $user = auth()->user();
 
         return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission('squad.student.assign'));
+    }
+
+    /** @return array<int, Component> */
+    private static function globalImportForm(): array
+    {
+        return [
+            Section::make('1. Unduh template')
+                ->description('Satu template dapat digunakan untuk banyak Tim. Hanya sheet pertama yang diproses.')
+                ->schema([
+                    SchemaActions::make([
+                        Action::make('downloadTemplate')
+                            ->label('Unduh Template Excel')
+                            ->icon(Heroicon::OutlinedArrowDownTray)
+                            ->color('gray')
+                            ->url(fn (): string => route('teams.students.global-import-template'), shouldOpenInNewTab: true),
+                    ])->fullWidth(),
+                ]),
+            Section::make('2. Unggah file')
+                ->description('Isi kode Tim dan salah satu identitas siswa: NISN atau email akun. Format XLSX, XLS, atau CSV; maksimal 10 MB.')
+                ->schema([
+                    FileUpload::make('file')
+                        ->label('File Excel siswa')
+                        ->acceptedFileTypes([
+                            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                            'application/vnd.ms-excel',
+                            'text/csv',
+                        ])
+                        ->storeFiles(false)
+                        ->maxSize(10240)
+                        ->required()
+                        ->helperText('Sheet pertama harus Data Siswa Tim. Sheet Contoh Data dan Petunjuk tidak diproses.'),
+                ]),
+        ];
     }
 }

@@ -15,7 +15,7 @@ final class PreviewPromotion
     public function __invoke(User $user, array $data): array
     {
         $this->ensureAccess($user, 'promotion.preview');
-        $this->period($user, $data['training_period_id']);
+        $period = $this->period($user, $data['training_period_id']);
 
         $overrides = collect($data['overrides'] ?? [])
             ->mapWithKeys(fn (array $override): array => [$override['student_id'] => $override['squad_id']])
@@ -35,7 +35,7 @@ final class PreviewPromotion
         $memberships = StudentSquadMembership::query()
             ->where('tenant_id', $user->tenant_id)
             ->where('status', StudentSquadMembership::STATUS_ACTIVE)
-            ->with(['student', 'squad.progressionRulesFrom.toSquad'])
+            ->with(['student', 'squad.ageClass', 'squad.progressionRulesFrom.toSquad.ageClass'])
             ->get();
 
         foreach ($memberships as $membership) {
@@ -45,14 +45,18 @@ final class PreviewPromotion
             $targetSquad = $targetSquadId === null ? null : Squad::query()
                 ->where('tenant_id', $user->tenant_id)
                 ->whereKey($targetSquadId)
+                ->with('ageClass')
                 ->first();
+
+            $isValidDestination = $targetSquad !== null
+                && $this->isValidDestination($membership->student, $membership->squad, $targetSquad, $period->start_date->toDateString());
 
             $rows[] = [
                 'student_id' => $membership->student_id,
                 'student_name' => $membership->student?->name,
                 'from_squad_id' => $membership->squad_id,
-                'to_squad_id' => $targetSquad?->id,
-                'status' => $targetSquad === null ? 'skipped' : ($override === null ? 'ready' : 'overridden'),
+                'to_squad_id' => $isValidDestination ? $targetSquad->id : null,
+                'status' => ! $isValidDestination ? 'skipped' : ($override === null ? 'ready' : 'overridden'),
             ];
         }
 
@@ -78,5 +82,21 @@ final class PreviewPromotion
         if ($user->tenant_id === null || (! $user->hasRole('admin') && ! $user->hasPermission($permission))) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin menjalankan promotion', 403);
         }
+    }
+
+    private function isValidDestination(?Student $student, Squad $fromSquad, Squad $toSquad, string $effectiveDate): bool
+    {
+        if ($student === null) {
+            return false;
+        }
+
+        $fromAge = $fromSquad->ageClass?->age;
+        $toAge = $toSquad->ageClass?->age;
+        $studentAge = $student->birth_date?->diffInYears($effectiveDate);
+
+        return $fromAge !== null
+            && $toSquad->is_active
+            && $toAge === $fromAge + 1
+            && $studentAge === $toAge;
     }
 }

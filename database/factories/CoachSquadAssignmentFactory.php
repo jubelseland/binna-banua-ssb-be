@@ -15,7 +15,7 @@ class CoachSquadAssignmentFactory extends Factory
 
     public function definition(): array
     {
-        return ['tenant_id' => Tenant::factory(), 'coach_profile_id' => CoachProfile::factory(), 'squad_id' => Squad::factory(), 'assignment_type' => 'assistant', 'starts_at' => now()->toDateString(), 'ends_at' => null, 'is_active' => true];
+        return ['tenant_id' => Tenant::factory(), 'coach_profile_id' => CoachProfile::factory(), 'squad_id' => Squad::factory(), 'assignment_type' => CoachSquadAssignment::TYPE_HEAD, 'starts_at' => now()->toDateString(), 'ends_at' => null, 'is_active' => true];
     }
 
     public function head(): static

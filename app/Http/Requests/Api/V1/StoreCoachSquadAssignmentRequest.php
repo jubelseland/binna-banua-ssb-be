@@ -20,7 +20,7 @@ class StoreCoachSquadAssignmentRequest extends FormRequest
         return [
             'squad_id' => ['required', 'uuid', Rule::exists('squads', 'id')->where('tenant_id', $this->user()?->tenant_id)],
             'coach_profile_id' => ['required', 'uuid', Rule::exists('coach_profiles', 'id')->where('tenant_id', $this->user()?->tenant_id)],
-            'assignment_type' => ['required', 'string', Rule::in([CoachSquadAssignment::TYPE_HEAD, CoachSquadAssignment::TYPE_ASSISTANT])],
+            'assignment_type' => ['required', 'string', Rule::in([CoachSquadAssignment::TYPE_HEAD])],
             'starts_at' => ['sometimes', 'date'],
             'ends_at' => ['sometimes', 'nullable', 'date', 'after_or_equal:starts_at'],
         ];
@@ -32,7 +32,7 @@ class StoreCoachSquadAssignmentRequest extends FormRequest
         return [
             'squad_id.exists' => 'Squad tidak ditemukan pada SSB ini.',
             'coach_profile_id.exists' => 'Profil pelatih tidak ditemukan pada SSB ini.',
-            'assignment_type.in' => 'Jenis penugasan hanya boleh head atau assistant.',
+            'assignment_type.in' => 'Setiap tim hanya dapat memiliki satu pelatih utama.',
             'ends_at.after_or_equal' => 'Tanggal selesai tidak boleh mendahului tanggal mulai.',
         ];
     }

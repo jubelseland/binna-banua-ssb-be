@@ -15,11 +15,14 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class ProgressionRulesRelationManager extends RelationManager
 {
     protected static string $relationship = 'progressionRulesFrom';
+
+    protected static ?string $title = 'Jalur Kenaikan';
 
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
@@ -42,12 +45,12 @@ class ProgressionRulesRelationManager extends RelationManager
 
         return $table
             ->columns([
-                TextColumn::make('toSquad.name')->label('Squad tujuan'),
+                TextColumn::make('toSquad.name')->label('Tim tujuan'),
                 IconColumn::make('is_active')->label('Aktif')->boolean(),
             ])
             ->headerActions([
                 Action::make('addRule')
-                    ->label('Tambah Rule')
+                    ->label('Tambah jalur kenaikan')
                     ->schema($this->formComponents())
                     ->visible(fn (): bool => static::canManage())
                     ->action(function (array $data) use ($fromSquad): void {
@@ -88,12 +91,18 @@ class ProgressionRulesRelationManager extends RelationManager
     {
         return [
             Select::make('to_squad_id')
-                ->label('Squad tujuan')
-                ->options(fn (): array => Squad::query()
-                    ->where('tenant_id', auth()->user()?->tenant_id)
-                    ->orderBy('name')
-                    ->pluck('name', 'id')
-                    ->all())
+                ->label('Tim tujuan')
+                ->options(function (): array {
+                    $fromSquad = $this->getOwnerRecord();
+                    $fromAge = $fromSquad instanceof Squad ? $fromSquad->ageClass?->age : null;
+
+                    return Squad::query()
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->when($fromAge !== null, fn (Builder $query): Builder => $query->whereHas('ageClass', fn (Builder $ageQuery): Builder => $ageQuery->where('age', $fromAge + 1)))
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->all();
+                })
                 ->searchable()
                 ->preload()
                 ->required(),

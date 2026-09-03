@@ -26,9 +26,9 @@ class NotificationResource extends TenantResource
 
     protected static string $viewPermission = 'notification.view';
 
-    protected static array $formFields = ['user_id' => ['type' => 'relation', 'model' => 'App\Models\User', 'display' => 'name'], 'type' => 'text', 'title_indonesian' => 'text', 'message_indonesian' => 'textarea', 'title_english' => 'text', 'message_english' => 'textarea', 'read_at' => 'datetime'];
+    protected static array $formFields = ['user_id' => ['type' => 'relation', 'model' => 'App\Models\User', 'display' => 'name'], 'type' => 'text', 'title_id' => 'text', 'message_id' => 'textarea', 'read_at' => 'datetime'];
 
-    protected static array $tableFields = ['user.name' => 'text', 'title_indonesian' => 'text', 'type' => 'badge', 'read_at' => 'datetime'];
+    protected static array $tableFields = ['user.name' => 'text', 'title_id' => 'text', 'type' => 'badge', 'read_at' => 'datetime'];
 
     protected static array $filters = [];
 

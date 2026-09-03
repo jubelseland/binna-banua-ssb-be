@@ -36,17 +36,15 @@ class MarketplaceProductResource extends TenantResource
     protected static ?string $updatePermission = 'marketplace.product.manage';
 
     protected static array $formFields = [
-        'marketplace_category_id' => ['type' => 'relation', 'model' => 'App\Models\MarketplaceCategory', 'display' => 'name_indonesian'],
-        'name_indonesian' => 'text',
-        'name_english' => 'text',
-        'description_indonesian' => 'textarea',
-        'description_english' => 'textarea',
+        'marketplace_category_id' => ['type' => 'relation', 'model' => 'App\Models\MarketplaceCategory', 'display' => 'name_id', 'display_accessor' => true],
+        'name_id' => 'text',
+        'description_id' => 'textarea',
         'image_path' => ['type' => 'image', 'label' => 'Gambar produk', 'directory' => 'marketplace-products'],
         'price' => 'number',
         'is_active' => 'boolean',
     ];
 
-    protected static array $tableFields = ['name_indonesian' => 'text', 'category.name_indonesian' => 'text', 'price' => 'text', 'stock_quantity' => 'text', 'is_active' => 'badge'];
+    protected static array $tableFields = ['name_id' => 'text', 'category.name_id' => 'text', 'price' => 'text', 'stock_quantity' => 'text', 'is_active' => 'badge'];
 
     protected static array $filters = [];
 

@@ -22,6 +22,8 @@ class CoachAssignmentsRelationManager extends RelationManager
 {
     protected static string $relationship = 'coachAssignments';
 
+    protected static ?string $title = 'Pelatih';
+
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
         $user = auth()->user();
@@ -43,17 +45,22 @@ class CoachAssignmentsRelationManager extends RelationManager
 
         return $table
             ->columns([
-                TextColumn::make('coachProfile.employee.full_name')->label('Coach')->searchable(),
-                TextColumn::make('assignment_type')->label('Tipe')->badge(),
+                TextColumn::make('coachProfile.employee.full_name')->label('Pelatih')->searchable(),
                 TextColumn::make('starts_at')->label('Mulai')->date(),
                 TextColumn::make('ends_at')->label('Selesai')->date(),
                 IconColumn::make('is_active')->label('Aktif')->boolean(),
             ])
             ->headerActions([
                 Action::make('assignCoach')
-                    ->label('Tambah Coach')
+                    ->label('Tambah Pelatih')
                     ->schema($this->formComponents())
-                    ->visible(fn (): bool => static::canAssign())
+                    ->visible(function (): bool {
+                        $squad = $this->getOwnerRecord();
+
+                        return static::canAssign()
+                            && $squad instanceof Squad
+                            && ! $squad->coachAssignments()->active()->exists();
+                    })
                     ->action(function (array $data) use ($squadId): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
@@ -61,10 +68,23 @@ class CoachAssignmentsRelationManager extends RelationManager
                         app(SquadMembershipService::class)->assignCoach($user, [
                             ...$data,
                             'squad_id' => $squadId,
+                            'assignment_type' => CoachSquadAssignment::TYPE_HEAD,
                         ]);
                     }),
             ])
             ->recordActions([
+                Action::make('replaceCoach')
+                    ->label('Ubah Pelatih')
+                    ->schema($this->formComponents())
+                    ->requiresConfirmation()
+                    ->fillForm(fn (CoachSquadAssignment $record): array => $record->only(['coach_profile_id', 'starts_at']))
+                    ->visible(fn (CoachSquadAssignment $record): bool => static::canAssign() && $record->is_active)
+                    ->action(function (CoachSquadAssignment $record, array $data): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User, 403);
+
+                        app(SquadMembershipService::class)->replaceCoach($user, $record, $data);
+                    }),
                 Action::make('endAssignment')
                     ->label('Akhiri')
                     ->color('danger')
@@ -84,7 +104,7 @@ class CoachAssignmentsRelationManager extends RelationManager
     {
         return [
             Select::make('coach_profile_id')
-                ->label('Coach')
+                ->label('Pelatih')
                 ->options(fn (): array => CoachProfile::query()
                     ->where('tenant_id', auth()->user()?->tenant_id)
                     ->with('employee')
@@ -94,10 +114,6 @@ class CoachAssignmentsRelationManager extends RelationManager
                 ->searchable()
                 ->preload()
                 ->required(),
-            Select::make('assignment_type')->label('Tipe')->options([
-                CoachSquadAssignment::TYPE_HEAD => 'Head Coach',
-                CoachSquadAssignment::TYPE_ASSISTANT => 'Assistant Coach',
-            ])->required(),
             DatePicker::make('starts_at')->label('Mulai')->default(now()->toDateString())->required(),
         ];
     }

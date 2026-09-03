@@ -28,9 +28,9 @@ class MarketplaceCategoryResource extends TenantResource
 
     protected static ?string $updatePermission = 'marketplace.category.manage';
 
-    protected static array $formFields = ['name_indonesian' => 'text', 'name_english' => 'text', 'sort_order' => 'number', 'is_active' => 'boolean'];
+    protected static array $formFields = ['name_id' => 'text', 'sort_order' => 'number', 'is_active' => 'boolean'];
 
-    protected static array $tableFields = ['name_indonesian' => 'text', 'name_english' => 'text', 'sort_order' => 'text', 'is_active' => 'badge'];
+    protected static array $tableFields = ['name_id' => 'text', 'sort_order' => 'text', 'is_active' => 'badge'];
 
     protected static array $filters = [];
 

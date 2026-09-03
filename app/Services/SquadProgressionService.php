@@ -23,6 +23,14 @@ final class SquadProgressionService
             throw new ApiException('RESOURCE_NOT_FOUND', 'Squad tujuan tidak ditemukan', 404);
         }
 
+        $fromSquad->loadMissing('ageClass');
+        $toSquad->loadMissing('ageClass');
+
+        if ($fromSquad->ageClass?->age === null
+            || $toSquad->ageClass?->age !== $fromSquad->ageClass->age + 1) {
+            throw new ApiException('PROGRESSION_DESTINATION_INVALID', 'Tim tujuan harus satu tingkat usia di atas Tim asal', 422);
+        }
+
         $duplicate = SquadProgressionRule::query()
             ->where('tenant_id', $user->tenant_id)
             ->where('from_squad_id', $fromSquad->getKey())

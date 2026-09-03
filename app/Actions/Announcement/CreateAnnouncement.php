@@ -34,10 +34,8 @@ final class CreateAnnouncement
             $announcement = Announcement::query()->create([
                 'tenant_id' => $user->tenant_id,
                 'created_by' => $user->id,
-                'title_indonesian' => $data['title_indonesian'],
-                'content_indonesian' => $data['content_indonesian'],
-                'title_english' => $data['title_english'],
-                'content_english' => $data['content_english'],
+                'title_id' => $data['title_id'],
+                'content_id' => $data['content_id'],
                 'attachment_path' => $attachmentPath,
                 'expires_at' => $data['expires_at'] ?? null,
                 'status' => 'draft',

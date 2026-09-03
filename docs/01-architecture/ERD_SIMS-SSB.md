@@ -1005,10 +1005,8 @@ Provider/channel/reference tidak diduplikasi di sini.
 | id | uuid | PK |
 | tenant_id | uuid | FK tenants, NOT NULL |
 | created_by | uuid | FK users, NOT NULL |
-| title_indonesian | varchar(255) | NOT NULL |
-| content_indonesian | text | NOT NULL |
-| title_english | varchar(255) | NOT NULL |
-| content_english | text | NOT NULL |
+| title | json | `{id, en}`, NOT NULL |
+| content | json | `{id, en}`, NOT NULL |
 | attachment_path | varchar(255) | NULL |
 | status | varchar(20) | `draft/published/archived`, NOT NULL |
 | published_at | timestamp | NULL |
@@ -1037,10 +1035,8 @@ Provider/channel/reference tidak diduplikasi di sini.
 | tenant_id | uuid | FK tenants, NOT NULL |
 | user_id | uuid | FK users, NOT NULL |
 | type | varchar(100) | NOT NULL |
-| title_indonesian | varchar(255) | NOT NULL |
-| message_indonesian | text | NOT NULL |
-| title_english | varchar(255) | NOT NULL |
-| message_english | text | NOT NULL |
+| title | json | `{id, en}`, NOT NULL |
+| message | json | `{id, en}`, NOT NULL |
 | data | jsonb | NULL |
 | source_type | varchar(100) | NULL |
 | source_id | uuid | NULL |
@@ -1073,8 +1069,7 @@ Tidak ada notification_reads table.
 |---|---|---|
 | id | uuid | PK |
 | tenant_id | uuid | FK tenants, NOT NULL |
-| name_indonesian | varchar(150) | NOT NULL |
-| name_english | varchar(150) | NOT NULL |
+| name | json | `{id, en}`, NOT NULL |
 | sort_order | integer | DEFAULT 0 |
 | is_active | boolean | DEFAULT true |
 | created_at | timestamp | NOT NULL |
@@ -1087,10 +1082,8 @@ Tidak ada notification_reads table.
 | id | uuid | PK |
 | tenant_id | uuid | FK tenants, NOT NULL |
 | marketplace_category_id | uuid | FK marketplace_categories, NOT NULL |
-| name_indonesian | varchar(200) | NOT NULL |
-| name_english | varchar(200) | NOT NULL |
-| description_indonesian | text | NULL |
-| description_english | text | NULL |
+| name | json | `{id, en}`, NOT NULL |
+| description | json | `{id, en}`, NULL |
 | image_path | varchar(255) | NULL |
 | price | decimal(14,2) | NOT NULL |
 | stock_quantity | integer | NOT NULL, DEFAULT 0, >= 0 |
@@ -1135,8 +1128,7 @@ Rules:
 | tenant_id | uuid | FK tenants, NOT NULL |
 | marketplace_order_id | uuid | FK marketplace_orders, NOT NULL |
 | marketplace_product_id | uuid | FK marketplace_products, NOT NULL |
-| product_name_indonesian_snapshot | varchar(200) | NOT NULL |
-| product_name_english_snapshot | varchar(200) | NOT NULL |
+| product_name_snapshot | json | `{id, en}`, NOT NULL |
 | unit_price_snapshot | decimal(14,2) | NOT NULL |
 | quantity | integer | NOT NULL, > 0 |
 | created_at | timestamp | NOT NULL |

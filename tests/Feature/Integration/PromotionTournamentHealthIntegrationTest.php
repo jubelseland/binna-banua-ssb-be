@@ -195,13 +195,19 @@ test('head coach and active training period invariants remain deterministic on r
 
     expect(fn (): mixed => $assignments->assignCoach($this->admin, [...$attributes, 'coach_profile_id' => $coachB->coachProfile->id]))->toThrow(ApiException::class);
 
-    $assistant = $assignments->assignCoach($this->admin, [
+    expect(fn (): mixed => $assignments->assignCoach($this->admin, [
         ...$attributes,
         'coach_profile_id' => $coachB->coachProfile->id,
         'assignment_type' => CoachSquadAssignment::TYPE_ASSISTANT,
+    ]))->toThrow(ApiException::class, 'sudah memiliki pelatih aktif');
+
+    $replacement = $assignments->replaceCoach($this->admin, $squad->coachAssignments()->firstOrFail(), [
+        'coach_profile_id' => $coachB->coachProfile->id,
+        'starts_at' => '2026-02-01',
     ]);
-    expect($assistant->assignment_type)->toBe(CoachSquadAssignment::TYPE_ASSISTANT)
-        ->and(CoachSquadAssignment::query()->where('squad_id', $squad->id)->where('is_active', true)->count())->toBe(2);
+    expect($replacement->coach_profile_id)->toBe($coachB->coachProfile->id)
+        ->and(CoachSquadAssignment::query()->where('squad_id', $squad->id)->where('is_active', true)->count())->toBe(1)
+        ->and(CoachSquadAssignment::query()->where('squad_id', $squad->id)->where('is_active', false)->count())->toBe(1);
 
     $savePeriod = app(SaveTrainingPeriod::class);
     $first = $savePeriod($this->admin, [

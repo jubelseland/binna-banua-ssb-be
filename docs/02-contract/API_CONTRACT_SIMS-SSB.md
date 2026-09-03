@@ -115,7 +115,7 @@ Domain file:
 
 ## 8. Bilingual Response
 
-Announcement, Notification, Marketplace Category, dan Marketplace Product menyimpan Indonesian + English.
+Announcement, Notification, Marketplace Category, dan Marketplace Product menyimpan terjemahan pada field JSON dengan format `{"id":"...","en":"..."}`. Dashboard hanya menerima input Bahasa Indonesia; nilai `en` dibuat otomatis oleh provider translasi yang dikonfigurasi.
 
 API boleh mengembalikan kedua bahasa sekaligus:
 

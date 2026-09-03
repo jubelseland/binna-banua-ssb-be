@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasTranslatedAttributes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -11,13 +12,46 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Notification extends Model
 {
     use HasFactory;
+    use HasTranslatedAttributes;
     use HasUuids;
 
     public $timestamps = false;
 
-    protected $fillable = ['tenant_id', 'user_id', 'type', 'title_indonesian', 'message_indonesian', 'title_english', 'message_english', 'data', 'source_type', 'source_id', 'read_at', 'created_at'];
+    protected $fillable = ['tenant_id', 'user_id', 'type', 'title', 'title_id', 'message', 'message_id', 'data', 'source_type', 'source_id', 'read_at', 'created_at'];
 
-    protected $casts = ['data' => 'array', 'read_at' => 'datetime', 'created_at' => 'datetime'];
+    protected $casts = ['title' => 'array', 'message' => 'array', 'data' => 'array', 'read_at' => 'datetime', 'created_at' => 'datetime'];
+
+    /** @param string|array{id?: string|null, en?: string|null}|null $value */
+    public function setTitleAttribute(string | array | null $value): void
+    {
+        $this->setTranslatedAttribute('title', $value);
+    }
+
+    /** @param string|array{id?: string|null, en?: string|null}|null $value */
+    public function setMessageAttribute(string | array | null $value): void
+    {
+        $this->setTranslatedAttribute('message', $value);
+    }
+
+    public function getTitleIdAttribute(): ?string
+    {
+        return $this->translated('title');
+    }
+
+    public function setTitleIdAttribute(?string $value): void
+    {
+        $this->setTranslatedAttribute('title', $value);
+    }
+
+    public function getMessageIdAttribute(): ?string
+    {
+        return $this->translated('message');
+    }
+
+    public function setMessageIdAttribute(?string $value): void
+    {
+        $this->setTranslatedAttribute('message', $value);
+    }
 
     public function scopeUnread(Builder $query): Builder
     {

@@ -14,6 +14,6 @@ class AnnouncementFactory extends Factory
 
     public function definition(): array
     {
-        return ['tenant_id' => Tenant::factory(), 'created_by' => User::factory(), 'title_indonesian' => 'Pengumuman Development', 'content_indonesian' => 'Konten pengumuman development.', 'title_english' => 'Development Announcement', 'content_english' => 'Development announcement content.', 'attachment_path' => null, 'status' => 'draft', 'published_at' => null, 'expires_at' => null];
+        return ['tenant_id' => Tenant::factory(), 'created_by' => User::factory(), 'title' => ['id' => 'Pengumuman Development', 'en' => 'Development Announcement'], 'content' => ['id' => 'Konten pengumuman development.', 'en' => 'Development announcement content.'], 'attachment_path' => null, 'status' => 'draft', 'published_at' => null, 'expires_at' => null];
     }
 }

@@ -12,6 +12,14 @@ class EloquentCoachSquadAssignmentRepository implements CoachSquadAssignmentRepo
         return CoachSquadAssignment::query()->create($attributes)->load(['squad', 'coachProfile.employee']);
     }
 
+    public function activeForSquad(string $squadId): ?CoachSquadAssignment
+    {
+        return CoachSquadAssignment::query()
+            ->where('squad_id', $squadId)
+            ->active()
+            ->first();
+    }
+
     public function activeHeadCoach(string $squadId): ?CoachSquadAssignment
     {
         return CoachSquadAssignment::query()
