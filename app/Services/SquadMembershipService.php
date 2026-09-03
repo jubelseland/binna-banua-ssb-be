@@ -107,6 +107,42 @@ class SquadMembershipService
         });
     }
 
+    /**
+     * Assign multiple students to one squad after validating their tenant and age.
+     *
+     * @param  array<int, string>  $studentIds
+     * @param  array<string, mixed>  $attributes
+     */
+    public function assignMany(User $user, Squad $squad, array $studentIds, array $attributes): int
+    {
+        $this->ensureManage($user, 'squad.student.assign');
+
+        $studentIds = array_values(array_unique(array_map(static fn (string | int $id): string => (string) $id, $studentIds)));
+        $students = Student::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereIn('id', $studentIds)
+            ->get();
+
+        if ($students->count() !== count($studentIds)) {
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Salah satu siswa tidak ditemukan', 404);
+        }
+
+        $squad->loadMissing('ageClass');
+        $squadAge = $squad->ageClass?->age;
+
+        if ($squadAge === null || $students->contains(fn (Student $student): bool => $student->birth_date?->age !== $squadAge)) {
+            throw new ApiException('SQUAD_AGE_MISMATCH', 'Tim tidak sesuai dengan usia salah satu siswa', 422);
+        }
+
+        return DB::transaction(function () use ($user, $squad, $students, $attributes): int {
+            foreach ($students as $student) {
+                $this->assign($user, $student, $squad, $attributes);
+            }
+
+            return $students->count();
+        });
+    }
+
     /** @param array<string, mixed> $attributes */
     public function update(User $user, string $id, array $attributes): StudentSquadMembership
     {
