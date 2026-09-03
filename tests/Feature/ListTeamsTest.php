@@ -4,6 +4,7 @@ use App\Exceptions\ApiException;
 use App\Exports\SquadStudentExport;
 use App\Exports\SquadStudentImportTemplateExport;
 use App\Exports\SquadStudentImportTemplateSheet;
+use App\Exports\SquadsStudentExport;
 use App\Imports\SquadStudentImport;
 use App\Models\AgeClass;
 use App\Models\Role;
@@ -34,8 +35,10 @@ beforeEach(function (): void {
 test('list tim page is available from the sidebar route', function (): void {
     $this->get('/app/list-teams')
         ->assertOk()
-        ->assertSee('List Tim')
+        ->assertSee('Manajemen Tim')
         ->assertSee('Import Siswa ke Tim')
+        ->assertSee('Export Tim')
+        ->assertDontSee('Export Siswa')
         ->assertDontSee('Assign Siswa');
 });
 
@@ -159,7 +162,7 @@ test('list tim imports matching students from the first excel sheet only', funct
         ->and($squad->memberships()->where('status', 'active')->count())->toBe(3);
 });
 
-test('list tim provides an import template and student export for each team', function (): void {
+test('manajemen tim provides import templates and all or selected team exports', function (): void {
     $ageClass = AgeClass::factory()->create([
         'tenant_id' => $this->tenant->id,
         'age' => 12,
@@ -174,11 +177,18 @@ test('list tim provides an import template and student export for each team', fu
     $this->get(route('teams.students.export', ['squad' => $squad]))
         ->assertOk()
         ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    $this->get(route('teams.students.export-all'))
+        ->assertOk()
+        ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    $this->get(route('teams.students.export-all', ['squads' => [$squad->id]]))
+        ->assertOk()
+        ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 
     $sheets = (new SquadStudentImportTemplateExport($squad))->sheets();
 
     expect($sheets)->toHaveCount(3)
         ->and($sheets[0]->headings())->toContain('nisn_siswa *', 'nama_lengkap_siswa *')
         ->and($sheets[1]->array())->toHaveCount(3)
-        ->and((new SquadStudentExport($this->admin, $squad))->headings())->toContain('Nama siswa', 'NISN');
+        ->and((new SquadStudentExport($this->admin, $squad))->headings())->toContain('Nama siswa', 'NISN')
+        ->and((new SquadsStudentExport($this->admin, collect([$squad])))->sheets())->toHaveCount(1);
 });

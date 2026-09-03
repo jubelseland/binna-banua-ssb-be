@@ -14,6 +14,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Support\RawJs;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use UnitEnum;
@@ -71,11 +72,17 @@ class ScholarshipResource extends TenantResource
             TextInput::make('discount_value')
                 ->label('Nilai diskon')
                 ->numeric()
+                ->prefix(fn (Get $get): ?string => $get('discount_type') === 'fixed' ? 'Rp' : null)
+                ->mask(fn (Get $get): ?RawJs => $get('discount_type') === 'fixed'
+                    ? RawJs::make('$money($input, \',\', \'.\', 0)')
+                    : null)
+                ->stripCharacters('.')
+                ->dehydrateStateUsing(fn (mixed $state): mixed => filled($state) ? str_replace('.', '', (string) $state) : null)
                 ->minValue(0)
                 ->maxValue(fn (Get $get): ?int => $get('discount_type') === 'percentage' ? 100 : null)
                 ->suffix(fn (Get $get): ?string => match ($get('discount_type')) {
                     'percentage' => '%',
-                    'fixed' => 'Rp',
+                    'fixed' => null,
                     default => null,
                 })
                 ->helperText(fn (Get $get): string => match ($get('discount_type')) {

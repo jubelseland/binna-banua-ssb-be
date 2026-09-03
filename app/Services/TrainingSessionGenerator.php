@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Events\TrainingScheduleChanged;
+use App\Models\CoachSquadAssignment;
 use App\Models\StudentSquadMembership;
 use App\Models\TenantSetting;
 use App\Models\TrainingScheduleTemplate;
@@ -95,7 +96,7 @@ class TrainingSessionGenerator
             'training_period_id' => $template->training_period_id,
             'squad_id' => $template->squad_id,
             'tournament_team_id' => $template->tournament_team_id,
-            'coach_profile_id' => $template->coach_profile_id,
+            'coach_profile_id' => $template->coach_profile_id ?: $this->coachForTemplate($template, $date),
             'session_date' => $date,
             'start_time' => $template->start_time,
             'end_time' => $template->end_time,
@@ -149,5 +150,22 @@ class TrainingSessionGenerator
         }
 
         return $dates;
+    }
+
+    private function coachForTemplate(TrainingScheduleTemplate $template, string $date): ?string
+    {
+        if ($template->squad_id === null) {
+            return null;
+        }
+
+        return CoachSquadAssignment::query()
+            ->where('squad_id', $template->squad_id)
+            ->active()
+            ->orderByDesc('assignment_type')
+            ->whereDate('starts_at', '<=', $date)
+            ->where(function ($query) use ($date): void {
+                $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', $date);
+            })
+            ->value('coach_profile_id');
     }
 }

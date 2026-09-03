@@ -15,6 +15,7 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Carbon;
 use UnitEnum;
@@ -41,15 +42,22 @@ class TrainingPeriodResource extends TenantResource
 
     protected static ?string $updatePermission = 'training_period.update';
 
-    protected static array $formFields = ['name' => 'text', 'start_date' => 'date', 'end_date' => 'date', 'reference_year' => 'number', 'is_active' => 'boolean'];
+    protected static array $formFields = ['name' => 'text', 'start_date' => 'date', 'end_date' => 'date', 'is_active' => 'boolean'];
 
-    protected static array $tableFields = ['name' => 'text', 'start_date' => 'date', 'end_date' => 'date', 'reference_year' => 'text', 'is_active' => 'badge'];
+    protected static array $tableFields = ['name' => 'text', 'start_date' => 'date', 'end_date' => 'date', 'is_active' => 'badge'];
 
     protected static array $filters = ['is_active' => ['true' => 'Aktif', 'false' => 'Tidak aktif']];
 
     public static function table(Table $table): Table
     {
-        return parent::table($table)->recordActions([
+        return parent::table($table)
+            ->columns([
+                TextColumn::make('name')->label('Nama periode')->searchable()->sortable(),
+                TextColumn::make('start_date')->label('Mulai')->date()->sortable(),
+                TextColumn::make('end_date')->label('Selesai')->date()->sortable(),
+                TextColumn::make('is_active')->label('Status')->badge(),
+            ])
+            ->recordActions([
             Action::make('editPeriod')
                 ->label('Edit')
                 ->schema(static::periodFormComponents())
@@ -114,7 +122,6 @@ class TrainingPeriodResource extends TenantResource
                 ->readOnly()
                 ->afterOrEqual('start_date')
                 ->helperText('Periode akademik berlangsung selama 4 bulan.'),
-            TextInput::make('reference_year')->label('Tahun acuan')->numeric()->integer()->required(),
             Toggle::make('is_active')->label('Aktif'),
         ];
     }

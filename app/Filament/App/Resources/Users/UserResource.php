@@ -201,6 +201,7 @@ class UserResource extends TenantResource
                     ->label('Hapus Pengguna')
                     ->icon(Heroicon::OutlinedTrash)
                     ->iconButton()
+                    ->tooltip('Hapus pengguna')
                     ->visible(fn (User $record): bool => static::canDelete($record)),
             ]);
     }

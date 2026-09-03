@@ -42,11 +42,11 @@ class EmployeeResource extends TenantResource
 
     protected static ?int $navigationSort = 1;
 
-    protected static ?string $navigationLabel = 'Pegawai dan Pelatih';
+    protected static ?string $navigationLabel = 'Pegawai & Pelatih';
 
-    protected static ?string $modelLabel = 'Pegawai dan Pelatih';
+    protected static ?string $modelLabel = 'Pegawai & Pelatih';
 
-    protected static ?string $pluralModelLabel = 'Pegawai dan Pelatih';
+    protected static ?string $pluralModelLabel = 'Pegawai & Pelatih';
 
     protected static string $viewPermission = 'employee.view';
 

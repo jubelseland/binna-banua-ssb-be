@@ -38,7 +38,7 @@ beforeEach(function (): void {
 });
 
 test('promotion preview and execute move a student exactly once and preserve one active membership', function (): void {
-    $period = TrainingPeriod::factory()->create(['tenant_id' => $this->tenant->id, 'reference_year' => 2026]);
+    $period = TrainingPeriod::factory()->create(['tenant_id' => $this->tenant->id]);
     $fromSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
     $toSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
     $student = Student::factory()->active()->create(['tenant_id' => $this->tenant->id]);
@@ -214,14 +214,12 @@ test('head coach and active training period invariants remain deterministic on r
         'name' => 'Period 2026',
         'start_date' => '2026-01-01',
         'end_date' => '2026-06-30',
-        'reference_year' => 2026,
         'is_active' => true,
     ]);
     $second = $savePeriod($this->admin, [
         'name' => 'Period 2027',
         'start_date' => '2027-01-01',
         'end_date' => '2027-06-30',
-        'reference_year' => 2027,
         'is_active' => true,
     ]);
 
@@ -232,7 +230,6 @@ test('head coach and active training period invariants remain deterministic on r
             'name' => 'Overlapping Period',
             'start_date' => '2027-03-01',
             'end_date' => '2027-08-31',
-            'reference_year' => 2027,
             'is_active' => false,
         ]))->toThrow(ApiException::class);
 });

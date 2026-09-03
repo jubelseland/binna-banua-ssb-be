@@ -3,17 +3,20 @@
 namespace App\Filament\App\Pages;
 
 use App\Filament\App\Resources\Squads\SquadResource;
+use App\Filament\App\Widgets\TeamSummaryStats;
 use App\Imports\GlobalSquadStudentImport;
 use App\Models\Squad;
 use App\Models\User;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Radio;
 use Filament\Notifications\Notification;
-use Filament\Pages\Page;
 use Filament\Schemas\Components\Actions as SchemaActions;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -29,7 +32,7 @@ use Maatwebsite\Excel\Validators\ValidationException;
 use Throwable;
 use UnitEnum;
 
-class ListTeams extends Page implements HasTable
+class ListTeams extends SsbListPage implements HasTable
 {
     use InteractsWithTable;
 
@@ -37,9 +40,9 @@ class ListTeams extends Page implements HasTable
 
     protected static string | UnitEnum | null $navigationGroup = 'Siswa';
 
-    protected static ?string $navigationLabel = 'Import Siswa ke Tim';
+    protected static ?string $navigationLabel = 'Manajemen Tim';
 
-    protected static ?string $title = 'Tim';
+    protected static ?string $title = 'Manajemen Tim';
 
     protected static ?int $navigationSort = 4;
 
@@ -50,10 +53,48 @@ class ListTeams extends Page implements HasTable
         return SquadResource::canViewAny();
     }
 
+    /** @return array<class-string> */
+    protected function getHeaderWidgets(): array
+    {
+        return [TeamSummaryStats::class];
+    }
+
     public function table(Table $table): Table
     {
         return $table
             ->headerActions([
+                Action::make('exportTeams')
+                    ->label('Export Tim')
+                    ->icon(Heroicon::OutlinedArrowDownTray)
+                    ->modalHeading('Export Data Tim')
+                    ->modalDescription('Pilih semua Tim atau hanya Tim tertentu dari data yang tersedia.')
+                    ->modalSubmitActionLabel('Export')
+                    ->schema([
+                        Radio::make('scope')
+                            ->label('Pilihan Tim')
+                            ->options([
+                                'all' => 'Semua Tim',
+                                'selected' => 'Pilih Tim tertentu',
+                            ])
+                            ->default('all')
+                            ->required(),
+                        CheckboxList::make('squads')
+                            ->label('Pilih Tim untuk export individu')
+                            ->options(fn (): array => SquadResource::getEloquentQuery()
+                                ->orderBy('name')
+                                ->pluck('name', 'id')
+                                ->all())
+                            ->columns(2)
+                            ->required(fn (Get $get): bool => $get('scope') === 'selected'),
+                    ])
+                    ->visible(fn (): bool => SquadResource::canViewAny())
+                    ->action(function (array $data): void {
+                        $parameters = ($data['scope'] ?? 'all') === 'selected'
+                            ? ['squads' => $data['squads'] ?? []]
+                            : [];
+
+                        redirect()->to(route('teams.students.export-all', $parameters));
+                    }),
                 Action::make('importStudentsGlobally')
                     ->label('Import Siswa ke Tim')
                     ->icon(Heroicon::OutlinedArrowUpTray)
@@ -141,12 +182,6 @@ class ListTeams extends Page implements HasTable
                     ->icon(Heroicon::OutlinedEye)
                     ->url(fn (Squad $record): string => SquadResource::getUrl('view', ['record' => $record]))
                     ->visible(fn (Squad $record): bool => SquadResource::canView($record)),
-                Action::make('exportStudents')
-                    ->label('Export Siswa')
-                    ->icon(Heroicon::OutlinedArrowDownTray)
-                    ->url(fn (Squad $record): string => route('teams.students.export', ['squad' => $record->getKey()]))
-                    ->openUrlInNewTab()
-                    ->visible(fn (): bool => SquadResource::canViewAny()),
             ]);
     }
 

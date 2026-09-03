@@ -14,9 +14,9 @@ class TrainingPeriod extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'name', 'start_date', 'end_date', 'reference_year', 'is_active'];
+    protected $fillable = ['tenant_id', 'name', 'start_date', 'end_date', 'is_active'];
 
-    protected $casts = ['reference_year' => 'integer', 'start_date' => 'date', 'end_date' => 'date', 'is_active' => 'boolean'];
+    protected $casts = ['start_date' => 'date', 'end_date' => 'date', 'is_active' => 'boolean'];
 
     public function tenant(): BelongsTo
     {

@@ -12,6 +12,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
@@ -53,32 +54,76 @@ class MarketplaceOrderResource extends TenantResource
 
     public static function table(Table $table): Table
     {
-        return parent::table($table)->recordActions([
-            Action::make('complete')
-                ->label('Selesaikan')
-                ->color('success')
-                ->requiresConfirmation()
-                ->schema([
-                    Select::make('payment_method')
-                        ->label('Metode pembayaran')
-                        ->options(['cash' => 'Tunai', 'transfer' => 'Transfer', 'qris' => 'QRIS'])
-                        ->required(),
-                    Textarea::make('sale_note')->label('Catatan penjualan')->rows(3),
-                ])
-                ->visible(fn (Model $record): bool => $record instanceof MarketplaceOrder
-                    && $record->status === 'pending'
-                    && ($user = auth()->user()) instanceof User
-                    && ($user->hasRole('admin') || $user->hasPermission('marketplace.order.complete')))
-                ->action(function (MarketplaceOrder $record, array $data): void {
-                    $user = auth()->user();
+        return parent::table($table)
+            ->columns([
+                TextColumn::make('order_number')
+                    ->label('Nomor pesanan')
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('buyer.name')
+                    ->label('Pembeli')
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('status')
+                    ->label('Status pesanan')
+                    ->formatStateUsing(fn (string $state): string => static::statusLabels()[$state] ?? $state)
+                    ->badge(),
+                TextColumn::make('payment_method')
+                    ->label('Metode pembayaran')
+                    ->formatStateUsing(fn (?string $state): string => static::paymentMethodLabels()[$state] ?? '-')
+                    ->badge(),
+                TextColumn::make('completed_at')
+                    ->label('Tanggal selesai')
+                    ->dateTime('d M Y, H:i')
+                    ->placeholder('-')
+                    ->sortable(),
+            ])
+            ->recordActions([
+                Action::make('complete')
+                    ->label('Selesaikan')
+                    ->color('success')
+                    ->requiresConfirmation()
+                    ->schema([
+                        Select::make('payment_method')
+                            ->label('Metode pembayaran')
+                            ->options(['cash' => 'Tunai', 'transfer' => 'Transfer', 'qris' => 'QRIS'])
+                            ->required(),
+                        Textarea::make('sale_note')->label('Catatan penjualan')->rows(3),
+                    ])
+                    ->visible(fn (Model $record): bool => $record instanceof MarketplaceOrder
+                        && $record->status === 'pending'
+                        && ($user = auth()->user()) instanceof User
+                        && ($user->hasRole('admin') || $user->hasPermission('marketplace.order.complete')))
+                    ->action(function (MarketplaceOrder $record, array $data): void {
+                        $user = auth()->user();
 
-                    if (! $user instanceof User) {
-                        abort(403);
-                    }
+                        if (! $user instanceof User) {
+                            abort(403);
+                        }
 
-                    app(CompleteMarketplaceOrder::class)($user, $record->getKey(), $data);
-                }),
-        ]);
+                        app(CompleteMarketplaceOrder::class)($user, $record->getKey(), $data);
+                    }),
+            ]);
+    }
+
+    /** @return array<string, string> */
+    public static function statusLabels(): array
+    {
+        return [
+            'pending' => 'Menunggu',
+            'completed' => 'Selesai',
+            'cancelled' => 'Dibatalkan',
+        ];
+    }
+
+    /** @return array<string, string> */
+    public static function paymentMethodLabels(): array
+    {
+        return [
+            'cash' => 'Tunai',
+            'transfer' => 'Transfer',
+            'qris' => 'QRIS',
+        ];
     }
 
     public static function getPages(): array

@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\SquadStudentExport;
-use App\Models\Squad;
+use App\Filament\App\Resources\Squads\SquadResource;
 use App\Models\User;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -17,8 +17,7 @@ final class SquadStudentExportController extends Controller
             && $user->tenant_id !== null
             && ($user->hasRole('admin') || $user->hasPermission('squad.view')), 403);
 
-        $record = Squad::query()
-            ->where('tenant_id', $user->tenant_id)
+        $record = SquadResource::getEloquentQuery()
             ->whereKey($squad)
             ->firstOrFail();
 

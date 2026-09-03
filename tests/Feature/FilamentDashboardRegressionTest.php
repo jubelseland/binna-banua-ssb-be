@@ -21,6 +21,11 @@ test('tenant dashboard keeps the protected visual shell and renders canonical da
     $response->assertOk()
         ->assertSee('Ringkasan operasional')
         ->assertSee('Ringkasan Operasional')
+        ->assertSee('Dashboard Utama')
+        ->assertSee('Siswa aktif')
+        ->assertSee('Shortcut cepat')
+        ->assertSee('Tren kehadiran')
+        ->assertSee('Ringkasan keuangan')
         ->assertSee('Agenda latihan hari ini');
 });
 

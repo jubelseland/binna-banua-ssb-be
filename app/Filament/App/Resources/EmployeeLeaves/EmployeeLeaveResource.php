@@ -19,6 +19,7 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -36,11 +37,11 @@ class EmployeeLeaveResource extends TenantResource
 
     protected static ?int $navigationSort = 3;
 
-    protected static ?string $navigationLabel = 'Izin Pegawai dan Pelatih';
+    protected static ?string $navigationLabel = 'Izin Pegawai & Pelatih';
 
-    protected static ?string $modelLabel = 'Izin Pegawai dan Pelatih';
+    protected static ?string $modelLabel = 'Izin Pegawai & Pelatih';
 
-    protected static ?string $pluralModelLabel = 'Izin Pegawai dan Pelatih';
+    protected static ?string $pluralModelLabel = 'Izin Pegawai & Pelatih';
 
     protected static string $viewPermission = 'employee_leave.view';
 
@@ -57,6 +58,12 @@ class EmployeeLeaveResource extends TenantResource
     public static function table(Table $table): Table
     {
         return parent::table($table)
+            ->columns([
+                TextColumn::make('employee.full_name')->label('Pegawai atau pelatih')->searchable()->sortable(),
+                TextColumn::make('start_date')->label('Mulai')->date()->sortable(),
+                TextColumn::make('end_date')->label('Selesai')->date()->sortable(),
+                TextColumn::make('status')->label('Status')->badge(),
+            ])
             ->filters([
                 SelectFilter::make('status')
                     ->label('Status')

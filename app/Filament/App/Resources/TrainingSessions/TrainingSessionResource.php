@@ -3,9 +3,7 @@
 namespace App\Filament\App\Resources\TrainingSessions;
 
 use App\Filament\App\Resources\TenantResource;
-use App\Models\CoachProfile;
 use App\Models\Squad;
-use App\Models\TournamentTeam;
 use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
@@ -20,7 +18,6 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
-use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -40,11 +37,11 @@ class TrainingSessionResource extends TenantResource
 
     protected static ?int $navigationSort = 4;
 
-    protected static ?string $navigationLabel = 'Training Session';
+    protected static ?string $navigationLabel = 'Sesi Latihan';
 
-    protected static ?string $modelLabel = 'Training Session';
+    protected static ?string $modelLabel = 'Sesi Latihan';
 
-    protected static ?string $pluralModelLabel = 'Training Session';
+    protected static ?string $pluralModelLabel = 'Sesi Latihan';
 
     protected static string $viewPermission = 'session.view';
 
@@ -64,9 +61,7 @@ class TrainingSessionResource extends TenantResource
         return $table
             ->columns([
                 TextColumn::make('session_date')->label('Tanggal')->date()->sortable(),
-                TextColumn::make('squad.name')->label('Squad')->searchable()->sortable(),
-                TextColumn::make('tournamentTeam.name')->label('Tournament Team')->searchable()->sortable(),
-                TextColumn::make('coachProfile.employee.full_name')->label('Pelatih')->searchable(),
+                TextColumn::make('squad.name')->label('Tim')->searchable()->sortable(),
                 TextColumn::make('start_time')->label('Mulai')->sortable(),
                 TextColumn::make('end_time')->label('Selesai')->sortable(),
                 TextColumn::make('status')->label('Status')->badge(),
@@ -81,7 +76,7 @@ class TrainingSessionResource extends TenantResource
             ])
             ->recordActions([
                 Action::make('editSnapshot')
-                    ->label('Edit Session')
+                    ->label('Edit Sesi')
                     ->schema(static::snapshotFormComponents())
                     ->fillForm(fn (TrainingSession $record): array => $record->only([
                         'session_date', 'start_time', 'end_time', 'training_period_id', 'location', 'training_focus', 'notes',
@@ -91,7 +86,7 @@ class TrainingSessionResource extends TenantResource
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
                         app(TrainingSessionService::class)->update($user, $record, $data);
-                        Notification::make()->success()->title('Session diperbarui')->send();
+                        Notification::make()->success()->title('Sesi diperbarui')->send();
                     }),
                 Action::make('reschedule')
                     ->label('Reschedule')
@@ -106,30 +101,7 @@ class TrainingSessionResource extends TenantResource
                         $user = auth()->user();
                         abort_unless($user instanceof User && static::canAction($record, 'session.reschedule'), 403);
                         app(TrainingSessionService::class)->reschedule($user, $record, $data);
-                        Notification::make()->success()->title('Session dijadwalkan ulang')->send();
-                    }),
-                Action::make('changeCoach')
-                    ->label('Ganti Pelatih')
-                    ->schema([
-                        Select::make('coach_profile_id')
-                            ->label('Pelatih')
-                            ->options(fn (): array => CoachProfile::query()
-                                ->where('tenant_id', auth()->user()?->tenant_id)
-                                ->with('employee')
-                                ->get()
-                                ->mapWithKeys(fn (CoachProfile $coach): array => [$coach->id => $coach->employee?->full_name ?? (string) $coach->id])
-                                ->all())
-                            ->searchable()
-                            ->preload()
-                            ->nullable(),
-                    ])
-                    ->fillForm(fn (TrainingSession $record): array => $record->only(['coach_profile_id']))
-                    ->visible(fn (TrainingSession $record): bool => static::canAction($record, 'session.change_coach'))
-                    ->action(function (TrainingSession $record, array $data): void {
-                        $user = auth()->user();
-                        abort_unless($user instanceof User && static::canAction($record, 'session.change_coach'), 403);
-                        app(TrainingSessionService::class)->changeCoach($user, $record, $data['coach_profile_id'] ?? null);
-                        Notification::make()->success()->title('Sesi pelatih diperbarui')->send();
+                        Notification::make()->success()->title('Sesi dijadwalkan ulang')->send();
                     }),
                 Action::make('openAttendance')
                     ->label('Buka Absensi')
@@ -180,7 +152,7 @@ class TrainingSessionResource extends TenantResource
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
                         app(TrainingSessionService::class)->complete($user, $record);
-                        Notification::make()->success()->title('Session diselesaikan')->send();
+                        Notification::make()->success()->title('Sesi diselesaikan')->send();
                     }),
                 Action::make('cancel')
                     ->label('Batalkan')
@@ -235,42 +207,17 @@ class TrainingSessionResource extends TenantResource
                     ->all())
                 ->searchable()
                 ->preload()
-                ->nullable(),
+                ->required(),
             Select::make('squad_id')
-                ->label('Squad')
+                ->label('Tim')
                 ->options(fn (): array => Squad::query()
                     ->where('tenant_id', auth()->user()?->tenant_id)
                     ->orderBy('name')
                     ->pluck('name', 'id')
                     ->all())
-                ->live()
-                ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $state !== null ? $set('tournament_team_id', null) : null)
                 ->searchable()
                 ->preload()
-                ->nullable(),
-            Select::make('tournament_team_id')
-                ->label('Tournament Team')
-                ->options(fn (): array => TournamentTeam::query()
-                    ->where('tenant_id', auth()->user()?->tenant_id)
-                    ->orderBy('name')
-                    ->pluck('name', 'id')
-                    ->all())
-                ->live()
-                ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $state !== null ? $set('squad_id', null) : null)
-                ->searchable()
-                ->preload()
-                ->nullable(),
-            Select::make('coach_profile_id')
-                ->label('Pelatih')
-                ->options(fn (): array => CoachProfile::query()
-                    ->where('tenant_id', auth()->user()?->tenant_id)
-                    ->with('employee')
-                    ->get()
-                    ->mapWithKeys(fn (CoachProfile $coach): array => [$coach->id => $coach->employee?->full_name ?? (string) $coach->id])
-                    ->all())
-                ->searchable()
-                ->preload()
-                ->nullable(),
+                ->required(),
             ...static::snapshotFormComponents(),
         ];
     }

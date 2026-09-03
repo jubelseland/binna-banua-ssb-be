@@ -15,7 +15,7 @@ class TournamentTeamResource extends TenantResource
 {
     protected static ?string $model = TournamentTeam::class;
 
-    protected static bool $isDiscovered = true;
+    protected static bool $isDiscovered = false;
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedUserGroup;
 

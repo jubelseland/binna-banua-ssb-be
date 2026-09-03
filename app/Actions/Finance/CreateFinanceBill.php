@@ -78,7 +78,6 @@ final class CreateFinanceBill
                 'tenant_id' => $user->tenant_id,
                 'student_id' => $student->id,
                 'bill_type_id' => $billType->id,
-                'period_key' => $data['period_key'] ?? null,
                 'title' => $data['title'],
                 'original_amount' => $amount,
                 'discount_amount' => min($discount, $amount),

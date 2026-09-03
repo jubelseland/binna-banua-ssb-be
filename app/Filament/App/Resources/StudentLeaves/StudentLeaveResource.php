@@ -12,6 +12,7 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -45,7 +46,15 @@ class StudentLeaveResource extends TenantResource
 
     public static function table(Table $table): Table
     {
-        return parent::table($table)->recordActions([
+        return parent::table($table)
+            ->columns([
+                TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
+                TextColumn::make('start_date')->label('Mulai')->date()->sortable(),
+                TextColumn::make('end_date')->label('Selesai')->date()->sortable(),
+                TextColumn::make('status')->label('Status')->badge(),
+                TextColumn::make('approval_source')->label('Sumber persetujuan')->badge(),
+            ])
+            ->recordActions([
             Action::make('coachApprove')
                 ->label('Approve Coach')
                 ->color('success')

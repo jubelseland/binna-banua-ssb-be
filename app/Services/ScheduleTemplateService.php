@@ -4,12 +4,15 @@ namespace App\Services;
 
 use App\Exceptions\ApiException;
 use App\Models\CoachProfile;
+use App\Models\CoachSquadAssignment;
 use App\Models\Squad;
 use App\Models\TournamentTeam;
+use App\Models\TrainingPeriod;
 use App\Models\TrainingScheduleTemplate;
 use App\Models\User;
 use App\Repositories\Contracts\TrainingScheduleTemplateRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class ScheduleTemplateService
@@ -52,6 +55,10 @@ class ScheduleTemplateService
             throw new ApiException('SCHEDULE_OWNER_INVALID', 'Schedule harus memiliki tepat satu Squad atau Tournament Team', 422);
         }
 
+        $attributes = $this->applyPeriodDates($user, $attributes);
+        if ($squad !== null && ! isset($attributes['coach_profile_id'])) {
+            $attributes['coach_profile_id'] = $this->activeCoach($squad, (string) ($attributes['starts_on'] ?? now()->toDateString()))?->getKey();
+        }
         $attributes['tenant_id'] = $user->tenant_id;
         $attributes['is_active'] = $attributes['is_active'] ?? true;
         $this->assertConflict($user, $attributes);
@@ -94,7 +101,14 @@ class ScheduleTemplateService
         if (isset($attributes['coach_profile_id']) && CoachProfile::query()->where('tenant_id', $user->tenant_id)->whereKey($attributes['coach_profile_id'])->doesntExist()) {
             throw new ApiException('RESOURCE_NOT_FOUND', 'Coach jadwal tidak ditemukan', 404);
         }
-        $this->assertConflict($user, array_merge($template->toArray(), $attributes), $template->id);
+        $candidate = $this->applyPeriodDates($user, array_merge($template->toArray(), $attributes));
+        if (($candidate['squad_id'] ?? null) !== null) {
+            $squad = Squad::query()->where('tenant_id', $user->tenant_id)->whereKey($candidate['squad_id'])->first();
+            $attributes['coach_profile_id'] = $this->activeCoach($squad, (string) ($candidate['starts_on'] ?? now()->toDateString()))?->getKey();
+            $attributes['starts_on'] = $candidate['starts_on'];
+            $attributes['ends_on'] = $candidate['ends_on'];
+        }
+        $this->assertConflict($user, $candidate, $template->id);
 
         return DB::transaction(function () use ($template, $attributes): TrainingScheduleTemplate {
             $updated = $this->templates->update($template, $attributes);
@@ -150,5 +164,41 @@ class ScheduleTemplateService
                 throw new ApiException('SCHEDULE_COACH_OVERLAP', 'Jadwal Coach overlap', 422);
             }
         }
+    }
+
+    /** @param array<string, mixed> $attributes */
+    private function applyPeriodDates(User $user, array $attributes): array
+    {
+        $periodId = $attributes['training_period_id'] ?? null;
+        $period = $periodId === null
+            ? null
+            : TrainingPeriod::query()->where('tenant_id', $user->tenant_id)->whereKey($periodId)->first();
+
+        if ($period !== null) {
+            $attributes['starts_on'] = $period->start_date->toDateString();
+            $attributes['ends_on'] = $period->end_date->toDateString();
+        }
+
+        return $attributes;
+    }
+
+    private function activeCoach(?Squad $squad, string $date): ?CoachProfile
+    {
+        if ($squad === null) {
+            return null;
+        }
+
+        $date = Carbon::parse($date)->toDateString();
+        $assignment = $squad->coachAssignments()
+            ->with('coachProfile')
+            ->active()
+            ->orderByDesc('assignment_type')
+            ->whereDate('starts_at', '<=', $date)
+            ->where(function ($query) use ($date): void {
+                $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', $date);
+            })
+            ->first();
+
+        return $assignment?->coachProfile;
     }
 }

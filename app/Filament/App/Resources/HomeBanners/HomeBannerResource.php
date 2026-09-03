@@ -5,7 +5,13 @@ namespace App\Filament\App\Resources\HomeBanners;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\HomeBanner;
 use BackedEnum;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
 use UnitEnum;
 
 class HomeBannerResource extends TenantResource
@@ -46,6 +52,51 @@ class HomeBannerResource extends TenantResource
     protected static array $tableFields = ['image_path' => 'text', 'sort_order' => 'text', 'is_active' => 'badge'];
 
     protected static array $filters = [];
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema->components(static::formComponents());
+    }
+
+    /** @return array<int, Component> */
+    public static function formComponents(): array
+    {
+        return [
+            static::makeFormComponent('image_path', [
+                'type' => 'image',
+                'label' => 'Gambar banner',
+                'directory' => 'home-banners',
+                'required' => true,
+            ]),
+            TextInput::make('sort_order')
+                ->label('Urutan tampil')
+                ->numeric()
+                ->integer()
+                ->minValue(0)
+                ->default(0)
+                ->helperText('Angka lebih kecil tampil lebih dahulu.'),
+            Toggle::make('is_active')
+                ->label('Status aktif')
+                ->default(true),
+        ];
+    }
+
+    public static function table(Table $table): Table
+    {
+        return parent::table($table)->columns([
+            TextColumn::make('image_path')
+                ->label('Gambar banner')
+                ->formatStateUsing(fn (?string $state): string => filled($state) ? basename($state) : '-'),
+            TextColumn::make('sort_order')
+                ->label('Urutan tampil')
+                ->numeric()
+                ->sortable(),
+            TextColumn::make('is_active')
+                ->label('Status')
+                ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                ->badge(),
+        ]);
+    }
 
     public static function getPages(): array
     {

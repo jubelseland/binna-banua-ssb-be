@@ -120,15 +120,18 @@ class StudentForm
                             ->label('Catatan pendaftaran')
                             ->rows(3)
                             ->columnSpanFull(),
-                    ]),
+                    ])
+                    ->columnSpanFull(),
                 ...($includeAccountSetup ? [
                     Section::make('Akun Pengguna')
                         ->description('Opsional. Akun dapat dibuat sekarang atau dihubungkan dengan akun siswa yang sudah tersedia.')
-                        ->schema(self::accountSetupFields()),
+                        ->schema(self::accountSetupFields())
+                        ->columnSpanFull(),
                 ] : [
                     Section::make('Akun')
                         ->description('Akun siswa yang terhubung dengan profil ini.')
-                        ->schema([self::accountField()]),
+                        ->schema([self::accountField()])
+                        ->columnSpanFull(),
                 ]),
             ]);
     }

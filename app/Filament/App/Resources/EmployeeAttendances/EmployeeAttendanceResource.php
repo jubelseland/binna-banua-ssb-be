@@ -29,11 +29,11 @@ class EmployeeAttendanceResource extends TenantResource
 
     protected static ?int $navigationSort = 2;
 
-    protected static ?string $navigationLabel = 'Absensi Pegawai dan Pelatih';
+    protected static ?string $navigationLabel = 'Absensi Pegawai & Pelatih';
 
-    protected static ?string $modelLabel = 'Absensi Pegawai dan Pelatih';
+    protected static ?string $modelLabel = 'Absensi Pegawai & Pelatih';
 
-    protected static ?string $pluralModelLabel = 'Absensi Pegawai dan Pelatih';
+    protected static ?string $pluralModelLabel = 'Absensi Pegawai & Pelatih';
 
     protected static string $viewPermission = 'employee_attendance.view';
 
