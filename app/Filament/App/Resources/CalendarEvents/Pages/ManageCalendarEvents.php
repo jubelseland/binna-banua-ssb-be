@@ -3,11 +3,9 @@
 namespace App\Filament\App\Resources\CalendarEvents\Pages;
 
 use App\Filament\App\Resources\CalendarEvents\CalendarEventResource;
+use App\Filament\App\Resources\CalendarEvents\Widgets\CalendarEventCalendarWidget;
 use App\Filament\App\Resources\Pages\ManageTenantRecords;
-use App\Models\User;
-use App\Services\CalendarEventService;
-use Filament\Actions\Action;
-use Filament\Notifications\Notification;
+use Filament\Schemas\Schema;
 
 class ManageCalendarEvents extends ManageTenantRecords
 {
@@ -15,17 +13,23 @@ class ManageCalendarEvents extends ManageTenantRecords
 
     protected function getHeaderActions(): array
     {
+        // Calendar-first: create via date click / drag-select on the widget.
+        return [];
+    }
+
+    /**
+     * @return array<class-string>
+     */
+    protected function getHeaderWidgets(): array
+    {
         return [
-            Action::make('createEvent')
-                ->label('Tambah Event')
-                ->schema(CalendarEventResource::calendarFormComponents())
-                ->visible(fn (): bool => CalendarEventResource::canCreate())
-                ->action(function (array $data): void {
-                    $user = auth()->user();
-                    abort_unless($user instanceof User, 403);
-                    app(CalendarEventService::class)->create($user, $data);
-                    Notification::make()->success()->title('Event kalender berhasil dibuat')->send();
-                }),
+            CalendarEventCalendarWidget::class,
         ];
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        // Hide the table list; the calendar widget is the primary surface.
+        return $schema->components([]);
     }
 }
