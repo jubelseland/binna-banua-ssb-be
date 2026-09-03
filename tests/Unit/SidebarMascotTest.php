@@ -62,7 +62,13 @@ test('sidebar account footer renders the dark card, profile, logout, and mascot 
         ->toContain('background: #fff')
         ->not->toContain('#061b15')
         ->not->toContain('#fee2e2')
-        ->not->toContain('rgb(14 165 233');
+        ->not->toContain('rgb(14 165 233')
+        ->toContain('ssb-dash-blob-drift-a')
+        ->toContain('ssb-root-wash')
+        ->toContain('.fi-panel-ssb .fi-layout::before')
+        ->toContain('background-color: #fcb400')
+        ->toContain('background-color: #d80018')
+        ->not->toContain('repeating-linear-gradient');
 
     expect(file_get_contents(base_path('app/Providers/Filament/AppPanelProvider.php')))
         ->toContain("500 => '#002454'")
