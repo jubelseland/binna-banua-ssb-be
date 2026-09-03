@@ -6,7 +6,7 @@
     ];
 @endphp
 
-<footer {{ $attributes->merge(['class' => 'overflow-hidden bg-pitch pt-24 pb-8']) }}>
+<footer data-landing-reveal {{ $attributes->merge(['class' => 'landing-reveal overflow-hidden bg-pitch pt-24 pb-8']) }}>
     <div class="mx-auto max-w-7xl px-6 lg:px-10">
         <div class="relative mb-20">
             <div

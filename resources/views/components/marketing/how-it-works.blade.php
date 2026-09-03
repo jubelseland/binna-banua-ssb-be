@@ -29,7 +29,8 @@
 
 <section
     id="cara-kerja"
-    class="relative scroll-mt-28 bg-white py-16 md:py-20"
+    class="landing-reveal relative scroll-mt-28 bg-white py-16 md:py-20"
+    data-landing-reveal
     x-data="howItWorks({{ count($steps) }})"
     @mouseenter="pause()"
     @mouseleave="resume()"

@@ -1,5 +1,4 @@
 import Alpine from 'alpinejs'
-import { mountSplashCursor } from './landing/splash-cursor'
 
 Alpine.data('howItWorks', (total = 3) => ({
     active: 0,
@@ -42,12 +41,3 @@ Alpine.data('howItWorks', (total = 3) => ({
 
 window.Alpine = Alpine
 Alpine.start()
-
-const splashCanvas = document.querySelector('[data-splash-cursor]')
-
-if (splashCanvas instanceof HTMLCanvasElement) {
-    mountSplashCursor(splashCanvas, {
-        COLOR: splashCanvas.dataset.color || '#EAF6FC',
-        DENSITY_DISSIPATION: 4.2,
-    })
-}

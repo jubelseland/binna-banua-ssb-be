@@ -1,0 +1,89 @@
+<?php
+
+use App\Models\User;
+use App\Support\SidebarMascot;
+use Filament\Facades\Filament;
+
+test('sidebar mascot lists the public maskot images', function (): void {
+    $files = SidebarMascot::files();
+
+    expect($files)->not->toBeEmpty()
+        ->and(collect($files)->map(fn (string $path): string => basename($path))->all())
+        ->toContain('1.png', '2.png', '3.png');
+});
+
+test('sidebar mascot picks a public url from the maskot folder', function (): void {
+    $url = SidebarMascot::randomUrl();
+    $files = collect(SidebarMascot::files())->map(fn (string $path): string => basename($path));
+
+    expect($url)->toBeString()
+        ->and($url)->toContain('/images/maskot/')
+        ->and($files)->toContain('1.png', '2.png', '3.png')
+        ->and($files->contains(basename((string) $url)))->toBeTrue();
+});
+
+test('sidebar account footer renders the dark card, profile, logout, and mascot overlay', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $html = view('filament.ssb.sidebar-account-footer', [
+        'user' => new User([
+            'name' => 'Dewi Atmaja',
+            'email' => 'dewi.admin@example.com',
+        ]),
+        'roleName' => 'Administrator',
+        'mascotUrl' => asset('images/maskot/2.png'),
+        'avatarUrl' => null,
+        'initials' => 'DA',
+    ])->render();
+
+    expect($html)
+        ->toContain('ssb-sidebar-user-card')
+        ->toContain('ssb-sidebar-user-card__surface')
+        ->toContain('ssb-sidebar-user-card__mascot')
+        ->toContain('/images/maskot/2.png')
+        ->toContain('Dewi Atmaja')
+        ->toContain('dewi.admin@example.com')
+        ->toContain('Administrator')
+        ->toContain('Keluar')
+        ->toContain('DA')
+        ->not->toContain('ssb-sidebar-user-card__avatar-image');
+
+    expect(file_get_contents(base_path('resources/css/filament/ssb/theme.css')))
+        ->toContain('ssb-sidebar-user-card__surface')
+        ->toContain('isolation: isolate')
+        ->toContain('ssb-sidebar-user-card__mascot')
+        ->toContain('#002454')
+        ->toContain('rgb(252 180 0')
+        ->toContain('#d80018')
+        ->toContain('.fi-sidebar-item.fi-active > .fi-sidebar-item-btn')
+        ->toContain('background-color: #002454')
+        ->toContain('.fi-sidebar-item.fi-active .fi-sidebar-item-grouped-border-part')
+        ->toContain('background: #fff')
+        ->not->toContain('#061b15')
+        ->not->toContain('#fee2e2')
+        ->not->toContain('rgb(14 165 233');
+
+    expect(file_get_contents(base_path('app/Providers/Filament/AppPanelProvider.php')))
+        ->toContain("500 => '#002454'")
+        ->not->toContain('Color::Sky');
+});
+
+test('sidebar account footer shows the stored avatar photo when a url is present', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $html = view('filament.ssb.sidebar-account-footer', [
+        'user' => new User([
+            'name' => 'Dewi Atmaja',
+            'email' => 'dewi.admin@example.com',
+        ]),
+        'roleName' => 'Administrator',
+        'mascotUrl' => asset('images/maskot/2.png'),
+        'avatarUrl' => 'https://cdn.example/avatars/dewi.webp',
+        'initials' => 'DA',
+    ])->render();
+
+    expect($html)
+        ->toContain('ssb-sidebar-user-card__avatar-image')
+        ->toContain('https://cdn.example/avatars/dewi.webp')
+        ->not->toContain('>DA</div>');
+});
