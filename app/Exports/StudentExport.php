@@ -1,0 +1,41 @@
+<?php
+
+namespace App\Exports;
+
+use App\Models\Student;
+use App\Models\User;
+use Illuminate\Support\Collection;
+use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithHeadings;
+
+final class StudentExport implements FromCollection, ShouldAutoSize, WithHeadings
+{
+    public function __construct(private readonly User $actor) {}
+
+    /** @return Collection<int, array<int, mixed>> */
+    public function collection(): Collection
+    {
+        return Student::query()
+            ->where('tenant_id', $this->actor->tenant_id)
+            ->with('user')
+            ->get()
+            ->map(fn (Student $student): array => [
+                $student->name,
+                $student->birth_date?->format('Y-m-d'),
+                $student->nik,
+                $student->nisn,
+                $student->gender,
+                $student->address,
+                $student->join_date?->format('Y-m-d'),
+                $student->registration_status,
+                $student->player_status,
+                $student->user?->email,
+            ]);
+    }
+
+    public function headings(): array
+    {
+        return ['Nama lengkap', 'Tanggal lahir', 'NIK', 'NISN', 'Jenis kelamin', 'Alamat', 'Tanggal bergabung', 'Status pendaftaran', 'Status pemain', 'Email akun'];
+    }
+}

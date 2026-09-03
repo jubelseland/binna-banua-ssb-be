@@ -206,7 +206,6 @@ Unique: `(role_id, permission_id)`.
 | user_id | uuid | FK users, UNIQUE, NULL |
 | employee_number | varchar(50) | NULL |
 | full_name | varchar(150) | NOT NULL |
-| employee_type | varchar(50) | NULL |
 | phone | varchar(30) | NULL |
 | address | text | NULL |
 | birth_date | date | NULL |
@@ -216,7 +215,7 @@ Unique: `(role_id, permission_id)`.
 | created_at | timestamp | NOT NULL |
 | updated_at | timestamp | NOT NULL |
 
-Custom Role user wajib memiliki Employee record.
+Tipe employee ditentukan dari role user pada `user_roles`: role `pelatih` untuk Coach dan role custom untuk staff. Custom Role user wajib memiliki Employee record.
 `employees.full_name` adalah personnel domain full name.
 
 ## 5.2 `coach_profiles`

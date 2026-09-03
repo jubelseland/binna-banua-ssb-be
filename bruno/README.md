@@ -15,14 +15,23 @@ termasuk collection ini.
 
 1. Pilih environment local.
 2. Isi login dan password. `activeActor` harus sesuai actor yang dimiliki akun
-   (student, coach, atau employee); default local memakai akun `finance` sebagai
-   `employee`.
+   (`student`, `coach`, atau `employee`). Default local memakai akun
+   `dev-coach@ssb.test` dengan actor `coach`. Akun student tersedia pada
+   `studentLogin` (email atau NISN); untuk employee custom, ganti `loginEmail` dengan nilai
+   `employeeLoginEmail`.
 3. Jalankan 00-auth/01-login; token disimpan ke environment variable `token`.
 4. Jalankan request sesuai actor. Request actor-specific mengirim header
    X-Active-Actor sesuai domainnya.
 5. Untuk Marketplace, isi `marketplaceActor` dengan `student` atau `coach` yang
    dimiliki akun sebelum menjalankan request Marketplace.
 6. Isi UUID resource pada environment sebelum menjalankan request detail/mutation.
+
+`active_actor` adalah actor context API, bukan kode role database. Nilainya tetap
+`student`, `coach`, atau `employee`. Role database `siswa` menghasilkan actor
+student, role `pelatih` + Coach Profile menghasilkan actor coach, sedangkan role
+custom pada Employee menghasilkan actor employee. User yang memiliki lebih dari
+satu context harus memilih `active_actor` saat login atau mengirim header
+`X-Active-Actor` pada request PWA.
 
 Semua URL menggunakan baseUrl + apiBasePath, default:
 http://ssb.test/api/v1.

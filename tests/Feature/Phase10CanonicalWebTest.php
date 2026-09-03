@@ -98,6 +98,18 @@ test('role management uses user-friendly labels and shows role user counts', fun
         ->assertDontSee('Is System');
 });
 
+test('role code is generated in lowercase with underscores from the role name', function (): void {
+    expect(RoleResource::codeFromName('Admin Finance'))->toBe('admin_finance')
+        ->and(RoleResource::codeFromName('Operator  Lapangan'))->toBe('operator_lapangan');
+});
+
+test('age and team codes are generated in lowercase with underscores', function (): void {
+    expect(AgeClassResource::codeFromName('Under 12'))->toBe('under_12')
+        ->and(SquadResource::codeFromName('Kecil Yaa'))->toBe('kecil_yaa')
+        ->and(SquadResource::getNavigationLabel())->toBe('Tim')
+        ->and(SquadResource::getModelLabel())->toBe('Tim');
+});
+
 test('user management uses clear labels and a single role action', function (): void {
     User::factory()->create(['tenant_id' => $this->tenant->id]);
 

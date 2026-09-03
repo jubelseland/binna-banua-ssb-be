@@ -30,6 +30,8 @@ class StudentAttendanceResource extends TenantResource
 {
     protected static ?string $model = StudentAttendanceEntry::class;
 
+    protected static ?string $slug = 'student-attendances';
+
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
     protected static string | UnitEnum | null $navigationGroup = 'Siswa';

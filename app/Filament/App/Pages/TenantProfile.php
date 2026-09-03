@@ -72,10 +72,6 @@ class TenantProfile extends EditTenantProfile
                                             ->required(),
                                     ])
                                     ->columns(1),
-                            ]),
-                        Tab::make('Kontak & Lokasi')
-                            ->icon(Heroicon::OutlinedMap)
-                            ->schema([
                                 Section::make('Informasi Kontak')
                                     ->description('Gunakan kontak aktif untuk kebutuhan komunikasi SSB.')
                                     ->icon(Heroicon::OutlinedPhone)
@@ -91,6 +87,10 @@ class TenantProfile extends EditTenantProfile
                                             ->nullable(),
                                     ])
                                     ->columns(2),
+                            ]),
+                        Tab::make('Pengaturan Absensi')
+                            ->icon(Heroicon::OutlinedClock)
+                            ->schema([
                                 Section::make('Lokasi Absensi')
                                     ->description('Kelola titik lokasi yang diperbolehkan untuk absensi staff, maksimal 5 titik.')
                                     ->icon(Heroicon::OutlinedMap)
@@ -112,20 +112,6 @@ class TenantProfile extends EditTenantProfile
                                             ->columnSpanFull(),
                                     ])
                                     ->columnSpanFull(),
-                            ]),
-                        Tab::make('Pengaturan Umum')
-                            ->icon(Heroicon::OutlinedCog6Tooth)
-                            ->schema([
-                                Section::make('Konfigurasi Umum')
-                                    ->description('Tentukan pengaturan dasar yang digunakan oleh panel SSB.')
-                                    ->icon(Heroicon::OutlinedCog6Tooth)
-                                    ->schema([
-                                        TextInput::make('timezone')->label('Timezone')->placeholder('Asia/Jakarta')->required(),
-                                    ]),
-                            ]),
-                        Tab::make('Pengaturan Absensi')
-                            ->icon(Heroicon::OutlinedClock)
-                            ->schema([
                                 Section::make('Konfigurasi Absensi')
                                     ->description('Pengaturan global check-in/check-out self attendance pegawai, guru, coach, dan non-guru.')
                                     ->icon(Heroicon::OutlinedClock)
@@ -154,6 +140,16 @@ class TenantProfile extends EditTenantProfile
                                         Toggle::make('attendance_require_selfie')->label('Wajib selfie'),
                                     ])
                                     ->columns(3),
+                            ]),
+                        Tab::make('Pengaturan Umum')
+                            ->icon(Heroicon::OutlinedCog6Tooth)
+                            ->schema([
+                                Section::make('Konfigurasi Umum')
+                                    ->description('Tentukan pengaturan dasar yang digunakan oleh panel SSB.')
+                                    ->icon(Heroicon::OutlinedCog6Tooth)
+                                    ->schema([
+                                        TextInput::make('timezone')->label('Timezone')->placeholder('Asia/Jakarta')->required(),
+                                    ]),
                             ]),
                     ]),
             ]);

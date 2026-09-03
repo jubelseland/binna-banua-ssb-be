@@ -22,7 +22,11 @@ class ManageRoles extends ManageTenantRecords
                     $user = auth()->user();
 
                     return $user instanceof User
-                        ? [...$data, 'tenant_id' => $user->tenant_id]
+                        ? [
+                            ...$data,
+                            'tenant_id' => $user->tenant_id,
+                            'code' => RoleResource::codeFromName($data['name'] ?? null),
+                        ]
                         : $data;
                 })
                 ->visible(fn (): bool => RoleResource::canCreate()),

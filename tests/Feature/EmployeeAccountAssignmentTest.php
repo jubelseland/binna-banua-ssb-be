@@ -35,18 +35,15 @@ test('employee assignment only accepts an account that is not used by employee o
     expect(fn (): Employee => $service->create($this->admin, [
         'user_id' => $employeeAccount->id,
         'full_name' => 'Duplicate Employee',
-        'employee_type' => 'staff',
     ]))->toThrow(ApiException::class, 'Akun sudah digunakan')
         ->and(fn (): Employee => $service->create($this->admin, [
             'user_id' => $studentAccount->id,
             'full_name' => 'Student Account Employee',
-            'employee_type' => 'staff',
         ]))->toThrow(ApiException::class, 'Akun sudah digunakan');
 
     $createdEmployee = $service->create($this->admin, [
         'user_id' => $availableAccount->id,
         'full_name' => 'Available Employee',
-        'employee_type' => 'coach',
     ]);
 
     expect($createdEmployee->user_id)->toBe($availableAccount->id)

@@ -6,11 +6,19 @@ use App\Filament\App\Resources\TenantResource;
 use App\Models\Squad;
 use App\Models\User;
 use BackedEnum;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 use UnitEnum;
 
 class SquadResource extends TenantResource
@@ -21,11 +29,11 @@ class SquadResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Siswa';
 
-    protected static ?string $navigationLabel = 'Squad';
+    protected static ?string $navigationLabel = 'Tim';
 
-    protected static ?string $modelLabel = 'Squad';
+    protected static ?string $modelLabel = 'Tim';
 
-    protected static ?string $pluralModelLabel = 'Squad';
+    protected static ?string $pluralModelLabel = 'Tim';
 
     protected static string $viewPermission = 'squad.view';
 
@@ -35,12 +43,49 @@ class SquadResource extends TenantResource
 
     protected static ?string $deletePermission = 'squad.delete';
 
-    protected static array $formFields = [
-        'age_class_id' => ['type' => 'relation', 'model' => 'App\Models\AgeClass', 'display' => 'name', 'label' => 'Usia'],
-        'name' => ['type' => 'text', 'label' => 'Nama'],
-        'code' => ['type' => 'text', 'label' => 'Kode'],
-        'is_active' => ['type' => 'boolean', 'label' => 'Status'],
-    ];
+    public static function form(Schema $schema): Schema
+    {
+        return $schema->components([
+            Section::make('Informasi Tim')
+                ->columnSpanFull()
+                ->schema([
+                    Select::make('age_class_id')
+                        ->label('Usia')
+                        ->relationship(
+                            'ageClass',
+                            'name',
+                            fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
+                        )
+                        ->searchable()
+                        ->preload()
+                        ->required(),
+                    Grid::make(['default' => 1, 'md' => 2])->schema([
+                        TextInput::make('code')
+                            ->label('Kode Tim')
+                            ->placeholder('Contoh: tim_utama')
+                            ->helperText('Kode otomatis dari nama, lowercase dan spasi diganti underscore. Kode tetap bisa diedit.')
+                            ->required()
+                            ->alphaDash()
+                            ->maxLength(50),
+                        TextInput::make('name')
+                            ->label('Nama Tim')
+                            ->placeholder('Contoh: Tim Utama')
+                            ->required()
+                            ->maxLength(100)
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $set('code', static::codeFromName($state))),
+                    ]),
+                    Toggle::make('is_active')
+                        ->label('Status aktif')
+                        ->default(true),
+                ]),
+        ]);
+    }
+
+    public static function codeFromName(?string $name): string
+    {
+        return Str::slug($name ?? '', '_');
+    }
 
     public static function table(Table $table): Table
     {

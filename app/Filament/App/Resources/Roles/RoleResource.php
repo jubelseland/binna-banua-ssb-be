@@ -15,12 +15,14 @@ use Filament\Forms\Components\ViewField;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use UnitEnum;
 
 class RoleResource extends TenantResource
@@ -59,17 +61,28 @@ class RoleResource extends TenantResource
                             ->placeholder('Contoh: Operator Keuangan')
                             ->required()
                             ->maxLength(150)
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(function (Set $set, ?string $state): void {
+                                $set('code', static::codeFromName($state));
+                            })
                             ->columnSpan(1),
                         TextInput::make('code')
-                            ->label('Kode Role')
-                            ->placeholder('Contoh: operator_keuangan')
+                            ->label('Role')
+                            ->placeholder('Terisi otomatis dari Nama Peran')
+                            ->helperText('Kode role dibuat otomatis dalam lowercase dengan spasi diganti underscore.')
                             ->required()
                             ->alphaDash()
                             ->maxLength(100)
+                            ->readOnly()
                             ->columnSpan(1),
                     ]),
                 ]),
         ]);
+    }
+
+    public static function codeFromName(?string $name): string
+    {
+        return Str::slug($name ?? '', '_');
     }
 
     public static function canEdit(Model $record): bool

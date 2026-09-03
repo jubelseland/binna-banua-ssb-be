@@ -20,6 +20,7 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use UnitEnum;
 
 class CoachResource extends TenantResource
@@ -109,7 +110,17 @@ class CoachResource extends TenantResource
                     'full_name',
                     fn (Builder $query, ?CoachProfile $record): Builder => $query
                         ->where('tenant_id', auth()->user()?->tenant_id)
-                        ->where('employee_type', 'coach')
+                        ->whereHas('user', function (Builder $userQuery): void {
+                            $userQuery->whereExists(function (QueryBuilder $roleQuery): void {
+                                $roleQuery
+                                    ->selectRaw('1')
+                                    ->from('user_roles')
+                                    ->join('roles', 'roles.id', '=', 'user_roles.role_id')
+                                    ->whereColumn('user_roles.user_id', 'users.id')
+                                    ->where('roles.tenant_id', auth()->user()?->tenant_id)
+                                    ->where('roles.code', 'pelatih');
+                            });
+                        })
                         ->where(function (Builder $query) use ($record): void {
                             $query->whereDoesntHave('coachProfile');
 
@@ -122,7 +133,7 @@ class CoachResource extends TenantResource
                 ->searchable()
                 ->preload()
                 ->required()
-                ->helperText('Hanya Employee dengan tipe Pelatih yang dapat dibuatkan profil Coach.'),
+                ->helperText('Hanya Employee dengan role Pelatih yang dapat dibuatkan profil Coach.'),
             TextInput::make('specialization')->label('Spesialisasi')->maxLength(150),
             TextInput::make('license_number')->label('Nomor lisensi')->maxLength(100),
             Textarea::make('coaching_notes')->label('Catatan coaching')->rows(3),

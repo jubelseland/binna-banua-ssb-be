@@ -22,7 +22,7 @@ class EmployeeResource extends JsonResource
             'user_id' => $this->user_id === null ? null : (string) $this->user_id,
             'employee_number' => $this->employee_number,
             'full_name' => $this->full_name,
-            'employee_type' => $this->employee_type,
+            'roles' => $this->whenLoaded('user', fn (): array => $this->user->roles->pluck('code')->values()->all()),
             'phone' => $this->phone,
             'address' => $this->address,
             'birth_date' => $this->birth_date?->format('Y-m-d'),

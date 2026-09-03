@@ -72,8 +72,8 @@ class CoachProfileService
             throw new ApiException('RESOURCE_NOT_FOUND', 'Personel tidak ditemukan', 404);
         }
 
-        if ($employee->employee_type !== 'coach') {
-            throw new ApiException('INVALID_EMPLOYEE_TYPE', 'Profil Coach hanya dapat dibuat untuk Employee bertipe Pelatih', 422);
+        if (! $this->isCoachEmployee($employee)) {
+            throw new ApiException('INVALID_EMPLOYEE_ROLE', 'Profil Coach hanya dapat dibuat untuk Employee dengan role Pelatih', 422);
         }
 
         if (CoachProfile::query()
@@ -102,8 +102,8 @@ class CoachProfileService
                 throw new ApiException('RESOURCE_NOT_FOUND', 'Personel tidak ditemukan', 404);
             }
 
-            if ($employee->employee_type !== 'coach') {
-                throw new ApiException('INVALID_EMPLOYEE_TYPE', 'Profil Coach hanya dapat dibuat untuk Employee bertipe Pelatih', 422);
+            if (! $this->isCoachEmployee($employee)) {
+                throw new ApiException('INVALID_EMPLOYEE_ROLE', 'Profil Coach hanya dapat dibuat untuk Employee dengan role Pelatih', 422);
             }
 
             if (CoachProfile::query()
@@ -143,5 +143,11 @@ class CoachProfileService
         if (! $allowed) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengakses profil pelatih', 403);
         }
+    }
+
+    private function isCoachEmployee(Employee $employee): bool
+    {
+        return $employee->user !== null
+            && $employee->user->hasRole('pelatih');
     }
 }
