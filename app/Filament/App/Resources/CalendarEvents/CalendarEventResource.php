@@ -12,9 +12,12 @@ use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -27,7 +30,7 @@ class CalendarEventResource extends TenantResource
 {
     protected static ?string $model = CalendarEvent::class;
 
-    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
+    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedCalendarDays;
 
     protected static string | UnitEnum | null $navigationGroup = 'Latihan';
 
@@ -56,15 +59,42 @@ class CalendarEventResource extends TenantResource
     public static function calendarFormComponents(): array
     {
         return [
-            Textarea::make('title')->label('Judul')->required()->rows(2),
-            Select::make('type')->label('Jenis')->options([
-                CalendarEvent::TYPE_HOLIDAY => 'Libur',
-                CalendarEvent::TYPE_EVENT => 'Kegiatan',
-            ])->required(),
-            DatePicker::make('start_date')->label('Mulai')->required(),
-            DatePicker::make('end_date')->label('Selesai')->required()->afterOrEqual('start_date'),
-            Toggle::make('affects_training')->label('Mempengaruhi latihan'),
-            Textarea::make('notes')->label('Catatan')->rows(3),
+            TextInput::make('title')
+                ->label('Judul')
+                ->required()
+                ->maxLength(150),
+            Select::make('type')
+                ->label('Jenis')
+                ->options([
+                    CalendarEvent::TYPE_HOLIDAY => 'Libur',
+                    CalendarEvent::TYPE_EVENT => 'Kegiatan',
+                ])
+                ->required()
+                ->live()
+                ->afterStateUpdated(function (Set $set, ?string $state): void {
+                    if ($state === CalendarEvent::TYPE_HOLIDAY) {
+                        $set('affects_training', true);
+                    }
+                }),
+            DatePicker::make('start_date')
+                ->label('Mulai')
+                ->required()
+                ->native(false)
+                ->helperText('Terisi otomatis dari klik/drag di kalender.'),
+            DatePicker::make('end_date')
+                ->label('Selesai')
+                ->required()
+                ->native(false)
+                ->afterOrEqual('start_date'),
+            Toggle::make('affects_training')
+                ->label('Mempengaruhi latihan')
+                ->helperText(fn (Get $get): string => $get('type') === CalendarEvent::TYPE_HOLIDAY
+                    ? 'Libur biasanya membatalkan sesi latihan di rentang tanggal ini.'
+                    : 'Aktifkan jika kegiatan ini membatalkan sesi latihan.')
+                ->default(true),
+            Textarea::make('notes')
+                ->label('Catatan')
+                ->rows(3),
         ];
     }
 
@@ -104,6 +134,13 @@ class CalendarEventResource extends TenantResource
     {
         return [
             'index' => Pages\ManageCalendarEvents::route('/'),
+        ];
+    }
+
+    public static function getWidgets(): array
+    {
+        return [
+            Widgets\CalendarEventCalendarWidget::class,
         ];
     }
 }

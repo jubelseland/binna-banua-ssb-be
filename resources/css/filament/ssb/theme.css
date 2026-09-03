@@ -1,9 +1,11 @@
 @import '../../../../vendor/filament/filament/resources/css/theme.css';
+@import '../../../../vendor/guava/calendar/resources/css/theme.css';
 @import '../login.css';
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../resources/views/filament/**/*';
 @source '../../../../resources/views/components/marketing/brand-marks.blade.php';
+@source '../../../../vendor/guava/calendar/resources/**/*';
 
 @layer components {
     .fi-panel-ssb.fi-body {
