@@ -5,7 +5,7 @@ namespace App\Support;
 final class SidebarMascot
 {
     /** @var list<string> */
-    private const EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'];
+    private const EXTENSIONS = ['webp'];
 
     /** @return list<string> */
     public static function files(): array
