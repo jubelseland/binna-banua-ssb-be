@@ -4,12 +4,12 @@ use App\Models\User;
 use App\Support\SidebarMascot;
 use Filament\Facades\Filament;
 
-test('sidebar mascot lists the public maskot images', function (): void {
+test('sidebar mascot lists the public WebP maskot images', function (): void {
     $files = SidebarMascot::files();
 
     expect($files)->not->toBeEmpty()
         ->and(collect($files)->map(fn (string $path): string => basename($path))->all())
-        ->toContain('1.png', '2.png', '3.png');
+        ->toContain('1.webp', '2.webp', '3.webp');
 });
 
 test('sidebar mascot picks a public url from the maskot folder', function (): void {
@@ -18,7 +18,8 @@ test('sidebar mascot picks a public url from the maskot folder', function (): vo
 
     expect($url)->toBeString()
         ->and($url)->toContain('/images/maskot/')
-        ->and($files)->toContain('1.png', '2.png', '3.png')
+        ->and($files)->toContain('1.webp', '2.webp', '3.webp')
+        ->and($url)->toEndWith('.webp')
         ->and($files->contains(basename((string) $url)))->toBeTrue();
 });
 
@@ -31,7 +32,7 @@ test('sidebar account footer renders the dark card, profile, logout, and mascot 
             'email' => 'dewi.admin@example.com',
         ]),
         'roleName' => 'Administrator',
-        'mascotUrl' => asset('images/maskot/2.png'),
+        'mascotUrl' => asset('images/maskot/2.webp'),
         'avatarUrl' => null,
         'initials' => 'DA',
     ])->render();
@@ -40,7 +41,7 @@ test('sidebar account footer renders the dark card, profile, logout, and mascot 
         ->toContain('ssb-sidebar-user-card')
         ->toContain('ssb-sidebar-user-card__surface')
         ->toContain('ssb-sidebar-user-card__mascot')
-        ->toContain('/images/maskot/2.png')
+        ->toContain('/images/maskot/2.webp')
         ->toContain('Dewi Atmaja')
         ->toContain('dewi.admin@example.com')
         ->toContain('Administrator')
@@ -77,7 +78,7 @@ test('sidebar account footer shows the stored avatar photo when a url is present
             'email' => 'dewi.admin@example.com',
         ]),
         'roleName' => 'Administrator',
-        'mascotUrl' => asset('images/maskot/2.png'),
+        'mascotUrl' => asset('images/maskot/2.webp'),
         'avatarUrl' => 'https://cdn.example/avatars/dewi.webp',
         'initials' => 'DA',
     ])->render();
