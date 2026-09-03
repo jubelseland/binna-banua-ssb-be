@@ -20,7 +20,6 @@ class TrainingPeriodResource extends JsonResource
             'name' => $this->name,
             'start_date' => $this->formatDate($this->start_date),
             'end_date' => $this->formatDate($this->end_date),
-            'reference_year' => $this->reference_year,
             'is_active' => $this->is_active,
         ];
     }

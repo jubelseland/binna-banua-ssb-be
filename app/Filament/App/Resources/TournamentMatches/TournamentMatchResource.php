@@ -13,6 +13,8 @@ use UnitEnum;
 
 class TournamentMatchResource extends TenantResource
 {
+    protected static bool $isDiscovered = false;
+
     protected static ?string $model = TournamentMatch::class;
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
@@ -38,6 +40,11 @@ class TournamentMatchResource extends TenantResource
     protected static array $tableFields = ['tournament.name' => 'text', 'tournamentTeam.name' => 'text', 'opponent' => 'text', 'match_date' => 'date', 'result' => 'badge'];
 
     protected static array $filters = [];
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
 
     public static function getEloquentQuery(): Builder
     {

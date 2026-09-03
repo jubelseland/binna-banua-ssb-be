@@ -5,7 +5,6 @@ namespace App\Filament\Pages;
 use App\Filament\App\Widgets\SsbOperationsSnapshot;
 use App\Models\User;
 use Filament\Pages\Dashboard as BaseDashboard;
-use Filament\Widgets\AccountWidget;
 
 class Dashboard extends BaseDashboard
 {
@@ -15,7 +14,7 @@ class Dashboard extends BaseDashboard
 
     protected static ?string $title = 'Dashboard';
 
-    protected ?string $heading = 'Ringkasan operasional';
+    protected ?string $heading = 'Dashboard';
 
     public static function canAccess(): bool
     {
@@ -28,7 +27,6 @@ class Dashboard extends BaseDashboard
     public function getWidgets(): array
     {
         return [
-            AccountWidget::class,
             SsbOperationsSnapshot::class,
         ];
     }

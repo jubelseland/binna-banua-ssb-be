@@ -17,7 +17,7 @@ class ManageTrainingSessions extends ManageTenantRecords
     {
         return [
             Action::make('createSession')
-                ->label('Tambah Session')
+                ->label('Tambah Sesi')
                 ->schema(TrainingSessionResource::createFormComponents())
                 ->visible(fn (): bool => TrainingSessionResource::canCreate())
                 ->action(function (array $data): void {
@@ -25,7 +25,7 @@ class ManageTrainingSessions extends ManageTenantRecords
                     abort_unless($user instanceof User, 403);
 
                     app(TrainingSessionService::class)->create($user, $data);
-                    Notification::make()->success()->title('Session dibuat')->send();
+                    Notification::make()->success()->title('Sesi dibuat')->send();
                 }),
         ];
     }

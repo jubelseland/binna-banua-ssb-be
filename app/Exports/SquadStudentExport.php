@@ -9,8 +9,9 @@ use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithTitle;
 
-final class SquadStudentExport implements FromCollection, ShouldAutoSize, WithHeadings
+final class SquadStudentExport implements FromCollection, ShouldAutoSize, WithHeadings, WithTitle
 {
     public function __construct(
         private readonly User $actor,
@@ -41,5 +42,12 @@ final class SquadStudentExport implements FromCollection, ShouldAutoSize, WithHe
     public function headings(): array
     {
         return ['Nama siswa', 'NISN', 'NIK', 'Tanggal lahir', 'Usia', 'Tanggal mulai', 'Catatan'];
+    }
+
+    public function title(): string
+    {
+        $title = str_replace(['\\', '/', '*', '?', ':', '[', ']'], '-', $this->squad->code ?: $this->squad->name);
+
+        return mb_substr(trim($title) ?: 'Tim', 0, 31);
     }
 }

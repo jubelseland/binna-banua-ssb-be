@@ -6,6 +6,8 @@ use App\Filament\App\Resources\TenantResource;
 use App\Models\Squad;
 use App\Models\User;
 use BackedEnum;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -99,6 +101,17 @@ class SquadResource extends TenantResource
                 ->label('Status')
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
                 ->badge(),
+        ])->recordActions([
+            EditAction::make()
+                ->icon(Heroicon::OutlinedPencil)
+                ->iconButton()
+                ->tooltip('Ubah Tim')
+                ->visible(fn (Model $record): bool => static::canEdit($record)),
+            DeleteAction::make()
+                ->icon(Heroicon::OutlinedTrash)
+                ->iconButton()
+                ->tooltip('Hapus Tim')
+                ->visible(fn (Model $record): bool => static::canDelete($record)),
         ]);
     }
 

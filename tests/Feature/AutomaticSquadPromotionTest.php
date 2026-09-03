@@ -46,7 +46,6 @@ test('automatic promotion transfers every active student in a team and is idempo
         'name' => 'Musim 2027',
         'start_date' => '2027-01-01',
         'end_date' => '2027-12-31',
-        'reference_year' => 2027,
     ]);
 
     $service = app(AutomaticSquadPromotionService::class);
@@ -74,7 +73,6 @@ test('automatic promotion transfers every active student in a team and is idempo
         'name' => 'Musim 2028',
         'start_date' => '2028-01-01',
         'end_date' => '2028-12-31',
-        'reference_year' => 2028,
         'is_active' => false,
     ]);
 
@@ -89,7 +87,7 @@ test('automatic promotion skips a team without a valid higher age destination', 
     $fromSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age12->id]);
     $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
     StudentSquadMembership::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $student->id, 'squad_id' => $fromSquad->id, 'status' => StudentSquadMembership::STATUS_ACTIVE]);
-    $period = TrainingPeriod::factory()->active()->create(['tenant_id' => $this->tenant->id, 'reference_year' => 2027, 'start_date' => '2027-01-01', 'end_date' => '2027-12-31']);
+    $period = TrainingPeriod::factory()->active()->create(['tenant_id' => $this->tenant->id, 'start_date' => '2027-01-01', 'end_date' => '2027-12-31']);
 
     $run = app(AutomaticSquadPromotionService::class)->runForPeriod($this->tenant, $period);
 

@@ -13,7 +13,7 @@ class FinanceBill extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'student_id', 'bill_type_id', 'period_key', 'title', 'original_amount', 'discount_amount', 'amount_due', 'issued_at', 'due_date', 'status', 'notes'];
+    protected $fillable = ['tenant_id', 'student_id', 'bill_type_id', 'title', 'original_amount', 'discount_amount', 'amount_due', 'issued_at', 'due_date', 'status', 'notes'];
 
     protected $casts = ['original_amount' => 'decimal:2', 'discount_amount' => 'decimal:2', 'amount_due' => 'decimal:2', 'issued_at' => 'datetime', 'due_date' => 'date'];
 

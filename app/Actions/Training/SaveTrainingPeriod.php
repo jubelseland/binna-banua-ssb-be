@@ -44,7 +44,6 @@ final class SaveTrainingPeriod
                 'name' => $data['name'] ?? $period?->name,
                 'start_date' => $start->toDateString(),
                 'end_date' => $end->toDateString(),
-                'reference_year' => $data['reference_year'] ?? $period?->reference_year,
                 'is_active' => (bool) ($data['is_active'] ?? $period?->is_active ?? false),
             ];
 

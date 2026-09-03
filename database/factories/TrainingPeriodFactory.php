@@ -15,7 +15,7 @@ class TrainingPeriodFactory extends Factory
     {
         $start = now()->startOfYear();
 
-        return ['tenant_id' => Tenant::factory(), 'name' => 'Training Period ' . fake()->year(), 'start_date' => $start->toDateString(), 'end_date' => $start->copy()->endOfYear()->toDateString(), 'reference_year' => $start->year, 'is_active' => false];
+        return ['tenant_id' => Tenant::factory(), 'name' => 'Periode Akademik ' . fake()->year(), 'start_date' => $start->toDateString(), 'end_date' => $start->copy()->addMonthsNoOverflow(4)->subDay()->toDateString(), 'is_active' => false];
     }
 
     public function active(): static

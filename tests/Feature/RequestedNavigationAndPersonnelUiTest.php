@@ -14,14 +14,22 @@ use App\Filament\App\Resources\MarketplaceOrders\MarketplaceOrderResource;
 use App\Filament\App\Resources\MarketplaceProducts\MarketplaceProductResource;
 use App\Filament\App\Resources\Notifications\NotificationResource;
 use App\Filament\App\Resources\AchievementTypes\AchievementTypeResource;
+use App\Filament\App\Resources\BillTypes\BillTypeResource;
+use App\Filament\App\Resources\FinanceBills\FinanceBillResource;
 use App\Filament\App\Pages\ListTeams;
 use App\Filament\App\Pages\TenantProfile;
+use App\Filament\App\Resources\PlayerReports\PlayerReportResource;
+use App\Filament\App\Resources\Schedules\ScheduleResource;
 use App\Filament\App\Resources\AgeClasses\AgeClassResource;
 use App\Filament\App\Resources\CalendarEvents\CalendarEventResource;
 use App\Filament\App\Resources\PromotionRuns\PromotionRunResource;
 use App\Filament\App\Resources\StudentFeeOverrides\StudentFeeOverrideResource;
 use App\Filament\App\Resources\TenantResource;
 use App\Filament\App\Resources\TrainingPeriods\TrainingPeriodResource;
+use App\Filament\App\Resources\TrainingSessions\TrainingSessionResource;
+use App\Filament\App\Resources\TournamentMatches\TournamentMatchResource;
+use App\Filament\App\Resources\TournamentTeams\TournamentTeamResource;
+use App\Filament\App\Resources\Tournaments\TournamentResource;
 use App\Models\Employee;
 use App\Models\EmployeeAttendanceEntry;
 use App\Models\EmployeeLeaveRequest;
@@ -44,7 +52,36 @@ test('personnel and academic resources use the requested labels', function (): v
         ->and(MarketplaceOrderResource::getNavigationLabel())->toBe('Riwayat Pesanan')
         ->and(HomeBannerResource::getNavigationLabel())->toBe('Banner Beranda')
         ->and(AchievementTypeResource::getNavigationLabel())->toBe('Jenis Prestasi')
-        ->and(NotificationResource::shouldRegisterNavigation())->toBeFalse();
+        ->and(NotificationResource::shouldRegisterNavigation())->toBeFalse()
+        ->and(TournamentResource::shouldRegisterNavigation())->toBeFalse()
+        ->and(TournamentMatchResource::shouldRegisterNavigation())->toBeFalse()
+        ->and(TournamentTeamResource::shouldRegisterNavigation())->toBeFalse()
+        ->and(TournamentResource::isDiscovered())->toBeFalse()
+        ->and(TournamentMatchResource::isDiscovered())->toBeFalse()
+        ->and(TournamentTeamResource::isDiscovered())->toBeFalse();
+});
+
+test('achievement, report, and billing forms expose only the required fields', function (): void {
+    $componentNames = static fn (array $components): array => array_map(
+        static fn (object $component): string => $component->getName(),
+        $components,
+    );
+
+    expect(array_intersect(['name', 'is_active'], $componentNames(AchievementTypeResource::formComponents())))->toHaveCount(2)
+        ->and(array_intersect(['average_score'], $componentNames(PlayerReportResource::formComponents())))->toBe([])
+        ->and(array_intersect(['period_key'], $componentNames(FinanceBillResource::createFormComponents())))->toBe([])
+        ->and(array_intersect(['name', 'code', 'default_amount', 'billing_cycle'], $componentNames(BillTypeResource::formComponents())))->toHaveCount(4);
+});
+
+test('marketplace and banner forms expose user-friendly fields', function (): void {
+    $componentNames = static fn (array $components): array => array_map(
+        static fn (object $component): string => $component->getName(),
+        $components,
+    );
+
+    expect(array_intersect(['name_id', 'sort_order', 'is_active'], $componentNames(MarketplaceCategoryResource::formComponents())))->toHaveCount(3)
+        ->and(array_intersect(['marketplace_category_id', 'name_id', 'description_id', 'image_path', 'price', 'stock_quantity', 'is_active'], $componentNames(MarketplaceProductResource::formComponents())))->toHaveCount(7)
+        ->and(array_intersect(['image_path', 'sort_order', 'is_active'], $componentNames(HomeBannerResource::formComponents())))->toHaveCount(3);
 });
 
 test('removed resources do not register sidebar navigation', function (): void {
@@ -128,9 +165,24 @@ test('academic periods always span four months', function (): void {
         'name' => 'Akademik 2026 A',
         'start_date' => '2026-01-01',
         'end_date' => '2026-12-31',
-        'reference_year' => 2026,
     ]);
 
     expect($period->start_date->toDateString())->toBe('2026-01-01')
-        ->and($period->end_date->toDateString())->toBe('2026-04-30');
+        ->and($period->end_date->toDateString())->toBe('2026-04-30')
+        ->and($period->getAttributes())->not->toHaveKey('reference_year');
+});
+
+test('schedule and session forms use team and academic period ownership', function (): void {
+    $componentNames = static fn (array $components): array => array_map(
+        static fn (object $component): string => $component->getName(),
+        $components,
+    );
+
+    $scheduleNames = $componentNames(ScheduleResource::scheduleFormComponents());
+    $sessionNames = $componentNames(TrainingSessionResource::createFormComponents());
+
+    expect(array_intersect(['training_period_id', 'squad_id', 'day_of_week'], $scheduleNames))->toHaveCount(3)
+        ->and(array_intersect(['tournament_team_id', 'coach_profile_id', 'starts_on', 'ends_on'], $scheduleNames))->toBe([])
+        ->and(array_intersect(['training_period_id', 'squad_id'], $sessionNames))->toHaveCount(2)
+        ->and(array_intersect(['tournament_team_id', 'coach_profile_id'], $sessionNames))->toBe([]);
 });

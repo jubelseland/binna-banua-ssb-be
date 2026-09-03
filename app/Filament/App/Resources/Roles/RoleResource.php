@@ -138,9 +138,15 @@ class RoleResource extends TenantResource
             ->recordActions([
                 EditAction::make()
                     ->label('Edit')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Edit peran')
                     ->visible(fn (Model $record): bool => static::canEdit($record)),
                 Action::make('assignPermissions')
                     ->label('Atur Akses Fitur')
+                    ->icon(Heroicon::OutlinedKey)
+                    ->iconButton()
+                    ->tooltip('Atur izin peran')
                     ->modalHeading('Atur Akses Fitur Dashboard')
                     ->modalDescription('Pilih akses yang dapat digunakan oleh pengguna dengan role ini.')
                     ->modalWidth('7xl')
@@ -172,6 +178,9 @@ class RoleResource extends TenantResource
                     }),
                 DeleteAction::make()
                     ->label('Hapus')
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip('Hapus peran')
                     ->visible(fn (Model $record): bool => static::canDelete($record)),
             ]);
     }

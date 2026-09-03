@@ -29,7 +29,7 @@ class ManageEmployees extends ManageTenantRecords
     {
         return [
             Action::make('createEmployee')
-                ->label('Tambah Pegawai')
+                ->label('Tambah Pegawai/Pelatih')
                 ->icon(Heroicon::OutlinedPlus)
                 ->url(EmployeeResource::getUrl('create'))
                 ->visible(fn (): bool => EmployeeResource::canCreate()),

@@ -28,7 +28,7 @@ final class PlayerReportService
             'tenant_id' => $user->tenant_id,
             'student_id' => $data['student_id'],
             'training_period_id' => $data['training_period_id'],
-            'average_score' => $data['average_score'],
+            'average_score' => $data['average_score'] ?? 0,
             'uploaded_by' => $user->id,
             ...$this->fileAttributes($file, $data),
         ]);
@@ -43,7 +43,6 @@ final class PlayerReportService
             throw new ApiException('RESOURCE_NOT_FOUND', 'Raport tidak ditemukan', 404);
         }
 
-        $report->fill(array_intersect_key($data, array_flip(['average_score'])));
         $file = $data['file'] ?? $data['file_path'] ?? null;
         $previousPath = $report->file_path;
         if ($file instanceof UploadedFile || is_string($file)) {
@@ -93,7 +92,7 @@ final class PlayerReportService
     private function ensurePeriod(User $user, string $id): void
     {
         if (! TrainingPeriod::query()->where('tenant_id', $user->tenant_id)->whereKey($id)->exists()) {
-            throw new ApiException('RESOURCE_NOT_FOUND', 'Periode latihan tidak ditemukan', 404);
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Periode akademik tidak ditemukan', 404);
         }
     }
 

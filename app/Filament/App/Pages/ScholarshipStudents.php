@@ -7,7 +7,6 @@ use App\Models\Scholarship;
 use App\Models\StudentScholarship;
 use App\Models\User;
 use BackedEnum;
-use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -18,7 +17,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
-class ScholarshipStudents extends Page implements HasTable
+class ScholarshipStudents extends SsbListPage implements HasTable
 {
     use InteractsWithTable;
 

@@ -17,6 +17,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use UnitEnum;
 
@@ -42,41 +43,50 @@ class FinanceBillResource extends TenantResource
 
     protected static ?string $updatePermission = 'finance_bill.update';
 
-    protected static array $formFields = ['student_id' => ['type' => 'relation', 'model' => 'Student', 'display' => 'name'], 'bill_type_id' => ['type' => 'relation', 'model' => 'BillType', 'display' => 'name'], 'period_key' => 'text', 'title' => 'text', 'original_amount' => 'number', 'discount_amount' => 'number', 'amount_due' => 'number', 'issued_at' => 'datetime', 'due_date' => 'date', 'status' => 'text', 'notes' => 'textarea'];
+    protected static array $formFields = ['student_id' => ['type' => 'relation', 'model' => 'Student', 'display' => 'name'], 'bill_type_id' => ['type' => 'relation', 'model' => 'BillType', 'display' => 'name'], 'title' => 'text', 'original_amount' => 'number', 'discount_amount' => 'number', 'amount_due' => 'number', 'issued_at' => 'datetime', 'due_date' => 'date', 'status' => 'text', 'notes' => 'textarea'];
 
-    protected static array $tableFields = ['student.name' => 'text', 'billType.name' => 'text', 'period_key' => 'text', 'amount_due' => 'text', 'due_date' => 'date', 'status' => 'badge'];
+    protected static array $tableFields = ['student.name' => 'text', 'billType.name' => 'text', 'amount_due' => 'text', 'due_date' => 'date', 'status' => 'badge'];
 
-    protected static array $filters = ['status' => ['draft' => 'Draft', 'issued' => 'Terbit', 'partially_paid' => 'Sebagian dibayar', 'paid' => 'Lunas', 'cancelled' => 'Dibatalkan']];
+    protected static array $filters = ['status' => ['draft' => 'Draf', 'issued' => 'Terbit', 'partially_paid' => 'Sebagian dibayar', 'paid' => 'Lunas', 'cancelled' => 'Dibatalkan']];
 
     public static function table(Table $table): Table
     {
-        return parent::table($table)->recordActions([
-            Action::make('editDetails')
-                ->label('Edit')
-                ->schema([
-                    TextInput::make('title')->label('Judul')->required()->maxLength(200),
-                    DatePicker::make('due_date')->label('Jatuh tempo')->nullable(),
-                    Textarea::make('notes')->label('Catatan')->rows(3),
-                ])
-                ->fillForm(fn (FinanceBill $record): array => $record->only(['title', 'due_date', 'notes']))
-                ->visible(fn (FinanceBill $record): bool => ! in_array($record->status, ['paid', 'cancelled'], true) && static::canEdit($record))
-                ->action(function (FinanceBill $record, array $data): void {
-                    abort_unless(static::canEdit($record), 403);
-                    $record->update($data);
-                }),
-            Action::make('cancel')
-                ->label('Batalkan')
-                ->color('danger')
-                ->requiresConfirmation()
-                ->visible(fn (FinanceBill $record): bool => ! in_array($record->status, ['paid', 'partially_paid', 'cancelled'], true) && static::canCancel())
-                ->action(function (FinanceBill $record): void {
-                    $user = auth()->user();
-                    abort_unless($user instanceof User, 403);
+        return parent::table($table)
+            ->columns([
+                TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
+                TextColumn::make('billType.name')->label('Jenis tagihan')->searchable()->sortable(),
+                TextColumn::make('title')->label('Judul tagihan')->searchable(),
+                TextColumn::make('amount_due')->label('Jumlah tagihan')->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.')),
+                TextColumn::make('due_date')->label('Jatuh tempo')->date(),
+                TextColumn::make('status')->label('Status')->badge(),
+            ])
+            ->recordActions([
+                Action::make('editDetails')
+                    ->label('Edit')
+                    ->schema([
+                        TextInput::make('title')->label('Judul')->required()->maxLength(200),
+                        DatePicker::make('due_date')->label('Jatuh tempo')->nullable(),
+                        Textarea::make('notes')->label('Catatan')->rows(3),
+                    ])
+                    ->fillForm(fn (FinanceBill $record): array => $record->only(['title', 'due_date', 'notes']))
+                    ->visible(fn (FinanceBill $record): bool => ! in_array($record->status, ['paid', 'cancelled'], true) && static::canEdit($record))
+                    ->action(function (FinanceBill $record, array $data): void {
+                        abort_unless(static::canEdit($record), 403);
+                        $record->update($data);
+                    }),
+                Action::make('cancel')
+                    ->label('Batalkan')
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->visible(fn (FinanceBill $record): bool => ! in_array($record->status, ['paid', 'partially_paid', 'cancelled'], true) && static::canCancel())
+                    ->action(function (FinanceBill $record): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User, 403);
 
-                    app(CancelFinanceBill::class)($user, $record);
-                    Notification::make()->success()->title('Tagihan dibatalkan')->send();
-                }),
-        ]);
+                        app(CancelFinanceBill::class)($user, $record);
+                        Notification::make()->success()->title('Tagihan dibatalkan')->send();
+                    }),
+            ]);
     }
 
     /** @return array<int, Component> */
@@ -103,7 +113,6 @@ class FinanceBillResource extends TenantResource
                 ->searchable()
                 ->preload()
                 ->required(),
-            TextInput::make('period_key')->label('Period key')->maxLength(30),
             TextInput::make('title')->label('Judul')->required()->maxLength(200),
             DatePicker::make('due_date')->label('Jatuh tempo')->nullable(),
             Textarea::make('notes')->label('Catatan')->rows(3),

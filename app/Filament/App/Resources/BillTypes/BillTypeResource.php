@@ -5,7 +5,15 @@ namespace App\Filament\App\Resources\BillTypes;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\BillType;
 use BackedEnum;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
 use UnitEnum;
 
 class BillTypeResource extends TenantResource
@@ -35,6 +43,79 @@ class BillTypeResource extends TenantResource
     protected static array $tableFields = ['code' => 'text', 'name' => 'text', 'default_amount' => 'text', 'billing_cycle' => 'badge', 'is_active' => 'badge'];
 
     protected static array $filters = [];
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema->components(static::formComponents());
+    }
+
+    /** @return array<int, Component> */
+    public static function formComponents(): array
+    {
+        return [
+            TextInput::make('name')
+                ->label('Nama jenis tagihan')
+                ->required()
+                ->maxLength(150),
+            TextInput::make('code')
+                ->label('Kode tagihan')
+                ->required()
+                ->maxLength(100),
+            TextInput::make('default_amount')
+                ->label('Nominal default')
+                ->prefix('Rp')
+                ->numeric()
+                ->minValue(0)
+                ->required(),
+            Select::make('billing_cycle')
+                ->label('Siklus tagihan')
+                ->options([
+                    'weekly' => 'Mingguan',
+                    'monthly' => 'Bulanan',
+                    'quarterly' => 'Per 3 bulan',
+                    'four_monthly' => 'Per 4 bulan',
+                    'yearly' => 'Tahunan',
+                ])
+                ->required(),
+            Textarea::make('description')
+                ->label('Deskripsi')
+                ->rows(3),
+            Toggle::make('is_active')
+                ->label('Status aktif')
+                ->default(true),
+        ];
+    }
+
+    public static function table(Table $table): Table
+    {
+        return parent::table($table)->columns([
+            TextColumn::make('code')->label('Kode')->searchable()->sortable(),
+            TextColumn::make('name')->label('Nama jenis tagihan')->searchable()->sortable(),
+            TextColumn::make('default_amount')
+                ->label('Nominal default')
+                ->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.')),
+            TextColumn::make('billing_cycle')
+                ->label('Siklus tagihan')
+                ->formatStateUsing(fn (string $state): string => static::billingCycleLabels()[$state] ?? $state)
+                ->badge(),
+            TextColumn::make('is_active')
+                ->label('Status')
+                ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                ->badge(),
+        ]);
+    }
+
+    /** @return array<string, string> */
+    public static function billingCycleLabels(): array
+    {
+        return [
+            'weekly' => 'Mingguan',
+            'monthly' => 'Bulanan',
+            'quarterly' => 'Per 3 bulan',
+            'four_monthly' => 'Per 4 bulan',
+            'yearly' => 'Tahunan',
+        ];
+    }
 
     public static function getPages(): array
     {

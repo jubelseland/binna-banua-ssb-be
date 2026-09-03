@@ -52,6 +52,11 @@ abstract class TenantResource extends Resource
     /** @var array<string, array<string, string>> */
     protected static array $filters = [];
 
+    public static function getBreadcrumb(): string
+    {
+        return 'Data ' . static::getTitleCasePluralModelLabel();
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components(array_map(

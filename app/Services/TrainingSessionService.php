@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\ApiException;
 use App\Models\CoachProfile;
+use App\Models\CoachSquadAssignment;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
@@ -25,6 +26,7 @@ final class TrainingSessionService
         $owner = $this->validatedOwner($user, $data);
         $this->validatedReferences($user, $data);
         $this->assertActualConflict($user, $data);
+        $coachProfileId = $data['coach_profile_id'] ?? $this->activeCoachForSquad($owner['squad_id'], (string) $data['session_date']);
 
         return TrainingSession::query()->create([
             'tenant_id' => $user->tenant_id,
@@ -32,7 +34,7 @@ final class TrainingSessionService
             'training_period_id' => $data['training_period_id'] ?? null,
             'squad_id' => $owner['squad_id'],
             'tournament_team_id' => $owner['tournament_team_id'],
-            'coach_profile_id' => $data['coach_profile_id'] ?? null,
+            'coach_profile_id' => $coachProfileId,
             'session_date' => $data['session_date'],
             'start_time' => $data['start_time'],
             'end_time' => $data['end_time'],
@@ -265,8 +267,19 @@ final class TrainingSessionService
     /** @param array<string, mixed> $data */
     private function validatedReferences(User $user, array $data): void
     {
-        if (array_key_exists('training_period_id', $data) && $data['training_period_id'] !== null && ! TrainingPeriod::query()->where('tenant_id', $user->tenant_id)->whereKey($data['training_period_id'])->exists()) {
-            throw new ApiException('RESOURCE_NOT_FOUND', 'Periode latihan session tidak ditemukan', 404);
+        if (array_key_exists('training_period_id', $data) && $data['training_period_id'] !== null) {
+            $period = TrainingPeriod::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->whereKey($data['training_period_id'])
+                ->first();
+
+            if ($period === null) {
+                throw new ApiException('RESOURCE_NOT_FOUND', 'Periode akademik sesi tidak ditemukan', 404);
+            }
+
+            if (isset($data['session_date']) && ! Carbon::parse((string) $data['session_date'])->betweenIncluded($period->start_date, $period->end_date)) {
+                throw new ApiException('SESSION_OUTSIDE_PERIOD', 'Tanggal sesi berada di luar periode akademik', 422);
+            }
         }
 
         if (array_key_exists('coach_profile_id', $data) && $data['coach_profile_id'] !== null && ! CoachProfile::query()->where('tenant_id', $user->tenant_id)->whereKey($data['coach_profile_id'])->exists()) {
@@ -377,5 +390,24 @@ final class TrainingSessionService
         if ($user->tenant_id === null) {
             throw new ApiException('FORBIDDEN_ROLE', 'Akun belum terhubung ke SSB', 403);
         }
+    }
+
+    private function activeCoachForSquad(?string $squadId, string $date): ?string
+    {
+        if ($squadId === null) {
+            return null;
+        }
+
+        $assignment = CoachSquadAssignment::query()
+            ->where('squad_id', $squadId)
+            ->orderByDesc('assignment_type')
+            ->active()
+            ->whereDate('starts_at', '<=', $date)
+            ->where(function (Builder $query) use ($date): void {
+                $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', $date);
+            })
+            ->first();
+
+        return $assignment?->coach_profile_id;
     }
 }

@@ -3,46 +3,153 @@
         <div class="ssb-operations-snapshot__header">
             <div class="ssb-operations-snapshot__heading">
                 <span class="ssb-operations-snapshot__heading-icon">
-                    <x-filament::icon
-                        :icon="\Filament\Support\Icons\Heroicon::OutlinedClipboardDocumentCheck"
-                        class="h-5 w-5"
-                    />
+                    <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedChartBarSquare" class="h-6 w-6" />
                 </span>
                 <div>
+                    <span class="ssb-operations-snapshot__eyebrow">Dashboard Utama</span>
                     <h2>Ringkasan Operasional</h2>
-                    <p>Agenda, aktivitas, dan hal penting yang perlu diperhatikan pengelola SSB.</p>
+                    <p>Ringkasan kondisi SSB untuk membantu pengelola mengambil keputusan lebih cepat.</p>
                 </div>
             </div>
 
-            <span class="ssb-operations-snapshot__demo-badge">
-                <span class="h-1.5 w-1.5 rounded-full bg-primary-500"></span>
-                Data
-            </span>
+            <div class="ssb-operations-snapshot__header-tools">
+                <span class="ssb-operations-snapshot__live-status"><i></i>Data aktif</span>
+                <div class="ssb-operations-snapshot__range-switcher" role="group" aria-label="Rentang dashboard">
+                    @foreach ($rangeOptions as $rangeKey => $rangeOption)
+                        <button type="button" wire:click="setRange('{{ $rangeKey }}')" wire:loading.attr="disabled"
+                            class="{{ $range === $rangeKey ? 'is-active' : '' }}">
+                            {{ $rangeOption }}
+                        </button>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+
+        <div class="ssb-operations-snapshot__context-line">
+            <span><x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedCalendarDays" class="h-4 w-4" /> Menampilkan data {{ $rangeLabel }}</span>
+            <span class="ssb-operations-snapshot__period-badge">{{ $periodLabel }}</span>
         </div>
 
         <div class="ssb-operations-snapshot__metrics">
             @foreach ($metrics as $metric)
                 @php
                     $metricColor = match ($metric['color']) {
+                        'primary' => 'text-primary-600 dark:text-primary-400',
                         'success' => 'text-success-600 dark:text-success-400',
                         'warning' => 'text-warning-600 dark:text-warning-400',
+                        'danger' => 'text-danger-600 dark:text-danger-400',
                         default => 'text-info-600 dark:text-info-400',
+                    };
+                    $metricIcon = match ($metric['label']) {
+                        'Siswa aktif' => \Filament\Support\Icons\Heroicon::OutlinedUserGroup,
+                        'Tim aktif' => \Filament\Support\Icons\Heroicon::OutlinedUserGroup,
+                        'Tingkat kehadiran' => \Filament\Support\Icons\Heroicon::OutlinedChartBar,
+                        'Sesi latihan' => \Filament\Support\Icons\Heroicon::OutlinedCalendarDays,
+                        'Tagihan belum lunas' => \Filament\Support\Icons\Heroicon::OutlinedReceiptPercent,
+                        default => \Filament\Support\Icons\Heroicon::OutlinedBanknotes,
                     };
                 @endphp
                 <div class="ssb-operations-snapshot__metric">
-                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ $metric['label'] }}</p>
-                    <p class="mt-1 text-2xl font-semibold text-gray-950 dark:text-white">{{ $metric['value'] }}</p>
-                    <p class="mt-1 text-xs {{ $metricColor }}">{{ $metric['description'] }}</p>
+                    <div class="ssb-operations-snapshot__metric-topline">
+                        <span class="ssb-operations-snapshot__metric-icon {{ $metricColor }}">
+                            <x-filament::icon :icon="$metricIcon" class="h-4 w-4" />
+                        </span>
+                        <span class="ssb-operations-snapshot__metric-label">{{ $metric['label'] }}</span>
+                    </div>
+                    <p class="ssb-operations-snapshot__metric-value">{{ $metric['value'] }}</p>
+                    <p class="ssb-operations-snapshot__metric-description {{ $metricColor }}">{{ $metric['description'] }}</p>
                 </div>
             @endforeach
+        </div>
+
+        <section class="ssb-operations-snapshot__shortcuts">
+            <div class="ssb-operations-snapshot__section-heading">
+                <div>
+                    <h3>Shortcut cepat</h3>
+                    <p>Akses modul yang paling sering dipakai.</p>
+                </div>
+            </div>
+            <div class="ssb-operations-snapshot__shortcut-grid">
+                @foreach ($shortcuts as $shortcut)
+                    <a href="{{ $shortcut['url'] }}" class="ssb-operations-snapshot__shortcut">
+                        <span class="ssb-operations-snapshot__shortcut-icon">
+                            <x-filament::icon :icon="$shortcut['icon']" class="h-4 w-4" />
+                        </span>
+                        <span class="ssb-operations-snapshot__shortcut-copy">
+                            <span>{{ $shortcut['label'] }}</span>
+                            <small>{{ $shortcut['description'] }}</small>
+                        </span>
+                        <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedArrowUpRight" class="ssb-operations-snapshot__shortcut-arrow h-4 w-4" />
+                    </a>
+                @endforeach
+            </div>
+        </section>
+
+        <div class="ssb-operations-snapshot__insight-grid">
+            <section class="ssb-operations-snapshot__panel">
+                <div class="ssb-operations-snapshot__panel-header">
+                    <div>
+                        <h3>Tren kehadiran</h3>
+                        <p>Hadir dan terlambat dihitung sebagai kehadiran.</p>
+                    </div>
+                    <span class="ssb-operations-snapshot__panel-value">{{ $attendance['rate'] }}</span>
+                </div>
+                <div class="ssb-operations-snapshot__attendance-summary">
+                    <span><i class="is-present"></i>Hadir <b>{{ $attendance['present'] }}</b></span>
+                    <span><i class="is-late"></i>Terlambat <b>{{ $attendance['late'] }}</b></span>
+                    <span><i class="is-absent"></i>Tidak hadir <b>{{ $attendance['absent'] }}</b></span>
+                </div>
+                @php
+                    $attendanceMax = max(1, max(array_column($attendance['trend'], 'total') ?: [0]));
+                @endphp
+                <div class="ssb-operations-snapshot__chart" aria-label="Grafik tren kehadiran">
+                    @forelse ($attendance['trend'] as $point)
+                        <div class="ssb-operations-snapshot__chart-column"
+                            title="{{ $point['label'] }}: {{ $point['rate'] }}">
+                            <div class="ssb-operations-snapshot__chart-bar"
+                                style="height: {{ max(4, round(($point['total'] / $attendanceMax) * 100)) }}%">
+                                <span class="is-present"
+                                    style="height: {{ round(($point['present'] / $attendanceMax) * 100, 2) }}%"></span>
+                                <span class="is-late"
+                                    style="height: {{ round(($point['late'] / $attendanceMax) * 100, 2) }}%"></span>
+                                <span class="is-absent"
+                                    style="height: {{ round(($point['absent'] / $attendanceMax) * 100, 2) }}%"></span>
+                            </div>
+                            <small>{{ $point['label'] }}</small>
+                        </div>
+                    @empty
+                        <p class="ssb-operations-snapshot__empty">Belum ada data kehadiran pada rentang ini.</p>
+                    @endforelse
+                </div>
+            </section>
+
+            <section class="ssb-operations-snapshot__panel">
+                <div class="ssb-operations-snapshot__panel-header">
+                    <div>
+                        <h3>Ringkasan keuangan</h3>
+                        <p>Posisi tagihan dan pembayaran terbaru.</p>
+                    </div>
+                    <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedBanknotes" class="h-5 w-5 text-gray-400" />
+                </div>
+                <div class="ssb-operations-snapshot__finance-list">
+                    <div><span>Tagihan belum
+                            lunas</span><strong>{{ $finance['outstanding'] }}</strong><small>{{ $finance['outstandingCount'] }}
+                            tagihan aktif</small></div>
+                    <div><span>Lewat jatuh tempo</span><strong>{{ $finance['overdueCount'] }}</strong><small>Perlu
+                            ditindaklanjuti</small></div>
+                    <div><span>Pembayaran
+                            {{ $rangeLabel }}</span><strong>{{ $finance['payments'] }}</strong><small>Nominal
+                            tercatat</small></div>
+                </div>
+            </section>
         </div>
 
         <div class="ssb-operations-snapshot__panels">
             <section class="ssb-operations-snapshot__panel">
                 <div class="ssb-operations-snapshot__panel-header">
                     <div>
-                        <h3>Agenda latihan hari ini</h3>
-                        <p>Jadwal yang tersimpan untuk hari ini</p>
+                        <h3>Agenda latihan hari ini dan 7 hari ke depan</h3>
+                        <p>Jadwal sesi latihan yang perlu dipersiapkan.</p>
                     </div>
                     <span class="ssb-operations-snapshot__date">{{ $scheduleDate }}</span>
                 </div>
@@ -50,23 +157,28 @@
                     <table class="ssb-operations-snapshot__table">
                         <thead>
                             <tr>
+                                <th>Hari</th>
                                 <th>Waktu</th>
-                                <th>Kelompok</th>
+                                <th>Tim</th>
                                 <th>Pelatih</th>
-                                <th>Lapangan</th>
+                                <th>Lokasi</th>
+                                <th>Status</th>
                             </tr>
                         </thead>
                         <tbody>
                             @forelse ($schedule as $item)
-                                    <tr>
-                                        <td class="ssb-operations-snapshot__table-time">{{ $item['time'] }}</td>
-                                        <td class="ssb-operations-snapshot__table-primary">{{ $item['group'] }}</td>
-                                        <td>{{ $item['coach'] }}</td>
-                                        <td>{{ $item['field'] }}</td>
-                                    </tr>
+                                <tr>
+                                    <td class="ssb-operations-snapshot__table-time">{{ $item['date'] }}</td>
+                                    <td>{{ $item['time'] }}</td>
+                                    <td class="ssb-operations-snapshot__table-primary">{{ $item['group'] }}</td>
+                                    <td>{{ $item['coach'] }}</td>
+                                    <td>{{ $item['field'] }}</td>
+                                    <td><span class="ssb-operations-snapshot__status">{{ $item['status'] }}</span></td>
+                                </tr>
                             @empty
                                 <tr>
-                                    <td colspan="4" class="text-center text-sm text-gray-500 dark:text-gray-400">Belum ada jadwal latihan hari ini.</td>
+                                    <td colspan="6" class="text-center text-sm text-gray-500 dark:text-gray-400">
+                                        Belum ada jadwal latihan dalam 7 hari ke depan.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -77,34 +189,72 @@
             <section class="ssb-operations-snapshot__panel">
                 <div class="ssb-operations-snapshot__panel-header">
                     <div>
-                        <h3>Aktivitas terbaru</h3>
-                        <p>Perubahan terbaru dari modul SSB</p>
+                        <h3>Perlu diperhatikan</h3>
+                        <p>Antrean kerja yang membutuhkan tindak lanjut.</p>
                     </div>
-                    <span class="ssb-operations-snapshot__activity-count">{{ count($activities) }}</span>
+                    @php
+                        $attentionCount = count(
+                            array_filter($attention, static fn(array $item): bool => $item['count'] !== '0'),
+                        );
+                    @endphp
+                    <span class="ssb-operations-snapshot__activity-count">{{ $attentionCount }}</span>
                 </div>
-                <div class="ssb-operations-snapshot__activity-list">
-                    @forelse ($activities as $activity)
+                <div class="ssb-operations-snapshot__attention-list">
+                    @forelse ($attention as $item)
                         @php
-                            $dotColor = match ($activity['color']) {
-                                'success' => 'bg-success-500',
-                                'info' => 'bg-info-500',
-                                'primary' => 'bg-primary-500',
-                                default => 'bg-warning-500',
+                            $attentionColor = match ($item['color']) {
+                                'danger' => 'is-danger',
+                                'warning' => 'is-warning',
+                                default => 'is-ok',
                             };
                         @endphp
-                            <div class="ssb-operations-snapshot__activity">
-                                <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full {{ $dotColor }}"></span>
-                                <div class="ssb-operations-snapshot__activity-copy">
-                                    <p class="text-sm font-medium text-gray-950 dark:text-white">{{ $activity['title'] }}</p>
-                                    <p class="mt-0.5 truncate text-xs text-gray-500 dark:text-gray-400">{{ $activity['detail'] }}</p>
-                                </div>
-                                <span class="ssb-operations-snapshot__activity-time">{{ $activity['time'] }}</span>
-                            </div>
+                        <a href="{{ $attentionUrls[$item['type']] ?? '#' }}"
+                            class="ssb-operations-snapshot__attention-item">
+                            <span class="ssb-operations-snapshot__attention-dot {{ $attentionColor }}"></span>
+                            <span class="ssb-operations-snapshot__attention-copy">
+                                <span>{{ $item['label'] }}</span>
+                                <small>{{ $item['description'] }}</small>
+                            </span>
+                            <strong>{{ $item['count'] }}</strong>
+                        </a>
                     @empty
-                        <p class="text-sm text-gray-500 dark:text-gray-400">Belum ada aktivitas terbaru.</p>
+                        <p class="ssb-operations-snapshot__empty">Tidak ada antrean yang perlu diproses.</p>
                     @endforelse
                 </div>
             </section>
         </div>
+
+        <section class="ssb-operations-snapshot__panel">
+            <div class="ssb-operations-snapshot__panel-header">
+                <div>
+                    <h3>Aktivitas terbaru</h3>
+                    <p>Perubahan terbaru dari modul SSB.</p>
+                </div>
+                <span class="ssb-operations-snapshot__activity-count">{{ count($activities) }}</span>
+            </div>
+            <div class="ssb-operations-snapshot__activity-list">
+                @forelse ($activities as $activity)
+                    @php
+                        $dotColor = match ($activity['color']) {
+                            'success' => 'bg-success-500',
+                            'info' => 'bg-info-500',
+                            'primary' => 'bg-primary-500',
+                            default => 'bg-warning-500',
+                        };
+                    @endphp
+                    <div class="ssb-operations-snapshot__activity">
+                        <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full {{ $dotColor }}"></span>
+                        <div class="ssb-operations-snapshot__activity-copy">
+                            <p class="text-sm font-medium text-gray-950 dark:text-white">{{ $activity['title'] }}</p>
+                            <p class="mt-0.5 truncate text-xs text-gray-500 dark:text-gray-400">
+                                {{ $activity['detail'] }}</p>
+                        </div>
+                        <span class="ssb-operations-snapshot__activity-time">{{ $activity['time'] }}</span>
+                    </div>
+                @empty
+                    <p class="ssb-operations-snapshot__empty">Belum ada aktivitas terbaru.</p>
+                @endforelse
+            </div>
+        </section>
     </div>
 </x-filament-widgets::widget>

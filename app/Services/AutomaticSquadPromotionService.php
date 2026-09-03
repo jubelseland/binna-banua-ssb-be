@@ -116,8 +116,8 @@ final class AutomaticSquadPromotionService
             return PromotionRun::query()->create([
                 'tenant_id' => $tenant->getKey(),
                 'training_period_id' => $period->getKey(),
-                'from_reference_year' => $period->reference_year - 1,
-                'to_reference_year' => $period->reference_year,
+                'from_reference_year' => $effectiveDate->year - 1,
+                'to_reference_year' => $effectiveDate->year,
                 'effective_date' => $effectiveDate->toDateString(),
                 'idempotency_key' => $idempotencyKey,
                 'executed_by' => $actor->getKey(),

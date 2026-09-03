@@ -20,6 +20,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Route;
 use InvalidArgumentException;
@@ -40,6 +41,24 @@ class TenantProfile extends EditTenantProfile
     public static function getLabel(): string
     {
         return 'Profil SSB & Pengaturan';
+    }
+
+    public function getBreadcrumbs(): array
+    {
+        return [
+            'Data Master',
+            static::getLabel(),
+        ];
+    }
+
+    public function getBreadcrumb(): ?string
+    {
+        return static::getLabel();
+    }
+
+    public function getTitle(): string | Htmlable
+    {
+        return static::getLabel();
     }
 
     public static function canAccess(): bool
@@ -113,7 +132,7 @@ class TenantProfile extends EditTenantProfile
                                     ])
                                     ->columnSpanFull(),
                                 Section::make('Konfigurasi Absensi')
-                                    ->description('Pengaturan global check-in/check-out self attendance pegawai, guru, coach, dan non-guru.')
+                                    ->description('Pengaturan global check-in/check-out self attendance pegawai dan pelatih.')
                                     ->icon(Heroicon::OutlinedClock)
                                     ->schema([
                                         TimePicker::make('work_start_time')

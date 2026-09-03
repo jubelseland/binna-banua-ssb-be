@@ -13,7 +13,6 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
@@ -61,7 +60,6 @@ class PlayerReportResource extends TenantResource
         return [
             Select::make('student_id')->label('Siswa')->options(fn (): array => Student::query()->where('tenant_id', auth()->user()?->tenant_id)->orderBy('name')->pluck('name', 'id')->all())->searchable()->preload()->required(),
             Select::make('training_period_id')->label('Periode akademik')->options(fn (): array => TrainingPeriod::query()->where('tenant_id', auth()->user()?->tenant_id)->orderByDesc('start_date')->pluck('name', 'id')->all())->searchable()->preload()->required(),
-            TextInput::make('average_score')->label('Nilai rata-rata')->numeric()->required(),
             FileUpload::make('file_path')
                 ->label('File raport')
                 ->disk('s3')
@@ -81,8 +79,7 @@ class PlayerReportResource extends TenantResource
             ->columns([
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('trainingPeriod.name')->label('Periode')->searchable()->sortable(),
-                TextColumn::make('average_score')->label('Nilai rata-rata'),
-                TextColumn::make('original_name')->label('File'),
+                TextColumn::make('original_name')->label('Nama file'),
             ])
             ->filters([
                 SelectFilter::make('training_period_id')->label('Periode')->options(fn (): array => TrainingPeriod::query()->where('tenant_id', auth()->user()?->tenant_id)->pluck('name', 'id')->all()),
@@ -97,7 +94,7 @@ class PlayerReportResource extends TenantResource
                 Action::make('editReport')
                     ->label('Edit')
                     ->schema(static::formComponents())
-                    ->fillForm(fn (PlayerReport $record): array => $record->only(['student_id', 'training_period_id', 'average_score', 'file_path']))
+                    ->fillForm(fn (PlayerReport $record): array => $record->only(['student_id', 'training_period_id', 'file_path']))
                     ->visible(fn (PlayerReport $record): bool => static::canEdit($record))
                     ->action(function (PlayerReport $record, array $data): void {
                         $user = auth()->user();

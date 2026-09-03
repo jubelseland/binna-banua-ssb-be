@@ -1,0 +1,68 @@
+<?php
+
+use App\Models\Role;
+use App\Models\Tenant;
+use App\Models\User;
+
+beforeEach(function (): void {
+    $this->seed();
+    $this->tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
+    $this->admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $this->admin->roles()->attach(Role::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('code', 'admin')
+        ->value('id'));
+    $this->actingAs($this->admin);
+});
+
+test('module list pages display their relevant summary cards', function (): void {
+    $pages = [
+        '/app/employee-attendances' => [
+            'insight' => 'Check-in hari ini',
+            'removed' => 'Pantau kehadiran personel pada hari ini.',
+            'breadcrumb' => 'Data Absensi Pegawai dan Pelatih',
+            'title' => 'Daftar Absensi Pegawai dan Pelatih',
+        ],
+        '/app/employee-leaves' => [
+            'insight' => 'Total pengajuan',
+            'removed' => 'Status pengajuan izin personel dalam data SSB.',
+            'breadcrumb' => 'Data Izin Pegawai dan Pelatih',
+            'title' => 'Daftar Izin Pegawai dan Pelatih',
+        ],
+        '/app/list-teams' => [
+            'insight' => 'Tim aktif',
+            'removed' => 'Komposisi tim dan siswa aktif dalam SSB.',
+            'breadcrumb' => 'Data Manajemen Tim',
+            'title' => 'Daftar Manajemen Tim',
+        ],
+        '/app/student-attendances' => [
+            'insight' => 'Catatan hari ini',
+            'removed' => 'Rekap kehadiran siswa yang tercatat hari ini.',
+            'breadcrumb' => 'Data Absensi Siswa',
+            'title' => 'Daftar Absensi Siswa',
+        ],
+        '/app/student-leaves' => [
+            'insight' => 'Total pengajuan',
+            'removed' => 'Pantau pengajuan izin dan status persetujuannya.',
+            'breadcrumb' => 'Data Izin Siswa',
+            'title' => 'Daftar Izin Siswa',
+        ],
+        '/app/injuries' => [
+            'insight' => 'Siswa cedera aktif',
+            'removed' => 'Kondisi penanganan cedera siswa yang tercatat.',
+            'breadcrumb' => 'Data Siswa Cedera',
+            'title' => 'Daftar Siswa Cedera',
+        ],
+    ];
+
+    foreach ($pages as $path => $labels) {
+        $this->get($path)
+            ->assertOk()
+            ->assertSee($labels['insight'])
+            ->assertSee($labels['breadcrumb'])
+            ->assertSeeInOrder([$labels['breadcrumb'], 'Daftar'])
+            ->assertSee($labels['title'])
+            ->assertDontSee($labels['removed'])
+            ->assertDontSee('Tren ');
+    }
+});

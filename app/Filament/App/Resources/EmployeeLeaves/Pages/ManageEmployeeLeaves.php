@@ -4,6 +4,7 @@ namespace App\Filament\App\Resources\EmployeeLeaves\Pages;
 
 use App\Filament\App\Resources\EmployeeLeaves\EmployeeLeaveResource;
 use App\Filament\App\Resources\Pages\ManageTenantRecords;
+use App\Filament\App\Widgets\EmployeeLeaveSummaryStats;
 use App\Models\User;
 use App\Services\EmployeeLeaveService;
 use Filament\Actions\Action;
@@ -12,6 +13,12 @@ use Filament\Notifications\Notification;
 class ManageEmployeeLeaves extends ManageTenantRecords
 {
     protected static string $resource = EmployeeLeaveResource::class;
+
+    /** @return array<class-string> */
+    protected function getHeaderWidgets(): array
+    {
+        return [EmployeeLeaveSummaryStats::class];
+    }
 
     protected function getHeaderActions(): array
     {

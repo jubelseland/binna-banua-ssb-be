@@ -90,8 +90,6 @@ class AppPanelProvider extends PanelProvider
                     ->icon(Heroicon::OutlinedHeart),
                 NavigationGroup::make('Raport & Prestasi')
                     ->icon(Heroicon::OutlinedAcademicCap),
-                NavigationGroup::make('Turnamen')
-                    ->icon(Heroicon::OutlinedTrophy),
                 NavigationGroup::make('Keuangan')
                     ->icon(Heroicon::OutlinedBanknotes),
                 NavigationGroup::make('Toko Merchandise')
