@@ -31,6 +31,8 @@ class CalendarEventResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Latihan';
 
+    protected static ?int $navigationSort = 2;
+
     protected static ?string $navigationLabel = 'Kalender';
 
     protected static ?string $modelLabel = 'Kalender';

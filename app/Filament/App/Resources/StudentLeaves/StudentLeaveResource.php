@@ -25,6 +25,8 @@ class StudentLeaveResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Siswa';
 
+    protected static ?int $navigationSort = 6;
+
     protected static ?string $navigationLabel = 'Izin Siswa';
 
     protected static ?string $modelLabel = 'Izin Siswa';

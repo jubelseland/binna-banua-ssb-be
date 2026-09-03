@@ -5,6 +5,7 @@ namespace App\Actions\Marketplace;
 use App\Exceptions\ApiException;
 use App\Models\MarketplaceOrder;
 use App\Models\MarketplaceProduct;
+use App\Models\MarketplaceProductVariant;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -17,7 +18,7 @@ final class CancelMarketplaceOrder
                 ->where('tenant_id', $buyer->tenant_id)
                 ->where('buyer_user_id', $buyer->id)
                 ->whereKey($orderId)
-                ->with('orderItems')
+                ->with(['orderItems.variant'])
                 ->lockForUpdate()
                 ->first();
 
@@ -30,11 +31,19 @@ final class CancelMarketplaceOrder
             }
 
             foreach ($order->orderItems as $item) {
-                MarketplaceProduct::query()
-                    ->where('tenant_id', $buyer->tenant_id)
-                    ->whereKey($item->marketplace_product_id)
-                    ->lockForUpdate()
-                    ->increment('stock_quantity', $item->quantity);
+                if ($item->marketplace_product_variant_id !== null) {
+                    MarketplaceProductVariant::query()
+                        ->where('tenant_id', $buyer->tenant_id)
+                        ->whereKey($item->marketplace_product_variant_id)
+                        ->lockForUpdate()
+                        ->increment('stock_quantity', $item->quantity);
+                } else {
+                    MarketplaceProduct::query()
+                        ->where('tenant_id', $buyer->tenant_id)
+                        ->whereKey($item->marketplace_product_id)
+                        ->lockForUpdate()
+                        ->increment('stock_quantity', $item->quantity);
+                }
             }
 
             $order->update(['status' => 'cancelled', 'cancelled_at' => now()]);

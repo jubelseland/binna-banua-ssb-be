@@ -38,6 +38,8 @@ class TrainingSessionResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Latihan';
 
+    protected static ?int $navigationSort = 4;
+
     protected static ?string $navigationLabel = 'Training Session';
 
     protected static ?string $modelLabel = 'Training Session';
@@ -64,7 +66,7 @@ class TrainingSessionResource extends TenantResource
                 TextColumn::make('session_date')->label('Tanggal')->date()->sortable(),
                 TextColumn::make('squad.name')->label('Squad')->searchable()->sortable(),
                 TextColumn::make('tournamentTeam.name')->label('Tournament Team')->searchable()->sortable(),
-                TextColumn::make('coachProfile.employee.full_name')->label('Coach')->searchable(),
+                TextColumn::make('coachProfile.employee.full_name')->label('Pelatih')->searchable(),
                 TextColumn::make('start_time')->label('Mulai')->sortable(),
                 TextColumn::make('end_time')->label('Selesai')->sortable(),
                 TextColumn::make('status')->label('Status')->badge(),
@@ -107,10 +109,10 @@ class TrainingSessionResource extends TenantResource
                         Notification::make()->success()->title('Session dijadwalkan ulang')->send();
                     }),
                 Action::make('changeCoach')
-                    ->label('Ganti Coach')
+                    ->label('Ganti Pelatih')
                     ->schema([
                         Select::make('coach_profile_id')
-                            ->label('Coach')
+                            ->label('Pelatih')
                             ->options(fn (): array => CoachProfile::query()
                                 ->where('tenant_id', auth()->user()?->tenant_id)
                                 ->with('employee')
@@ -127,7 +129,7 @@ class TrainingSessionResource extends TenantResource
                         $user = auth()->user();
                         abort_unless($user instanceof User && static::canAction($record, 'session.change_coach'), 403);
                         app(TrainingSessionService::class)->changeCoach($user, $record, $data['coach_profile_id'] ?? null);
-                        Notification::make()->success()->title('Coach session diperbarui')->send();
+                        Notification::make()->success()->title('Sesi pelatih diperbarui')->send();
                     }),
                 Action::make('openAttendance')
                     ->label('Buka Absensi')
@@ -225,7 +227,7 @@ class TrainingSessionResource extends TenantResource
     {
         return [
             Select::make('training_period_id')
-                ->label('Periode latihan')
+                ->label('Periode akademik')
                 ->options(fn (): array => TrainingPeriod::query()
                     ->where('tenant_id', auth()->user()?->tenant_id)
                     ->orderByDesc('start_date')
@@ -259,7 +261,7 @@ class TrainingSessionResource extends TenantResource
                 ->preload()
                 ->nullable(),
             Select::make('coach_profile_id')
-                ->label('Coach')
+                ->label('Pelatih')
                 ->options(fn (): array => CoachProfile::query()
                     ->where('tenant_id', auth()->user()?->tenant_id)
                     ->with('employee')

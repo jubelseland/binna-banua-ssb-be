@@ -40,11 +40,13 @@ class EmployeeResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Personel';
 
+    protected static ?int $navigationSort = 1;
+
     protected static ?string $navigationLabel = 'Pegawai dan Pelatih';
 
-    protected static ?string $modelLabel = 'Employee';
+    protected static ?string $modelLabel = 'Pegawai dan Pelatih';
 
-    protected static ?string $pluralModelLabel = 'Employee';
+    protected static ?string $pluralModelLabel = 'Pegawai dan Pelatih';
 
     protected static string $viewPermission = 'employee.view';
 
@@ -91,7 +93,7 @@ class EmployeeResource extends TenantResource
                     unset($data['role_id']);
                     $employee = app(EmployeeService::class)->update($user, (string) $record->id, $data);
                     app(EmployeeService::class)->setRole($user, $employee, $roleId);
-                    Notification::make()->success()->title('Employee diperbarui')->send();
+                    Notification::make()->success()->title('Pegawai diperbarui')->send();
                 }),
             Action::make('activate')
                 ->label('Aktifkan')
@@ -101,7 +103,7 @@ class EmployeeResource extends TenantResource
                     $user = auth()->user();
                     abort_unless($user instanceof User && static::canStatus($record, 'employee.activate'), 403);
                     app(EmployeeService::class)->setActive($user, (string) $record->id, true);
-                    Notification::make()->success()->title('Employee diaktifkan')->send();
+                    Notification::make()->success()->title('Pegawai diaktifkan')->send();
                 }),
             Action::make('deactivate')
                 ->label('Nonaktifkan')
@@ -112,7 +114,7 @@ class EmployeeResource extends TenantResource
                     $user = auth()->user();
                     abort_unless($user instanceof User && static::canStatus($record, 'employee.deactivate'), 403);
                     app(EmployeeService::class)->setActive($user, (string) $record->id, false);
-                    Notification::make()->success()->title('Employee dinonaktifkan')->send();
+                    Notification::make()->success()->title('Pegawai dinonaktifkan')->send();
                 }),
         ]);
     }
@@ -173,11 +175,11 @@ class EmployeeResource extends TenantResource
                     ...$accountFields,
                     static::roleField(),
                 ]),
-            Section::make('Data Employee')
+            Section::make('Data Pegawai')
                 ->columnSpanFull()
                 ->schema([
                     Grid::make(['default' => 1, 'md' => 2])->schema([
-                        TextInput::make('employee_number')->label('Nomor Employee')->maxLength(50),
+                        TextInput::make('employee_number')->label('Nomor Pegawai')->maxLength(50),
                         TextInput::make('full_name')->label('Nama lengkap')->required()->maxLength(150),
                         TextInput::make('phone')->label('Telepon')->maxLength(30),
                         DatePicker::make('birth_date')->label('Tanggal lahir')->nullable(),

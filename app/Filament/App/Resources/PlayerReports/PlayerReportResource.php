@@ -34,6 +34,8 @@ class PlayerReportResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Raport & Prestasi';
 
+    protected static ?int $navigationSort = 3;
+
     protected static ?string $navigationLabel = 'Raport';
 
     protected static ?string $modelLabel = 'Raport';
@@ -58,7 +60,7 @@ class PlayerReportResource extends TenantResource
     {
         return [
             Select::make('student_id')->label('Siswa')->options(fn (): array => Student::query()->where('tenant_id', auth()->user()?->tenant_id)->orderBy('name')->pluck('name', 'id')->all())->searchable()->preload()->required(),
-            Select::make('training_period_id')->label('Periode latihan')->options(fn (): array => TrainingPeriod::query()->where('tenant_id', auth()->user()?->tenant_id)->orderByDesc('start_date')->pluck('name', 'id')->all())->searchable()->preload()->required(),
+            Select::make('training_period_id')->label('Periode akademik')->options(fn (): array => TrainingPeriod::query()->where('tenant_id', auth()->user()?->tenant_id)->orderByDesc('start_date')->pluck('name', 'id')->all())->searchable()->preload()->required(),
             TextInput::make('average_score')->label('Nilai rata-rata')->numeric()->required(),
             FileUpload::make('file_path')
                 ->label('File raport')

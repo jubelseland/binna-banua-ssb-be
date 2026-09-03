@@ -19,6 +19,7 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -33,11 +34,13 @@ class EmployeeLeaveResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Personel';
 
-    protected static ?string $navigationLabel = 'Izin Employee';
+    protected static ?int $navigationSort = 3;
 
-    protected static ?string $modelLabel = 'Izin Employee';
+    protected static ?string $navigationLabel = 'Izin Pegawai dan Pelatih';
 
-    protected static ?string $pluralModelLabel = 'Izin Employee';
+    protected static ?string $modelLabel = 'Izin Pegawai dan Pelatih';
+
+    protected static ?string $pluralModelLabel = 'Izin Pegawai dan Pelatih';
 
     protected static string $viewPermission = 'employee_leave.view';
 
@@ -53,38 +56,45 @@ class EmployeeLeaveResource extends TenantResource
 
     public static function table(Table $table): Table
     {
-        return parent::table($table)->recordActions([
-            Action::make('viewAttachment')
-                ->label('Lihat lampiran')
-                ->icon(Heroicon::OutlinedEye)
-                ->url(fn (EmployeeLeaveRequest $record): ?string => DocumentStorage::temporaryUrl($record->attachment_path))
-                ->openUrlInNewTab()
-                ->visible(fn (EmployeeLeaveRequest $record): bool => static::canView($record) && filled($record->attachment_path)),
-            Action::make('approve')
-                ->label('Approve')
-                ->color('success')
-                ->visible(fn (EmployeeLeaveRequest $record): bool => static::canReview($record, true))
-                ->action(function (EmployeeLeaveRequest $record): void {
-                    $user = auth()->user();
-                    abort_unless($user instanceof User && static::canReview($record, true), 403);
+        return parent::table($table)
+            ->filters([
+                SelectFilter::make('status')
+                    ->label('Status')
+                    ->options(static::$filters['status']),
+                static::employeeRoleFilter(),
+            ])
+            ->recordActions([
+                Action::make('viewAttachment')
+                    ->label('Lihat lampiran')
+                    ->icon(Heroicon::OutlinedEye)
+                    ->url(fn (EmployeeLeaveRequest $record): ?string => DocumentStorage::temporaryUrl($record->attachment_path))
+                    ->openUrlInNewTab()
+                    ->visible(fn (EmployeeLeaveRequest $record): bool => static::canView($record) && filled($record->attachment_path)),
+                Action::make('approve')
+                    ->label('Approve')
+                    ->color('success')
+                    ->visible(fn (EmployeeLeaveRequest $record): bool => static::canReview($record, true))
+                    ->action(function (EmployeeLeaveRequest $record): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && static::canReview($record, true), 403);
 
-                    app(ReviewEmployeeLeave::class)($record, $user, true);
+                        app(ReviewEmployeeLeave::class)($record, $user, true);
 
-                    Notification::make()->success()->title('Izin employee disetujui')->send();
-                }),
-            Action::make('reject')
-                ->label('Reject')
-                ->color('danger')
-                ->visible(fn (EmployeeLeaveRequest $record): bool => static::canReview($record, false))
-                ->action(function (EmployeeLeaveRequest $record): void {
-                    $user = auth()->user();
-                    abort_unless($user instanceof User && static::canReview($record, false), 403);
+                        Notification::make()->success()->title('Izin pegawai disetujui')->send();
+                    }),
+                Action::make('reject')
+                    ->label('Reject')
+                    ->color('danger')
+                    ->visible(fn (EmployeeLeaveRequest $record): bool => static::canReview($record, false))
+                    ->action(function (EmployeeLeaveRequest $record): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && static::canReview($record, false), 403);
 
-                    app(ReviewEmployeeLeave::class)($record, $user, false);
+                        app(ReviewEmployeeLeave::class)($record, $user, false);
 
-                    Notification::make()->success()->title('Izin employee ditolak')->send();
-                }),
-        ]);
+                        Notification::make()->success()->title('Izin pegawai ditolak')->send();
+                    }),
+            ]);
     }
 
     public static function form(Schema $schema): Schema
@@ -97,7 +107,7 @@ class EmployeeLeaveResource extends TenantResource
     {
         return [
             Select::make('employee_id')
-                ->label('Employee')
+                ->label('Pegawai')
                 ->options(fn (): array => Employee::query()
                     ->where('tenant_id', auth()->user()?->tenant_id)
                     ->orderBy('full_name')

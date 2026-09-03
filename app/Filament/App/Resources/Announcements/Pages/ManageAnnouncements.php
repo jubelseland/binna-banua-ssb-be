@@ -17,7 +17,7 @@ class ManageAnnouncements extends ManageTenantRecords
     {
         return [
             Action::make('createAnnouncement')
-                ->label('Tambah Announcement')
+                ->label('Tambah Pengumuman')
                 ->schema(AnnouncementResource::announcementFormComponents())
                 ->visible(fn (): bool => AnnouncementResource::canCreate())
                 ->action(function (array $data): void {
@@ -25,7 +25,7 @@ class ManageAnnouncements extends ManageTenantRecords
                     abort_unless($user instanceof User, 403);
 
                     app(CreateAnnouncement::class)($user, $data);
-                    Notification::make()->success()->title('Announcement dibuat sebagai draft')->send();
+                    Notification::make()->success()->title('Pengumuman dibuat sebagai draft')->send();
                 }),
         ];
     }

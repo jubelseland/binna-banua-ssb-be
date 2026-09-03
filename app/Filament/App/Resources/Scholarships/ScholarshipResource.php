@@ -24,7 +24,9 @@ class ScholarshipResource extends TenantResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Finance';
+    protected static string | UnitEnum | null $navigationGroup = 'Keuangan';
+
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $navigationLabel = 'Beasiswa';
 

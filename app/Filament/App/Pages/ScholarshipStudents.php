@@ -24,13 +24,13 @@ class ScholarshipStudents extends Page implements HasTable
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedAcademicCap;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Finance';
+    protected static string | UnitEnum | null $navigationGroup = 'Keuangan';
 
-    protected static ?string $navigationLabel = 'Siswa Beasiswa';
+    protected static ?string $navigationLabel = 'Penerima Beasiswa';
 
-    protected static ?string $title = 'Siswa Beasiswa';
+    protected static ?string $title = 'Penerima Beasiswa';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 5;
 
     protected string $view = 'filament.app.pages.scholarship-students';
 

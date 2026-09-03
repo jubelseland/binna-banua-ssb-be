@@ -14,7 +14,7 @@ class CreateEmployee extends CreateRecord
 {
     protected static string $resource = EmployeeResource::class;
 
-    protected static ?string $title = 'Tambah Employee';
+    protected static ?string $title = 'Tambah Pegawai';
 
     protected static ?string $breadcrumb = 'Tambah';
 
@@ -36,7 +36,7 @@ class CreateEmployee extends CreateRecord
     protected function getFormActions(): array
     {
         return [
-            $this->getCreateFormAction()->label('Simpan Employee'),
+            $this->getCreateFormAction()->label('Simpan Pegawai'),
             $this->getCancelFormAction()->label('Batal'),
         ];
     }

@@ -16,7 +16,7 @@ class NotificationResource extends TenantResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Notifikasi';
+    protected static string | UnitEnum | null $navigationGroup = 'Manajemen Konten';
 
     protected static ?string $navigationLabel = 'Notifikasi';
 
@@ -31,6 +31,11 @@ class NotificationResource extends TenantResource
     protected static array $tableFields = ['user.name' => 'text', 'title_id' => 'text', 'type' => 'badge', 'read_at' => 'datetime'];
 
     protected static array $filters = [];
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
 
     public static function getEloquentQuery(): Builder
     {

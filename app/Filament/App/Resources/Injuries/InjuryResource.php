@@ -7,14 +7,11 @@ use App\Models\Injury;
 use App\Models\Student;
 use App\Models\TrainingSession;
 use App\Models\User;
-use App\Services\InjuryService;
 use BackedEnum;
-use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -33,17 +30,19 @@ class InjuryResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Kesehatan';
 
-    protected static ?string $navigationLabel = 'Cedera';
+    protected static ?int $navigationSort = 1;
 
-    protected static ?string $modelLabel = 'Cedera';
+    protected static ?string $navigationLabel = 'Siswa Cedera';
 
-    protected static ?string $pluralModelLabel = 'Cedera';
+    protected static ?string $modelLabel = 'Siswa Cedera';
+
+    protected static ?string $pluralModelLabel = 'Siswa Cedera';
 
     protected static string $viewPermission = 'injury.view';
 
-    protected static ?string $createPermission = 'injury.create';
+    protected static ?string $createPermission = null;
 
-    protected static ?string $updatePermission = 'injury.update';
+    protected static ?string $updatePermission = null;
 
     public static function form(Schema $schema): Schema
     {
@@ -80,30 +79,7 @@ class InjuryResource extends TenantResource
                 SelectFilter::make('status')->options(['reported' => 'Dilaporkan', 'monitoring' => 'Pemantauan', 'referred' => 'Dirujuk', 'recovered' => 'Pulih', 'closed' => 'Ditutup']),
                 SelectFilter::make('severity')->options(['minor' => 'Ringan', 'moderate' => 'Sedang', 'severe' => 'Berat']),
             ])
-            ->recordActions([
-                Action::make('editInjury')
-                    ->label('Edit')
-                    ->schema(static::formComponents())
-                    ->fillForm(fn (Injury $record): array => $record->only(['student_id', 'training_session_id', 'occurred_at', 'location', 'injury_type', 'severity', 'status', 'initial_treatment', 'notes']))
-                    ->visible(fn (Injury $record): bool => static::canEdit($record))
-                    ->action(function (Injury $record, array $data): void {
-                        $user = auth()->user();
-                        abort_unless($user instanceof User && static::canEdit($record), 403);
-                        app(InjuryService::class)->update($user, $record, $data);
-                        Notification::make()->success()->title('Data cedera diperbarui')->send();
-                    }),
-                Action::make('closeInjury')
-                    ->label('Tutup')
-                    ->color('success')
-                    ->requiresConfirmation()
-                    ->visible(fn (Injury $record): bool => $record->status !== 'closed' && static::canView($record) && static::allowsPermission('injury.close'))
-                    ->action(function (Injury $record): void {
-                        $user = auth()->user();
-                        abort_unless($user instanceof User && static::canView($record) && static::allowsPermission('injury.close'), 403);
-                        app(InjuryService::class)->close($user, $record);
-                        Notification::make()->success()->title('Cedera ditutup')->send();
-                    }),
-            ]);
+            ->recordActions([]);
     }
 
     protected static function allowsPermission(string $permission): bool

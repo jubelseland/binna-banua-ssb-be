@@ -19,6 +19,8 @@ class TournamentMatchResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Turnamen';
 
+    protected static ?int $navigationSort = 3;
+
     protected static ?string $navigationLabel = 'Pertandingan';
 
     protected static ?string $modelLabel = 'Pertandingan';

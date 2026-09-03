@@ -14,13 +14,15 @@ class FinancePaymentResource extends TenantResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Finance';
+    protected static string | UnitEnum | null $navigationGroup = 'Keuangan';
 
-    protected static ?string $navigationLabel = 'Pembayaran';
+    protected static ?int $navigationSort = 4;
 
-    protected static ?string $modelLabel = 'Pembayaran';
+    protected static ?string $navigationLabel = 'Riwayat Pembayaran';
 
-    protected static ?string $pluralModelLabel = 'Pembayaran';
+    protected static ?string $modelLabel = 'Riwayat Pembayaran';
+
+    protected static ?string $pluralModelLabel = 'Riwayat Pembayaran';
 
     protected static string $viewPermission = 'finance_payment.view';
 

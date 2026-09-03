@@ -37,6 +37,8 @@ class ScheduleResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Latihan';
 
+    protected static ?int $navigationSort = 3;
+
     protected static ?string $navigationLabel = 'Jadwal Latihan';
 
     protected static ?string $modelLabel = 'Jadwal Latihan';
@@ -61,7 +63,7 @@ class ScheduleResource extends TenantResource
     {
         return [
             Select::make('training_period_id')
-                ->label('Periode latihan')
+                ->label('Periode akademik')
                 ->options(fn (): array => TrainingPeriod::query()
                     ->where('tenant_id', auth()->user()?->tenant_id)
                     ->orderByDesc('start_date')
@@ -104,7 +106,7 @@ class ScheduleResource extends TenantResource
                     }
                 }),
             Select::make('coach_profile_id')
-                ->label('Coach')
+                ->label('Pelatih')
                 ->options(fn (): array => CoachProfile::query()
                     ->where('tenant_id', auth()->user()?->tenant_id)
                     ->with('employee')

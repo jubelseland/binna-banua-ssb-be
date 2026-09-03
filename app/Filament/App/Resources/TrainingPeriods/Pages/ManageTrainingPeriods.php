@@ -17,7 +17,7 @@ class ManageTrainingPeriods extends ManageTenantRecords
     {
         return [
             Action::make('createPeriod')
-                ->label('Tambah Periode')
+                ->label('Tambah Periode Akademik')
                 ->schema(TrainingPeriodResource::periodFormComponents())
                 ->visible(fn (): bool => TrainingPeriodResource::canCreate())
                 ->action(function (array $data): void {
@@ -25,7 +25,7 @@ class ManageTrainingPeriods extends ManageTenantRecords
                     abort_unless($user instanceof User, 403);
 
                     app(SaveTrainingPeriod::class)($user, $data);
-                    Notification::make()->success()->title('Periode latihan dibuat')->send();
+                    Notification::make()->success()->title('Periode akademik dibuat')->send();
                 }),
         ];
     }

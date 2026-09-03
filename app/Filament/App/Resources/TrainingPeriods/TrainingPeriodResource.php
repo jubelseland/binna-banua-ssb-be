@@ -13,8 +13,10 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Support\Carbon;
 use UnitEnum;
 
 class TrainingPeriodResource extends TenantResource
@@ -25,11 +27,13 @@ class TrainingPeriodResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Latihan';
 
-    protected static ?string $navigationLabel = 'Periode Latihan';
+    protected static ?int $navigationSort = 1;
 
-    protected static ?string $modelLabel = 'Periode Latihan';
+    protected static ?string $navigationLabel = 'Periode Akademik';
 
-    protected static ?string $pluralModelLabel = 'Periode Latihan';
+    protected static ?string $modelLabel = 'Periode Akademik';
+
+    protected static ?string $pluralModelLabel = 'Periode Akademik';
 
     protected static string $viewPermission = 'training_period.view';
 
@@ -56,7 +60,7 @@ class TrainingPeriodResource extends TenantResource
                     abort_unless($user instanceof User, 403);
 
                     app(SaveTrainingPeriod::class)($user, $data, $record);
-                    Notification::make()->success()->title('Periode latihan diperbarui')->send();
+                    Notification::make()->success()->title('Periode akademik diperbarui')->send();
                 }),
             Action::make('activate')
                 ->label('Aktifkan')
@@ -68,7 +72,7 @@ class TrainingPeriodResource extends TenantResource
                     abort_unless($user instanceof User, 403);
 
                     app(SaveTrainingPeriod::class)($user, ['is_active' => true], $record, 'training_period.activate');
-                    Notification::make()->success()->title('Periode latihan diaktifkan')->send();
+                    Notification::make()->success()->title('Periode akademik diaktifkan')->send();
                 }),
             Action::make('deactivate')
                 ->label('Nonaktifkan')
@@ -80,7 +84,7 @@ class TrainingPeriodResource extends TenantResource
                     abort_unless($user instanceof User, 403);
 
                     app(SaveTrainingPeriod::class)($user, ['is_active' => false], $record, 'training_period.deactivate');
-                    Notification::make()->success()->title('Periode latihan dinonaktifkan')->send();
+                    Notification::make()->success()->title('Periode akademik dinonaktifkan')->send();
                 }),
         ]);
     }
@@ -90,9 +94,27 @@ class TrainingPeriodResource extends TenantResource
     {
         return [
             TextInput::make('name')->label('Nama')->required()->maxLength(100),
-            DatePicker::make('start_date')->label('Mulai')->required(),
-            DatePicker::make('end_date')->label('Selesai')->required()->afterOrEqual('start_date'),
-            TextInput::make('reference_year')->label('Reference year')->numeric()->integer()->required(),
+            DatePicker::make('start_date')
+                ->label('Mulai')
+                ->required()
+                ->live(onBlur: true)
+                ->afterStateUpdated(function (Set $set, ?string $state): void {
+                    if (blank($state)) {
+                        return;
+                    }
+
+                    $set('end_date', Carbon::parse($state)
+                        ->addMonthsNoOverflow(4)
+                        ->subDay()
+                        ->toDateString());
+                }),
+            DatePicker::make('end_date')
+                ->label('Selesai (4 bulan)')
+                ->required()
+                ->readOnly()
+                ->afterOrEqual('start_date')
+                ->helperText('Periode akademik berlangsung selama 4 bulan.'),
+            TextInput::make('reference_year')->label('Tahun acuan')->numeric()->integer()->required(),
             Toggle::make('is_active')->label('Aktif'),
         ];
     }

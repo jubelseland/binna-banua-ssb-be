@@ -14,7 +14,7 @@ class StudentFeeOverrideResource extends TenantResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Finance';
+    protected static string | UnitEnum | null $navigationGroup = 'Keuangan';
 
     protected static ?string $navigationLabel = 'Override Tagihan Siswa';
 
@@ -33,6 +33,11 @@ class StudentFeeOverrideResource extends TenantResource
     protected static array $tableFields = ['student.name' => 'text', 'billType.name' => 'text', 'amount' => 'text', 'starts_on' => 'date', 'ends_on' => 'date', 'is_active' => 'badge'];
 
     protected static array $filters = [];
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
 
     public static function getPages(): array
     {

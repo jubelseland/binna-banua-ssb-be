@@ -91,29 +91,9 @@ const startSsbTour = () => {
                 },
             },
             {
-                element: '#ssb-tour-kegiatan-ssb',
-                popover: {
-                    title: '2. Kegiatan SSB',
-                    description:
-                        'Kelola alur operasional harian: Jadwal latihan -> Absensi siswa -> Perkembangan skill. Hasil turnamen dicatat setelah aktivitasnya berjalan.',
-                    side: 'right',
-                    align: 'start',
-                },
-            },
-            {
-                element: '#ssb-tour-notifications',
-                popover: {
-                    title: '3. Notifikasi',
-                    description:
-                        'Periksa lonceng secara berkala untuk hasil turnamen dan pemberitahuan penting lainnya.',
-                    side: 'bottom',
-                    align: 'end',
-                },
-            },
-            {
                 element: '#ssb-tour-akun-akses',
                 popover: {
-                    title: '4. Akun & akses',
+                    title: '2. Akun & akses',
                     description:
                         'Kelola akun admin, pelatih, orang tua, dan siswa dari menu Akun pengguna. Pastikan akses mengikuti peran masing-masing.',
                     side: 'right',

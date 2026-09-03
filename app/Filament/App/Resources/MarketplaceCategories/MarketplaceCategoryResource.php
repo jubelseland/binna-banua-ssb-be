@@ -14,13 +14,15 @@ class MarketplaceCategoryResource extends TenantResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Marketplace';
+    protected static string | UnitEnum | null $navigationGroup = 'Toko Merchandise';
 
-    protected static ?string $navigationLabel = 'Kategori Marketplace';
+    protected static ?int $navigationSort = 1;
 
-    protected static ?string $modelLabel = 'Kategori Marketplace';
+    protected static ?string $navigationLabel = 'Kategori Produk';
 
-    protected static ?string $pluralModelLabel = 'Kategori Marketplace';
+    protected static ?string $modelLabel = 'Kategori Produk';
+
+    protected static ?string $pluralModelLabel = 'Kategori Produk';
 
     protected static string $viewPermission = 'marketplace.category.view';
 

@@ -26,7 +26,9 @@ class FinanceBillResource extends TenantResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Finance';
+    protected static string | UnitEnum | null $navigationGroup = 'Keuangan';
+
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $navigationLabel = 'Tagihan Siswa';
 

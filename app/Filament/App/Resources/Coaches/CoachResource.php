@@ -49,6 +49,11 @@ class CoachResource extends TenantResource
 
     protected static array $filters = [];
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components(static::coachFormComponents());
@@ -104,7 +109,7 @@ class CoachResource extends TenantResource
     {
         return [
             Select::make('employee_id')
-                ->label('Employee')
+                ->label('Pegawai')
                 ->relationship(
                     'employee',
                     'full_name',
@@ -133,7 +138,7 @@ class CoachResource extends TenantResource
                 ->searchable()
                 ->preload()
                 ->required()
-                ->helperText('Hanya Employee dengan role Pelatih yang dapat dibuatkan profil Coach.'),
+                ->helperText('Hanya pegawai dengan role Pelatih yang dapat dibuatkan profil pelatih.'),
             TextInput::make('specialization')->label('Spesialisasi')->maxLength(150),
             TextInput::make('license_number')->label('Nomor lisensi')->maxLength(100),
             Textarea::make('coaching_notes')->label('Catatan coaching')->rows(3),

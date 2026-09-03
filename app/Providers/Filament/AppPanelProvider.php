@@ -80,32 +80,27 @@ class AppPanelProvider extends PanelProvider
                 NavigationGroup::make('Data Master')
                     ->icon(Heroicon::OutlinedRectangleGroup)
                     ->extraSidebarAttributes(['id' => 'ssb-tour-data-master']),
-                NavigationGroup::make('Kegiatan SSB')
-                    ->icon(Heroicon::OutlinedCalendarDays)
-                    ->extraSidebarAttributes(['id' => 'ssb-tour-kegiatan-ssb']),
-                NavigationGroup::make('Akun & Akses')
-                    ->icon(Heroicon::OutlinedKey)
-                    ->extraSidebarAttributes(['id' => 'ssb-tour-akun-akses']),
                 NavigationGroup::make('Personel')
                     ->icon(Heroicon::OutlinedBriefcase),
                 NavigationGroup::make('Siswa')
                     ->icon(Heroicon::OutlinedUserGroup),
                 NavigationGroup::make('Latihan')
                     ->icon(Heroicon::OutlinedCalendarDays),
+                NavigationGroup::make('Kesehatan')
+                    ->icon(Heroicon::OutlinedHeart),
                 NavigationGroup::make('Raport & Prestasi')
                     ->icon(Heroicon::OutlinedAcademicCap),
                 NavigationGroup::make('Turnamen')
                     ->icon(Heroicon::OutlinedTrophy),
-                NavigationGroup::make('Kesehatan')
-                    ->icon(Heroicon::OutlinedHeart),
-                NavigationGroup::make('Finance')
+                NavigationGroup::make('Keuangan')
                     ->icon(Heroicon::OutlinedBanknotes),
-                NavigationGroup::make('Marketplace')
+                NavigationGroup::make('Toko Merchandise')
                     ->icon(Heroicon::OutlinedShoppingBag),
-                NavigationGroup::make('Content Management')
+                NavigationGroup::make('Manajemen Konten')
                     ->icon(Heroicon::OutlinedMegaphone),
-                NavigationGroup::make('Notifikasi')
-                    ->icon(Heroicon::OutlinedBell),
+                NavigationGroup::make('Akun & Akses')
+                    ->icon(Heroicon::OutlinedKey)
+                    ->extraSidebarAttributes(['id' => 'ssb-tour-akun-akses']),
             ])
             ->tenantSwitcher(false)
             ->tenantMenu(false)

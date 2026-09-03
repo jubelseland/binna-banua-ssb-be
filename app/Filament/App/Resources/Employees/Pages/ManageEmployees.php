@@ -29,7 +29,7 @@ class ManageEmployees extends ManageTenantRecords
     {
         return [
             Action::make('createEmployee')
-                ->label('Tambah Employee')
+                ->label('Tambah Pegawai')
                 ->icon(Heroicon::OutlinedPlus)
                 ->url(EmployeeResource::getUrl('create'))
                 ->visible(fn (): bool => EmployeeResource::canCreate()),
@@ -39,12 +39,12 @@ class ManageEmployees extends ManageTenantRecords
                 ->url(route('employees.export'), shouldOpenInNewTab: true)
                 ->visible(fn (): bool => EmployeeResource::canViewAny()),
             Action::make('importEmployees')
-                ->label('Import Employee')
+                ->label('Import Pegawai')
                 ->icon(Heroicon::OutlinedArrowUpTray)
-                ->modalHeading('Import Data Employee')
-                ->modalDescription('Unduh template, gunakan contoh data sebagai panduan, lalu unggah file Excel. Kolom bertanda * wajib diisi. Import otomatis membuat akun employee baru.')
+                ->modalHeading('Import Data Pegawai')
+                    ->modalDescription('Unduh template, gunakan contoh data sebagai panduan, lalu unggah file Excel. Kolom bertanda * wajib diisi. Import otomatis membuat akun pegawai baru.')
                 ->modalWidth('3xl')
-                ->modalSubmitActionLabel('Import Employee')
+                ->modalSubmitActionLabel('Import Pegawai')
                 ->schema([
                     Section::make('1. Unduh template')
                         ->description('Template berisi sheet kosong, contoh data untuk semua pilihan utama, dan petunjuk pengisian. Import otomatis membuat akun baru.')
@@ -61,7 +61,7 @@ class ManageEmployees extends ManageTenantRecords
                         ->description('Format yang didukung: XLSX, XLS, atau CSV. Maksimal 10 MB.')
                         ->schema([
                             FileUpload::make('file')
-                                ->label('File Excel Employee')
+                                ->label('File Excel Pegawai')
                                 ->acceptedFileTypes([
                                     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                                     'application/vnd.ms-excel',
@@ -97,7 +97,7 @@ class ManageEmployees extends ManageTenantRecords
 
                         Notification::make()
                             ->danger()
-                            ->title('Import Employee gagal')
+                            ->title('Import Pegawai gagal')
                             ->body($details ?: 'Periksa kembali format dan isi file Excel.')
                             ->send();
 
@@ -105,7 +105,7 @@ class ManageEmployees extends ManageTenantRecords
                     } catch (IlluminateValidationException $exception) {
                         Notification::make()
                             ->danger()
-                            ->title('Import Employee gagal')
+                            ->title('Import Pegawai gagal')
                             ->body(collect($exception->errors())->flatten()->take(3)->implode(' | '))
                             ->send();
 
@@ -115,7 +115,7 @@ class ManageEmployees extends ManageTenantRecords
 
                         Notification::make()
                             ->danger()
-                            ->title('Import Employee gagal')
+                            ->title('Import Pegawai gagal')
                             ->body('Periksa kembali data pada file Excel lalu coba lagi.')
                             ->send();
 
@@ -124,8 +124,8 @@ class ManageEmployees extends ManageTenantRecords
 
                     Notification::make()
                         ->success()
-                        ->title('Import Employee berhasil')
-                        ->body("{$import->importedRows()} employee berhasil ditambahkan.")
+                        ->title('Import Pegawai berhasil')
+                            ->body("{$import->importedRows()} pegawai berhasil ditambahkan.")
                         ->send();
                 })
                 ->visible(fn (): bool => EmployeeResource::canCreate()),

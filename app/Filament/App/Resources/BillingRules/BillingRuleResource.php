@@ -14,7 +14,7 @@ class BillingRuleResource extends TenantResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Finance';
+    protected static string | UnitEnum | null $navigationGroup = 'Keuangan';
 
     protected static ?string $navigationLabel = 'Aturan Tagihan';
 
@@ -33,6 +33,11 @@ class BillingRuleResource extends TenantResource
     protected static array $tableFields = ['billType.name' => 'text', 'ageClass.name' => 'text', 'squad.name' => 'text', 'amount' => 'text', 'starts_on' => 'date', 'ends_on' => 'date', 'is_active' => 'badge'];
 
     protected static array $filters = [];
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
 
     public static function getPages(): array
     {
