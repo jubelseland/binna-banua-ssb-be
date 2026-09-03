@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\Students;
 
+use App\Filament\App\Resources\Students\Pages\CreateStudent;
 use App\Filament\App\Resources\Students\Pages\EditStudent;
 use App\Filament\App\Resources\Students\Pages\ManageStudents;
 use App\Filament\App\Resources\Students\Schemas\StudentForm;
@@ -59,6 +60,7 @@ class StudentResource extends TenantResource
     {
         return [
             'index' => ManageStudents::route('/'),
+            'create' => CreateStudent::route('/create'),
             'edit' => EditStudent::route('/{record}/edit'),
         ];
     }

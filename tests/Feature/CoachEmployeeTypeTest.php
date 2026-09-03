@@ -8,7 +8,6 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\CoachProfileService;
 use Filament\Forms\Components\Select;
-use Filament\Schemas\Components\Component;
 
 beforeEach(function (): void {
     $this->seed();
@@ -20,20 +19,24 @@ beforeEach(function (): void {
         ->value('id'));
 });
 
-test('coach profiles only accept employees with coach type', function (): void {
+test('coach profiles only accept employees with the coach role', function (): void {
+    $coachRole = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'pelatih')->firstOrFail();
+    $staffUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $coachUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $coachUser->roles()->attach($coachRole);
     $staffEmployee = Employee::factory()->create([
         'tenant_id' => $this->tenant->id,
-        'employee_type' => 'staff',
+        'user_id' => $staffUser->id,
     ]);
     $coachEmployee = Employee::factory()->create([
         'tenant_id' => $this->tenant->id,
-        'employee_type' => 'coach',
+        'user_id' => $coachUser->id,
     ]);
     $service = app(CoachProfileService::class);
 
     expect(fn () => $service->create($this->admin, [
         'employee_id' => $staffEmployee->id,
-    ]))->toThrow(ApiException::class, 'hanya dapat dibuat untuk Employee bertipe Pelatih');
+    ]))->toThrow(ApiException::class, 'role Pelatih');
 
     $profile = $service->create($this->admin, [
         'employee_id' => $coachEmployee->id,
@@ -41,8 +44,9 @@ test('coach profiles only accept employees with coach type', function (): void {
 
     $anotherCoachEmployee = Employee::factory()->create([
         'tenant_id' => $this->tenant->id,
-        'employee_type' => 'coach',
+        'user_id' => User::factory()->create(['tenant_id' => $this->tenant->id])->id,
     ]);
+    $anotherCoachEmployee->user->roles()->attach($coachRole);
     $anotherProfile = $service->create($this->admin, [
         'employee_id' => $anotherCoachEmployee->id,
     ]);
@@ -58,8 +62,7 @@ test('coach profiles only accept employees with coach type', function (): void {
 });
 
 test('employee employment status field is a select with canonical options', function (): void {
-    $statusField = collect(EmployeeResource::employeeFormComponents())
-        ->first(fn (Component $component): bool => $component->getName() === 'employment_status');
+    $statusField = EmployeeResource::employmentStatusField();
 
     expect($statusField)
         ->toBeInstanceOf(Select::class)

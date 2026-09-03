@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\ApiException;
 use App\Models\Employee;
+use App\Models\Role;
 use App\Models\User;
 use App\Repositories\Contracts\EmployeeRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -82,6 +83,34 @@ class EmployeeService
             'is_active' => $active,
             'employment_status' => $active ? 'active' : 'inactive',
         ]);
+    }
+
+    public function setRole(User $user, Employee $employee, string $roleId): Employee
+    {
+        $this->ensureAccess($user, true, 'employee.update');
+
+        if ((string) $employee->tenant_id !== (string) $user->tenant_id || $employee->user === null) {
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Personel tidak ditemukan', 404);
+        }
+
+        $role = Role::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereKey($roleId)
+            ->whereNotIn('code', ['admin', 'siswa'])
+            ->first();
+
+        if ($role === null) {
+            throw new ApiException('INVALID_EMPLOYEE_ROLE', 'Role pegawai tidak valid', 422);
+        }
+
+        if ($employee->coachProfile !== null && $role->code !== 'pelatih') {
+            throw new ApiException('INVALID_EMPLOYEE_ROLE', 'Employee dengan Profil Coach harus menggunakan role Pelatih', 422);
+        }
+
+        $employee->user->roles()->sync([$role->getKey()]);
+        $employee->user->forgetPermissionCache();
+
+        return $employee->refresh()->load(['user', 'coachProfile']);
     }
 
     private function ensureAccess(User $user, bool $write = true, ?string $writePermission = null): void

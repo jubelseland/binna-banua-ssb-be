@@ -31,7 +31,6 @@ class DevelopmentRoleUsersSeeder extends Seeder
             [
                 'employee_number' => 'DEV-COACH-001',
                 'full_name' => $coach->name,
-                'employee_type' => 'coach',
                 'employment_status' => 'active',
                 'is_active' => true,
             ],

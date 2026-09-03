@@ -6,6 +6,8 @@ use App\Models\Employee;
 use App\Models\User;
 use App\Repositories\Contracts\EmployeeRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 class EloquentEmployeeRepository implements EmployeeRepositoryInterface
 {
@@ -19,8 +21,18 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
             $query->where('employment_status', $filters['status']);
         }
 
-        if (isset($filters['employee_type'])) {
-            $query->where('employee_type', $filters['employee_type']);
+        if (isset($filters['role'])) {
+            $query->whereHas('user', function (Builder $userQuery) use ($user, $filters): void {
+                $userQuery->whereExists(function (QueryBuilder $roleQuery) use ($user, $filters): void {
+                    $roleQuery
+                        ->selectRaw('1')
+                        ->from('user_roles')
+                        ->join('roles', 'roles.id', '=', 'user_roles.role_id')
+                        ->whereColumn('user_roles.user_id', 'users.id')
+                        ->where('roles.tenant_id', $user->tenant_id)
+                        ->where('roles.code', $filters['role']);
+                });
+            });
         }
 
         [$column, $direction] = $this->parseSort($sort);

@@ -2,8 +2,11 @@
 
 namespace App\Filament\App\Resources\Employees;
 
+use App\Filament\App\Resources\Employees\Pages\CreateEmployee;
+use App\Filament\App\Resources\Roles\RoleResource;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\Employee;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\EmployeeService;
 use BackedEnum;
@@ -14,12 +17,19 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Validation\Rules\Unique;
+use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 class EmployeeResource extends TenantResource
@@ -42,9 +52,9 @@ class EmployeeResource extends TenantResource
 
     protected static ?string $updatePermission = 'employee.update';
 
-    protected static array $formFields = ['user_id' => ['type' => 'relation', 'model' => 'App\Models\User', 'display' => 'name'], 'employee_number' => 'text', 'full_name' => 'text', 'employee_type' => 'text', 'phone' => 'text', 'address' => 'textarea', 'birth_date' => 'date', 'join_date' => 'date', 'employment_status' => 'select'];
+    protected static array $formFields = [];
 
-    protected static array $tableFields = ['employee_number' => 'text', 'full_name' => 'text', 'employee_type' => 'text', 'employment_status' => 'badge', 'is_active' => 'badge'];
+    protected static array $tableFields = [];
 
     protected static array $filters = [];
 
@@ -58,19 +68,29 @@ class EmployeeResource extends TenantResource
         return $table->columns([
             TextColumn::make('employee_number')->label('Nomor')->searchable()->sortable(),
             TextColumn::make('full_name')->label('Nama')->searchable()->sortable(),
-            TextColumn::make('employee_type')->label('Tipe')->badge(),
+            TextColumn::make('role_name')
+                ->label('Peran')
+                ->state(fn (Employee $record): string => $record->user?->roles()->pluck('name')->join(', ') ?: 'Belum ditetapkan')
+                ->badge()
+                ->color(fn (string $state): string => $state === 'Belum ditetapkan' ? 'gray' : 'info'),
             TextColumn::make('employment_status')->label('Status')->badge(),
             IconColumn::make('is_active')->label('Aktif')->boolean(),
         ])->recordActions([
             Action::make('editEmployee')
                 ->label('Edit')
                 ->schema(static::employeeFormComponents())
-                ->fillForm(fn (Employee $record): array => $record->only(['user_id', 'employee_number', 'full_name', 'employee_type', 'phone', 'address', 'birth_date', 'join_date', 'employment_status']))
+                ->fillForm(fn (Employee $record): array => [
+                    ...$record->only(['user_id', 'employee_number', 'full_name', 'phone', 'address', 'birth_date', 'join_date', 'employment_status']),
+                    'role_id' => $record->user?->roles()->whereNotIn('roles.code', ['admin', 'siswa'])->value('roles.id'),
+                ])
                 ->visible(fn (Employee $record): bool => static::canEdit($record))
                 ->action(function (Employee $record, array $data): void {
                     $user = auth()->user();
                     abort_unless($user instanceof User && static::canEdit($record), 403);
-                    app(EmployeeService::class)->update($user, (string) $record->id, $data);
+                    $roleId = (string) ($data['role_id'] ?? '');
+                    unset($data['role_id']);
+                    $employee = app(EmployeeService::class)->update($user, (string) $record->id, $data);
+                    app(EmployeeService::class)->setRole($user, $employee, $roleId);
                     Notification::make()->success()->title('Employee diperbarui')->send();
                 }),
             Action::make('activate')
@@ -98,53 +118,195 @@ class EmployeeResource extends TenantResource
     }
 
     /** @return array<int, Component> */
-    public static function employeeFormComponents(): array
+    public static function employeeFormComponents(bool $includeAccountSetup = false): array
+    {
+        $accountFields = $includeAccountSetup
+            ? [
+                Select::make('account_mode')
+                    ->label('Pilihan akun')
+                    ->options([
+                        'assign' => 'Hubungkan akun pengguna yang sudah ada',
+                        'create' => 'Buat akun pengguna baru',
+                    ])
+                    ->default('create')
+                    ->native(false)
+                    ->live()
+                    ->required()
+                    ->helperText('Akun akan menerima role yang dipilih pada bagian Peran Pegawai.'),
+                static::accountField()
+                    ->visible(fn (Get $get): bool => $get('account_mode') === 'assign')
+                    ->required(fn (Get $get): bool => $get('account_mode') === 'assign'),
+                Grid::make(['default' => 1, 'md' => 2])
+                    ->schema([
+                        TextInput::make('account_email')
+                            ->label('Email akun')
+                            ->placeholder('nama@contoh.com')
+                            ->email()
+                            ->required(fn (Get $get): bool => $get('account_mode') === 'create')
+                            ->visible(fn (Get $get): bool => $get('account_mode') === 'create')
+                            ->maxLength(150)
+                            ->unique(
+                                User::class,
+                                'email',
+                                ignoreRecord: false,
+                                modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('tenant_id', auth()->user()?->tenant_id),
+                            )
+                            ->validationMessages(['unique' => 'Email akun sudah digunakan.']),
+                        TextInput::make('account_password')
+                            ->label('Kata sandi akun')
+                            ->password()
+                            ->revealable()
+                            ->required(fn (Get $get): bool => $get('account_mode') === 'create')
+                            ->visible(fn (Get $get): bool => $get('account_mode') === 'create')
+                            ->minLength(8)
+                            ->maxLength(150),
+                    ])
+                    ->columnSpanFull(),
+            ]
+            : [static::accountField()];
+
+        return [
+            Section::make('Akun dan Peran')
+                ->description('Satu langkah untuk menghubungkan atau membuat akun, lalu menetapkan peran pegawai.')
+                ->columnSpanFull()
+                ->schema([
+                    ...$accountFields,
+                    static::roleField(),
+                ]),
+            Section::make('Data Employee')
+                ->columnSpanFull()
+                ->schema([
+                    Grid::make(['default' => 1, 'md' => 2])->schema([
+                        TextInput::make('employee_number')->label('Nomor Employee')->maxLength(50),
+                        TextInput::make('full_name')->label('Nama lengkap')->required()->maxLength(150),
+                        TextInput::make('phone')->label('Telepon')->maxLength(30),
+                        DatePicker::make('birth_date')->label('Tanggal lahir')->nullable(),
+                        DatePicker::make('join_date')->label('Tanggal bergabung')->nullable(),
+                        static::employmentStatusField(),
+                        Textarea::make('address')->label('Alamat')->rows(3)->columnSpanFull(),
+                    ]),
+                ]),
+        ];
+    }
+
+    public static function accountField(): Select
+    {
+        return Select::make('user_id')
+            ->label('Akun pengguna yang sudah ada')
+            ->relationship(
+                'user',
+                'name',
+                fn (Builder $query, ?Employee $record): Builder => $query
+                    ->where('tenant_id', auth()->user()?->tenant_id)
+                    ->whereDoesntHave('student')
+                    ->whereNotExists(function (QueryBuilder $roleQuery): void {
+                        $roleQuery
+                            ->selectRaw('1')
+                            ->from('user_roles')
+                            ->join('roles', 'roles.id', '=', 'user_roles.role_id')
+                            ->whereColumn('user_roles.user_id', 'users.id')
+                            ->where('roles.tenant_id', auth()->user()?->tenant_id)
+                            ->where('roles.code', 'admin');
+                    })
+                    ->where(function (Builder $query) use ($record): void {
+                        $query->whereDoesntHave('employee');
+
+                        if ($record?->user_id !== null) {
+                            $query->orWhereHas('employee', fn (Builder $employeeQuery): Builder => $employeeQuery
+                                ->whereKey($record->getKey()));
+                        }
+                    }),
+            )
+            ->searchable()
+            ->preload()
+            ->native(false)
+            ->nullable()
+            ->helperText('Role pegawai akan ditetapkan otomatis setelah akun dipilih.');
+    }
+
+    public static function employmentStatusField(): Select
+    {
+        return Select::make('employment_status')
+            ->label('Status kepegawaian')
+            ->options([
+                'active' => 'Aktif',
+                'inactive' => 'Tidak aktif',
+            ])
+            ->native(false)
+            ->default('active')
+            ->required();
+    }
+
+    public static function roleField(): Select
+    {
+        return Select::make('role_id')
+            ->label('Peran Pegawai')
+            ->options(fn (): array => Role::query()
+                ->where('tenant_id', auth()->user()?->tenant_id)
+                ->whereNotIn('code', ['admin', 'siswa'])
+                ->orderBy('name')
+                ->pluck('name', 'id')
+                ->all())
+            ->native(false)
+            ->searchable()
+            ->preload()
+            ->required()
+            ->validationMessages(['required' => 'Peran pegawai wajib dipilih.'])
+            ->createOptionForm(static::roleCreateFormComponents())
+            ->createOptionUsing(fn (array $data): string => static::createRoleOption($data))
+            ->helperText('Gunakan role Pelatih untuk coach. Staff menggunakan role custom sesuai tugasnya; akses modul diatur kemudian di Peran & Izin.');
+    }
+
+    /** @return array<int, Component> */
+    public static function roleCreateFormComponents(): array
     {
         return [
-            Select::make('user_id')
-                ->label('Akun User')
-                ->relationship(
-                    'user',
-                    'name',
-                    fn (Builder $query, ?Employee $record): Builder => $query
-                        ->where('tenant_id', auth()->user()?->tenant_id)
-                        ->whereDoesntHave('student')
-                        ->where(function (Builder $query) use ($record): void {
-                            $query->whereDoesntHave('employee');
-
-                            if ($record?->user_id !== null) {
-                                $query->orWhereHas('employee', fn (Builder $employeeQuery): Builder => $employeeQuery
-                                    ->whereKey($record->getKey()));
-                            }
-                        }),
-                )
-                ->searchable()
-                ->preload()
-                ->nullable()
-                ->helperText('Hanya akun yang belum terhubung ke Employee atau Siswa.'),
-            TextInput::make('employee_number')->label('Nomor Employee')->maxLength(50),
-            TextInput::make('full_name')->label('Nama lengkap')->required()->maxLength(150),
-            Select::make('employee_type')
-                ->label('Tipe Pegawai')
-                ->options([
-                    'coach' => 'Pelatih',
-                    'staff' => 'Staff / Administrasi',
-                ])
+            TextInput::make('name')
+                ->label('Nama Peran')
+                ->placeholder('Contoh: Operator Keuangan')
                 ->required()
-                ->helperText('Pelatih perlu Profil Coach dan role pelatih. Staff memakai Custom Role sesuai tugasnya.'),
-            TextInput::make('phone')->label('Telepon')->maxLength(30),
-            Textarea::make('address')->label('Alamat')->rows(3),
-            DatePicker::make('birth_date')->label('Tanggal lahir')->nullable(),
-            DatePicker::make('join_date')->label('Tanggal bergabung')->nullable(),
-            Select::make('employment_status')
-                ->label('Status kepegawaian')
-                ->options([
-                    'active' => 'Aktif',
-                    'inactive' => 'Tidak aktif',
-                ])
-                ->default('active')
-                ->required(),
+                ->maxLength(150)
+                ->live(onBlur: true)
+                ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $set('code', RoleResource::codeFromName($state))),
+            TextInput::make('code')
+                ->label('Role')
+                ->placeholder('Terisi otomatis dari Nama Peran')
+                ->readOnly()
+                ->required()
+                ->alphaDash()
+                ->maxLength(100),
         ];
+    }
+
+    /** @param array<string, mixed> $data */
+    private static function createRoleOption(array $data): string
+    {
+        $user = auth()->user();
+        $name = trim((string) ($data['name'] ?? ''));
+        $code = RoleResource::codeFromName($name);
+
+        if (! $user instanceof User || ! ($user->hasRole('admin') || $user->hasPermission('role.create'))) {
+            throw ValidationException::withMessages(['name' => 'Anda tidak memiliki izin membuat role baru.']);
+        }
+
+        if ($name === '' || $code === '') {
+            throw ValidationException::withMessages(['name' => 'Nama peran wajib diisi.']);
+        }
+
+        if (in_array($code, ['admin', 'siswa', 'pelatih'], true)) {
+            throw ValidationException::withMessages(['name' => 'Role sistem ini tidak dapat dibuat ulang.']);
+        }
+
+        if (Role::query()->where('tenant_id', $user->tenant_id)->where('code', $code)->exists()) {
+            throw ValidationException::withMessages(['name' => 'Role dengan nama tersebut sudah tersedia.']);
+        }
+
+        return (string) Role::query()->create([
+            'tenant_id' => $user->tenant_id,
+            'name' => $name,
+            'code' => $code,
+            'is_system' => false,
+        ])->getKey();
     }
 
     private static function canStatus(Employee $record, string $permission): bool
@@ -160,6 +322,7 @@ class EmployeeResource extends TenantResource
     {
         return [
             'index' => Pages\ManageEmployees::route('/'),
+            'create' => CreateEmployee::route('/create'),
         ];
     }
 }

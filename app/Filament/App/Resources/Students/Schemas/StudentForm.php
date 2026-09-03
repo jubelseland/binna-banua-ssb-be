@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\Students\Schemas;
 
 use App\Models\Student;
+use App\Models\User;
 use App\Support\ImageStorage;
 use App\Support\StudentPhotoStorage;
 use Filament\Forms\Components\DatePicker;
@@ -10,16 +11,19 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Validation\Rules\Unique;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class StudentForm
 {
-    public static function configure(Schema $schema): Schema
+    public static function configure(Schema $schema, bool $includeAccountSetup = false): Schema
     {
         return $schema
             ->components([
@@ -36,11 +40,25 @@ class StudentForm
                             TextInput::make('nik')
                                 ->label('NIK')
                                 ->maxLength(32)
-                                ->numeric(),
+                                ->numeric()
+                                ->scopedUnique(
+                                    Student::class,
+                                    'nik',
+                                    ignoreRecord: true,
+                                    modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
+                                )
+                                ->validationMessages(['unique' => 'NIK sudah digunakan oleh siswa lain.']),
                             TextInput::make('nisn')
                                 ->label('NISN')
                                 ->maxLength(32)
-                                ->numeric(),
+                                ->numeric()
+                                ->scopedUnique(
+                                    Student::class,
+                                    'nisn',
+                                    ignoreRecord: true,
+                                    modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
+                                )
+                                ->validationMessages(['unique' => 'NISN sudah digunakan oleh siswa lain.']),
                             Select::make('gender')
                                 ->label('Jenis kelamin')
                                 ->options([
@@ -104,11 +122,66 @@ class StudentForm
                             ->rows(3)
                             ->columnSpanFull(),
                     ]),
-                Section::make('Akun')
+                Section::make($includeAccountSetup ? 'Akun Pengguna' : 'Akun')
+                    ->description($includeAccountSetup
+                        ? 'Hubungkan siswa ke akun yang sudah ada atau buat akun baru. Role siswa akan ditetapkan otomatis.'
+                        : 'Akun siswa yang terhubung dengan profil ini.')
                     ->schema([
-                        self::accountField(),
+                        ...($includeAccountSetup ? self::accountSetupFields() : [self::accountField()]),
                     ]),
             ]);
+    }
+
+    public static function configureForCreate(Schema $schema): Schema
+    {
+        return self::configure($schema, true);
+    }
+
+    /** @return array<int, Component> */
+    private static function accountSetupFields(): array
+    {
+        return [
+            Select::make('account_mode')
+                ->label('Pilihan akun')
+                ->options([
+                    'assign' => 'Hubungkan akun siswa yang sudah ada',
+                    'create' => 'Buat akun pengguna baru',
+                ])
+                ->default('create')
+                ->live()
+                ->required()
+                ->helperText('Role siswa akan ditetapkan otomatis pada akun yang dipilih atau dibuat.'),
+            self::accountField()
+                ->label('Akun siswa yang sudah ada')
+                ->visible(fn (Get $get): bool => $get('account_mode') === 'assign')
+                ->required(fn (Get $get): bool => $get('account_mode') === 'assign'),
+            Grid::make(['default' => 1, 'md' => 2])
+                ->schema([
+                    TextInput::make('account_email')
+                        ->label('Email akun')
+                        ->placeholder('nama@contoh.com')
+                        ->email()
+                        ->required(fn (Get $get): bool => $get('account_mode') === 'create')
+                        ->visible(fn (Get $get): bool => $get('account_mode') === 'create')
+                        ->maxLength(150)
+                        ->unique(
+                            User::class,
+                            'email',
+                            ignoreRecord: false,
+                            modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('tenant_id', auth()->user()?->tenant_id),
+                        )
+                        ->validationMessages(['unique' => 'Email akun sudah digunakan.']),
+                    TextInput::make('account_password')
+                        ->label('Kata sandi akun')
+                        ->password()
+                        ->revealable()
+                        ->required(fn (Get $get): bool => $get('account_mode') === 'create')
+                        ->visible(fn (Get $get): bool => $get('account_mode') === 'create')
+                        ->minLength(8)
+                        ->maxLength(150),
+                ])
+                ->columnSpanFull(),
+        ];
     }
 
     public static function accountField(): Select
@@ -151,6 +224,6 @@ class StudentForm
             ->searchable()
             ->preload()
             ->nullable()
-            ->helperText('Hanya akun ber-role Siswa yang belum terhubung ke profil siswa.');
+            ->helperText('Akun yang belum terhubung ke personel atau profil siswa. Role Siswa akan ditetapkan otomatis.');
     }
 }

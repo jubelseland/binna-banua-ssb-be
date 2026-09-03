@@ -1,5 +1,5 @@
 meta {
-  name: PWA Login dengan NISN
+  name: PWA Login Student (Email atau NISN)
   type: http
   seq: 1
 }
@@ -17,7 +17,7 @@ headers {
 
 body:json {
   {
-    "login": "{{loginNisn}}",
+    "login": "{{studentLogin}}",
     "password": "{{password}}",
     "active_actor": "student"
   }
