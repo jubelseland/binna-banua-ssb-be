@@ -19,7 +19,17 @@
         @endif
 
         <div class="ssb-sidebar-user-card__profile">
-            <div class="ssb-sidebar-user-card__avatar" aria-hidden="true">{{ $initials }}</div>
+            <div class="ssb-sidebar-user-card__avatar" aria-hidden="true">
+                @if (filled($avatarUrl ?? null))
+                    <img
+                        src="{{ $avatarUrl }}"
+                        alt=""
+                        class="ssb-sidebar-user-card__avatar-image"
+                    >
+                @else
+                    {{ $initials }}
+                @endif
+            </div>
 
             <div class="ssb-sidebar-user-card__meta">
                 <p class="ssb-sidebar-user-card__name">{{ $user?->name }}</p>

@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\UserAvatarStorage;
 use Filament\Models\Contracts\FilamentUser;
+use Filament\Models\Contracts\HasAvatar;
 use Filament\Models\Contracts\HasTenants;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -18,7 +20,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 
-class User extends Authenticatable implements FilamentUser, HasTenants
+class User extends Authenticatable implements FilamentUser, HasAvatar, HasTenants
 {
     use HasApiTokens;
     use HasFactory;
@@ -127,5 +129,10 @@ class User extends Authenticatable implements FilamentUser, HasTenants
     public function canAccessTenant(Model $tenant): bool
     {
         return $this->tenant_id === $tenant->getKey() && $this->is_active;
+    }
+
+    public function getFilamentAvatarUrl(): ?string
+    {
+        return UserAvatarStorage::url($this->avatar_path);
     }
 }

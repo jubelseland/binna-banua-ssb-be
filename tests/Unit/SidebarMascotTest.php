@@ -32,6 +32,7 @@ test('sidebar account footer renders the dark card, profile, logout, and mascot 
         ]),
         'roleName' => 'Administrator',
         'mascotUrl' => asset('images/maskot/2.png'),
+        'avatarUrl' => null,
         'initials' => 'DA',
     ])->render();
 
@@ -44,7 +45,8 @@ test('sidebar account footer renders the dark card, profile, logout, and mascot 
         ->toContain('dewi.admin@example.com')
         ->toContain('Administrator')
         ->toContain('Keluar')
-        ->toContain('>DA</div>');
+        ->toContain('DA')
+        ->not->toContain('ssb-sidebar-user-card__avatar-image');
 
     expect(file_get_contents(base_path('resources/css/filament/ssb/theme.css')))
         ->toContain('ssb-sidebar-user-card__surface')
@@ -64,4 +66,24 @@ test('sidebar account footer renders the dark card, profile, logout, and mascot 
     expect(file_get_contents(base_path('app/Providers/Filament/AppPanelProvider.php')))
         ->toContain("500 => '#002454'")
         ->not->toContain('Color::Sky');
+});
+
+test('sidebar account footer shows the stored avatar photo when a url is present', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $html = view('filament.ssb.sidebar-account-footer', [
+        'user' => new User([
+            'name' => 'Dewi Atmaja',
+            'email' => 'dewi.admin@example.com',
+        ]),
+        'roleName' => 'Administrator',
+        'mascotUrl' => asset('images/maskot/2.png'),
+        'avatarUrl' => 'https://cdn.example/avatars/dewi.webp',
+        'initials' => 'DA',
+    ])->render();
+
+    expect($html)
+        ->toContain('ssb-sidebar-user-card__avatar-image')
+        ->toContain('https://cdn.example/avatars/dewi.webp')
+        ->not->toContain('>DA</div>');
 });

@@ -9,6 +9,7 @@ use App\Filament\Pages\Dashboard;
 use App\Http\Middleware\SetSingleTenant;
 use App\Models\User;
 use App\Support\SidebarMascot;
+use App\Support\UserAvatarStorage;
 use CharrafiMed\GlobalSearchModal\GlobalSearchModalPlugin;
 use Filament\Enums\DatabaseNotificationsPosition;
 use Filament\Enums\GlobalSearchPosition;
@@ -163,6 +164,7 @@ class AppPanelProvider extends PanelProvider
             'user' => $user,
             'roleName' => $user instanceof User ? $user->roles()->value('roles.name') : null,
             'mascotUrl' => SidebarMascot::randomUrl(),
+            'avatarUrl' => $user instanceof User ? UserAvatarStorage::url($user->avatar_path) : null,
             'initials' => $initials,
         ])->render();
     }

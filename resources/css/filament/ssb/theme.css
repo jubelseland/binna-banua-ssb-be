@@ -2075,6 +2075,7 @@
         flex: none;
         align-items: center;
         justify-content: center;
+        overflow: hidden;
         border-radius: 9999px;
         background: #001a3d;
         color: #fff;
@@ -2082,6 +2083,12 @@
         font-weight: 800;
         letter-spacing: 0.02em;
         box-shadow: 0 0 0 1px rgb(252 180 0 / 0.32);
+    }
+
+    .fi-panel-ssb .ssb-sidebar-user-card__avatar-image {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
     }
 
     .fi-panel-ssb .ssb-sidebar-user-card__meta {
