@@ -33,11 +33,11 @@ class SquadResource extends TenantResource
 
     protected static ?int $navigationSort = 3;
 
-    protected static ?string $navigationLabel = 'Tim';
+    protected static ?string $navigationLabel = 'Data Tim';
 
-    protected static ?string $modelLabel = 'Tim';
+    protected static ?string $modelLabel = 'Data Tim';
 
-    protected static ?string $pluralModelLabel = 'Tim';
+    protected static ?string $pluralModelLabel = 'Data Tim';
 
     protected static string $viewPermission = 'squad.view';
 

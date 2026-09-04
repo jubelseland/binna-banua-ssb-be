@@ -14,6 +14,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException as IlluminateValidationException;
+use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Validators\Failure;
@@ -23,6 +24,17 @@ use Throwable;
 class ManageEmployees extends ManageTenantRecords
 {
     protected static string $resource = EmployeeResource::class;
+
+    /** @return array<class-string> */
+    protected function getHeaderWidgets(): array
+    {
+        return EmployeeResource::getWidgets();
+    }
+
+    public function getHeaderWidgetsColumns(): int
+    {
+        return 1;
+    }
 
     /** @return array<int, Action> */
     protected function getHeaderActions(): array
@@ -73,7 +85,7 @@ class ManageEmployees extends ManageTenantRecords
                                 ->helperText('Unggah sheet pertama dari template setelah diisi. Sheet contoh tidak diproses.'),
                         ]),
                 ])
-                ->action(function (array $data): void {
+                ->action(function (array $data, Component $livewire): void {
                     $user = auth()->user();
 
                     abort_unless($user instanceof User && EmployeeResource::canCreate(), 403);
@@ -127,6 +139,8 @@ class ManageEmployees extends ManageTenantRecords
                         ->title('Import Pegawai berhasil')
                             ->body("{$import->importedRows()} pegawai berhasil ditambahkan.")
                         ->send();
+
+                    $livewire->dispatch('employee-summary-updated');
                 })
                 ->visible(fn (): bool => EmployeeResource::canCreate()),
         ];

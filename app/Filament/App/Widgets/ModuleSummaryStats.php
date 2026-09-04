@@ -4,14 +4,33 @@ namespace App\Filament\App\Widgets;
 
 use App\Models\User;
 use Filament\Support\Icons\Heroicon;
-use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
+use Filament\Widgets\Widget;
 
-abstract class ModuleSummaryStats extends StatsOverviewWidget
+abstract class ModuleSummaryStats extends Widget
 {
     protected static bool $isLazy = false;
 
     protected int | string | array $columnSpan = 'full';
+
+    protected string $view = 'filament.app.widgets.module-summary-stats';
+
+    /** @return array{cards: list<array{label: mixed, value: mixed, description: mixed, tone: string, icon: mixed}>} */
+    protected function getViewData(): array
+    {
+        return [
+            'cards' => array_map(
+                fn (Stat $stat): array => [
+                    'label' => $stat->getLabel(),
+                    'value' => $stat->getValue(),
+                    'description' => $stat->getDescription(),
+                    'tone' => $this->resolveTone($stat->getColor()),
+                    'icon' => $stat->getIcon(),
+                ],
+                $this->getStats(),
+            ),
+        ];
+    }
 
     protected function tenantId(): ?string
     {
@@ -47,5 +66,20 @@ abstract class ModuleSummaryStats extends StatsOverviewWidget
             ->color($color);
 
         return $stat;
+    }
+
+    /** @return array<int, Stat> */
+    protected function getStats(): array
+    {
+        return [];
+    }
+
+    private function resolveTone(string | array | null $color): string
+    {
+        if (is_string($color) && in_array($color, ['primary', 'success', 'warning', 'danger', 'info', 'gray'], true)) {
+            return $color;
+        }
+
+        return 'primary';
     }
 }

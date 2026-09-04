@@ -14,6 +14,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException as IlluminateValidationException;
+use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Validators\Failure;
@@ -23,6 +24,17 @@ use Throwable;
 class ManageStudents extends ManageTenantRecords
 {
     protected static string $resource = StudentResource::class;
+
+    /** @return array<class-string> */
+    protected function getHeaderWidgets(): array
+    {
+        return StudentResource::getWidgets();
+    }
+
+    public function getHeaderWidgetsColumns(): int
+    {
+        return 1;
+    }
 
     /** @return array<int, Action> */
     protected function getHeaderActions(): array
@@ -73,7 +85,7 @@ class ManageStudents extends ManageTenantRecords
                                 ->helperText('Unggah sheet pertama (Data Siswa) setelah diisi. Sheet contoh dan petunjuk tidak diproses.'),
                         ]),
                 ])
-                ->action(function (array $data): void {
+                ->action(function (array $data, Component $livewire): void {
                     $user = auth()->user();
 
                     abort_unless($user instanceof User && StudentResource::canCreate(), 403);
@@ -131,6 +143,8 @@ class ManageStudents extends ManageTenantRecords
                         ->title('Import siswa berhasil')
                         ->body("{$import->importedRows()} siswa berhasil ditambahkan.")
                         ->send();
+
+                    $livewire->dispatch('student-summary-updated');
                 })
                 ->visible(fn (): bool => StudentResource::canCreate()),
         ];

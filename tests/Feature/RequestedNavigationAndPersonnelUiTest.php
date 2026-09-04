@@ -24,6 +24,7 @@ use App\Filament\App\Resources\AgeClasses\AgeClassResource;
 use App\Filament\App\Resources\CalendarEvents\CalendarEventResource;
 use App\Filament\App\Resources\PromotionRuns\PromotionRunResource;
 use App\Filament\App\Resources\StudentFeeOverrides\StudentFeeOverrideResource;
+use App\Filament\App\Resources\Students\StudentResource;
 use App\Filament\App\Resources\TenantResource;
 use App\Filament\App\Resources\TrainingPeriods\TrainingPeriodResource;
 use App\Filament\App\Resources\TrainingSessions\TrainingSessionResource;
@@ -46,6 +47,8 @@ test('personnel and academic resources use the requested labels', function (): v
         ->and(TenantProfile::getNavigationGroup())->toBe('Data Master')
         ->and(AgeClassResource::getNavigationGroup())->toBe('Siswa')
         ->and(ListTeams::getNavigationGroup())->toBe('Siswa')
+        ->and(StudentResource::getNavigationGroup())->toBe('Siswa')
+        ->and(StudentResource::getNavigationLabel())->toBe('Data Siswa')
         ->and(CalendarEventResource::getNavigationGroup())->toBe('Latihan')
         ->and(MarketplaceCategoryResource::getNavigationLabel())->toBe('Kategori Produk')
         ->and(MarketplaceProductResource::getNavigationLabel())->toBe('Produk')
