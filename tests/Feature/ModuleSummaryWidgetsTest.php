@@ -1,8 +1,11 @@
 <?php
 
+use App\Filament\App\Widgets\StudentSummaryStats;
 use App\Models\Role;
+use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\User;
+use ReflectionMethod;
 
 beforeEach(function (): void {
     $this->seed();
@@ -17,6 +20,12 @@ beforeEach(function (): void {
 
 test('module list pages display their relevant summary cards', function (): void {
     $pages = [
+        '/app/employees' => [
+            'insight' => 'Total personel',
+            'removed' => 'Ringkasan personel lama.',
+            'breadcrumb' => 'Data Pegawai & Pelatih',
+            'title' => 'Daftar Pegawai & Pelatih',
+        ],
         '/app/employee-attendances' => [
             'insight' => 'Check-in hari ini',
             'removed' => 'Pantau kehadiran personel pada hari ini.',
@@ -47,6 +56,12 @@ test('module list pages display their relevant summary cards', function (): void
             'breadcrumb' => 'Data Izin Siswa',
             'title' => 'Daftar Izin Siswa',
         ],
+        '/app/students' => [
+            'insight' => 'Total siswa',
+            'removed' => 'Status siswa dalam data SSB.',
+            'breadcrumb' => 'Data Siswa',
+            'title' => 'Daftar Siswa',
+        ],
         '/app/injuries' => [
             'insight' => 'Siswa cedera aktif',
             'removed' => 'Kondisi penanganan cedera siswa yang tercatat.',
@@ -58,6 +73,7 @@ test('module list pages display their relevant summary cards', function (): void
     foreach ($pages as $path => $labels) {
         $this->get($path)
             ->assertOk()
+            ->assertSee('ssb-student-summary__grid', false)
             ->assertSee($labels['insight'])
             ->assertSee($labels['breadcrumb'])
             ->assertSeeInOrder([$labels['breadcrumb'], 'Daftar'])
@@ -65,4 +81,18 @@ test('module list pages display their relevant summary cards', function (): void
             ->assertDontSee($labels['removed'])
             ->assertDontSee('Tren ');
     }
+});
+
+test('student summary includes inactive accepted students that need activation', function (): void {
+    Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'registration_status' => 'accepted',
+        'player_status' => 'inactive',
+    ]);
+
+    $method = new ReflectionMethod(StudentSummaryStats::class, 'getViewData');
+    $summary = $method->invoke(new StudentSummaryStats);
+    $card = collect($summary['cards'])->firstWhere('label', 'Perlu diaktifkan');
+
+    expect($card['value'])->toBe('1');
 });

@@ -5,6 +5,7 @@ namespace App\Filament\App\Resources\Employees;
 use App\Filament\App\Resources\Employees\Pages\CreateEmployee;
 use App\Filament\App\Resources\Roles\RoleResource;
 use App\Filament\App\Resources\TenantResource;
+use App\Filament\App\Widgets\EmployeeSummaryStats;
 use App\Models\Employee;
 use App\Models\Role;
 use App\Models\User;
@@ -30,6 +31,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationException;
+use Livewire\Component as LivewireComponent;
 use UnitEnum;
 
 class EmployeeResource extends TenantResource
@@ -42,7 +44,7 @@ class EmployeeResource extends TenantResource
 
     protected static ?int $navigationSort = 1;
 
-    protected static ?string $navigationLabel = 'Pegawai & Pelatih';
+    protected static ?string $navigationLabel = 'Data Pegawai & Pelatih';
 
     protected static ?string $modelLabel = 'Pegawai & Pelatih';
 
@@ -86,7 +88,7 @@ class EmployeeResource extends TenantResource
                     'role_id' => $record->user?->roles()->whereNotIn('roles.code', ['admin', 'siswa'])->value('roles.id'),
                 ])
                 ->visible(fn (Employee $record): bool => static::canEdit($record))
-                ->action(function (Employee $record, array $data): void {
+                ->action(function (Employee $record, array $data, LivewireComponent $livewire): void {
                     $user = auth()->user();
                     abort_unless($user instanceof User && static::canEdit($record), 403);
                     $roleId = (string) ($data['role_id'] ?? '');
@@ -94,29 +96,38 @@ class EmployeeResource extends TenantResource
                     $employee = app(EmployeeService::class)->update($user, (string) $record->id, $data);
                     app(EmployeeService::class)->setRole($user, $employee, $roleId);
                     Notification::make()->success()->title('Pegawai diperbarui')->send();
+                    $livewire->dispatch('employee-summary-updated');
                 }),
             Action::make('activate')
                 ->label('Aktifkan')
                 ->color('success')
                 ->visible(fn (Employee $record): bool => ! $record->is_active && static::canStatus($record, 'employee.activate'))
-                ->action(function (Employee $record): void {
+                ->action(function (Employee $record, LivewireComponent $livewire): void {
                     $user = auth()->user();
                     abort_unless($user instanceof User && static::canStatus($record, 'employee.activate'), 403);
                     app(EmployeeService::class)->setActive($user, (string) $record->id, true);
                     Notification::make()->success()->title('Pegawai diaktifkan')->send();
+                    $livewire->dispatch('employee-summary-updated');
                 }),
             Action::make('deactivate')
                 ->label('Nonaktifkan')
                 ->color('warning')
                 ->requiresConfirmation()
                 ->visible(fn (Employee $record): bool => $record->is_active && static::canStatus($record, 'employee.deactivate'))
-                ->action(function (Employee $record): void {
+                ->action(function (Employee $record, LivewireComponent $livewire): void {
                     $user = auth()->user();
                     abort_unless($user instanceof User && static::canStatus($record, 'employee.deactivate'), 403);
                     app(EmployeeService::class)->setActive($user, (string) $record->id, false);
                     Notification::make()->success()->title('Pegawai dinonaktifkan')->send();
+                    $livewire->dispatch('employee-summary-updated');
                 }),
         ]);
+    }
+
+    /** @return array<class-string> */
+    public static function getWidgets(): array
+    {
+        return [EmployeeSummaryStats::class];
     }
 
     /** @return array<int, Component> */

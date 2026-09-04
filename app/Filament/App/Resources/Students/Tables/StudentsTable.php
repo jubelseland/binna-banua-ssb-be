@@ -16,6 +16,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Livewire\Component;
 
 class StudentsTable
 {
@@ -81,16 +82,19 @@ class StudentsTable
             ])
             ->recordActions([
                 EditAction::make()
+                    ->label('Edit')
                     ->icon(Heroicon::OutlinedPencilSquare)
                     ->iconButton()
                     ->tooltip('Edit siswa')
                     ->visible(fn (Student $record): bool => StudentResource::canEdit($record))
-                    ->after(function (Student $record): void {
+                    ->after(function (Student $record, Component $livewire): void {
                         $previousPhotoPath = $record->getPrevious()['photo_path'] ?? null;
 
                         if (filled($previousPhotoPath) && $previousPhotoPath !== $record->photo_path) {
                             StudentPhotoStorage::delete($previousPhotoPath);
                         }
+
+                        $livewire->dispatch('student-summary-updated');
                     }),
                 Action::make('review')
                     ->label('Review')
@@ -101,10 +105,11 @@ class StudentsTable
                     ->visible(fn (Student $record): bool => ($user = auth()->user()) instanceof User
                         && ($user->hasRole('admin') || $user->hasPermission('student.registration.review'))
                         && $record->registration_status === 'submitted')
-                    ->action(function (Student $record): void {
+                    ->action(function (Student $record, Component $livewire): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User && static::can('student.registration.review', $record), 403);
                         app(ReviewStudentRegistration::class)($record, $user, 'review');
+                        $livewire->dispatch('student-summary-updated');
                     }),
                 Action::make('accept')
                     ->label('Terima')
@@ -115,10 +120,11 @@ class StudentsTable
                     ->visible(fn (Student $record): bool => ($user = auth()->user()) instanceof User
                         && ($user->hasRole('admin') || $user->hasPermission('student.registration.accept'))
                         && in_array($record->registration_status, ['submitted', 'under_review'], true))
-                    ->action(function (Student $record): void {
+                    ->action(function (Student $record, Component $livewire): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User && static::can('student.registration.accept', $record), 403);
                         app(ReviewStudentRegistration::class)($record, $user, 'accept');
+                        $livewire->dispatch('student-summary-updated');
                     }),
                 Action::make('reject')
                     ->label('Tolak')
@@ -129,10 +135,11 @@ class StudentsTable
                     ->visible(fn (Student $record): bool => ($user = auth()->user()) instanceof User
                         && ($user->hasRole('admin') || $user->hasPermission('student.registration.reject'))
                         && in_array($record->registration_status, ['submitted', 'under_review'], true))
-                    ->action(function (Student $record): void {
+                    ->action(function (Student $record, Component $livewire): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User && static::can('student.registration.reject', $record), 403);
                         app(ReviewStudentRegistration::class)($record, $user, 'reject');
+                        $livewire->dispatch('student-summary-updated');
                     }),
                 Action::make('activate')
                     ->label('Aktifkan pemain')
@@ -141,9 +148,10 @@ class StudentsTable
                     ->tooltip('Aktifkan pemain')
                     ->color('success')
                     ->visible(fn (Student $record): bool => $record->registration_status === 'accepted' && $record->player_status !== 'active' && static::can('student.activate', $record))
-                    ->action(function (Student $record): void {
+                    ->action(function (Student $record, Component $livewire): void {
                         abort_unless(static::can('student.activate', $record), 403);
                         $record->update(['player_status' => 'active']);
+                        $livewire->dispatch('student-summary-updated');
                     }),
                 Action::make('setInactive')
                     ->label('Set tidak aktif')
@@ -152,9 +160,10 @@ class StudentsTable
                     ->tooltip('Set tidak aktif')
                     ->color('warning')
                     ->visible(fn (Student $record): bool => $record->player_status === 'active' && static::can('student.set_inactive', $record))
-                    ->action(function (Student $record): void {
+                    ->action(function (Student $record, Component $livewire): void {
                         abort_unless(static::can('student.set_inactive', $record), 403);
                         $record->update(['player_status' => 'inactive']);
+                        $livewire->dispatch('student-summary-updated');
                     }),
                 Action::make('setAlumni')
                     ->label('Set alumni')
@@ -164,19 +173,26 @@ class StudentsTable
                     ->color('gray')
                     ->requiresConfirmation()
                     ->visible(fn (Student $record): bool => in_array($record->player_status, ['active', 'inactive'], true) && static::can('student.set_alumni', $record))
-                    ->action(function (Student $record): void {
+                    ->action(function (Student $record, Component $livewire): void {
                         abort_unless(static::can('student.set_alumni', $record), 403);
                         $record->update(['player_status' => 'alumni']);
+                        $livewire->dispatch('student-summary-updated');
                     }),
                 DeleteAction::make()
                     ->icon(Heroicon::OutlinedTrash)
                     ->iconButton()
                     ->tooltip('Hapus siswa')
+                    ->after(function (Component $livewire): void {
+                        $livewire->dispatch('student-summary-updated');
+                    })
                     ->visible(fn (Student $record): bool => StudentResource::canDelete($record)),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->after(function (Component $livewire): void {
+                            $livewire->dispatch('student-summary-updated');
+                        }),
                 ]),
             ]);
     }

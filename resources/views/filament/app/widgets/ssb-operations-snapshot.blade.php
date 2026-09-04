@@ -1,5 +1,5 @@
 <x-filament-widgets::widget class="fi-wi-operations-snapshot">
-    <div class="ssb-operations-snapshot">
+    <div class="ssb-operations-snapshot" wire:poll.visible.10s>
         <div class="ssb-operations-snapshot__header">
             <div class="ssb-operations-snapshot__heading">
                 <span class="ssb-operations-snapshot__heading-icon">

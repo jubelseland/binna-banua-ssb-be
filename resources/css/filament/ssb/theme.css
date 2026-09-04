@@ -401,6 +401,142 @@
         min-width: 0;
     }
 
+    .fi-panel-ssb .fi-wi-student-summary {
+        overflow: visible;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+    }
+
+    .fi-panel-ssb .fi-wi-module-summary {
+        overflow: visible;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+    }
+
+    .fi-panel-ssb .ssb-student-summary {
+        display: grid;
+        gap: 1rem;
+    }
+
+    .fi-panel-ssb .ssb-student-summary__card-icon {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: center;
+        border-radius: 0.75rem;
+    }
+
+    .fi-panel-ssb .ssb-student-summary__grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.85rem;
+    }
+
+    .fi-panel-ssb .ssb-student-summary__card {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        min-height: 10rem;
+        padding: 1rem;
+        border: 1px solid #e2e8f0;
+        border-top: 3px solid var(--ssb-card-accent);
+        border-radius: 0.9rem;
+        background: #ffffff;
+        box-shadow: 0 8px 22px rgb(15 23 42 / 0.045);
+    }
+
+    .fi-panel-ssb .ssb-student-summary__card--primary {
+        --ssb-card-accent: #003b7a;
+        --ssb-card-tint: #eaf2fb;
+        --ssb-card-ink: #003b7a;
+    }
+
+    .fi-panel-ssb .ssb-student-summary__card--success {
+        --ssb-card-accent: #16805b;
+        --ssb-card-tint: #e9f8f1;
+        --ssb-card-ink: #126847;
+    }
+
+    .fi-panel-ssb .ssb-student-summary__card--warning {
+        --ssb-card-accent: #c47a00;
+        --ssb-card-tint: #fff5df;
+        --ssb-card-ink: #9a5f00;
+    }
+
+    .fi-panel-ssb .ssb-student-summary__card--info {
+        --ssb-card-accent: #2671b8;
+        --ssb-card-tint: #eaf4ff;
+        --ssb-card-ink: #1e5c96;
+    }
+
+    .fi-panel-ssb .ssb-student-summary__card--danger {
+        --ssb-card-accent: #c33d4f;
+        --ssb-card-tint: #fff0f2;
+        --ssb-card-ink: #a52e40;
+    }
+
+    .fi-panel-ssb .ssb-student-summary__card--gray {
+        --ssb-card-accent: #64748b;
+        --ssb-card-tint: #f1f5f9;
+        --ssb-card-ink: #475569;
+    }
+
+    .fi-panel-ssb .ssb-student-summary__card-topline {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+    }
+
+    .fi-panel-ssb .ssb-student-summary__card-icon {
+        width: 2.15rem;
+        height: 2.15rem;
+        color: var(--ssb-card-ink);
+        background: var(--ssb-card-tint);
+    }
+
+    .fi-panel-ssb .ssb-student-summary__card-label {
+        overflow: hidden;
+        color: #475569;
+        font-size: 0.75rem;
+        font-weight: 700;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .fi-panel-ssb .ssb-student-summary__card-value {
+        margin-top: 0.65rem;
+        color: #0f172a;
+        font-size: 1.8rem;
+        font-weight: 800;
+        letter-spacing: -0.04em;
+        line-height: 1;
+    }
+
+    .fi-panel-ssb .ssb-student-summary__card-description {
+        margin-top: 0.35rem;
+        color: #94a3b8;
+        font-size: 0.7rem;
+    }
+
+    .fi-panel-ssb .fi-ta-actions {
+        gap: 0.4rem;
+    }
+
+    .fi-panel-ssb .fi-ta-actions .fi-btn {
+        min-height: 2.1rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.6rem;
+        box-shadow: none;
+        font-size: 0.72rem;
+    }
+
+    .fi-panel-ssb .fi-ta-actions .fi-btn:hover {
+        border-color: #bfd0e2;
+        box-shadow: 0 4px 10px rgb(15 23 42 / 0.06);
+    }
+
     .fi-panel-ssb .fi-wi-chart,
     .fi-panel-ssb .fi-wi-stats-overview {
         overflow: visible;
@@ -3258,6 +3394,10 @@
     }
 
     @media (max-width: 1100px) {
+        .fi-panel-ssb .ssb-student-summary__grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
         .fi-panel-ssb .ssb-operations-snapshot__metrics {
             grid-template-columns: repeat(3, minmax(0, 1fr));
         }
@@ -3269,6 +3409,10 @@
     }
 
     @media (max-width: 767px) {
+        .fi-panel-ssb .ssb-student-summary__grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
         .fi-panel-ssb .ssb-operations-snapshot {
             gap: 1rem;
             padding: 0.85rem;

@@ -8,6 +8,7 @@ use App\Filament\App\Resources\Students\Pages\ManageStudents;
 use App\Filament\App\Resources\Students\Schemas\StudentForm;
 use App\Filament\App\Resources\Students\Tables\StudentsTable;
 use App\Filament\App\Resources\TenantResource;
+use App\Filament\App\Widgets\StudentSummaryStats;
 use App\Models\Student;
 use App\Models\User;
 use BackedEnum;
@@ -34,7 +35,7 @@ class StudentResource extends TenantResource
 
     protected static ?int $navigationSort = 2;
 
-    protected static ?string $navigationLabel = 'Siswa';
+    protected static ?string $navigationLabel = 'Data Siswa';
 
     protected static ?string $modelLabel = 'siswa';
 
@@ -74,6 +75,12 @@ class StudentResource extends TenantResource
             RelationManagers\StudentDocumentsRelationManager::class,
             RelationManagers\StudentScholarshipsRelationManager::class,
         ];
+    }
+
+    /** @return array<class-string> */
+    public static function getWidgets(): array
+    {
+        return [StudentSummaryStats::class];
     }
 
     public static function getRecordRouteBindingEloquentQuery(): Builder

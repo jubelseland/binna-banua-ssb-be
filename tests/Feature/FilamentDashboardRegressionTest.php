@@ -19,6 +19,7 @@ test('tenant dashboard keeps the protected visual shell and renders canonical da
     $response = $this->actingAs($user)->get('/app/dashboard');
 
     $response->assertOk()
+        ->assertSee('wire:poll.visible.10s', false)
         ->assertSee('Ringkasan operasional')
         ->assertSee('Ringkasan Operasional')
         ->assertSee('Dashboard Utama')
