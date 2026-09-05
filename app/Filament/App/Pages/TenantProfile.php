@@ -19,6 +19,7 @@ use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\IconSize;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
@@ -29,6 +30,13 @@ use UnitEnum;
 class TenantProfile extends EditTenantProfile
 {
     private const MAX_ATTENDANCE_LOCATIONS = 5;
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected array $extraBodyAttributes = [
+        'class' => 'ssb-tenant-profile-page',
+    ];
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedBuildingOffice2;
 
@@ -61,6 +69,11 @@ class TenantProfile extends EditTenantProfile
         return static::getLabel();
     }
 
+    public function getSubheading(): string | Htmlable | null
+    {
+        return 'Kelola identitas SSB, absensi, dan pengaturan dasar.';
+    }
+
     public static function canAccess(): bool
     {
         $user = auth()->user();
@@ -75,7 +88,11 @@ class TenantProfile extends EditTenantProfile
         return $this->defaultForm($schema)
             ->components([
                 Tabs::make('Pengaturan SSB')
-                    ->extraAttributes(['class' => 'ssb-profile-tabs'])
+                    ->contained(false)
+                    ->persistTabInQueryString('pengaturan')
+                    ->extraAttributes([
+                        'class' => 'ssb-profile-tabs',
+                    ])
                     ->tabs([
                         Tab::make('Profil SSB')
                             ->icon(Heroicon::OutlinedBuildingOffice2)
@@ -83,6 +100,7 @@ class TenantProfile extends EditTenantProfile
                                 Section::make('Profil SSB')
                                     ->description('Informasi utama SSB yang digunakan di dashboard dan aplikasi.')
                                     ->icon(Heroicon::OutlinedBuildingOffice2)
+                                    ->iconSize(IconSize::Small)
                                     ->schema([
                                         TextInput::make('name')
                                             ->label('Nama SSB')
@@ -94,6 +112,7 @@ class TenantProfile extends EditTenantProfile
                                 Section::make('Informasi Kontak')
                                     ->description('Gunakan kontak aktif untuk kebutuhan komunikasi SSB.')
                                     ->icon(Heroicon::OutlinedPhone)
+                                    ->iconSize(IconSize::Small)
                                     ->schema([
                                         TextInput::make('email')
                                             ->label('Email')
@@ -113,6 +132,7 @@ class TenantProfile extends EditTenantProfile
                                 Section::make('Lokasi Absensi')
                                     ->description('Kelola titik lokasi yang diperbolehkan untuk absensi staff, maksimal 5 titik.')
                                     ->icon(Heroicon::OutlinedMap)
+                                    ->iconSize(IconSize::Small)
                                     ->headerActions([
                                         Action::make('addAttendanceLocation')
                                             ->label('Tambah Titik Lokasi Absen')
@@ -127,6 +147,8 @@ class TenantProfile extends EditTenantProfile
                                             ->default(1)
                                             ->live(),
                                         Tabs::make('Titik Lokasi Absensi')
+                                            ->contained(false)
+                                            ->extraAttributes(['class' => 'ssb-profile-location-tabs'])
                                             ->tabs(fn (Get $get): array => $this->attendanceLocationTabs($get))
                                             ->columnSpanFull(),
                                     ])
@@ -134,6 +156,7 @@ class TenantProfile extends EditTenantProfile
                                 Section::make('Konfigurasi Absensi')
                                     ->description('Pengaturan global check-in/check-out self attendance pegawai dan pelatih.')
                                     ->icon(Heroicon::OutlinedClock)
+                                    ->iconSize(IconSize::Small)
                                     ->schema([
                                         TimePicker::make('work_start_time')
                                             ->label('Jam Masuk Kerja')
@@ -166,8 +189,13 @@ class TenantProfile extends EditTenantProfile
                                 Section::make('Konfigurasi Umum')
                                     ->description('Tentukan pengaturan dasar yang digunakan oleh panel SSB.')
                                     ->icon(Heroicon::OutlinedCog6Tooth)
+                                    ->iconSize(IconSize::Small)
                                     ->schema([
                                         TextInput::make('timezone')->label('Timezone')->placeholder('Asia/Jakarta')->required(),
+                                    ])
+                                    ->columns([
+                                        'default' => 1,
+                                        'sm' => 2,
                                     ]),
                             ]),
                     ]),
@@ -247,6 +275,7 @@ class TenantProfile extends EditTenantProfile
             ->icon($isPrimary ? Heroicon::OutlinedMap : Heroicon::OutlinedMapPin)
             ->schema([
                 Section::make($isPrimary ? 'Informasi Lokasi SSB' : "Informasi Titik Lokasi {$slot}")
+                    ->iconSize(IconSize::Small)
                     ->description($isPrimary
                         ? 'Lengkapi alamat SSB dan tentukan titik lokasi melalui Google Maps.'
                         : 'Tentukan titik lokasi tambahan yang juga diperbolehkan untuk absensi staff.')
