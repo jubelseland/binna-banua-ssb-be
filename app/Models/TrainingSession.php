@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use Guava\Calendar\Contracts\Eventable;
+use Guava\Calendar\ValueObjects\CalendarEvent as CalendarEventValueObject;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
-class TrainingSession extends Model
+class TrainingSession extends Model implements Eventable
 {
     use HasFactory;
     use HasUuids;
@@ -66,5 +69,34 @@ class TrainingSession extends Model
     public function coachAttendanceEntries(): HasMany
     {
         return $this->hasMany(CoachAttendanceEntry::class);
+    }
+
+    public function toCalendarEvent(): CalendarEventValueObject
+    {
+        $start = Carbon::parse($this->session_date->toDateString())->startOfDay();
+        $end = $start->copy();
+        $color = match ($this->status) {
+            self::STATUS_COMPLETED => '#16805b',
+            self::STATUS_CANCELLED => '#c33d4f',
+            default => '#2563eb',
+        };
+        $startTime = substr((string) $this->start_time, 0, 5);
+        $endTime = substr((string) $this->end_time, 0, 5);
+        $title = sprintf('%s - %s', $startTime, $endTime);
+
+        return CalendarEventValueObject::make($this)
+            ->title($title)
+            ->start($start)
+            ->end($end)
+            ->allDay()
+            ->backgroundColor($color)
+            ->textColor('#ffffff')
+            ->extendedProp('trainingFocus', $this->training_focus)
+            ->classNames([
+                'ssb-training-session-event',
+                'is-' . $this->status,
+            ])
+            ->action('edit')
+            ->editable(false);
     }
 }

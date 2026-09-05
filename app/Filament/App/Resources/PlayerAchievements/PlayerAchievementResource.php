@@ -35,7 +35,7 @@ class PlayerAchievementResource extends TenantResource
 
     protected static ?int $navigationSort = 2;
 
-    protected static ?string $navigationLabel = 'Prestasi';
+    protected static ?string $navigationLabel = 'Data Prestasi';
 
     protected static ?string $modelLabel = 'Prestasi';
 
