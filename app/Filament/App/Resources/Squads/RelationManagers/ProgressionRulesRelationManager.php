@@ -12,6 +12,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -63,6 +64,9 @@ class ProgressionRulesRelationManager extends RelationManager
             ->recordActions([
                 Action::make('editRule')
                     ->label('Edit')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Edit jalur kenaikan')
                     ->schema($this->formComponents())
                     ->fillForm(fn (SquadProgressionRule $record): array => $record->toArray())
                     ->visible(fn (): bool => static::canManage())
@@ -75,6 +79,9 @@ class ProgressionRulesRelationManager extends RelationManager
                 Action::make('deleteRule')
                     ->label('Hapus')
                     ->color('danger')
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip('Hapus jalur kenaikan')
                     ->requiresConfirmation()
                     ->visible(fn (): bool => static::canManage())
                     ->action(function (SquadProgressionRule $record): void {

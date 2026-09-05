@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\Schedules;
 
+use App\Exceptions\ApiException;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\Squad;
 use App\Models\TrainingPeriod;
@@ -9,13 +10,16 @@ use App\Models\TrainingScheduleTemplate;
 use App\Models\User;
 use App\Services\ScheduleTemplateService;
 use BackedEnum;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -23,6 +27,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Throwable;
 use UnitEnum;
 
 class ScheduleResource extends TenantResource
@@ -58,16 +63,16 @@ class ScheduleResource extends TenantResource
     public static function scheduleFormComponents(): array
     {
         return [
-            Select::make('training_period_id')
-                ->label('Periode akademik')
-                ->options(fn (): array => TrainingPeriod::query()
+            Hidden::make('training_period_id')
+                ->default(fn (): ?string => TrainingPeriod::query()
                     ->where('tenant_id', auth()->user()?->tenant_id)
-                    ->orderByDesc('start_date')
-                    ->pluck('name', 'id')
-                    ->all())
-                ->searchable()
-                ->preload()
-                ->required(),
+                    ->where('is_active', true)
+                    ->value('id')),
+            TextInput::make('active_period_label')
+                ->label('Periode akademik aktif')
+                ->default(fn (): string => static::activePeriodLabel())
+                ->disabled()
+                ->dehydrated(false),
             Select::make('squad_id')
                 ->label('Tim')
                 ->options(fn (): array => Squad::query()
@@ -100,22 +105,43 @@ class ScheduleResource extends TenantResource
                 TextColumn::make('start_time')->label('Mulai')->sortable(),
                 TextColumn::make('end_time')->label('Selesai')->sortable(),
                 TextColumn::make('location')->label('Lokasi')->searchable(),
-                TextColumn::make('is_active')->label('Status')->badge(),
+                TextColumn::make('is_active')
+                    ->label('Status')
+                    ->badge()
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                    ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
             ->recordActions([
                 Action::make('editSchedule')
                     ->label('Edit')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Edit jadwal')
                     ->schema(static::scheduleFormComponents())
-                    ->fillForm(fn (Model $record): array => $record->only([
-                        'training_period_id', 'squad_id', 'day_of_week', 'start_time', 'end_time', 'location', 'training_focus', 'is_active',
-                    ]))
+                    ->fillForm(function (TrainingScheduleTemplate $record): array {
+                        $record->loadMissing('trainingPeriod');
+
+                        return [
+                            ...$record->only([
+                                'training_period_id', 'squad_id', 'day_of_week', 'start_time', 'end_time', 'location', 'training_focus', 'is_active',
+                            ]),
+                            'active_period_label' => static::periodLabel($record->trainingPeriod),
+                        ];
+                    })
                     ->visible(fn (Model $record): bool => static::canEdit($record))
                     ->action(function (Model $record, array $data): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
-                        app(ScheduleTemplateService::class)->update($user, (string) $record->getKey(), $data);
+
+                        static::runScheduleAction(
+                            fn (): TrainingScheduleTemplate => app(ScheduleTemplateService::class)->update($user, (string) $record->getKey(), $data),
+                            'Jadwal berhasil diperbarui',
+                        );
                     }),
                 DeleteAction::make()
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip('Hapus jadwal')
                     ->visible(fn (Model $record): bool => static::canDelete($record)),
             ]);
     }
@@ -164,5 +190,57 @@ class ScheduleResource extends TenantResource
             6 => 'Sabtu',
             7 => 'Minggu',
         ];
+    }
+
+    public static function activePeriodLabel(): string
+    {
+        $period = TrainingPeriod::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->where('is_active', true)
+            ->first();
+
+        return static::periodLabel($period);
+    }
+
+    public static function periodLabel(?TrainingPeriod $period): string
+    {
+        return $period === null
+            ? 'Belum ada periode akademik aktif'
+            : sprintf(
+                '%s (%s - %s)',
+                $period->name,
+                $period->start_date->format('d/m/Y'),
+                $period->end_date->format('d/m/Y'),
+            );
+    }
+
+    public static function runScheduleAction(Closure $callback, string $successTitle): void
+    {
+        try {
+            $callback();
+
+            Notification::make()
+                ->success()
+                ->title($successTitle)
+                ->send();
+        } catch (ApiException $exception) {
+            Notification::make()
+                ->danger()
+                ->title(match ($exception->errorCode) {
+                    'SCHEDULE_TEAM_OVERLAP', 'SCHEDULE_COACH_OVERLAP' => 'Jadwal bertabrakan',
+                    'TRAINING_PERIOD_ACTIVE_NOT_FOUND' => 'Periode akademik aktif belum tersedia',
+                    default => 'Jadwal tidak dapat diproses',
+                })
+                ->body($exception->getMessage())
+                ->send();
+        } catch (Throwable $exception) {
+            report($exception);
+
+            Notification::make()
+                ->danger()
+                ->title('Jadwal tidak dapat diproses')
+                ->body('Terjadi kesalahan saat menyimpan jadwal. Silakan coba lagi.')
+                ->send();
+        }
     }
 }

@@ -1,11 +1,19 @@
 <?php
 
 use App\Actions\Training\SaveTrainingPeriod;
+use App\Exceptions\ApiException;
+use App\Filament\App\Pages\ListTeams;
+use App\Filament\App\Pages\TenantProfile;
+use App\Filament\App\Resources\AchievementTypes\AchievementTypeResource;
+use App\Filament\App\Resources\AgeClasses\AgeClassResource;
 use App\Filament\App\Resources\BillingRules\BillingRuleResource;
+use App\Filament\App\Resources\BillTypes\BillTypeResource;
+use App\Filament\App\Resources\CalendarEvents\CalendarEventResource;
 use App\Filament\App\Resources\CoachAttendances\CoachAttendanceResource;
 use App\Filament\App\Resources\Coaches\CoachResource;
 use App\Filament\App\Resources\EmployeeAttendances\EmployeeAttendanceResource;
 use App\Filament\App\Resources\EmployeeLeaves\EmployeeLeaveResource;
+use App\Filament\App\Resources\FinanceBills\FinanceBillResource;
 use App\Filament\App\Resources\HealthPartners\HealthPartnerResource;
 use App\Filament\App\Resources\HomeBanners\HomeBannerResource;
 use App\Filament\App\Resources\Injuries\InjuryResource;
@@ -13,31 +21,24 @@ use App\Filament\App\Resources\MarketplaceCategories\MarketplaceCategoryResource
 use App\Filament\App\Resources\MarketplaceOrders\MarketplaceOrderResource;
 use App\Filament\App\Resources\MarketplaceProducts\MarketplaceProductResource;
 use App\Filament\App\Resources\Notifications\NotificationResource;
-use App\Filament\App\Resources\AchievementTypes\AchievementTypeResource;
-use App\Filament\App\Resources\BillTypes\BillTypeResource;
-use App\Filament\App\Resources\FinanceBills\FinanceBillResource;
-use App\Filament\App\Pages\ListTeams;
-use App\Filament\App\Pages\TenantProfile;
 use App\Filament\App\Resources\PlayerReports\PlayerReportResource;
-use App\Filament\App\Resources\Schedules\ScheduleResource;
-use App\Filament\App\Resources\AgeClasses\AgeClassResource;
-use App\Filament\App\Resources\CalendarEvents\CalendarEventResource;
 use App\Filament\App\Resources\PromotionRuns\PromotionRunResource;
+use App\Filament\App\Resources\Schedules\ScheduleResource;
 use App\Filament\App\Resources\StudentFeeOverrides\StudentFeeOverrideResource;
 use App\Filament\App\Resources\Students\StudentResource;
 use App\Filament\App\Resources\TenantResource;
+use App\Filament\App\Resources\TournamentMatches\TournamentMatchResource;
+use App\Filament\App\Resources\Tournaments\TournamentResource;
+use App\Filament\App\Resources\TournamentTeams\TournamentTeamResource;
 use App\Filament\App\Resources\TrainingPeriods\TrainingPeriodResource;
 use App\Filament\App\Resources\TrainingSessions\TrainingSessionResource;
-use App\Filament\App\Resources\TournamentMatches\TournamentMatchResource;
-use App\Filament\App\Resources\TournamentTeams\TournamentTeamResource;
-use App\Filament\App\Resources\Tournaments\TournamentResource;
 use App\Models\Employee;
 use App\Models\EmployeeAttendanceEntry;
 use App\Models\EmployeeLeaveRequest;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
-use ReflectionMethod;
+use Filament\Forms\Components\Hidden;
 
 test('personnel and academic resources use the requested labels', function (): void {
     expect(EmployeeAttendanceResource::getNavigationLabel())->toBe('Absensi Pegawai dan Pelatih')
@@ -175,6 +176,40 @@ test('academic periods always span four months', function (): void {
         ->and($period->getAttributes())->not->toHaveKey('reference_year');
 });
 
+test('period action errors are converted into safe notifications', function (): void {
+    expect(fn (): mixed => TrainingPeriodResource::runPeriodAction(
+        fn (): never => throw new ApiException('TRAINING_PERIOD_OVERLAP', 'Periode akademik bertabrakan', 422),
+        'Tidak boleh muncul',
+    ))->not->toThrow(Throwable::class);
+});
+
+test('academic period validation rejects invalid values before saving', function (): void {
+    $tenant = Tenant::factory()->create();
+    $adminRole = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach($adminRole);
+    $savePeriod = app(SaveTrainingPeriod::class);
+
+    expect(fn (): mixed => $savePeriod($admin, [
+        'name' => '',
+        'start_date' => '2026-01-01',
+    ]))->toThrow(ApiException::class, 'Nama periode akademik wajib diisi')
+        ->and(fn (): mixed => $savePeriod($admin, [
+            'name' => 'Periode tidak valid',
+            'start_date' => 'not-a-date',
+        ]))->toThrow(ApiException::class, 'Tanggal mulai periode tidak valid')
+        ->and(fn (): mixed => $savePeriod($admin, [
+            'name' => 'Periode status tidak valid',
+            'start_date' => '2026-01-01',
+            'is_active' => 'maybe',
+        ]))->toThrow(ApiException::class, 'Status aktif periode tidak valid');
+});
+
 test('schedule and session forms use team and academic period ownership', function (): void {
     $componentNames = static fn (array $components): array => array_map(
         static fn (object $component): string => $component->getName(),
@@ -183,9 +218,13 @@ test('schedule and session forms use team and academic period ownership', functi
 
     $scheduleNames = $componentNames(ScheduleResource::scheduleFormComponents());
     $sessionNames = $componentNames(TrainingSessionResource::createFormComponents());
+    $schedulePeriod = collect(ScheduleResource::scheduleFormComponents())->first(fn (object $component): bool => $component->getName() === 'training_period_id');
+    $sessionPeriod = collect(TrainingSessionResource::createFormComponents())->first(fn (object $component): bool => $component->getName() === 'training_period_id');
 
     expect(array_intersect(['training_period_id', 'squad_id', 'day_of_week'], $scheduleNames))->toHaveCount(3)
         ->and(array_intersect(['tournament_team_id', 'coach_profile_id', 'starts_on', 'ends_on'], $scheduleNames))->toBe([])
         ->and(array_intersect(['training_period_id', 'squad_id'], $sessionNames))->toHaveCount(2)
-        ->and(array_intersect(['tournament_team_id', 'coach_profile_id'], $sessionNames))->toBe([]);
+        ->and(array_intersect(['tournament_team_id', 'coach_profile_id'], $sessionNames))->toBe([])
+        ->and($schedulePeriod)->toBeInstanceOf(Hidden::class)
+        ->and($sessionPeriod)->toBeInstanceOf(Hidden::class);
 });

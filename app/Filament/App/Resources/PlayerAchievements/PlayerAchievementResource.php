@@ -91,6 +91,8 @@ class PlayerAchievementResource extends TenantResource
                 Action::make('viewCertificate')
                     ->label('Lihat sertifikat')
                     ->icon(Heroicon::OutlinedEye)
+                    ->iconButton()
+                    ->tooltip('Lihat sertifikat')
                     ->url(fn (PlayerAchievement $record): ?string => DocumentStorage::temporaryUrl($record->certificate_path))
                     ->openUrlInNewTab()
                     ->visible(fn (PlayerAchievement $record): bool => static::canView($record) && filled($record->certificate_path)),

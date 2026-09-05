@@ -138,9 +138,15 @@ class MarketplaceProductResource extends TenantResource
                     ->badge(),
             ])
             ->recordActions([
-                ViewAction::make(),
+                ViewAction::make()
+                    ->icon(Heroicon::OutlinedEye)
+                    ->iconButton()
+                    ->tooltip('Lihat produk'),
                 Action::make('updateStock')
                     ->label('Ubah stok')
+                    ->icon(Heroicon::OutlinedCube)
+                    ->iconButton()
+                    ->tooltip('Ubah stok')
                     ->schema([TextInput::make('stock_quantity')->label('Jumlah stok')->numeric()->integer()->minValue(0)->required()])
                     ->fillForm(fn (MarketplaceProduct $record): array => ['stock_quantity' => $record->stock_quantity])
                     ->visible(fn (MarketplaceProduct $record): bool => static::canManageStock($record))

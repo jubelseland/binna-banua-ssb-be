@@ -144,6 +144,119 @@
             </section>
         </div>
 
+        @php
+            $sessionTrend = collect($sessionAnalytics['trend'])->values();
+            $sessionMax = max(1, (int) ($sessionTrend->max('total') ?? 0));
+            $lineChartWidth = 640;
+            $lineChartHeight = 220;
+            $lineChartLeft = 36;
+            $lineChartRight = 12;
+            $lineChartTop = 16;
+            $lineChartBottom = 192;
+            $lineChartDenominator = max(1, $sessionTrend->count() - 1);
+            $lineChartPoints = $sessionTrend
+                ->map(function (array $point, int $index) use ($sessionMax, $lineChartDenominator, $lineChartLeft, $lineChartRight, $lineChartWidth, $lineChartTop, $lineChartBottom): string {
+                    $x = $lineChartLeft + (($lineChartWidth - $lineChartLeft - $lineChartRight) * $index / $lineChartDenominator);
+                    $y = $lineChartBottom - (($lineChartBottom - $lineChartTop) * $point['total'] / $sessionMax);
+
+                    return round($x, 2) . ',' . round($y, 2);
+                })
+                ->implode(' ');
+            $lineChartAreaPoints = $lineChartPoints === ''
+                ? ''
+                : $lineChartLeft . ',' . $lineChartBottom . ' ' . $lineChartPoints . ' ' . ($lineChartWidth - $lineChartRight) . ',' . $lineChartBottom;
+            $sessionStatusTotal = array_sum(array_column($sessionAnalytics['statuses'], 'value'));
+            $pieStops = [];
+            $pieOffset = 0;
+
+            foreach ($sessionAnalytics['statuses'] as $status) {
+                $statusPercentage = $sessionStatusTotal > 0 ? ($status['value'] / $sessionStatusTotal) * 100 : 0;
+                $nextOffset = $pieOffset + $statusPercentage;
+                $pieStops[] = $status['color'] . ' ' . $pieOffset . '% ' . $nextOffset . '%';
+                $pieOffset = $nextOffset;
+            }
+
+            $pieBackground = $sessionStatusTotal > 0
+                ? 'conic-gradient(' . implode(', ', $pieStops) . ')'
+                : 'conic-gradient(#e2e8f0 0 100%)';
+        @endphp
+
+        <div class="ssb-operations-snapshot__chart-grid">
+            <section class="ssb-operations-snapshot__panel ssb-operations-snapshot__chart-panel">
+                <div class="ssb-operations-snapshot__panel-header">
+                    <div>
+                        <h3>Tren sesi latihan</h3>
+                        <p>Jumlah sesi aktif per {{ $range === 'period' ? 'pekan' : 'hari' }}.</p>
+                    </div>
+                    <span class="ssb-operations-snapshot__chart-badge">{{ number_format($sessionAnalytics['total'], 0, ',', '.') }} sesi</span>
+                </div>
+                <div class="ssb-operations-snapshot__line-chart" wire:loading.class="is-loading" aria-label="Grafik garis sesi latihan">
+                    @if ($lineChartPoints !== '')
+                        <svg viewBox="0 0 {{ $lineChartWidth }} {{ $lineChartHeight }}" role="img" aria-labelledby="session-line-chart-title">
+                            <title id="session-line-chart-title">Tren sesi latihan {{ $rangeLabel }}</title>
+                            <defs>
+                                <linearGradient id="session-line-fill" x1="0" x2="0" y1="0" y2="1">
+                                    <stop offset="0%" stop-color="#2563eb" stop-opacity="0.22" />
+                                    <stop offset="100%" stop-color="#2563eb" stop-opacity="0" />
+                                </linearGradient>
+                            </defs>
+                            @foreach ([0, 0.25, 0.5, 0.75, 1] as $tick)
+                                @php
+                                    $tickY = $lineChartBottom - (($lineChartBottom - $lineChartTop) * $tick);
+                                @endphp
+                                <line x1="{{ $lineChartLeft }}" x2="{{ $lineChartWidth - $lineChartRight }}" y1="{{ $tickY }}" y2="{{ $tickY }}" class="ssb-operations-snapshot__line-grid" />
+                                <text x="0" y="{{ $tickY + 3 }}" class="ssb-operations-snapshot__line-axis">{{ round($sessionMax * $tick) }}</text>
+                            @endforeach
+                            <polygon points="{{ $lineChartAreaPoints }}" fill="url(#session-line-fill)" />
+                            <polyline points="{{ $lineChartPoints }}" class="ssb-operations-snapshot__line-path" />
+                            @foreach ($sessionTrend as $index => $point)
+                                @php
+                                    $pointX = $lineChartLeft + (($lineChartWidth - $lineChartLeft - $lineChartRight) * $index / $lineChartDenominator);
+                                    $pointY = $lineChartBottom - (($lineChartBottom - $lineChartTop) * $point['total'] / $sessionMax);
+                                @endphp
+                                <circle cx="{{ round($pointX, 2) }}" cy="{{ round($pointY, 2) }}" r="3.5" class="ssb-operations-snapshot__line-point">
+                                    <title>{{ $point['label'] }}: {{ $point['total'] }} sesi</title>
+                                </circle>
+                            @endforeach
+                        </svg>
+                        <div class="ssb-operations-snapshot__line-labels">
+                            @foreach ($sessionTrend as $point)
+                                <span>{{ $point['label'] }}</span>
+                            @endforeach
+                        </div>
+                    @else
+                        <p class="ssb-operations-snapshot__empty">Belum ada sesi latihan pada rentang ini.</p>
+                    @endif
+                </div>
+            </section>
+
+            <section class="ssb-operations-snapshot__panel ssb-operations-snapshot__chart-panel">
+                <div class="ssb-operations-snapshot__panel-header">
+                    <div>
+                        <h3>Status sesi latihan</h3>
+                        <p>Distribusi sesi pada {{ $rangeLabel }}.</p>
+                    </div>
+                    <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedChartPie" class="h-5 w-5 text-gray-400" />
+                </div>
+                <div class="ssb-operations-snapshot__pie-chart-layout" wire:loading.class="is-loading">
+                    <div class="ssb-operations-snapshot__pie-chart" style="background: {{ $pieBackground }}" role="img" aria-label="Status sesi latihan pada {{ $rangeLabel }}">
+                        <div>
+                            <strong>{{ number_format($sessionStatusTotal, 0, ',', '.') }}</strong>
+                            <span>Total sesi</span>
+                        </div>
+                    </div>
+                    <div class="ssb-operations-snapshot__chart-legend">
+                        @foreach ($sessionAnalytics['statuses'] as $legend)
+                            <div>
+                                <span class="ssb-operations-snapshot__legend-label"><i style="background: {{ $legend['color'] }}"></i>{{ $legend['label'] }}</span>
+                                <strong>{{ number_format($legend['value'], 0, ',', '.') }} <small>({{ number_format($sessionStatusTotal > 0 ? ($legend['value'] / $sessionStatusTotal) * 100 : 0, 1, ',', '.') }}%)</small></strong>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            </section>
+        </div>
+
         <div class="ssb-operations-snapshot__panels">
             <section class="ssb-operations-snapshot__panel">
                 <div class="ssb-operations-snapshot__panel-header">

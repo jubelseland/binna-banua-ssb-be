@@ -8,6 +8,7 @@ use App\Models\TrainingPeriod;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 final class SaveTrainingPeriod
 {
@@ -20,10 +21,49 @@ final class SaveTrainingPeriod
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengelola periode akademik', 403);
         }
 
-        $start = Carbon::parse($data['start_date'] ?? $period?->start_date);
+        if ($period !== null && (string) $period->tenant_id !== (string) $user->tenant_id) {
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Periode akademik tidak ditemukan', 404);
+        }
+
+        $nameValue = $data['name'] ?? $period?->name;
+
+        if (! is_string($nameValue) && ! is_numeric($nameValue)) {
+            throw new ApiException('TRAINING_PERIOD_NAME_REQUIRED', 'Nama periode akademik wajib diisi', 422);
+        }
+
+        $name = trim((string) $nameValue);
+
+        if ($name === '') {
+            throw new ApiException('TRAINING_PERIOD_NAME_REQUIRED', 'Nama periode akademik wajib diisi', 422);
+        }
+
+        if (mb_strlen($name) > 100) {
+            throw new ApiException('TRAINING_PERIOD_NAME_TOO_LONG', 'Nama periode akademik maksimal 100 karakter', 422);
+        }
+
+        $startValue = $data['start_date'] ?? $period?->start_date;
+
+        if (blank($startValue)) {
+            throw new ApiException('TRAINING_PERIOD_START_DATE_REQUIRED', 'Tanggal mulai periode wajib diisi', 422);
+        }
+
+        try {
+            $start = Carbon::parse($startValue);
+        } catch (Throwable) {
+            throw new ApiException('TRAINING_PERIOD_START_DATE_INVALID', 'Tanggal mulai periode tidak valid', 422);
+        }
+
         $end = $start->copy()->addMonthsNoOverflow(4)->subDay();
 
-        return DB::transaction(function () use ($user, $data, $period, $start, $end): TrainingPeriod {
+        $activeValue = $data['is_active'] ?? $period?->is_active ?? false;
+        $isActive = match (true) {
+            is_bool($activeValue) => $activeValue,
+            is_int($activeValue) && in_array($activeValue, [0, 1], true) => $activeValue === 1,
+            is_string($activeValue) && in_array(strtolower(trim($activeValue)), ['0', '1', 'false', 'true', 'no', 'yes', 'off', 'on'], true) => in_array(strtolower(trim($activeValue)), ['1', 'true', 'yes', 'on'], true),
+            default => throw new ApiException('TRAINING_PERIOD_ACTIVE_INVALID', 'Status aktif periode tidak valid', 422),
+        };
+
+        return DB::transaction(function () use ($user, $period, $start, $end, $name, $isActive): TrainingPeriod {
             Tenant::query()
                 ->whereKey($user->tenant_id)
                 ->lockForUpdate()
@@ -37,14 +77,14 @@ final class SaveTrainingPeriod
                 ->exists();
 
             if ($overlap) {
-            throw new ApiException('TRAINING_PERIOD_OVERLAP', 'Periode akademik overlap', 422);
+                throw new ApiException('TRAINING_PERIOD_OVERLAP', 'Periode akademik bertabrakan dengan periode yang sudah ada', 422);
             }
 
             $attributes = [
-                'name' => $data['name'] ?? $period?->name,
+                'name' => $name,
                 'start_date' => $start->toDateString(),
                 'end_date' => $end->toDateString(),
-                'is_active' => (bool) ($data['is_active'] ?? $period?->is_active ?? false),
+                'is_active' => $isActive,
             ];
 
             if ($attributes['is_active']) {

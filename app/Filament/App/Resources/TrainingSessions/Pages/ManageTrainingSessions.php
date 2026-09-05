@@ -4,10 +4,11 @@ namespace App\Filament\App\Resources\TrainingSessions\Pages;
 
 use App\Filament\App\Resources\Pages\ManageTenantRecords;
 use App\Filament\App\Resources\TrainingSessions\TrainingSessionResource;
+use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\TrainingSessionService;
 use Filament\Actions\Action;
-use Filament\Notifications\Notification;
+use Filament\Support\Icons\Heroicon;
 
 class ManageTrainingSessions extends ManageTenantRecords
 {
@@ -17,15 +18,18 @@ class ManageTrainingSessions extends ManageTenantRecords
     {
         return [
             Action::make('createSession')
-                ->label('Tambah Sesi')
+                ->label('Tambah Sesi Khusus')
+                ->icon(Heroicon::OutlinedCalendarDays)
                 ->schema(TrainingSessionResource::createFormComponents())
                 ->visible(fn (): bool => TrainingSessionResource::canCreate())
                 ->action(function (array $data): void {
                     $user = auth()->user();
                     abort_unless($user instanceof User, 403);
 
-                    app(TrainingSessionService::class)->create($user, $data);
-                    Notification::make()->success()->title('Sesi dibuat')->send();
+                    TrainingSessionResource::runSessionAction(
+                        fn (): TrainingSession => app(TrainingSessionService::class)->create($user, $data),
+                        'Sesi khusus berhasil dibuat',
+                    );
                 }),
         ];
     }

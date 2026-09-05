@@ -6,7 +6,6 @@ use App\Filament\App\Resources\TenantResource;
 use App\Models\PromotionRun;
 use App\Models\Squad;
 use App\Models\Student;
-use App\Models\TrainingPeriod;
 use BackedEnum;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
@@ -32,9 +31,9 @@ class PromotionRunResource extends TenantResource
 
     protected static string $viewPermission = 'promotion.view';
 
-    protected static array $formFields = ['training_period_id' => ['type' => 'relation', 'model' => 'App\Models\TrainingPeriod', 'display' => 'name'], 'from_reference_year' => 'number', 'to_reference_year' => 'number', 'effective_date' => 'date', 'idempotency_key' => 'text', 'promoted_count' => 'number', 'summary' => 'textarea'];
+    protected static array $formFields = ['effective_date' => 'date', 'idempotency_key' => 'text', 'promoted_count' => 'number', 'summary' => 'textarea'];
 
-    protected static array $tableFields = ['trainingPeriod.name' => 'text', 'from_reference_year' => 'text', 'to_reference_year' => 'text', 'effective_date' => 'date', 'promoted_count' => 'text'];
+    protected static array $tableFields = ['effective_date' => 'date', 'promoted_count' => 'text'];
 
     protected static array $filters = [];
 
@@ -47,7 +46,7 @@ class PromotionRunResource extends TenantResource
     public static function previewFormComponents(): array
     {
         return [
-            static::periodSelect(),
+            static::effectiveDateField(),
             static::overridesRepeater(),
         ];
     }
@@ -56,27 +55,19 @@ class PromotionRunResource extends TenantResource
     public static function executeFormComponents(): array
     {
         return [
-            static::periodSelect(),
-            TextInput::make('from_reference_year')->label('Reference year awal')->numeric()->integer()->required(),
-            TextInput::make('to_reference_year')->label('Reference year tujuan')->numeric()->integer()->required(),
-            DatePicker::make('effective_date')->label('Tanggal efektif')->required(),
+            static::effectiveDateField(),
             TextInput::make('idempotency_key')->label('Idempotency key')->required()->maxLength(120),
             static::overridesRepeater(),
         ];
     }
 
-    private static function periodSelect(): Select
+    private static function effectiveDateField(): DatePicker
     {
-        return Select::make('training_period_id')
-            ->label('Periode akademik')
-            ->options(fn (): array => TrainingPeriod::query()
-                ->where('tenant_id', auth()->user()?->tenant_id)
-                ->orderByDesc('start_date')
-                ->pluck('name', 'id')
-                ->all())
-            ->searchable()
-            ->preload()
-            ->required();
+        return DatePicker::make('effective_date')
+            ->label('Tanggal efektif kenaikan')
+            ->default(now()->startOfYear()->toDateString())
+            ->required()
+            ->helperText('Kenaikan tahunan normal menggunakan tanggal 1 Januari.');
     }
 
     private static function overridesRepeater(): Repeater

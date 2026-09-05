@@ -6,7 +6,6 @@ use App\Exceptions\ApiException;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentSquadMembership;
-use App\Models\TrainingPeriod;
 use App\Models\User;
 
 final class PreviewPromotion
@@ -15,8 +14,6 @@ final class PreviewPromotion
     public function __invoke(User $user, array $data): array
     {
         $this->ensureAccess($user, 'promotion.preview');
-        $period = $this->period($user, $data['training_period_id']);
-
         $overrides = collect($data['overrides'] ?? [])
             ->mapWithKeys(fn (array $override): array => [$override['student_id'] => $override['squad_id']])
             ->all();
@@ -49,7 +46,7 @@ final class PreviewPromotion
                 ->first();
 
             $isValidDestination = $targetSquad !== null
-                && $this->isValidDestination($membership->student, $membership->squad, $targetSquad, $period->start_date->toDateString());
+                && $this->isValidDestination($membership->squad, $targetSquad);
 
             $rows[] = [
                 'student_id' => $membership->student_id,
@@ -63,20 +60,6 @@ final class PreviewPromotion
         return $rows;
     }
 
-    private function period(User $user, string $periodId): TrainingPeriod
-    {
-        $period = TrainingPeriod::query()
-            ->where('tenant_id', $user->tenant_id)
-            ->whereKey($periodId)
-            ->first();
-
-        if ($period === null) {
-            throw new ApiException('RESOURCE_NOT_FOUND', 'Periode latihan tidak ditemukan', 404);
-        }
-
-        return $period;
-    }
-
     private function ensureAccess(User $user, string $permission): void
     {
         if ($user->tenant_id === null || (! $user->hasRole('admin') && ! $user->hasPermission($permission))) {
@@ -84,19 +67,13 @@ final class PreviewPromotion
         }
     }
 
-    private function isValidDestination(?Student $student, Squad $fromSquad, Squad $toSquad, string $effectiveDate): bool
+    private function isValidDestination(Squad $fromSquad, Squad $toSquad): bool
     {
-        if ($student === null) {
-            return false;
-        }
-
         $fromAge = $fromSquad->ageClass?->age;
         $toAge = $toSquad->ageClass?->age;
-        $studentAge = $student->birth_date?->diffInYears($effectiveDate);
 
         return $fromAge !== null
             && $toSquad->is_active
-            && $toAge === $fromAge + 1
-            && $studentAge === $toAge;
+            && $toAge === $fromAge + 1;
     }
 }

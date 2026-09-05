@@ -23,11 +23,6 @@ class TrainingPeriod extends Model
         return $this->belongsTo(Tenant::class);
     }
 
-    public function promotionRuns(): HasMany
-    {
-        return $this->hasMany(PromotionRun::class);
-    }
-
     public function scheduleTemplates(): HasMany
     {
         return $this->hasMany(TrainingScheduleTemplate::class);

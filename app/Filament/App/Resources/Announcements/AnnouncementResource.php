@@ -67,11 +67,16 @@ class AnnouncementResource extends TenantResource
                 Action::make('viewAttachment')
                     ->label('Lihat lampiran')
                     ->icon(Heroicon::OutlinedEye)
+                    ->iconButton()
+                    ->tooltip('Lihat lampiran')
                     ->url(fn (Announcement $record): ?string => DocumentStorage::temporaryUrl($record->attachment_path))
                     ->openUrlInNewTab()
                     ->visible(fn (Announcement $record): bool => static::canView($record) && filled($record->attachment_path)),
                 Action::make('editAnnouncement')
                     ->label('Edit')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Edit pengumuman')
                     ->schema(static::announcementFormComponents())
                     ->fillForm(fn (Announcement $record): array => [
                         'title_id' => $record->translated('title'),
@@ -87,6 +92,9 @@ class AnnouncementResource extends TenantResource
                 Action::make('publish')
                     ->label('Publikasikan')
                     ->color('success')
+                    ->icon(Heroicon::OutlinedPaperAirplane)
+                    ->iconButton()
+                    ->tooltip('Publikasikan pengumuman')
                     ->requiresConfirmation()
                     ->visible(fn (Announcement $record): bool => $record->status === 'draft' && static::canPublish())
                     ->action(function (Announcement $record): void {
@@ -99,6 +107,9 @@ class AnnouncementResource extends TenantResource
                 Action::make('archive')
                     ->label('Arsipkan')
                     ->color('warning')
+                    ->icon(Heroicon::OutlinedArchiveBox)
+                    ->iconButton()
+                    ->tooltip('Arsipkan pengumuman')
                     ->requiresConfirmation()
                     ->visible(fn (Announcement $record): bool => $record->status === 'published' && static::canArchive())
                     ->action(function (Announcement $record): void {
@@ -111,6 +122,9 @@ class AnnouncementResource extends TenantResource
                 Action::make('deleteDraft')
                     ->label('Hapus draft')
                     ->color('danger')
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip('Hapus draft')
                     ->requiresConfirmation()
                     ->visible(fn (Announcement $record): bool => $record->status === 'draft' && static::canDeleteDraft())
                     ->action(function (Announcement $record): void {

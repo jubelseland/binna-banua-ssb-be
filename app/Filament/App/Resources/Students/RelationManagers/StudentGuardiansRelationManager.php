@@ -14,6 +14,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -70,6 +71,9 @@ class StudentGuardiansRelationManager extends RelationManager
             ->recordActions([
                 Action::make('editGuardian')
                     ->label('Edit')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Edit wali')
                     ->schema($this->formComponents())
                     ->fillForm(fn (StudentGuardian $record): array => $record->toArray())
                     ->visible(fn (): bool => static::canManage())
@@ -82,6 +86,9 @@ class StudentGuardiansRelationManager extends RelationManager
                 Action::make('deleteGuardian')
                     ->label('Hapus')
                     ->color('danger')
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip('Hapus wali')
                     ->requiresConfirmation()
                     ->visible(fn (): bool => static::canManage())
                     ->action(function (StudentGuardian $record): void {

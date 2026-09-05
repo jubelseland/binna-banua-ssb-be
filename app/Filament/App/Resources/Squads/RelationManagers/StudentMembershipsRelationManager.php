@@ -14,6 +14,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -75,6 +76,9 @@ class StudentMembershipsRelationManager extends RelationManager
                 Action::make('endMembership')
                     ->label('Akhiri')
                     ->color('danger')
+                    ->icon(Heroicon::OutlinedXCircle)
+                    ->iconButton()
+                    ->tooltip('Akhiri keanggotaan')
                     ->schema([
                         DatePicker::make('ends_at')->label('Tanggal selesai')->default(now()->toDateString())->required(),
                     ])

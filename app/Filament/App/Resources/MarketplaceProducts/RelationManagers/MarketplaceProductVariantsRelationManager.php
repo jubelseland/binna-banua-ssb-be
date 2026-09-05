@@ -14,6 +14,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
@@ -65,9 +66,16 @@ class MarketplaceProductVariantsRelationManager extends RelationManager
                     }),
             ])
             ->recordActions([
-                EditAction::make()->visible(fn (): bool => static::canManage()),
+                EditAction::make()
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Edit varian')
+                    ->visible(fn (): bool => static::canManage()),
                 Action::make('updateStock')
                     ->label('Atur stok')
+                    ->icon(Heroicon::OutlinedCube)
+                    ->iconButton()
+                    ->tooltip('Atur stok varian')
                     ->schema([
                         TextInput::make('stock_quantity')->label('Jumlah stok')->numeric()->integer()->minValue(0)->required(),
                     ])
@@ -82,6 +90,9 @@ class MarketplaceProductVariantsRelationManager extends RelationManager
                     }),
                 Action::make('addStock')
                     ->label('Tambah stok')
+                    ->icon(Heroicon::OutlinedPlus)
+                    ->iconButton()
+                    ->tooltip('Tambah stok varian')
                     ->schema([
                         TextInput::make('quantity')->label('Jumlah tambahan')->numeric()->integer()->minValue(1)->required(),
                     ])

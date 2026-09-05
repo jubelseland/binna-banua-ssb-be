@@ -1,41 +1,67 @@
 <x-filament-panels::page>
-    <div class="space-y-6">
-        <div class="grid gap-4 md:grid-cols-2">
-            <label class="fi-fo-field-wrp">
-                <span class="fi-fo-field-wrp-label">Tim</span>
-                <select wire:model.live="squadId" class="fi-select-input block w-full rounded-lg border-gray-300">
-                    <option value="">Pilih tim</option>
-                    @foreach ($this->squads() as $squad)
-                        <option value="{{ $squad->getKey() }}">{{ $squad->name }}</option>
-                    @endforeach
-                </select>
-            </label>
-            <label class="fi-fo-field-wrp">
-                <span class="fi-fo-field-wrp-label">Periode akademik</span>
-                <select wire:model.live="trainingPeriodId" class="fi-select-input block w-full rounded-lg border-gray-300">
-                    <option value="">Pilih periode akademik</option>
-                    @foreach ($this->trainingPeriods() as $period)
-                        <option value="{{ $period->getKey() }}">{{ $period->name }} ({{ $period->start_date->format('d/m/Y') }} - {{ $period->end_date->format('d/m/Y') }})</option>
-                    @endforeach
-                </select>
-            </label>
+    <div class="mx-auto w-full max-w-7xl space-y-6">
+        <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+            <div class="grid gap-5 md:grid-cols-2">
+                <div>
+                    <label for="bulk-schedule-squad" class="fi-fo-field-wrp-label">Tim latihan</label>
+                    <select
+                        id="bulk-schedule-squad"
+                        wire:model.live="squadId"
+                        class="fi-select-input mt-2 block w-full rounded-lg border-gray-300 bg-white"
+                    >
+                        <option value="">Pilih tim latihan</option>
+                        @foreach ($this->squads() as $squad)
+                            <option value="{{ $squad->getKey() }}">{{ $squad->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <span class="fi-fo-field-wrp-label">Periode akademik aktif</span>
+                    @if ($activePeriodLabel !== null)
+                        <div class="mt-2 rounded-lg border border-success-200 bg-success-50 px-3 py-2 text-sm text-success-800">
+                            {{ $activePeriodLabel }}
+                        </div>
+                    @else
+                        <div class="mt-2 rounded-lg border border-warning-200 bg-warning-50 px-3 py-2 text-sm text-warning-800">
+                            Belum ada periode akademik aktif.
+                        </div>
+                    @endif
+                </div>
+            </div>
         </div>
 
-        <div>
-            <h2 class="text-base font-semibold text-gray-950">Matriks jadwal mingguan</h2>
-            <p class="mt-1 text-sm text-gray-500">Pilih tim dan periode akademik, lalu klik hari untuk menambahkan jadwal.</p>
+        <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+            <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h2 class="text-base font-semibold text-gray-950">Matriks jadwal mingguan</h2>
+                    <p class="mt-1 text-sm text-gray-500">Klik salah satu hari untuk menambahkan jadwal pada tim dan periode akademik aktif.</p>
+                </div>
+                @if (blank($squadId) || blank($trainingPeriodId))
+                    <span class="text-sm font-medium text-warning-700">Pilih tim dan pastikan periode aktif tersedia</span>
+                @else
+                    <span class="text-sm font-medium text-success-700">Siap menambahkan jadwal</span>
+                @endif
+            </div>
         </div>
 
-        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+        @php($scheduleStatuses = $this->scheduleStatuses())
+
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
             @foreach (\App\Filament\App\Resources\Schedules\ScheduleResource::dayOptions() as $day => $label)
+                @php($status = $scheduleStatuses[$day])
                 <button
                     type="button"
                     wire:click="chooseDay({{ $day }})"
                     @disabled(blank($squadId) || blank($trainingPeriodId))
-                    class="rounded-xl border border-gray-200 bg-white p-5 text-left shadow-sm transition hover:border-primary-500 hover:ring-2 hover:ring-primary-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    class="group rounded-xl border border-gray-200 bg-white p-5 text-left shadow-sm transition hover:border-primary-500 hover:shadow-md hover:ring-2 hover:ring-primary-100 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                    <span class="text-sm font-semibold text-gray-950">{{ $label }}</span>
-                    <span class="mt-3 block text-xs text-gray-500">Klik untuk tambah jadwal</span>
+                    <span class="block text-sm font-semibold text-gray-950 group-hover:text-primary-700">{{ $label }}</span>
+                    <span class="mt-2 block text-xs font-medium leading-5 {{ $status['count'] > 0 ? 'text-success-700' : 'text-gray-500' }}">{{ $status['label'] }}</span>
+                    @if ($status['detail'] !== null)
+                        <span class="mt-1 block text-xs leading-5 text-gray-500">{{ $status['detail'] }}</span>
+                    @else
+                        <span class="mt-1 block text-xs leading-5 text-gray-500">Klik untuk mengatur</span>
+                    @endif
                 </button>
             @endforeach
         </div>

@@ -3,10 +3,12 @@
 namespace App\Filament\App\Resources\TrainingPeriods;
 
 use App\Actions\Training\SaveTrainingPeriod;
+use App\Exceptions\ApiException;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\TrainingPeriod;
 use App\Models\User;
 use BackedEnum;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\TextInput;
@@ -18,6 +20,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Carbon;
+use Throwable;
 use UnitEnum;
 
 class TrainingPeriodResource extends TenantResource
@@ -55,46 +58,65 @@ class TrainingPeriodResource extends TenantResource
                 TextColumn::make('name')->label('Nama periode')->searchable()->sortable(),
                 TextColumn::make('start_date')->label('Mulai')->date()->sortable(),
                 TextColumn::make('end_date')->label('Selesai')->date()->sortable(),
-                TextColumn::make('is_active')->label('Status')->badge(),
+                TextColumn::make('is_active')
+                    ->label('Status')
+                    ->badge()
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                    ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
             ->recordActions([
-            Action::make('editPeriod')
-                ->label('Edit')
-                ->schema(static::periodFormComponents())
-                ->fillForm(fn (TrainingPeriod $record): array => $record->toArray())
-                ->visible(fn (TrainingPeriod $record): bool => static::canEdit($record))
-                ->action(function (TrainingPeriod $record, array $data): void {
-                    $user = auth()->user();
-                    abort_unless($user instanceof User, 403);
+                Action::make('editPeriod')
+                    ->label('Edit')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Edit periode akademik')
+                    ->schema(static::periodFormComponents())
+                    ->fillForm(fn (TrainingPeriod $record): array => $record->toArray())
+                    ->visible(fn (TrainingPeriod $record): bool => static::canEdit($record))
+                    ->action(function (TrainingPeriod $record, array $data): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User, 403);
 
-                    app(SaveTrainingPeriod::class)($user, $data, $record);
-                    Notification::make()->success()->title('Periode akademik diperbarui')->send();
-                }),
-            Action::make('activate')
-                ->label('Aktifkan')
-                ->color('success')
-                ->requiresConfirmation()
-                ->visible(fn (TrainingPeriod $record): bool => ! $record->is_active && static::canToggle('training_period.activate'))
-                ->action(function (TrainingPeriod $record): void {
-                    $user = auth()->user();
-                    abort_unless($user instanceof User, 403);
+                        static::runPeriodAction(
+                            fn (): TrainingPeriod => app(SaveTrainingPeriod::class)($user, $data, $record),
+                            'Periode akademik diperbarui',
+                        );
+                    }),
+                Action::make('activate')
+                    ->label('Aktifkan')
+                    ->color('success')
+                    ->icon(Heroicon::OutlinedPlayCircle)
+                    ->iconButton()
+                    ->tooltip('Aktifkan periode akademik')
+                    ->requiresConfirmation()
+                    ->visible(fn (TrainingPeriod $record): bool => ! $record->is_active && static::canToggle('training_period.activate'))
+                    ->action(function (TrainingPeriod $record): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User, 403);
 
-                    app(SaveTrainingPeriod::class)($user, ['is_active' => true], $record, 'training_period.activate');
-                    Notification::make()->success()->title('Periode akademik diaktifkan')->send();
-                }),
-            Action::make('deactivate')
-                ->label('Nonaktifkan')
-                ->color('warning')
-                ->requiresConfirmation()
-                ->visible(fn (TrainingPeriod $record): bool => $record->is_active && static::canToggle('training_period.deactivate'))
-                ->action(function (TrainingPeriod $record): void {
-                    $user = auth()->user();
-                    abort_unless($user instanceof User, 403);
+                        static::runPeriodAction(
+                            fn (): TrainingPeriod => app(SaveTrainingPeriod::class)($user, ['is_active' => true], $record, 'training_period.activate'),
+                            'Periode akademik diaktifkan',
+                        );
+                    }),
+                Action::make('deactivate')
+                    ->label('Nonaktifkan')
+                    ->color('warning')
+                    ->icon(Heroicon::OutlinedPauseCircle)
+                    ->iconButton()
+                    ->tooltip('Nonaktifkan periode akademik')
+                    ->requiresConfirmation()
+                    ->visible(fn (TrainingPeriod $record): bool => $record->is_active && static::canToggle('training_period.deactivate'))
+                    ->action(function (TrainingPeriod $record): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User, 403);
 
-                    app(SaveTrainingPeriod::class)($user, ['is_active' => false], $record, 'training_period.deactivate');
-                    Notification::make()->success()->title('Periode akademik dinonaktifkan')->send();
-                }),
-        ]);
+                        static::runPeriodAction(
+                            fn (): TrainingPeriod => app(SaveTrainingPeriod::class)($user, ['is_active' => false], $record, 'training_period.deactivate'),
+                            'Periode akademik dinonaktifkan',
+                        );
+                    }),
+            ]);
     }
 
     /** @return array<int, Component> */
@@ -108,13 +130,19 @@ class TrainingPeriodResource extends TenantResource
                 ->live(onBlur: true)
                 ->afterStateUpdated(function (Set $set, ?string $state): void {
                     if (blank($state)) {
+                        $set('end_date', null);
+
                         return;
                     }
 
-                    $set('end_date', Carbon::parse($state)
-                        ->addMonthsNoOverflow(4)
-                        ->subDay()
-                        ->toDateString());
+                    try {
+                        $set('end_date', Carbon::parse($state)
+                            ->addMonthsNoOverflow(4)
+                            ->subDay()
+                            ->toDateString());
+                    } catch (Throwable) {
+                        $set('end_date', null);
+                    }
                 }),
             DatePicker::make('end_date')
                 ->label('Selesai (4 bulan)')
@@ -122,8 +150,44 @@ class TrainingPeriodResource extends TenantResource
                 ->readOnly()
                 ->afterOrEqual('start_date')
                 ->helperText('Periode akademik berlangsung selama 4 bulan.'),
-            Toggle::make('is_active')->label('Aktif'),
+            Toggle::make('is_active')
+                ->label('Aktif')
+                ->default(true)
+                ->helperText('Periode aktif digunakan otomatis untuk jadwal. Hanya satu periode dapat aktif.'),
         ];
+    }
+
+    public static function runPeriodAction(Closure $callback, string $successTitle): void
+    {
+        try {
+            $callback();
+
+            Notification::make()
+                ->success()
+                ->title($successTitle)
+                ->send();
+        } catch (ApiException $exception) {
+            Notification::make()
+                ->danger()
+                ->title(match ($exception->errorCode) {
+                    'TRAINING_PERIOD_OVERLAP' => 'Periode bertabrakan',
+                    'TRAINING_PERIOD_NAME_REQUIRED' => 'Nama periode belum diisi',
+                    'TRAINING_PERIOD_NAME_TOO_LONG' => 'Nama periode terlalu panjang',
+                    'TRAINING_PERIOD_START_DATE_REQUIRED', 'TRAINING_PERIOD_START_DATE_INVALID' => 'Tanggal mulai periode tidak valid',
+                    'TRAINING_PERIOD_ACTIVE_INVALID' => 'Status periode tidak valid',
+                    default => 'Periode akademik tidak dapat diproses',
+                })
+                ->body($exception->getMessage())
+                ->send();
+        } catch (Throwable $exception) {
+            report($exception);
+
+            Notification::make()
+                ->danger()
+                ->title('Periode akademik tidak dapat diproses')
+                ->body('Terjadi kesalahan saat menyimpan data. Silakan coba lagi.')
+                ->send();
+        }
     }
 
     private static function canToggle(string $permission): bool

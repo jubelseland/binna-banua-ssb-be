@@ -13,6 +13,7 @@ use Filament\Forms\Components\Select;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -75,6 +76,9 @@ class CoachAssignmentsRelationManager extends RelationManager
             ->recordActions([
                 Action::make('replaceCoach')
                     ->label('Ubah Pelatih')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Ubah pelatih')
                     ->schema($this->formComponents())
                     ->requiresConfirmation()
                     ->fillForm(fn (CoachSquadAssignment $record): array => $record->only(['coach_profile_id', 'starts_at']))
@@ -88,6 +92,9 @@ class CoachAssignmentsRelationManager extends RelationManager
                 Action::make('endAssignment')
                     ->label('Akhiri')
                     ->color('danger')
+                    ->icon(Heroicon::OutlinedXCircle)
+                    ->iconButton()
+                    ->tooltip('Akhiri penugasan')
                     ->requiresConfirmation()
                     ->visible(fn (CoachSquadAssignment $record): bool => static::canEnd() && $record->is_active)
                     ->action(function (CoachSquadAssignment $record): void {

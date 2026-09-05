@@ -63,6 +63,9 @@ class FinanceBillResource extends TenantResource
             ->recordActions([
                 Action::make('editDetails')
                     ->label('Edit')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Edit tagihan')
                     ->schema([
                         TextInput::make('title')->label('Judul')->required()->maxLength(200),
                         DatePicker::make('due_date')->label('Jatuh tempo')->nullable(),
@@ -77,6 +80,9 @@ class FinanceBillResource extends TenantResource
                 Action::make('cancel')
                     ->label('Batalkan')
                     ->color('danger')
+                    ->icon(Heroicon::OutlinedXCircle)
+                    ->iconButton()
+                    ->tooltip('Batalkan tagihan')
                     ->requiresConfirmation()
                     ->visible(fn (FinanceBill $record): bool => ! in_array($record->status, ['paid', 'partially_paid', 'cancelled'], true) && static::canCancel())
                     ->action(function (FinanceBill $record): void {

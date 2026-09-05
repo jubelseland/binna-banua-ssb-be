@@ -6,7 +6,6 @@ use App\Models\PromotionRun;
 use App\Models\SquadProgressionRule;
 use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
-use App\Models\TrainingPeriod;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -14,18 +13,15 @@ use Illuminate\Support\Facades\DB;
 
 final class AutomaticSquadPromotionService
 {
-    public function runForPeriod(Tenant $tenant, TrainingPeriod $period): ?PromotionRun
+    public function runForYear(Tenant $tenant, int $year): ?PromotionRun
     {
-        if ((string) $period->tenant_id !== (string) $tenant->getKey()) {
-            return null;
-        }
+        $effectiveDate = Carbon::create($year, 1, 1);
+        $idempotencyKey = 'automatic:' . $year;
 
-        $idempotencyKey = 'automatic:' . $period->getKey();
-
-        return DB::transaction(function () use ($tenant, $period, $idempotencyKey): ?PromotionRun {
+        return DB::transaction(function () use ($tenant, $effectiveDate, $idempotencyKey): ?PromotionRun {
             $existing = PromotionRun::query()
                 ->where('tenant_id', $tenant->getKey())
-                ->where('training_period_id', $period->getKey())
+                ->where('idempotency_key', $idempotencyKey)
                 ->lockForUpdate()
                 ->first();
 
@@ -39,7 +35,6 @@ final class AutomaticSquadPromotionService
                 return null;
             }
 
-            $effectiveDate = Carbon::parse($period->start_date);
             $summary = ['promoted' => [], 'skipped' => []];
             $memberships = StudentSquadMembership::query()
                 ->where('tenant_id', $tenant->getKey())
@@ -58,8 +53,6 @@ final class AutomaticSquadPromotionService
                 $target = $rule?->toSquad;
                 $fromAge = $membership->squad?->ageClass?->age;
                 $toAge = $target?->ageClass?->age;
-                $studentAge = $membership->student?->birth_date?->diffInYears($effectiveDate);
-
                 if ($target === null) {
                     $summary['skipped'][] = [
                         'student_id' => $membership->student_id,
@@ -83,16 +76,6 @@ final class AutomaticSquadPromotionService
                     continue;
                 }
 
-                if ($toAge !== $fromAge + 1 || $studentAge !== $toAge) {
-                    $summary['skipped'][] = [
-                        'student_id' => $membership->student_id,
-                        'reason' => 'student_age_invalid',
-                        'to_squad_id' => $target->getKey(),
-                    ];
-
-                    continue;
-                }
-
                 $membership->update([
                     'status' => StudentSquadMembership::STATUS_ENDED,
                     'ends_at' => $effectiveDate->toDateString(),
@@ -104,7 +87,7 @@ final class AutomaticSquadPromotionService
                     'starts_at' => $effectiveDate->toDateString(),
                     'status' => StudentSquadMembership::STATUS_ACTIVE,
                     'source' => StudentSquadMembership::SOURCE_PROMOTION,
-                    'notes' => 'Kenaikan Tim otomatis pada awal periode ' . $period->name,
+                    'notes' => 'Kenaikan Tim otomatis pada awal tahun ' . $effectiveDate->year,
                 ]);
                 $summary['promoted'][] = [
                     'student_id' => $membership->student_id,
@@ -115,9 +98,6 @@ final class AutomaticSquadPromotionService
 
             return PromotionRun::query()->create([
                 'tenant_id' => $tenant->getKey(),
-                'training_period_id' => $period->getKey(),
-                'from_reference_year' => $effectiveDate->year - 1,
-                'to_reference_year' => $effectiveDate->year,
                 'effective_date' => $effectiveDate->toDateString(),
                 'idempotency_key' => $idempotencyKey,
                 'executed_by' => $actor->getKey(),

@@ -12,6 +12,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
@@ -62,6 +63,9 @@ class ScholarshipBillTypesRelationManager extends RelationManager
                 Action::make('detachBillType')
                     ->label('Lepas')
                     ->color('danger')
+                    ->icon(Heroicon::OutlinedXCircle)
+                    ->iconButton()
+                    ->tooltip('Lepas jenis tagihan')
                     ->requiresConfirmation()
                     ->visible(fn (BillType $record): bool => static::canManage() && (string) $record->tenant_id === (string) auth()->user()?->tenant_id)
                     ->action(function (BillType $record): void {

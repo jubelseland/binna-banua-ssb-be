@@ -31,7 +31,7 @@ class ManagePromotionRuns extends ManageTenantRecords
                 }),
             Action::make('executePromotion')
                 ->label('Jalankan kenaikan manual')
-                ->modalDescription('Gunakan hanya untuk pengecualian atau koreksi. Kenaikan normal dijalankan otomatis pada awal periode aktif berdasarkan Jalur Kenaikan Tim.')
+                ->modalDescription('Gunakan hanya untuk pengecualian atau koreksi. Kenaikan normal dijalankan otomatis setiap 1 Januari berdasarkan Jalur Kenaikan Tim.')
                 ->color('success')
                 ->requiresConfirmation()
                 ->schema(PromotionRunResource::executeFormComponents())
