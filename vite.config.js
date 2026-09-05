@@ -13,6 +13,7 @@ export default defineConfig({
                 'resources/css/filament/ssb/theme.css',
                 'resources/js/ssb-tour.js',
                 'resources/js/ssb-google-map-picker.js',
+                'resources/js/training-session-calendar.js',
             ],
             refresh: [
                 ...refreshPaths,

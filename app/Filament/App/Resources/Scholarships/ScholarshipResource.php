@@ -29,7 +29,7 @@ class ScholarshipResource extends TenantResource
 
     protected static ?int $navigationSort = 2;
 
-    protected static ?string $navigationLabel = 'Beasiswa';
+    protected static ?string $navigationLabel = 'Data Beasiswa';
 
     protected static ?string $modelLabel = 'Beasiswa';
 

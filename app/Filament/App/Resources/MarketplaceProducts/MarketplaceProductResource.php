@@ -33,9 +33,9 @@ class MarketplaceProductResource extends TenantResource
 
     protected static ?int $navigationSort = 2;
 
-    protected static ?string $navigationLabel = 'Produk';
+    protected static ?string $navigationLabel = 'Data Produk';
 
-    protected static ?string $modelLabel = 'Produk';
+    protected static ?string $modelLabel = 'Data Produk';
 
     protected static ?string $pluralModelLabel = 'Produk';
 

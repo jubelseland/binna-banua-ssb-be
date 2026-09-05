@@ -41,11 +41,11 @@ class TrainingSessionResource extends TenantResource
 
     protected static ?int $navigationSort = 4;
 
-    protected static ?string $navigationLabel = 'Sesi Latihan';
+    protected static ?string $navigationLabel = 'Manajemen Jadwal';
 
-    protected static ?string $modelLabel = 'Sesi Latihan';
+    protected static ?string $modelLabel = 'Manajemen Jadwal';
 
-    protected static ?string $pluralModelLabel = 'Sesi Latihan';
+    protected static ?string $pluralModelLabel = 'Jadwal';
 
     protected static string $viewPermission = 'session.view';
 
@@ -232,11 +232,20 @@ class TrainingSessionResource extends TenantResource
     {
         $user = auth()->user();
 
-        if (! $user instanceof User || $user->tenant_id === null || (! $user->hasRole('admin') && ! $user->hasPermission('session.view'))) {
-            return parent::getEloquentQuery()->whereKey('__no_session_access__');
+        if (
+            ! $user instanceof User
+            || $user->tenant_id === null
+            || (
+                ! $user->hasRole('admin')
+                && ! $user->hasPermission('session.view')
+            )
+        ) {
+            return parent::getEloquentQuery()
+                ->whereRaw('1 = 0');
         }
 
-        return app(TrainingSessionService::class)->queryForWeb($user);
+        return app(TrainingSessionService::class)
+            ->queryForWeb($user);
     }
 
     protected static function allowsPermission(string $permission): bool
@@ -288,7 +297,7 @@ class TrainingSessionResource extends TenantResource
             TimePicker::make('end_time')->label('Selesai')->seconds(false)->after('start_time')->required(),
             TextInput::make('location')->label('Lokasi')->maxLength(150),
             TextInput::make('training_focus')
-                ->label('Event / kebutuhan khusus')
+                ->label('Materi')
                 ->helperText('Sesi ini hanya berlaku pada tanggal yang dipilih. Untuk latihan berulang, gunakan Data Jadwal Latihan.')
                 ->maxLength(150),
             Textarea::make('notes')->label('Catatan')->rows(3),

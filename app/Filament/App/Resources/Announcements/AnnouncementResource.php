@@ -33,7 +33,7 @@ class AnnouncementResource extends TenantResource
 
     protected static ?int $navigationSort = 2;
 
-    protected static ?string $navigationLabel = 'Pengumuman';
+    protected static ?string $navigationLabel = 'Data Pengumuman';
 
     protected static ?string $modelLabel = 'Pengumuman';
 

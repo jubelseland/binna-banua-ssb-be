@@ -74,6 +74,7 @@ class AppPanelProvider extends PanelProvider
                 fn (): string => Vite::withEntryPoints([
                     'resources/js/ssb-tour.js',
                     'resources/js/ssb-google-map-picker.js',
+                    'resources/js/training-session-calendar.js',
                 ])->toHtml(),
             )
             ->navigationGroups([

@@ -40,11 +40,11 @@ class ScheduleResource extends TenantResource
 
     protected static ?int $navigationSort = 3;
 
-    protected static ?string $navigationLabel = 'Jadwal Latihan';
+    protected static ?string $navigationLabel = 'Buat Jadwal';
 
-    protected static ?string $modelLabel = 'Jadwal Latihan';
+    protected static ?string $modelLabel = 'Buat Jadwal';
 
-    protected static ?string $pluralModelLabel = 'Jadwal Latihan';
+    protected static ?string $pluralModelLabel = 'Jadwal';
 
     protected static string $viewPermission = 'schedule.view';
 
@@ -90,7 +90,7 @@ class ScheduleResource extends TenantResource
             TimePicker::make('start_time')->label('Jam mulai')->seconds(false)->required(),
             TimePicker::make('end_time')->label('Jam selesai')->seconds(false)->required(),
             TextInput::make('location')->label('Lokasi')->maxLength(150),
-            Textarea::make('training_focus')->label('Fokus latihan')->rows(3),
+            Textarea::make('training_focus')->label('Materi')->rows(3),
             Toggle::make('is_active')->label('Aktif')->default(true),
         ];
     }

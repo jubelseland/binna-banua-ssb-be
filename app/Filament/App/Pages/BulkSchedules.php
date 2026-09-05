@@ -243,7 +243,7 @@ class BulkSchedules extends Page
                                 ->placeholder('Contoh: Lapangan Utama')
                                 ->maxLength(150),
                             Textarea::make('training_focus')
-                                ->label('Fokus latihan')
+                                ->label('Materi')
                                 ->placeholder('Contoh: Teknik dasar dan permainan kecil')
                                 ->rows(3)
                                 ->maxLength(150),
