@@ -142,6 +142,9 @@ class StudentAttendanceResource extends TenantResource
             ->recordActions([
                 Action::make('editAttendance')
                     ->label('Koreksi')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Koreksi absensi')
                     ->schema([
                         Select::make('status')->label('Status')->options(static::statusOptions())->required(),
                         Textarea::make('notes')->label('Catatan')->rows(3),

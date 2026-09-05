@@ -7,7 +7,6 @@ use App\Models\PromotionRun;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentSquadMembership;
-use App\Models\TrainingPeriod;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -20,38 +19,16 @@ final class ExecutePromotion
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin menjalankan promotion', 403);
         }
 
-        $period = TrainingPeriod::query()
-            ->where('tenant_id', $user->tenant_id)
-            ->whereKey($data['training_period_id'])
-            ->first();
-
-        if ($period === null) {
-            throw new ApiException('RESOURCE_NOT_FOUND', 'Periode latihan tidak ditemukan', 404);
-        }
-
-        $existingPeriodRun = PromotionRun::query()
-            ->where('tenant_id', $user->tenant_id)
-            ->where('training_period_id', $period->id)
-            ->first();
-
-        if ($existingPeriodRun !== null && ($data['overrides'] ?? []) !== []) {
-            throw new ApiException('PROMOTION_ALREADY_EXECUTED', 'Kenaikan untuk periode ini sudah dijalankan', 409);
-        }
-
         $existing = PromotionRun::query()
             ->where('tenant_id', $user->tenant_id)
             ->where('idempotency_key', $data['idempotency_key'])
             ->first();
 
-        if ($existingPeriodRun !== null) {
-            return $existingPeriodRun;
-        }
-
         if ($existing !== null) {
             return $existing;
         }
 
-        return DB::transaction(function () use ($user, $data, $period): PromotionRun {
+        return DB::transaction(function () use ($user, $data): PromotionRun {
             $overrides = collect($data['overrides'] ?? [])
                 ->mapWithKeys(fn (array $override): array => [$override['student_id'] => $override['squad_id']])
                 ->all();
@@ -92,11 +69,11 @@ final class ExecutePromotion
                     ->with('ageClass')
                     ->first();
 
-                if ($override !== null && ($target === null || ! $this->isValidDestination($membership->student, $membership->squad, $target, $data['effective_date']))) {
-                    throw new ApiException('PROMOTION_OVERRIDE_INVALID', 'Tujuan kenaikan harus satu tingkat usia di atas Tim asal dan sesuai usia siswa', 422);
+                if ($override !== null && ($target === null || ! $this->isValidDestination($membership->squad, $target))) {
+                    throw new ApiException('PROMOTION_OVERRIDE_INVALID', 'Tujuan kenaikan harus satu tingkat usia di atas Tim asal', 422);
                 }
 
-                if ($target === null || ! $this->isValidDestination($membership->student, $membership->squad, $target, $data['effective_date'])) {
+                if ($target === null || ! $this->isValidDestination($membership->squad, $target)) {
                     $summary['skipped'][] = $membership->student_id;
 
                     continue;
@@ -119,9 +96,6 @@ final class ExecutePromotion
 
             return PromotionRun::query()->create([
                 'tenant_id' => $user->tenant_id,
-                'training_period_id' => $period->id,
-                'from_reference_year' => $data['from_reference_year'],
-                'to_reference_year' => $data['to_reference_year'],
                 'effective_date' => $data['effective_date'],
                 'idempotency_key' => $data['idempotency_key'],
                 'executed_by' => $user->id,
@@ -133,19 +107,13 @@ final class ExecutePromotion
         });
     }
 
-    private function isValidDestination(?Student $student, Squad $fromSquad, Squad $toSquad, string $effectiveDate): bool
+    private function isValidDestination(Squad $fromSquad, Squad $toSquad): bool
     {
-        if ($student === null) {
-            return false;
-        }
-
         $fromAge = $fromSquad->ageClass?->age;
         $toAge = $toSquad->ageClass?->age;
-        $studentAge = $student->birth_date?->diffInYears($effectiveDate);
 
         return $fromAge !== null
             && $toSquad->is_active
-            && $toAge === $fromAge + 1
-            && $studentAge === $toAge;
+            && $toAge === $fromAge + 1;
     }
 }

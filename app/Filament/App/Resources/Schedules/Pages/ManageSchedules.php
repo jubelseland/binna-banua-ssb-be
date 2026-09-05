@@ -2,13 +2,13 @@
 
 namespace App\Filament\App\Resources\Schedules\Pages;
 
+use App\Filament\App\Pages\BulkSchedules;
 use App\Filament\App\Resources\Pages\ManageTenantRecords;
 use App\Filament\App\Resources\Schedules\ScheduleResource;
-use App\Filament\App\Pages\BulkSchedules;
+use App\Models\TrainingScheduleTemplate;
 use App\Models\User;
 use App\Services\ScheduleTemplateService;
 use Filament\Actions\Action;
-use Filament\Notifications\Notification;
 
 class ManageSchedules extends ManageTenantRecords
 {
@@ -28,8 +28,11 @@ class ManageSchedules extends ManageTenantRecords
                 ->action(function (array $data): void {
                     $user = auth()->user();
                     abort_unless($user instanceof User, 403);
-                    app(ScheduleTemplateService::class)->create($user, $data);
-                    Notification::make()->success()->title('Jadwal berhasil dibuat')->send();
+
+                    ScheduleResource::runScheduleAction(
+                        fn (): TrainingScheduleTemplate => app(ScheduleTemplateService::class)->create($user, $data),
+                        'Jadwal berhasil dibuat',
+                    );
                 }),
         ];
     }

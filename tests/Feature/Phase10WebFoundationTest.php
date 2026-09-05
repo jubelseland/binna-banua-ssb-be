@@ -88,3 +88,12 @@ test('student remains denied from tenant web while coach has baseline access', f
         ->get('/app/dashboard')
         ->assertOk();
 });
+
+test('admin can open the bulk schedule page with its guided form', function (): void {
+    $this->actingAs($this->admin)
+        ->get('/app/jadwal-latihan/massal')
+        ->assertOk()
+        ->assertSee('Tim latihan')
+        ->assertSee('Matriks jadwal mingguan')
+        ->assertSee('Pilih tim dan pastikan periode aktif tersedia');
+});

@@ -20,12 +20,15 @@ test('tenant dashboard keeps the protected visual shell and renders canonical da
 
     $response->assertOk()
         ->assertSee('wire:poll.visible.10s', false)
-        ->assertSee('Ringkasan operasional')
         ->assertSee('Ringkasan Operasional')
         ->assertSee('Dashboard Utama')
         ->assertSee('Siswa aktif')
         ->assertSee('Shortcut cepat')
         ->assertSee('Tren kehadiran')
+        ->assertSee('Tren sesi latihan')
+        ->assertSee('Status sesi latihan')
+        ->assertSee('ssb-operations-snapshot__line-chart', false)
+        ->assertSee('ssb-operations-snapshot__pie-chart', false)
         ->assertSee('Ringkasan keuangan')
         ->assertSee('Agenda latihan hari ini');
 });

@@ -14,6 +14,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
@@ -75,6 +76,9 @@ class TournamentRostersRelationManager extends RelationManager
                 Action::make('removeRoster')
                     ->label('Hapus dari roster')
                     ->color('danger')
+                    ->icon(Heroicon::OutlinedUserMinus)
+                    ->iconButton()
+                    ->tooltip('Hapus dari roster')
                     ->requiresConfirmation()
                     ->visible(fn (TournamentRoster $record): bool => static::canManage() && (string) $record->tenant_id === (string) auth()->user()?->tenant_id)
                     ->action(function (TournamentRoster $record): void {

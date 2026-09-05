@@ -6,6 +6,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
@@ -104,6 +105,9 @@ abstract class TenantResource extends Resource
         return $table
             ->columns($columns)
             ->filters($filters)
+            ->modifyUngroupedRecordActionsUsing(function (Action $action): void {
+                $action->iconButton();
+            })
             ->recordActions([
                 EditAction::make()->visible(fn (Model $record): bool => static::canEdit($record)),
                 DeleteAction::make()->visible(fn (Model $record): bool => static::canDelete($record)),

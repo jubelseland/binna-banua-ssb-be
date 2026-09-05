@@ -5,9 +5,9 @@ namespace App\Filament\App\Resources\TrainingPeriods\Pages;
 use App\Actions\Training\SaveTrainingPeriod;
 use App\Filament\App\Resources\Pages\ManageTenantRecords;
 use App\Filament\App\Resources\TrainingPeriods\TrainingPeriodResource;
+use App\Models\TrainingPeriod;
 use App\Models\User;
 use Filament\Actions\Action;
-use Filament\Notifications\Notification;
 
 class ManageTrainingPeriods extends ManageTenantRecords
 {
@@ -24,8 +24,10 @@ class ManageTrainingPeriods extends ManageTenantRecords
                     $user = auth()->user();
                     abort_unless($user instanceof User, 403);
 
-                    app(SaveTrainingPeriod::class)($user, $data);
-                    Notification::make()->success()->title('Periode akademik dibuat')->send();
+                    TrainingPeriodResource::runPeriodAction(
+                        fn (): TrainingPeriod => app(SaveTrainingPeriod::class)($user, $data),
+                        'Periode akademik dibuat',
+                    );
                 }),
         ];
     }

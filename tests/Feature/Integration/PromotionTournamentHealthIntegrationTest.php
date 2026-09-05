@@ -5,6 +5,7 @@ use App\Actions\Promotion\PreviewPromotion;
 use App\Actions\Training\SaveTrainingPeriod;
 use App\Exceptions\ApiException;
 use App\Models\AchievementType;
+use App\Models\AgeClass;
 use App\Models\CoachSquadAssignment;
 use App\Models\HealthPartner;
 use App\Models\PlayerAchievement;
@@ -38,9 +39,10 @@ beforeEach(function (): void {
 });
 
 test('promotion preview and execute move a student exactly once and preserve one active membership', function (): void {
-    $period = TrainingPeriod::factory()->create(['tenant_id' => $this->tenant->id]);
-    $fromSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
-    $toSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $fromAge = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 12]);
+    $toAge = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 13]);
+    $fromSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $fromAge->id]);
+    $toSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $toAge->id]);
     $student = Student::factory()->active()->create(['tenant_id' => $this->tenant->id]);
     StudentSquadMembership::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -56,18 +58,12 @@ test('promotion preview and execute move a student exactly once and preserve one
         'is_active' => true,
     ]);
 
-    $preview = app(PreviewPromotion::class)($this->admin, ['training_period_id' => $period->id]);
+    $preview = app(PreviewPromotion::class)($this->admin, []);
     $run = app(ExecutePromotion::class)($this->admin, [
-        'training_period_id' => $period->id,
-        'from_reference_year' => 2026,
-        'to_reference_year' => 2027,
         'effective_date' => '2027-01-01',
         'idempotency_key' => 'phase-12-promotion',
     ]);
     $retry = app(ExecutePromotion::class)($this->admin, [
-        'training_period_id' => $period->id,
-        'from_reference_year' => 2026,
-        'to_reference_year' => 2027,
         'effective_date' => '2027-01-01',
         'idempotency_key' => 'phase-12-promotion',
     ]);
@@ -82,9 +78,6 @@ test('promotion preview and execute move a student exactly once and preserve one
 
     $foreignSquad = Squad::factory()->create();
     expect(fn (): mixed => app(ExecutePromotion::class)($this->admin, [
-        'training_period_id' => $period->id,
-        'from_reference_year' => 2026,
-        'to_reference_year' => 2027,
         'effective_date' => '2027-01-01',
         'idempotency_key' => 'phase-12-foreign-promotion',
         'overrides' => [['student_id' => $student->id, 'squad_id' => $foreignSquad->id]],

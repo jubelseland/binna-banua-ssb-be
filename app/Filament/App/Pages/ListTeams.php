@@ -180,6 +180,8 @@ class ListTeams extends SsbListPage implements HasTable
                 Action::make('viewTeam')
                     ->label('Lihat Detail')
                     ->icon(Heroicon::OutlinedEye)
+                    ->iconButton()
+                    ->tooltip('Lihat detail tim')
                     ->url(fn (Squad $record): string => SquadResource::getUrl('view', ['record' => $record]))
                     ->visible(fn (Squad $record): bool => SquadResource::canView($record)),
             ]);

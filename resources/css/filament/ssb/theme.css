@@ -3282,6 +3282,183 @@
         white-space: nowrap;
     }
 
+    .fi-panel-ssb .ssb-operations-snapshot__chart-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(18rem, 0.65fr);
+        gap: 1.25rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__chart-panel {
+        min-width: 0;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__chart-badge {
+        border-radius: 9999px;
+        background: #eff6ff;
+        padding: 0.28rem 0.55rem;
+        color: #2563eb;
+        font-size: 0.62rem;
+        font-weight: 700;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-chart {
+        min-height: 14rem;
+        padding: 1rem 1rem 0.8rem;
+        transition: opacity 150ms ease;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-chart.is-loading,
+    .fi-panel-ssb .ssb-operations-snapshot__pie-chart-layout.is-loading {
+        opacity: 0.55;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-chart svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        min-height: 11rem;
+        overflow: visible;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-grid {
+        stroke: #e2e8f0;
+        stroke-dasharray: 3 5;
+        stroke-width: 1;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-axis {
+        fill: #94a3b8;
+        font-size: 10px;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-path {
+        fill: none;
+        stroke: #2563eb;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 3;
+        vector-effect: non-scaling-stroke;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-point {
+        fill: #fff;
+        stroke: #2563eb;
+        stroke-width: 2;
+        vector-effect: non-scaling-stroke;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-labels {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.4rem;
+        margin: -0.2rem 0 0 1.8rem;
+        overflow: hidden;
+        color: #94a3b8;
+        font-size: 0.55rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-labels span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__pie-chart-layout {
+        display: flex;
+        align-items: center;
+        gap: 1.25rem;
+        min-height: 14rem;
+        padding: 1.2rem;
+        transition: opacity 150ms ease;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__pie-chart {
+        display: grid;
+        width: 9.5rem;
+        height: 9.5rem;
+        flex: 0 0 9.5rem;
+        place-items: center;
+        border-radius: 9999px;
+        position: relative;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__pie-chart::after {
+        content: '';
+        position: absolute;
+        inset: 1.35rem;
+        border-radius: inherit;
+        background: #fff;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__pie-chart > div {
+        z-index: 1;
+        display: grid;
+        gap: 0.15rem;
+        text-align: center;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__pie-chart strong {
+        color: #0f172a;
+        font-size: 1.35rem;
+        line-height: 1;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__pie-chart span {
+        color: #94a3b8;
+        font-size: 0.58rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__chart-legend {
+        display: grid;
+        flex: 1;
+        gap: 0.7rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__chart-legend > div {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        color: #334155;
+        font-size: 0.7rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__legend-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__chart-legend i {
+        width: 0.55rem;
+        height: 0.55rem;
+        border-radius: 9999px;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__chart-legend i.is-present {
+        background: #22c55e;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__chart-legend i.is-late {
+        background: #f59e0b;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__chart-legend i.is-absent {
+        background: #cbd5e1;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__chart-legend strong {
+        color: #0f172a;
+        font-weight: 750;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__chart-legend small {
+        color: #94a3b8;
+        font-size: 0.62rem;
+        font-weight: 600;
+    }
+
     .fi-panel-ssb .ssb-operations-snapshot__finance-list {
         display: grid;
         gap: 0.85rem;
@@ -3445,8 +3622,13 @@
 
         .fi-panel-ssb .ssb-operations-snapshot__metrics,
         .fi-panel-ssb .ssb-operations-snapshot__shortcut-grid,
-        .fi-panel-ssb .ssb-operations-snapshot__insight-grid {
+        .fi-panel-ssb .ssb-operations-snapshot__insight-grid,
+        .fi-panel-ssb .ssb-operations-snapshot__chart-grid {
             grid-template-columns: minmax(0, 1fr);
+        }
+
+        .fi-panel-ssb .ssb-operations-snapshot__pie-chart-layout {
+            justify-content: center;
         }
     }
 }

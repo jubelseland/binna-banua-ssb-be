@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Exceptions\ApiException;
 use App\Models\CoachProfile;
-use App\Models\CoachSquadAssignment;
 use App\Models\Squad;
 use App\Models\TournamentTeam;
 use App\Models\TrainingPeriod;
@@ -170,14 +169,35 @@ class ScheduleTemplateService
     private function applyPeriodDates(User $user, array $attributes): array
     {
         $periodId = $attributes['training_period_id'] ?? null;
-        $period = $periodId === null
-            ? null
-            : TrainingPeriod::query()->where('tenant_id', $user->tenant_id)->whereKey($periodId)->first();
+        $isSquadSchedule = ($attributes['squad_id'] ?? null) !== null;
 
-        if ($period !== null) {
-            $attributes['starts_on'] = $period->start_date->toDateString();
-            $attributes['ends_on'] = $period->end_date->toDateString();
+        if ($periodId === null && $isSquadSchedule) {
+            $periodId = TrainingPeriod::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->where('is_active', true)
+                ->value('id');
+
+            if ($periodId === null) {
+                throw new ApiException('TRAINING_PERIOD_ACTIVE_NOT_FOUND', 'Belum ada periode akademik aktif untuk jadwal ini', 422);
+            }
         }
+
+        if ($periodId === null) {
+            return $attributes;
+        }
+
+        $period = TrainingPeriod::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereKey($periodId)
+            ->first();
+
+        if ($period === null) {
+            throw new ApiException('TRAINING_PERIOD_NOT_FOUND', 'Periode akademik tidak ditemukan', 404);
+        }
+
+        $attributes['training_period_id'] = $period->getKey();
+        $attributes['starts_on'] = $period->start_date->toDateString();
+        $attributes['ends_on'] = $period->end_date->toDateString();
 
         return $attributes;
     }

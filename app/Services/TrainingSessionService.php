@@ -24,6 +24,7 @@ final class TrainingSessionService
         $this->ensurePermission($user, 'session.create');
 
         $owner = $this->validatedOwner($user, $data);
+        $data = $this->applyActivePeriod($user, $owner, $data);
         $this->validatedReferences($user, $data);
         $this->assertActualConflict($user, $data);
         $coachProfileId = $data['coach_profile_id'] ?? $this->activeCoachForSquad($owner['squad_id'], (string) $data['session_date']);
@@ -285,6 +286,30 @@ final class TrainingSessionService
         if (array_key_exists('coach_profile_id', $data) && $data['coach_profile_id'] !== null && ! CoachProfile::query()->where('tenant_id', $user->tenant_id)->whereKey($data['coach_profile_id'])->exists()) {
             throw new ApiException('RESOURCE_NOT_FOUND', 'Coach session tidak ditemukan', 404);
         }
+    }
+
+    /**
+     * @param  array{squad_id: ?string, tournament_team_id: ?string}  $owner
+     * @param  array<string, mixed>  $data
+     */
+    private function applyActivePeriod(User $user, array $owner, array $data): array
+    {
+        if ($owner['squad_id'] === null || ($data['training_period_id'] ?? null) !== null) {
+            return $data;
+        }
+
+        $periodId = TrainingPeriod::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('is_active', true)
+            ->value('id');
+
+        if ($periodId === null) {
+            throw new ApiException('TRAINING_PERIOD_ACTIVE_NOT_FOUND', 'Belum ada periode akademik aktif untuk sesi ini', 422);
+        }
+
+        $data['training_period_id'] = $periodId;
+
+        return $data;
     }
 
     private function ensureMutable(TrainingSession $session): void

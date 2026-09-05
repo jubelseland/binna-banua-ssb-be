@@ -8,15 +8,25 @@ use App\Models\SquadProgressionRule;
 use App\Models\Student;
 use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
-use App\Models\TrainingPeriod;
 use App\Models\User;
 use App\Services\AutomaticSquadPromotionService;
+use Illuminate\Support\Carbon;
 
 beforeEach(function (): void {
     $this->seed();
     $this->tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
     $this->admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $this->admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+});
+
+test('automatic promotion command only runs on new year unless a year is supplied', function (): void {
+    Carbon::setTestNow('2026-09-04');
+
+    $this->artisan('squads:promote-automatically')
+        ->expectsOutput('Promotion tahunan hanya dijalankan pada 1 Januari. Gunakan --year untuk menjalankan tahun tertentu.')
+        ->assertExitCode(0);
+
+    Carbon::setTestNow();
 });
 
 test('automatic promotion transfers every active student in a team and is idempotent', function (): void {
@@ -41,16 +51,9 @@ test('automatic promotion transfers every active student in a team and is idempo
         'to_squad_id' => $toSquad->id,
         'is_active' => true,
     ]);
-    $period = TrainingPeriod::factory()->active()->create([
-        'tenant_id' => $this->tenant->id,
-        'name' => 'Musim 2027',
-        'start_date' => '2027-01-01',
-        'end_date' => '2027-12-31',
-    ]);
-
     $service = app(AutomaticSquadPromotionService::class);
-    $run = $service->runForPeriod($this->tenant, $period);
-    $retry = $service->runForPeriod($this->tenant, $period);
+    $run = $service->runForYear($this->tenant, 2027);
+    $retry = $service->runForYear($this->tenant, 2027);
 
     expect($run)->toBeInstanceOf(PromotionRun::class)
         ->and($run->promoted_count)->toBe(2)
@@ -58,7 +61,7 @@ test('automatic promotion transfers every active student in a team and is idempo
         ->and(StudentSquadMembership::query()->where('squad_id', $fromSquad->id)->where('status', StudentSquadMembership::STATUS_ACTIVE)->count())->toBe(0)
         ->and(StudentSquadMembership::query()->where('squad_id', $toSquad->id)->where('status', StudentSquadMembership::STATUS_ACTIVE)->count())->toBe(2)
         ->and(StudentSquadMembership::query()->where('squad_id', $toSquad->id)->where('source', StudentSquadMembership::SOURCE_PROMOTION)->count())->toBe(2)
-        ->and(PromotionRun::query()->where('idempotency_key', 'automatic:' . $period->id)->count())->toBe(1);
+        ->and(PromotionRun::query()->where('idempotency_key', 'automatic:2027')->count())->toBe(1);
 
     $u14 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 14, 'code' => 'u_14_auto', 'name' => 'Under 14']);
     $u14Squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $u14->id, 'code' => 'tim_u14_auto']);
@@ -68,15 +71,7 @@ test('automatic promotion transfers every active student in a team and is idempo
         'to_squad_id' => $u14Squad->id,
         'is_active' => true,
     ]);
-    $nextPeriod = TrainingPeriod::factory()->create([
-        'tenant_id' => $this->tenant->id,
-        'name' => 'Musim 2028',
-        'start_date' => '2028-01-01',
-        'end_date' => '2028-12-31',
-        'is_active' => false,
-    ]);
-
-    $nextRun = $service->runForPeriod($this->tenant, $nextPeriod);
+    $nextRun = $service->runForYear($this->tenant, 2028);
 
     expect($nextRun?->promoted_count)->toBe(2)
         ->and(StudentSquadMembership::query()->where('squad_id', $u14Squad->id)->where('status', StudentSquadMembership::STATUS_ACTIVE)->count())->toBe(2);
@@ -87,9 +82,7 @@ test('automatic promotion skips a team without a valid higher age destination', 
     $fromSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age12->id]);
     $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
     StudentSquadMembership::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $student->id, 'squad_id' => $fromSquad->id, 'status' => StudentSquadMembership::STATUS_ACTIVE]);
-    $period = TrainingPeriod::factory()->active()->create(['tenant_id' => $this->tenant->id, 'start_date' => '2027-01-01', 'end_date' => '2027-12-31']);
-
-    $run = app(AutomaticSquadPromotionService::class)->runForPeriod($this->tenant, $period);
+    $run = app(AutomaticSquadPromotionService::class)->runForYear($this->tenant, 2027);
 
     expect($run?->promoted_count)->toBe(0)
         ->and($run?->summary['skipped'])->toHaveCount(1)

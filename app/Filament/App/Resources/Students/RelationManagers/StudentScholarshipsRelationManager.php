@@ -15,6 +15,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -71,6 +72,9 @@ class StudentScholarshipsRelationManager extends RelationManager
             ->recordActions([
                 Action::make('editScholarship')
                     ->label('Edit')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Edit beasiswa')
                     ->schema($this->formComponents())
                     ->fillForm(fn (StudentScholarship $record): array => $record->only(['scholarship_id', 'starts_on', 'ends_on', 'is_active', 'notes']))
                     ->visible(fn (StudentScholarship $record): bool => static::canManage() && (string) $record->tenant_id === (string) auth()->user()?->tenant_id)
@@ -84,6 +88,9 @@ class StudentScholarshipsRelationManager extends RelationManager
                 Action::make('removeScholarship')
                     ->label('Hapus')
                     ->color('danger')
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip('Hapus beasiswa')
                     ->requiresConfirmation()
                     ->visible(fn (StudentScholarship $record): bool => static::canManage() && (string) $record->tenant_id === (string) auth()->user()?->tenant_id)
                     ->action(function (StudentScholarship $record): void {

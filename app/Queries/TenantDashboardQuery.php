@@ -19,7 +19,7 @@ use Illuminate\Support\Carbon;
 final class TenantDashboardQuery
 {
     /**
-     * @return array{range: string, rangeLabel: string, periodLabel: string, metrics: list<array{label: string, value: string, description: string, color: string}>, attendance: array{rate: string, total: int, present: int, late: int, absent: int, trend: list<array{label: string, total: int, present: int, late: int, absent: int, rate: string}>}, finance: array{outstanding: string, outstandingCount: string, overdueCount: string, payments: string}, schedule: list<array{date: string, time: string, group: string, coach: string, field: string, status: string}>, scheduleDate: string, attention: list<array{type: string, label: string, count: string, description: string, color: string}>, activities: list<array{title: string, detail: string, time: string, color: string}>}
+     * @return array{range: string, rangeLabel: string, periodLabel: string, metrics: list<array{label: string, value: string, description: string, color: string}>, attendance: array{rate: string, total: int, present: int, late: int, absent: int, trend: list<array{label: string, total: int, present: int, late: int, absent: int, rate: string}>}, sessionAnalytics: array{total: int, trend: list<array{label: string, total: int}>, statuses: list<array{label: string, value: int, color: string}>}, finance: array{outstanding: string, outstandingCount: string, overdueCount: string, payments: string}, schedule: list<array{date: string, time: string, group: string, coach: string, field: string, status: string}>, scheduleDate: string, attention: list<array{type: string, label: string, count: string, description: string, color: string}>, activities: list<array{title: string, detail: string, time: string, color: string}>}
      */
     public function for(User $user, string $range = 'month'): array
     {
@@ -43,6 +43,7 @@ final class TenantDashboardQuery
             ->get();
 
         $attendance = $this->attendanceSummary($tenantId, $startDate, $endDate, $range);
+        $sessionAnalytics = $this->sessionAnalytics($tenantId, $startDate, $endDate, $range);
         $outstandingBills = FinanceBill::query()
             ->where('tenant_id', $tenantId)
             ->whereIn('status', ['issued', 'partially_paid', 'overdue'])
@@ -63,11 +64,7 @@ final class TenantDashboardQuery
             ->where('tenant_id', $tenantId)
             ->where('is_active', true)
             ->count();
-        $sessionCount = TrainingSession::query()
-            ->where('tenant_id', $tenantId)
-            ->whereBetween('session_date', [$startDate->toDateString(), $endDate->toDateString()])
-            ->where('status', '!=', TrainingSession::STATUS_CANCELLED)
-            ->count();
+        $sessionCount = $sessionAnalytics['total'];
         $pendingRegistrationCount = Student::query()
             ->where('tenant_id', $tenantId)
             ->whereIn('registration_status', ['submitted', 'under_review', 'waitlisted'])
@@ -100,6 +97,7 @@ final class TenantDashboardQuery
                 ['label' => 'Pembayaran masuk', 'value' => $this->formatRupiah((float) $payments), 'description' => sprintf('Tercatat pada %s', $rangeLabel), 'color' => $payments > 0 ? 'success' : 'info'],
             ],
             'attendance' => $attendance,
+            'sessionAnalytics' => $sessionAnalytics,
             'finance' => [
                 'outstanding' => $this->formatRupiah($outstandingAmount),
                 'outstandingCount' => number_format($outstandingCount, 0, ',', '.'),
@@ -196,6 +194,47 @@ final class TenantDashboardQuery
         ];
     }
 
+    /** @return array{total: int, trend: list<array{label: string, total: int}>, statuses: list<array{label: string, value: int, color: string}>} */
+    private function sessionAnalytics(string $tenantId, Carbon $startDate, Carbon $endDate, string $range): array
+    {
+        $sessions = TrainingSession::query()
+            ->where('tenant_id', $tenantId)
+            ->whereBetween('session_date', [$startDate->toDateString(), $endDate->toDateString()])
+            ->get(['session_date', 'status']);
+        $stepDays = $range === 'period' ? 7 : 1;
+        $trend = [];
+        $cursor = $startDate->copy()->startOfDay();
+
+        while ($cursor->lte($endDate)) {
+            $bucketEnd = $cursor->copy()->addDays($stepDays - 1)->min($endDate->copy()->endOfDay());
+            $bucketSessions = $sessions->filter(fn (TrainingSession $session): bool => $session->session_date !== null
+                && $session->session_date->greaterThanOrEqualTo($cursor)
+                && $session->session_date->lessThanOrEqualTo($bucketEnd));
+
+            $trend[] = [
+                'label' => $stepDays === 1 ? $cursor->translatedFormat('d M') : $cursor->translatedFormat('d M') . '-' . $bucketEnd->translatedFormat('d M'),
+                'total' => $bucketSessions->where('status', '!=', TrainingSession::STATUS_CANCELLED)->count(),
+            ];
+            $cursor = $bucketEnd->copy()->addDay()->startOfDay();
+        }
+
+        $statusDefinitions = [
+            [TrainingSession::STATUS_COMPLETED, 'Selesai', '#22c55e'],
+            [TrainingSession::STATUS_SCHEDULED, 'Terjadwal', '#2563eb'],
+            [TrainingSession::STATUS_CANCELLED, 'Dibatalkan', '#cbd5e1'],
+        ];
+
+        return [
+            'total' => $sessions->where('status', '!=', TrainingSession::STATUS_CANCELLED)->count(),
+            'trend' => $trend,
+            'statuses' => collect($statusDefinitions)->map(fn (array $definition): array => [
+                'label' => $definition[1],
+                'value' => $sessions->where('status', $definition[0])->count(),
+                'color' => $definition[2],
+            ])->all(),
+        ];
+    }
+
     private function formatRupiah(float $amount): string
     {
         return 'Rp' . number_format($amount, 0, ',', '.');
@@ -272,7 +311,7 @@ final class TenantDashboardQuery
         return in_array($range, ['7d', 'month', 'period'], true) ? $range : 'month';
     }
 
-    /** @return array{range: string, rangeLabel: string, periodLabel: string, metrics: list<array{label: string, value: string, description: string, color: string}>, attendance: array{rate: string, total: int, present: int, late: int, absent: int, trend: list<array{label: string, total: int, present: int, late: int, absent: int, rate: string}>}, finance: array{outstanding: string, outstandingCount: string, overdueCount: string, payments: string}, schedule: list<array{date: string, time: string, group: string, coach: string, field: string, status: string}>, scheduleDate: string, attention: list<array{type: string, label: string, count: string, description: string, color: string}>, activities: list<array{title: string, detail: string, time: string, color: string}>} */
+    /** @return array{range: string, rangeLabel: string, periodLabel: string, metrics: list<array{label: string, value: string, description: string, color: string}>, attendance: array{rate: string, total: int, present: int, late: int, absent: int, trend: list<array{label: string, total: int, present: int, late: int, absent: int, rate: string}>}, sessionAnalytics: array{total: int, trend: list<array{label: string, total: int}>, statuses: list<array{label: string, value: int, color: string}>}, finance: array{outstanding: string, outstandingCount: string, overdueCount: string, payments: string}, schedule: list<array{date: string, time: string, group: string, coach: string, field: string, status: string}>, scheduleDate: string, attention: list<array{type: string, label: string, count: string, description: string, color: string}>, activities: list<array{title: string, detail: string, time: string, color: string}>} */
     private function emptyState(string $range): array
     {
         return [
@@ -288,6 +327,11 @@ final class TenantDashboardQuery
                 ['label' => 'Pembayaran masuk', 'value' => 'Rp0', 'description' => 'Belum ada pembayaran', 'color' => 'info'],
             ],
             'attendance' => ['rate' => '—', 'total' => 0, 'present' => 0, 'late' => 0, 'absent' => 0, 'trend' => []],
+            'sessionAnalytics' => ['total' => 0, 'trend' => [], 'statuses' => [
+                ['label' => 'Selesai', 'value' => 0, 'color' => '#22c55e'],
+                ['label' => 'Terjadwal', 'value' => 0, 'color' => '#2563eb'],
+                ['label' => 'Dibatalkan', 'value' => 0, 'color' => '#cbd5e1'],
+            ]],
             'finance' => ['outstanding' => 'Rp0', 'outstandingCount' => '0', 'overdueCount' => '0', 'payments' => 'Rp0'],
             'schedule' => [],
             'scheduleDate' => today()->translatedFormat('d M Y'),

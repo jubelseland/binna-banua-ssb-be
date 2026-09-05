@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\TrainingSessions;
 
+use App\Exceptions\ApiException;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\Squad;
 use App\Models\TrainingPeriod;
@@ -10,8 +11,10 @@ use App\Models\User;
 use App\Services\AttendanceQrService;
 use App\Services\TrainingSessionService;
 use BackedEnum;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -25,6 +28,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Throwable;
 use UnitEnum;
 
 class TrainingSessionResource extends TenantResource
@@ -64,7 +68,21 @@ class TrainingSessionResource extends TenantResource
                 TextColumn::make('squad.name')->label('Tim')->searchable()->sortable(),
                 TextColumn::make('start_time')->label('Mulai')->sortable(),
                 TextColumn::make('end_time')->label('Selesai')->sortable(),
-                TextColumn::make('status')->label('Status')->badge(),
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->badge()
+                    ->formatStateUsing(fn (string $state): string => match ($state) {
+                        TrainingSession::STATUS_SCHEDULED => 'Terjadwal',
+                        TrainingSession::STATUS_COMPLETED => 'Selesai',
+                        TrainingSession::STATUS_CANCELLED => 'Dibatalkan',
+                        default => 'Tidak diketahui',
+                    })
+                    ->color(fn (string $state): string => match ($state) {
+                        TrainingSession::STATUS_SCHEDULED => 'info',
+                        TrainingSession::STATUS_COMPLETED => 'success',
+                        TrainingSession::STATUS_CANCELLED => 'danger',
+                        default => 'gray',
+                    }),
                 TextColumn::make('attendance_opened_at')->label('Absensi dibuka')->dateTime(),
             ])
             ->filters([
@@ -77,6 +95,9 @@ class TrainingSessionResource extends TenantResource
             ->recordActions([
                 Action::make('editSnapshot')
                     ->label('Edit Sesi')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Edit sesi')
                     ->schema(static::snapshotFormComponents())
                     ->fillForm(fn (TrainingSession $record): array => $record->only([
                         'session_date', 'start_time', 'end_time', 'training_period_id', 'location', 'training_focus', 'notes',
@@ -85,11 +106,17 @@ class TrainingSessionResource extends TenantResource
                     ->action(function (TrainingSession $record, array $data): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
-                        app(TrainingSessionService::class)->update($user, $record, $data);
-                        Notification::make()->success()->title('Sesi diperbarui')->send();
+
+                        static::runSessionAction(
+                            fn (): TrainingSession => app(TrainingSessionService::class)->update($user, $record, $data),
+                            'Sesi berhasil diperbarui',
+                        );
                     }),
                 Action::make('reschedule')
                     ->label('Reschedule')
+                    ->icon(Heroicon::OutlinedArrowPath)
+                    ->iconButton()
+                    ->tooltip('Jadwalkan ulang sesi')
                     ->schema([
                         DatePicker::make('session_date')->label('Tanggal')->required(),
                         TimePicker::make('start_time')->label('Mulai')->seconds(false)->required(),
@@ -100,12 +127,18 @@ class TrainingSessionResource extends TenantResource
                     ->action(function (TrainingSession $record, array $data): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User && static::canAction($record, 'session.reschedule'), 403);
-                        app(TrainingSessionService::class)->reschedule($user, $record, $data);
-                        Notification::make()->success()->title('Sesi dijadwalkan ulang')->send();
+
+                        static::runSessionAction(
+                            fn (): TrainingSession => app(TrainingSessionService::class)->reschedule($user, $record, $data),
+                            'Sesi berhasil dijadwalkan ulang',
+                        );
                     }),
                 Action::make('openAttendance')
                     ->label('Buka Absensi')
                     ->color('info')
+                    ->icon(Heroicon::OutlinedPlayCircle)
+                    ->iconButton()
+                    ->tooltip('Buka absensi')
                     ->visible(fn (TrainingSession $record): bool => static::canView($record)
                         && $record->status === TrainingSession::STATUS_SCHEDULED
                         && $record->attendance_opened_at === null
@@ -113,11 +146,17 @@ class TrainingSessionResource extends TenantResource
                     ->action(function (TrainingSession $record): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
-                        app(TrainingSessionService::class)->openAttendance($user, $record);
-                        Notification::make()->success()->title('Absensi session dibuka')->send();
+
+                        static::runSessionAction(
+                            fn (): TrainingSession => app(TrainingSessionService::class)->openAttendance($user, $record),
+                            'Absensi sesi berhasil dibuka',
+                        );
                     }),
                 Action::make('showQr')
                     ->label('Tampilkan QR')
+                    ->icon(Heroicon::OutlinedQrCode)
+                    ->iconButton()
+                    ->tooltip('Tampilkan QR')
                     ->schema([Textarea::make('qr_token')->label('QR Token (berubah setiap 60 detik)')->readOnly()->rows(5)])
                     ->fillForm(function (TrainingSession $record): array {
                         return ['qr_token' => app(AttendanceQrService::class)->issue($record)];
@@ -130,6 +169,9 @@ class TrainingSessionResource extends TenantResource
                 Action::make('closeAttendance')
                     ->label('Tutup Absensi')
                     ->color('warning')
+                    ->icon(Heroicon::OutlinedLockClosed)
+                    ->iconButton()
+                    ->tooltip('Tutup absensi')
                     ->requiresConfirmation()
                     ->visible(fn (TrainingSession $record): bool => static::canView($record)
                         && $record->attendance_opened_at !== null
@@ -138,12 +180,18 @@ class TrainingSessionResource extends TenantResource
                     ->action(function (TrainingSession $record): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
-                        app(TrainingSessionService::class)->closeAttendance($user, $record);
-                        Notification::make()->success()->title('Absensi session ditutup')->send();
+
+                        static::runSessionAction(
+                            fn (): TrainingSession => app(TrainingSessionService::class)->closeAttendance($user, $record),
+                            'Absensi sesi berhasil ditutup',
+                        );
                     }),
                 Action::make('complete')
                     ->label('Selesaikan')
                     ->color('success')
+                    ->icon(Heroicon::OutlinedCheckCircle)
+                    ->iconButton()
+                    ->tooltip('Selesaikan sesi')
                     ->requiresConfirmation()
                     ->visible(fn (TrainingSession $record): bool => static::canView($record)
                         && $record->status === TrainingSession::STATUS_SCHEDULED
@@ -151,12 +199,18 @@ class TrainingSessionResource extends TenantResource
                     ->action(function (TrainingSession $record): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
-                        app(TrainingSessionService::class)->complete($user, $record);
-                        Notification::make()->success()->title('Sesi diselesaikan')->send();
+
+                        static::runSessionAction(
+                            fn (): TrainingSession => app(TrainingSessionService::class)->complete($user, $record),
+                            'Sesi berhasil diselesaikan',
+                        );
                     }),
                 Action::make('cancel')
                     ->label('Batalkan')
                     ->color('danger')
+                    ->icon(Heroicon::OutlinedXCircle)
+                    ->iconButton()
+                    ->tooltip('Batalkan sesi')
                     ->requiresConfirmation()
                     ->schema([Textarea::make('reason')->label('Alasan')->required()->rows(3)])
                     ->visible(fn (TrainingSession $record): bool => static::canView($record)
@@ -165,8 +219,11 @@ class TrainingSessionResource extends TenantResource
                     ->action(function (TrainingSession $record, array $data): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
-                        app(TrainingSessionService::class)->cancel($user, $record, $data['reason']);
-                        Notification::make()->success()->title('Session dibatalkan')->send();
+
+                        static::runSessionAction(
+                            fn (): TrainingSession => app(TrainingSessionService::class)->cancel($user, $record, $data['reason']),
+                            'Sesi berhasil dibatalkan',
+                        );
                     }),
             ]);
     }
@@ -198,16 +255,16 @@ class TrainingSessionResource extends TenantResource
     public static function createFormComponents(): array
     {
         return [
-            Select::make('training_period_id')
-                ->label('Periode akademik')
-                ->options(fn (): array => TrainingPeriod::query()
+            Hidden::make('training_period_id')
+                ->default(fn (): ?string => TrainingPeriod::query()
                     ->where('tenant_id', auth()->user()?->tenant_id)
-                    ->orderByDesc('start_date')
-                    ->pluck('name', 'id')
-                    ->all())
-                ->searchable()
-                ->preload()
-                ->required(),
+                    ->where('is_active', true)
+                    ->value('id')),
+            TextInput::make('active_period_label')
+                ->label('Periode akademik aktif')
+                ->default(fn (): string => static::activePeriodLabel())
+                ->disabled()
+                ->dehydrated(false),
             Select::make('squad_id')
                 ->label('Tim')
                 ->options(fn (): array => Squad::query()
@@ -228,9 +285,12 @@ class TrainingSessionResource extends TenantResource
         return [
             DatePicker::make('session_date')->label('Tanggal')->required(),
             TimePicker::make('start_time')->label('Mulai')->seconds(false)->required(),
-            TimePicker::make('end_time')->label('Selesai')->seconds(false)->required(),
+            TimePicker::make('end_time')->label('Selesai')->seconds(false)->after('start_time')->required(),
             TextInput::make('location')->label('Lokasi')->maxLength(150),
-            TextInput::make('training_focus')->label('Fokus latihan')->maxLength(150),
+            TextInput::make('training_focus')
+                ->label('Event / kebutuhan khusus')
+                ->helperText('Sesi ini hanya berlaku pada tanggal yang dipilih. Untuk latihan berulang, gunakan Data Jadwal Latihan.')
+                ->maxLength(150),
             Textarea::make('notes')->label('Catatan')->rows(3),
         ];
     }
@@ -245,10 +305,58 @@ class TrainingSessionResource extends TenantResource
             && static::getEloquentQuery()->whereKey($record->getKey())->exists();
     }
 
+    public static function runSessionAction(Closure $callback, string $successTitle): void
+    {
+        try {
+            $callback();
+
+            Notification::make()
+                ->success()
+                ->title($successTitle)
+                ->send();
+        } catch (ApiException $exception) {
+            Notification::make()
+                ->danger()
+                ->title(match ($exception->errorCode) {
+                    'SESSION_OVERLAP', 'SESSION_COACH_OVERLAP' => 'Sesi bertabrakan',
+                    'SESSION_OUTSIDE_PERIOD' => 'Tanggal sesi di luar periode',
+                    'TRAINING_PERIOD_ACTIVE_NOT_FOUND' => 'Periode akademik aktif belum tersedia',
+                    default => 'Sesi tidak dapat diproses',
+                })
+                ->body($exception->getMessage())
+                ->send();
+        } catch (Throwable $exception) {
+            report($exception);
+
+            Notification::make()
+                ->danger()
+                ->title('Sesi tidak dapat diproses')
+                ->body('Terjadi kesalahan saat menyimpan sesi. Silakan coba lagi.')
+                ->send();
+        }
+    }
+
     public static function getPages(): array
     {
         return [
             'index' => Pages\ManageTrainingSessions::route('/'),
         ];
+    }
+
+    public static function activePeriodLabel(): string
+    {
+        $period = TrainingPeriod::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->where('is_active', true)
+            ->first();
+
+        return $period === null
+            ? 'Belum ada periode akademik aktif'
+            : sprintf(
+                '%s (%s - %s)',
+                $period->name,
+                $period->start_date->format('d/m/Y'),
+                $period->end_date->format('d/m/Y'),
+            );
     }
 }
