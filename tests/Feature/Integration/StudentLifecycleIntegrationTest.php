@@ -56,11 +56,6 @@ test('admin student registration reaches an authenticatable accepted student exa
         'password' => 'student-password',
     ])->assertOk();
 
-    $this->postJson('/api/v1/auth/login', [
-        'login' => $user->username,
-        'password' => 'student-password',
-    ])->assertUnprocessable();
-
     $this->app['auth']->forgetGuards();
     $this->withToken($studentToken)
         ->getJson('/api/v1/pwa/student/me')
@@ -96,5 +91,5 @@ test('rejected student never receives an account and foreign tenant admin cannot
 
     expect($student->refresh()->user_id)->toBeNull()
         ->and($student->registration_status)->toBe('rejected')
-        ->and(User::query()->where('tenant_id', $this->tenant->id)->where('name', $student->name)->exists())->toBeFalse();
+        ->and(User::query()->where('tenant_id', $this->tenant->id)->where('email', 'like', 'student.%@student.local')->exists())->toBeFalse();
 });

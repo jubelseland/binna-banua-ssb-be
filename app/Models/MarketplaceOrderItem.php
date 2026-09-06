@@ -16,7 +16,7 @@ class MarketplaceOrderItem extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['tenant_id', 'marketplace_order_id', 'marketplace_product_id', 'marketplace_product_variant_id', 'product_name_snapshot', 'color_snapshot', 'size_snapshot', 'unit_price_snapshot', 'quantity', 'created_at'];
+    protected $fillable = ['tenant_id', 'marketplace_order_id', 'marketplace_product_id', 'marketplace_product_variant_id', 'marketplace_product_variant_size_id', 'product_name_snapshot', 'variant_name_snapshot', 'size_snapshot', 'unit_price_snapshot', 'quantity', 'created_at'];
 
     protected $casts = ['product_name_snapshot' => 'array', 'unit_price_snapshot' => 'decimal:2', 'quantity' => 'integer', 'created_at' => 'datetime'];
 
@@ -26,23 +26,33 @@ class MarketplaceOrderItem extends Model
         $this->setTranslatedAttribute('product_name_snapshot', $value);
     }
 
+    /** @return BelongsTo<Tenant, $this> */
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
     }
 
+    /** @return BelongsTo<MarketplaceOrder, $this> */
     public function order(): BelongsTo
     {
         return $this->belongsTo(MarketplaceOrder::class, 'marketplace_order_id');
     }
 
+    /** @return BelongsTo<MarketplaceProduct, $this> */
     public function product(): BelongsTo
     {
         return $this->belongsTo(MarketplaceProduct::class, 'marketplace_product_id');
     }
 
+    /** @return BelongsTo<MarketplaceProductVariant, $this> */
     public function variant(): BelongsTo
     {
         return $this->belongsTo(MarketplaceProductVariant::class, 'marketplace_product_variant_id');
+    }
+
+    /** @return BelongsTo<MarketplaceProductVariantSize, $this> */
+    public function variantSize(): BelongsTo
+    {
+        return $this->belongsTo(MarketplaceProductVariantSize::class, 'marketplace_product_variant_size_id');
     }
 }

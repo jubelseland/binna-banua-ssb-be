@@ -19,6 +19,7 @@ class StudentLeaveSummaryStats extends ModuleSummaryStats
         $pending = (clone $query)->whereIn('status', ['submitted', 'coach_approved'])->count();
         $approved = (clone $query)->whereIn('status', ['approved', 'auto_approved'])->count();
         $today = today();
+
         return [
             $this->stat('Total pengajuan', $this->countValue((clone $query)->count()), 'Seluruh periode', Heroicon::OutlinedDocumentText, 'primary'),
             $this->stat('Menunggu proses', $this->countValue($pending), 'Persetujuan coach atau admin', Heroicon::OutlinedClock, $pending > 0 ? 'warning' : 'success'),

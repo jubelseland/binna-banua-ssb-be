@@ -12,8 +12,9 @@ return new class extends Migration
             $table->uuid('id')->primary();
             $table->foreignUuid('tenant_id')->constrained('tenants')->restrictOnDelete();
             $table->foreignUuid('marketplace_product_id')->constrained('marketplace_products')->cascadeOnDelete();
-            $table->string('color', 80);
-            $table->string('size', 40);
+            $table->string('sku', 100)->nullable();
+            $table->string('color', 80)->nullable();
+            $table->string('size', 40)->nullable();
             $table->decimal('price', 14, 2);
             $table->integer('stock_quantity')->default(0);
             $table->boolean('is_active')->default(true);

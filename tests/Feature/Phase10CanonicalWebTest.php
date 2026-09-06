@@ -115,7 +115,6 @@ test('user management uses clear labels and a single role action', function (): 
     $this->actingAs($this->admin)
         ->get('/app/users')
         ->assertOk()
-        ->assertSee('Nama Pengguna')
         ->assertSee('Alamat Email')
         ->assertSee('Peran')
         ->assertSee('Status Akun')

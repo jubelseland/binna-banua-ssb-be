@@ -55,56 +55,56 @@ class StudentLeaveResource extends TenantResource
                 TextColumn::make('approval_source')->label('Sumber persetujuan')->badge(),
             ])
             ->recordActions([
-            Action::make('coachApprove')
-                ->label('Approve Coach')
-                ->color('success')
-                ->visible(fn (StudentLeaveRequest $record): bool => static::canCoachReview($record))
-                ->action(function (StudentLeaveRequest $record): void {
-                    $user = auth()->user();
-                    abort_unless($user instanceof User && static::canCoachReview($record), 403);
+                Action::make('coachApprove')
+                    ->label('Approve Coach')
+                    ->color('success')
+                    ->visible(fn (StudentLeaveRequest $record): bool => static::canCoachReview($record))
+                    ->action(function (StudentLeaveRequest $record): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && static::canCoachReview($record), 403);
 
-                    $reviewed = app(ReviewStudentLeaveByCoach::class)($record, $user, true);
-                    AutoApproveStudentLeave::dispatch((string) $reviewed->id)->delay(now()->addMinutes(10));
+                        $reviewed = app(ReviewStudentLeaveByCoach::class)($record, $user, true);
+                        AutoApproveStudentLeave::dispatch((string) $reviewed->id)->delay(now()->addMinutes(10));
 
-                    Notification::make()->success()->title('Izin siswa disetujui Coach')->send();
-                }),
-            Action::make('coachReject')
-                ->label('Reject Coach')
-                ->color('danger')
-                ->visible(fn (StudentLeaveRequest $record): bool => static::canCoachReview($record))
-                ->action(function (StudentLeaveRequest $record): void {
-                    $user = auth()->user();
-                    abort_unless($user instanceof User && static::canCoachReview($record), 403);
+                        Notification::make()->success()->title('Izin siswa disetujui Coach')->send();
+                    }),
+                Action::make('coachReject')
+                    ->label('Reject Coach')
+                    ->color('danger')
+                    ->visible(fn (StudentLeaveRequest $record): bool => static::canCoachReview($record))
+                    ->action(function (StudentLeaveRequest $record): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && static::canCoachReview($record), 403);
 
-                    app(ReviewStudentLeaveByCoach::class)($record, $user, false);
+                        app(ReviewStudentLeaveByCoach::class)($record, $user, false);
 
-                    Notification::make()->success()->title('Izin siswa ditolak Coach')->send();
-                }),
-            Action::make('adminApprove')
-                ->label('Approve Admin')
-                ->color('success')
-                ->visible(fn (StudentLeaveRequest $record): bool => static::canAdminReview($record, true))
-                ->action(function (StudentLeaveRequest $record): void {
-                    $user = auth()->user();
-                    abort_unless($user instanceof User && static::canAdminReview($record, true), 403);
+                        Notification::make()->success()->title('Izin siswa ditolak Coach')->send();
+                    }),
+                Action::make('adminApprove')
+                    ->label('Approve Admin')
+                    ->color('success')
+                    ->visible(fn (StudentLeaveRequest $record): bool => static::canAdminReview($record, true))
+                    ->action(function (StudentLeaveRequest $record): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && static::canAdminReview($record, true), 403);
 
-                    app(ReviewStudentLeaveByAdmin::class)($record, $user, true);
+                        app(ReviewStudentLeaveByAdmin::class)($record, $user, true);
 
-                    Notification::make()->success()->title('Izin siswa disetujui Admin')->send();
-                }),
-            Action::make('adminReject')
-                ->label('Reject Admin')
-                ->color('danger')
-                ->visible(fn (StudentLeaveRequest $record): bool => static::canAdminReview($record, false))
-                ->action(function (StudentLeaveRequest $record): void {
-                    $user = auth()->user();
-                    abort_unless($user instanceof User && static::canAdminReview($record, false), 403);
+                        Notification::make()->success()->title('Izin siswa disetujui Admin')->send();
+                    }),
+                Action::make('adminReject')
+                    ->label('Reject Admin')
+                    ->color('danger')
+                    ->visible(fn (StudentLeaveRequest $record): bool => static::canAdminReview($record, false))
+                    ->action(function (StudentLeaveRequest $record): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && static::canAdminReview($record, false), 403);
 
-                    app(ReviewStudentLeaveByAdmin::class)($record, $user, false);
+                        app(ReviewStudentLeaveByAdmin::class)($record, $user, false);
 
-                    Notification::make()->success()->title('Izin siswa ditolak Admin')->send();
-                }),
-        ]);
+                        Notification::make()->success()->title('Izin siswa ditolak Admin')->send();
+                    }),
+            ]);
     }
 
     public static function getEloquentQuery(): Builder

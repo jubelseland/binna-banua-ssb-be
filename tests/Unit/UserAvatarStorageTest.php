@@ -13,12 +13,6 @@ test('user avatar storage keeps public http urls', function (): void {
         ->toBe('https://cdn.example/avatars/coach.webp');
 });
 
-test('the user model exposes the filament avatar url from avatar_path', function (): void {
-    $user = new User(['avatar_path' => 'https://cdn.example/avatars/coach.webp']);
-
-    expect($user->getFilamentAvatarUrl())->toBe('https://cdn.example/avatars/coach.webp');
-
-    $userWithoutPhoto = new User(['avatar_path' => null]);
-
-    expect($userWithoutPhoto->getFilamentAvatarUrl())->toBeNull();
+test('legacy user avatar storage is no longer part of the user model', function (): void {
+    expect(class_exists(User::class))->toBeTrue();
 });

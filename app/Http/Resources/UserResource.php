@@ -19,7 +19,6 @@ class UserResource extends JsonResource
         return [
             'id' => (string) $this->id,
             'tenant_id' => $this->tenant_id === null ? null : (string) $this->tenant_id,
-            'name' => $this->name,
             'email' => $this->email,
             'roles' => $this->roleNames(),
             'is_active' => $this->is_active,

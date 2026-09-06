@@ -21,7 +21,6 @@ class DevelopmentRoleUsersSeeder extends Seeder
             tenant: $tenant,
             roleCode: 'pelatih',
             name: 'Development Coach',
-            username: 'dev-coach',
             email: env('SSB_DEV_COACH_EMAIL', 'dev-coach@ssb.test'),
             password: env('SSB_DEV_COACH_PASSWORD', 'password'),
         );
@@ -30,7 +29,7 @@ class DevelopmentRoleUsersSeeder extends Seeder
             ['tenant_id' => $tenant->id, 'user_id' => $coach->id],
             [
                 'employee_number' => 'DEV-COACH-001',
-                'full_name' => $coach->name,
+                'full_name' => 'Development Coach',
                 'employment_status' => 'active',
                 'is_active' => true,
             ],
@@ -48,7 +47,6 @@ class DevelopmentRoleUsersSeeder extends Seeder
             tenant: $tenant,
             roleCode: 'siswa',
             name: 'Development Student',
-            username: 'dev-student',
             email: env('SSB_DEV_STUDENT_EMAIL', 'dev-student@ssb.test'),
             password: env('SSB_DEV_STUDENT_PASSWORD', 'password'),
         );
@@ -56,7 +54,7 @@ class DevelopmentRoleUsersSeeder extends Seeder
         Student::query()->updateOrCreate(
             ['tenant_id' => $tenant->id, 'user_id' => $student->id],
             [
-                'name' => $student->name,
+                'name' => 'Development Student',
                 'birth_date' => '2012-01-01',
                 'gender' => 'male',
                 'join_date' => now()->toDateString(),
@@ -71,15 +69,12 @@ class DevelopmentRoleUsersSeeder extends Seeder
         Tenant $tenant,
         string $roleCode,
         string $name,
-        string $username,
         string $email,
         string $password,
     ): User {
         $user = User::query()->updateOrCreate(
             ['tenant_id' => $tenant->id, 'email' => $email],
             [
-                'name' => $name,
-                'username' => $username,
                 'password' => Hash::make($password),
                 'is_active' => true,
             ],

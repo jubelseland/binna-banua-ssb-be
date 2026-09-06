@@ -3,9 +3,9 @@
 use App\Http\Controllers\EmployeeExportController;
 use App\Http\Controllers\EmployeeImportTemplateController;
 use App\Http\Controllers\GlobalSquadStudentImportTemplateController;
+use App\Http\Controllers\SquadsStudentExportController;
 use App\Http\Controllers\SquadStudentExportController;
 use App\Http\Controllers\SquadStudentImportTemplateController;
-use App\Http\Controllers\SquadsStudentExportController;
 use App\Http\Controllers\StudentExportController;
 use App\Http\Controllers\StudentImportTemplateController;
 use Illuminate\Support\Facades\Route;

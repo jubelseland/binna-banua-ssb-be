@@ -10,6 +10,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use UnitEnum;
@@ -84,9 +85,10 @@ class HomeBannerResource extends TenantResource
     public static function table(Table $table): Table
     {
         return parent::table($table)->columns([
-            TextColumn::make('image_path')
+            ImageColumn::make('image_path')
                 ->label('Gambar banner')
-                ->formatStateUsing(fn (?string $state): string => filled($state) ? basename($state) : '-'),
+                ->disk('s3')
+                ->visibility('public'),
             TextColumn::make('sort_order')
                 ->label('Urutan tampil')
                 ->numeric()

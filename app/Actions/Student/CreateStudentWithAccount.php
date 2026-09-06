@@ -7,7 +7,6 @@ use App\Models\Student;
 use App\Models\User;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class CreateStudentWithAccount
@@ -43,8 +42,11 @@ final class CreateStudentWithAccount
                 'nisn' => $this->nullableString($data['nisn'] ?? null),
                 'name' => trim((string) $data['name']),
                 'birth_date' => $data['birth_date'] ?? null,
+                'birth_place' => $this->nullableString($data['birth_place'] ?? null),
+                'religion' => $this->nullableString($data['religion'] ?? null),
                 'gender' => $data['gender'] ?? null,
                 'address' => $this->nullableString($data['address'] ?? null),
+                'phone' => $this->nullableString($data['phone'] ?? null),
                 'photo_path' => $data['photo_path'] ?? null,
                 'join_date' => $data['join_date'] ?? null,
                 'registration_status' => $data['registration_status'] ?? 'submitted',
@@ -126,8 +128,6 @@ final class CreateStudentWithAccount
 
         $user = User::query()->create([
             'tenant_id' => $tenantId,
-            'name' => trim((string) $data['name']),
-            'username' => $this->uniqueUsername($tenantId, (string) $data['name']),
             'email' => $email,
             'password' => $password,
             'is_active' => true,
@@ -150,21 +150,6 @@ final class CreateStudentWithAccount
         }
 
         return $role;
-    }
-
-    private function uniqueUsername(string $tenantId, string $name): string
-    {
-        $base = Str::slug($name, '-');
-        $base = $base !== '' ? $base : 'student';
-        $username = $base;
-        $suffix = 2;
-
-        while (User::query()->where('tenant_id', $tenantId)->where('username', $username)->exists()) {
-            $username = $base . '-' . $suffix;
-            $suffix++;
-        }
-
-        return $username;
     }
 
     /**

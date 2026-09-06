@@ -4,11 +4,19 @@ namespace App\Http\Controllers\Api\V1\Concerns;
 
 use App\Actions\Marketplace\CancelMarketplaceOrder;
 use App\Actions\Marketplace\CreateMarketplaceOrder;
+use App\Exceptions\ApiException;
+use App\Http\Requests\Api\V1\StoreMarketplaceCartItemRequest;
 use App\Http\Requests\Api\V1\StoreMarketplaceOrderRequest;
+use App\Http\Requests\Api\V1\UpdateMarketplaceCartItemRequest;
+use App\Models\MarketplaceCartItem;
 use App\Models\MarketplaceCategory;
+use App\Models\MarketplaceFavorite;
 use App\Models\MarketplaceOrder;
 use App\Models\MarketplaceProduct;
+use App\Models\User;
+use App\Services\MarketplaceCartService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -25,7 +33,54 @@ trait MarketplaceEndpoints
     public function marketplaceProducts(Request $request): JsonResponse
     {
         $user = $this->buyer($request);
-        $query = MarketplaceProduct::query()->where('tenant_id', $user->tenant_id)->where('is_active', true)->with(['category', 'variants' => fn (Builder $variantQuery): Builder => $variantQuery->where('is_active', true)]);
+        $query = $this->marketplaceProductQuery($user);
+
+        $query->when($request->filled('q'), function (Builder $productQuery) use ($request): void {
+            $term = '%' . addcslashes((string) $request->string('q'), '%_') . '%';
+            $productQuery->where(function (Builder $searchQuery) use ($term): void {
+                $searchQuery
+                    ->where('name->id', 'like', $term)
+                    ->orWhere('name->en', 'like', $term)
+                    ->orWhere('description->id', 'like', $term)
+                    ->orWhere('description->en', 'like', $term);
+            });
+        });
+
+        $query->when($request->filled('category_id'), fn (Builder $productQuery): Builder => $productQuery->where('marketplace_category_id', $request->string('category_id')));
+        $query->when($request->filled('min_price'), fn (Builder $productQuery): Builder => $productQuery->where(function (Builder $priceQuery) use ($request): void {
+            $priceQuery->whereHas('variants', fn (Builder $variantQuery): Builder => $variantQuery->where('is_active', true)->whereHas('sizes', fn (Builder $sizeQuery): Builder => $sizeQuery->where('is_active', true)->where(function (Builder $effectivePriceQuery) use ($request): void {
+                $effectivePriceQuery->where('price', '>=', $request->input('min_price'))->orWhereNull('price')->whereHas('variant.product', fn (Builder $productQuery): Builder => $productQuery->where('price', '>=', $request->input('min_price')));
+            })))
+                ->orWhere(function (Builder $legacyPriceQuery) use ($request): void {
+                    $legacyPriceQuery
+                        ->whereDoesntHave('variants', fn (Builder $variantQuery): Builder => $variantQuery->where('is_active', true))
+                        ->where('price', '>=', $request->input('min_price'));
+                });
+        }));
+        $query->when($request->filled('max_price'), fn (Builder $productQuery): Builder => $productQuery->where(function (Builder $priceQuery) use ($request): void {
+            $priceQuery->whereHas('variants', fn (Builder $variantQuery): Builder => $variantQuery->where('is_active', true)->whereHas('sizes', fn (Builder $sizeQuery): Builder => $sizeQuery->where('is_active', true)->where(function (Builder $effectivePriceQuery) use ($request): void {
+                $effectivePriceQuery->where('price', '<=', $request->input('max_price'))->orWhereNull('price')->whereHas('variant.product', fn (Builder $productQuery): Builder => $productQuery->where('price', '<=', $request->input('max_price')));
+            })))
+                ->orWhere(function (Builder $legacyPriceQuery) use ($request): void {
+                    $legacyPriceQuery
+                        ->whereDoesntHave('variants', fn (Builder $variantQuery): Builder => $variantQuery->where('is_active', true))
+                        ->where('price', '<=', $request->input('max_price'));
+                });
+        }));
+        $query->when($request->boolean('in_stock'), function (Builder $productQuery): void {
+            $productQuery->where(function (Builder $stockQuery): void {
+                $stockQuery->where(function (Builder $baseStockQuery): void {
+                    $baseStockQuery->whereDoesntHave('variants', fn (Builder $variantQuery): Builder => $variantQuery->where('is_active', true))->where('stock_quantity', '>', 0);
+                })->orWhereHas('variants.sizes', fn (Builder $sizeQuery): Builder => $sizeQuery->where('is_active', true)->where('stock_quantity', '>', 0));
+            });
+        });
+
+        match ($request->input('sort', 'latest')) {
+            'price_asc' => $this->orderByMarketplacePrice($query, 'asc'),
+            'price_desc' => $this->orderByMarketplacePrice($query, 'desc'),
+            'name' => $query->orderBy('name->id'),
+            default => $query->latest(),
+        };
 
         return $this->success($this->paginateOrGet($query, $request));
     }
@@ -33,7 +88,7 @@ trait MarketplaceEndpoints
     public function marketplaceProduct(Request $request, string $product): JsonResponse
     {
         $user = $this->buyer($request);
-        $record = MarketplaceProduct::query()->where('tenant_id', $user->tenant_id)->where('is_active', true)->with(['category', 'variants' => fn (Builder $variantQuery): Builder => $variantQuery->where('is_active', true)])->whereKey($product)->first();
+        $record = $this->marketplaceProductQuery($user)->whereKey($product)->first();
 
         if ($record === null) {
             throw $this->notFound('Produk tidak ditemukan');
@@ -42,10 +97,92 @@ trait MarketplaceEndpoints
         return $this->success($record->toArray());
     }
 
+    public function marketplaceFavorites(Request $request): JsonResponse
+    {
+        $user = $this->buyer($request);
+        $query = $this->marketplaceProductQuery($user)
+            ->whereHas('favorites', fn (Builder $favoriteQuery): Builder => $favoriteQuery->where('tenant_id', $user->tenant_id)->where('user_id', $user->id));
+
+        return $this->success($this->paginateOrGet($query, $request));
+    }
+
+    public function toggleMarketplaceFavorite(Request $request, string $product): JsonResponse
+    {
+        $user = $this->buyer($request);
+        $record = MarketplaceProduct::query()->where('tenant_id', $user->tenant_id)->where('is_active', true)->whereKey($product)->first();
+
+        if ($record === null) {
+            throw $this->notFound('Produk tidak ditemukan');
+        }
+
+        $favorite = MarketplaceFavorite::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('user_id', $user->id)
+            ->where('marketplace_product_id', $record->id)
+            ->first();
+
+        if ($favorite === null) {
+            MarketplaceFavorite::query()->create(['tenant_id' => $user->tenant_id, 'user_id' => $user->id, 'marketplace_product_id' => $record->id]);
+            $message = 'Produk ditambahkan ke favorit';
+        } else {
+            $favorite->delete();
+            $message = 'Produk dihapus dari favorit';
+        }
+
+        return $this->success($this->marketplaceProductQuery($user)->whereKey($record->id)->firstOrFail()->toArray(), $message);
+    }
+
+    public function removeMarketplaceFavorite(Request $request, string $product): JsonResponse
+    {
+        $user = $this->buyer($request);
+        MarketplaceFavorite::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('user_id', $user->id)
+            ->where('marketplace_product_id', $product)
+            ->delete();
+
+        return $this->success(null, 'Produk dihapus dari favorit');
+    }
+
+    public function marketplaceCart(Request $request): JsonResponse
+    {
+        return $this->success(app(MarketplaceCartService::class)->getActiveCart($this->buyer($request))->toArray());
+    }
+
+    public function addMarketplaceCartItem(StoreMarketplaceCartItemRequest $request): JsonResponse
+    {
+        $user = $this->buyer($request);
+        $data = $request->validated();
+        $cart = app(MarketplaceCartService::class)->addItem($user, $data['product_id'], $data['variant_id'] ?? null, $data['variant_size_id'] ?? null, $data['quantity']);
+
+        return $this->success($cart->toArray(), 'Item ditambahkan ke keranjang', 201);
+    }
+
+    public function updateMarketplaceCartItem(UpdateMarketplaceCartItemRequest $request, string $item): JsonResponse
+    {
+        $cart = app(MarketplaceCartService::class)->updateItem($this->buyer($request), $item, $request->validated()['quantity']);
+
+        return $this->success($cart->toArray(), 'Jumlah item keranjang diperbarui');
+    }
+
+    public function removeMarketplaceCartItem(Request $request, string $item): JsonResponse
+    {
+        $cart = app(MarketplaceCartService::class)->removeItem($this->buyer($request), $item);
+
+        return $this->success($cart->toArray(), 'Item dihapus dari keranjang');
+    }
+
+    public function clearMarketplaceCart(Request $request): JsonResponse
+    {
+        $cart = app(MarketplaceCartService::class)->clear($this->buyer($request));
+
+        return $this->success($cart->toArray(), 'Keranjang dikosongkan');
+    }
+
     public function marketplaceOrders(Request $request): JsonResponse
     {
         $user = $this->buyer($request);
-        $query = MarketplaceOrder::query()->where('tenant_id', $user->tenant_id)->where('buyer_user_id', $user->id)->with(['orderItems.product', 'orderItems.variant']);
+        $query = MarketplaceOrder::query()->where('tenant_id', $user->tenant_id)->where('buyer_user_id', $user->id)->with(['orderItems.product', 'orderItems.variant', 'orderItems.variantSize']);
 
         return $this->success($this->paginateOrGet($query, $request));
     }
@@ -53,7 +190,7 @@ trait MarketplaceEndpoints
     public function marketplaceOrder(Request $request, string $order): JsonResponse
     {
         $user = $this->buyer($request);
-        $record = MarketplaceOrder::query()->where('tenant_id', $user->tenant_id)->where('buyer_user_id', $user->id)->whereKey($order)->with(['orderItems.product', 'orderItems.variant'])->first();
+        $record = MarketplaceOrder::query()->where('tenant_id', $user->tenant_id)->where('buyer_user_id', $user->id)->whereKey($order)->with(['orderItems.product', 'orderItems.variant', 'orderItems.variantSize'])->first();
 
         if ($record === null) {
             throw $this->notFound('Pesanan tidak ditemukan');
@@ -66,6 +203,22 @@ trait MarketplaceEndpoints
     {
         $user = $this->buyer($request);
         $data = $request->validated();
+
+        if (($data['use_cart'] ?? false) && ! isset($data['items'])) {
+            $cart = app(MarketplaceCartService::class)->getActiveCart($user);
+
+            if ($cart->items->isEmpty()) {
+                throw new ApiException('CART_EMPTY', 'Keranjang masih kosong', 422);
+            }
+
+            $data['items'] = $cart->items->map(fn (MarketplaceCartItem $item): array => [
+                'product_id' => $item->marketplace_product_id,
+                'variant_id' => $item->marketplace_product_variant_id,
+                'variant_size_id' => $item->marketplace_product_variant_size_id,
+                'quantity' => $item->quantity,
+            ])->all();
+        }
+
         $order = app(CreateMarketplaceOrder::class)($user, $data);
 
         return $this->success($order->toArray(), 'Pesanan berhasil dibuat', 201);
@@ -77,5 +230,22 @@ trait MarketplaceEndpoints
         $record = app(CancelMarketplaceOrder::class)($user, $order);
 
         return $this->success($record->toArray(), 'Pesanan berhasil dibatalkan');
+    }
+
+    private function marketplaceProductQuery(User $user): Builder
+    {
+        return MarketplaceProduct::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('is_active', true)
+            ->with(['category', 'variants' => fn (Relation $variantQuery): Relation => $variantQuery->where('is_active', true)->with(['sizes' => fn (Relation $sizeQuery): Relation => $sizeQuery->where('is_active', true)])])
+            ->withExists(['favorites as is_favorite' => fn (Builder $favoriteQuery): Builder => $favoriteQuery->where('tenant_id', $user->tenant_id)->where('user_id', $user->id)]);
+    }
+
+    private function orderByMarketplacePrice(Builder $query, string $direction): void
+    {
+        $query->orderByRaw(
+            "COALESCE((SELECT MIN(COALESCE(marketplace_product_variant_sizes.price, marketplace_products.price)) FROM marketplace_product_variants INNER JOIN marketplace_product_variant_sizes ON marketplace_product_variant_sizes.marketplace_product_variant_id = marketplace_product_variants.id WHERE marketplace_product_variants.marketplace_product_id = marketplace_products.id AND marketplace_product_variants.is_active = ? AND marketplace_product_variant_sizes.is_active = ?), marketplace_products.price) {$direction}",
+            [true, true],
+        );
     }
 }

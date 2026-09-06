@@ -25,7 +25,7 @@ class ManageAnnouncements extends ManageTenantRecords
                     abort_unless($user instanceof User, 403);
 
                     app(CreateAnnouncement::class)($user, $data);
-                    Notification::make()->success()->title('Pengumuman dibuat sebagai draft')->send();
+                    Notification::make()->success()->title('Pengumuman berhasil dibuat')->send();
                 }),
         ];
     }

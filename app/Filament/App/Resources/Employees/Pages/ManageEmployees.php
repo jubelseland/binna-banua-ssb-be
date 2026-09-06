@@ -54,7 +54,7 @@ class ManageEmployees extends ManageTenantRecords
                 ->label('Import Pegawai')
                 ->icon(Heroicon::OutlinedArrowUpTray)
                 ->modalHeading('Import Data Pegawai')
-                    ->modalDescription('Unduh template, gunakan contoh data sebagai panduan, lalu unggah file Excel. Kolom bertanda * wajib diisi. Import otomatis membuat akun pegawai baru.')
+                ->modalDescription('Unduh template, gunakan contoh data sebagai panduan, lalu unggah file Excel. Kolom bertanda * wajib diisi. Import otomatis membuat akun pegawai baru.')
                 ->modalWidth('3xl')
                 ->modalSubmitActionLabel('Import Pegawai')
                 ->schema([
@@ -137,7 +137,7 @@ class ManageEmployees extends ManageTenantRecords
                     Notification::make()
                         ->success()
                         ->title('Import Pegawai berhasil')
-                            ->body("{$import->importedRows()} pegawai berhasil ditambahkan.")
+                        ->body("{$import->importedRows()} pegawai berhasil ditambahkan.")
                         ->send();
 
                     $livewire->dispatch('employee-summary-updated');

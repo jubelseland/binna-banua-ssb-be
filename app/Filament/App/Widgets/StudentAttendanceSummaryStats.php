@@ -22,6 +22,7 @@ class StudentAttendanceSummaryStats extends ModuleSummaryStats
         $present = (clone $query)->where('status', 'hadir')->count();
         $late = (clone $query)->where('status', 'terlambat')->count();
         $absent = (clone $query)->whereIn('status', ['izin', 'sakit', 'alpa'])->count();
+
         return [
             $this->stat('Catatan hari ini', $this->countValue($total), 'Absensi yang sudah dicatat', Heroicon::OutlinedClipboardDocumentCheck, 'primary'),
             $this->stat('Hadir', $this->countValue($present), $this->percentValue($present, $total) . ' dari total catatan', Heroicon::OutlinedCheckCircle, 'success'),

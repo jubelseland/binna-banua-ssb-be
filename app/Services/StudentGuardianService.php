@@ -33,7 +33,7 @@ class StudentGuardianService
     {
         $student = $this->students->profile($user);
 
-        if (! $user->hasPermission('student.guardian.manage')) {
+        if (! $user->hasRole('siswa') && ! $user->hasPermission('student.guardian.manage')) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengubah kontak wali', 403);
         }
 

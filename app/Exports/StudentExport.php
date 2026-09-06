@@ -23,10 +23,13 @@ final class StudentExport implements FromCollection, ShouldAutoSize, WithHeading
             ->map(fn (Student $student): array => [
                 $student->name,
                 $student->birth_date?->format('Y-m-d'),
+                $student->birth_place,
+                $student->religion,
                 $student->nik,
                 $student->nisn,
                 $student->gender,
                 $student->address,
+                $student->phone,
                 $student->join_date?->format('Y-m-d'),
                 $student->registration_status,
                 $student->player_status,
@@ -36,6 +39,6 @@ final class StudentExport implements FromCollection, ShouldAutoSize, WithHeading
 
     public function headings(): array
     {
-        return ['Nama lengkap', 'Tanggal lahir', 'NIK', 'NISN', 'Jenis kelamin', 'Alamat', 'Tanggal bergabung', 'Status pendaftaran', 'Status pemain', 'Email akun'];
+        return ['Nama lengkap', 'Tanggal lahir', 'Tempat lahir', 'Agama', 'NIK', 'NISN', 'Jenis kelamin', 'Alamat', 'No. telepon', 'Tanggal bergabung', 'Status pendaftaran', 'Status pemain', 'Email akun'];
     }
 }

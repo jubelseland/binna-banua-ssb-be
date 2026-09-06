@@ -75,8 +75,6 @@ final class ReviewStudentRegistration
             if ($decision === 'accept' && $record->user_id === null) {
                 $account = User::query()->create([
                     'tenant_id' => $admin->tenant_id,
-                    'name' => $record->name,
-                    'username' => 'student-' . Str::lower(Str::random(10)),
                     'email' => 'student.' . Str::lower(Str::random(12)) . '@student.local',
                     'password' => Hash::make(Str::random(32)),
                     'is_active' => true,

@@ -198,9 +198,8 @@
     .fi-panel-ssb .ssb-profile-tabs > .fi-tabs > .fi-tabs-item:focus-visible {
         z-index: 1;
         background: color-mix(in srgb, var(--primary-500) 8%, #ffffff);
-        box-shadow:
-            0 0 0 2px #ffffff,
-            0 0 0 4px #002454 !important;
+        outline: none;
+        box-shadow: none;
     }
 
     .fi-panel-ssb .ssb-profile-tabs > .fi-tabs > .fi-tabs-item > .fi-icon {
@@ -383,9 +382,8 @@
         > .fi-tabs
         > .fi-tabs-item:focus-visible {
         background: #ffffff;
-        box-shadow:
-            0 0 0 2px #ffffff,
-            0 0 0 4px #002454 !important;
+        outline: none;
+        box-shadow: none;
     }
 
     .fi-panel-ssb .ssb-profile-location-tabs > .fi-sc-tabs-tab.fi-active {

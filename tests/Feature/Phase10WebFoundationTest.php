@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\MarketplaceOrder;
 use App\Models\PlatformUser;
 use App\Models\Role;
 use App\Models\Tenant;
@@ -53,6 +54,19 @@ test('admin can open canonical tenant web resource routes', function (): void {
             ->get('/app/' . $route)
             ->assertOk();
     }
+});
+
+test('admin can open marketplace order details', function (): void {
+    $buyer = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $order = MarketplaceOrder::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'buyer_user_id' => $buyer->id,
+    ]);
+
+    $this->actingAs($this->admin)
+        ->get('/app/marketplace-orders/' . $order->id)
+        ->assertOk()
+        ->assertSee($order->order_number);
 });
 
 test('platform panel uses a separate PlatformUser guard', function (): void {

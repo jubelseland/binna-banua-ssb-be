@@ -56,7 +56,7 @@ class EloquentStudentRepository implements StudentRepositoryInterface
         return Student::query()
             ->where('tenant_id', $user->tenant_id)
             ->where('user_id', $user->getKey())
-            ->with('guardians')
+            ->with(['guardians', 'user'])
             ->first();
     }
 

@@ -42,7 +42,7 @@ test('sidebar account footer renders the dark card, profile, logout, and mascot 
         ->toContain('ssb-sidebar-user-card__surface')
         ->toContain('ssb-sidebar-user-card__mascot')
         ->toContain('/images/maskot/2.webp')
-        ->toContain('Dewi Atmaja')
+        ->toContain('dewi.admin@example.com')
         ->toContain('dewi.admin@example.com')
         ->toContain('Administrator')
         ->toContain('Keluar')

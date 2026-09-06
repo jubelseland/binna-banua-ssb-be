@@ -49,8 +49,10 @@ class StudentGuardiansRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('name')->label('Nama')->searchable(),
                 TextColumn::make('relation')->label('Hubungan')->badge(),
+                TextColumn::make('occupation')->label('Pekerjaan'),
                 TextColumn::make('phone')->label('Telepon'),
                 TextColumn::make('email')->label('Email'),
+                TextColumn::make('address')->label('Alamat')->wrap(),
                 IconColumn::make('is_primary_contact')->label('Kontak utama')->boolean(),
             ])
             ->headerActions([
@@ -111,8 +113,10 @@ class StudentGuardiansRelationManager extends RelationManager
                 'guardian' => 'Wali',
                 'other' => 'Lainnya',
             ])->required(),
+            TextInput::make('occupation')->label('Pekerjaan')->maxLength(100),
             TextInput::make('phone')->label('Telepon'),
             TextInput::make('email')->label('Email')->email(),
+            Textarea::make('address')->label('Alamat')->rows(3),
             Toggle::make('is_primary_contact')->label('Kontak utama'),
             Toggle::make('is_emergency_contact')->label('Kontak darurat'),
             Textarea::make('notes')->label('Catatan')->rows(3),

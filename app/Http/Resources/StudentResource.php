@@ -7,6 +7,7 @@ use App\Support\StudentPhotoStorage;
 use DateTimeInterface;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Carbon;
 
 /**
  * @mixin Student
@@ -26,8 +27,13 @@ class StudentResource extends JsonResource
             'nisn' => $this->nisn,
             'name' => $this->name,
             'birth_date' => $this->formatDate($this->birth_date),
+            'birth_place' => $this->birth_place,
+            'age' => $this->birth_date === null ? null : Carbon::parse($this->birth_date)->age,
+            'religion' => $this->religion,
             'gender' => $this->gender,
             'address' => $this->address,
+            'phone' => $this->phone,
+            'email' => $this->relationLoaded('user') ? $this->user?->email : null,
             'photo_path' => StudentPhotoStorage::url($this->photo_path),
             'join_date' => $this->formatDate($this->join_date),
             'registration_status' => $this->registration_status,

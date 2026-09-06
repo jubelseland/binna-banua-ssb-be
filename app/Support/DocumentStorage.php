@@ -77,6 +77,15 @@ final class DocumentStorage
             && in_array($mimeType, self::MIME_TYPES, true);
     }
 
+    public static function guardPath(mixed $state, string $directory): mixed
+    {
+        if (is_string($state) && filled($state)) {
+            self::assertManagedPath($state, $directory);
+        }
+
+        return $state;
+    }
+
     public static function assertManagedPath(string $path, string $directory): void
     {
         $prefix = trim($directory, '/') . '/';

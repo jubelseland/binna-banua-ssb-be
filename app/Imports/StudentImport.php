@@ -32,10 +32,13 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
             $data = [
                 'name' => $row['nama_lengkap'],
                 'birth_date' => $row['tanggal_lahir'],
+                'birth_place' => $row['tempat_lahir'] ?? null,
+                'religion' => $row['agama'] ?? null,
                 'nik' => $row['nik'] ?? null,
                 'nisn' => $row['nisn'] ?? null,
                 'gender' => $row['jenis_kelamin'] ?? null,
                 'address' => $row['alamat'] ?? null,
+                'phone' => $row['no_telp'] ?? null,
                 'join_date' => $row['tanggal_bergabung'] ?? null,
                 'registration_status' => $row['status_pendaftaran'] ?? 'submitted',
                 'player_status' => $row['status_pemain'] ?? 'pending',
@@ -92,6 +95,8 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
         return [
             'nama_lengkap' => ['required', 'string', 'max:150'],
             'tanggal_lahir' => ['required', 'date'],
+            'tempat_lahir' => ['nullable', 'string', 'max:150'],
+            'agama' => ['nullable', 'string', 'max:50'],
             'nik' => [
                 'nullable',
                 'string',
@@ -108,6 +113,7 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
             ],
             'jenis_kelamin' => ['nullable', Rule::in(['male', 'female'])],
             'alamat' => ['nullable', 'string'],
+            'no_telp' => ['nullable', 'string', 'max:30'],
             'tanggal_bergabung' => ['nullable', 'date'],
             'status_pendaftaran' => [Rule::in(['draft', 'submitted', 'under_review', 'accepted', 'rejected', 'waitlisted'])],
             'status_pemain' => [Rule::in(['pending', 'active', 'inactive', 'alumni'])],
@@ -150,9 +156,12 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
     public function prepareForValidation(array $data, int $index): array
     {
         $data['tanggal_lahir'] = $this->normalizeDate($data['tanggal_lahir'] ?? null);
+        $data['tempat_lahir'] = $this->normalizeString($data['tempat_lahir'] ?? null);
+        $data['agama'] = $this->normalizeString($data['agama'] ?? null);
         $data['tanggal_bergabung'] = $this->normalizeDate($data['tanggal_bergabung'] ?? null);
         $data['nik'] = $this->normalizeString($data['nik'] ?? null);
         $data['nisn'] = $this->normalizeString($data['nisn'] ?? null);
+        $data['no_telp'] = $this->normalizeString($data['no_telp'] ?? null);
         $data['email_akun'] = $this->normalizeString($data['email_akun'] ?? null);
         $data['password_akun'] = $this->normalizeString($data['password_akun'] ?? null);
         $data['jenis_kelamin'] = $this->normalizeGender($data['jenis_kelamin'] ?? null);

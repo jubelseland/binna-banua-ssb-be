@@ -1,0 +1,105 @@
+<?php
+
+use App\Models\StudentGuardian;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Support\Carbon;
+
+beforeEach(function (): void {
+    $this->seed();
+    $this->tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
+    $this->studentUser = User::factory()->asStudent()->create([
+        'tenant_id' => $this->tenant->id,
+        'email' => 'student-profile@example.com',
+    ]);
+    $this->token = $this->studentUser->createToken('student-profile-test')->plainTextToken;
+});
+
+test('student profile and auth me expose the complete student profile', function (): void {
+    $student = $this->studentUser->student;
+    $student->update([
+        'birth_date' => '2012-01-15',
+        'birth_place' => 'Jakarta',
+        'religion' => 'islam',
+        'phone' => '08123456789',
+    ]);
+
+    $expectedAge = Carbon::parse('2012-01-15')->age;
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/student/me')
+        ->assertOk()
+        ->assertJsonPath('data.birth_place', 'Jakarta')
+        ->assertJsonPath('data.religion', 'islam')
+        ->assertJsonPath('data.phone', '08123456789')
+        ->assertJsonPath('data.email', 'student-profile@example.com')
+        ->assertJsonPath('data.age', $expectedAge);
+
+    $this->app['auth']->forgetGuards();
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/auth/me')
+        ->assertOk()
+        ->assertJsonPath('data.profiles.student.age', $expectedAge)
+        ->assertJsonPath('data.profiles.student.email', 'student-profile@example.com')
+        ->assertJsonMissingPath('data.user.name');
+});
+
+test('student can update the newly supported profile fields', function (): void {
+    $this->withToken($this->token)
+        ->patchJson('/api/v1/pwa/student/me', [
+            'name' => 'Siswa Diperbarui',
+            'gender' => 'female',
+            'address' => 'Alamat baru',
+            'religion' => 'kristen',
+            'birth_date' => '2013-02-10',
+            'birth_place' => 'Bandung',
+            'phone' => '08987654321',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.name', 'Siswa Diperbarui')
+        ->assertJsonPath('data.religion', 'kristen')
+        ->assertJsonPath('data.birth_place', 'Bandung')
+        ->assertJsonPath('data.phone', '08987654321');
+
+    expect($this->studentUser->student->refresh()->only([
+        'name', 'gender', 'address', 'religion', 'birth_date', 'birth_place', 'phone',
+    ]))->toMatchArray([
+        'name' => 'Siswa Diperbarui',
+        'gender' => 'female',
+        'address' => 'Alamat baru',
+        'religion' => 'kristen',
+        'birth_date' => Carbon::parse('2013-02-10')->toDate(),
+        'birth_place' => 'Bandung',
+        'phone' => '08987654321',
+    ]);
+});
+
+test('student guardians expose and update occupation and address', function (): void {
+    $guardian = StudentGuardian::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $this->studentUser->student->id,
+        'occupation' => 'Wiraswasta',
+        'address' => 'Alamat wali lama',
+    ]);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/student/guardians')
+        ->assertOk()
+        ->assertJsonPath('data.0.occupation', 'Wiraswasta')
+        ->assertJsonPath('data.0.address', 'Alamat wali lama');
+
+    $this->app['auth']->forgetGuards();
+
+    $this->withToken($this->token)
+        ->patchJson('/api/v1/pwa/student/guardians/' . $guardian->id, [
+            'occupation' => 'Guru',
+            'address' => 'Alamat wali baru',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.occupation', 'Guru')
+        ->assertJsonPath('data.address', 'Alamat wali baru');
+
+    expect($guardian->refresh()->occupation)->toBe('Guru')
+        ->and($guardian->address)->toBe('Alamat wali baru');
+});

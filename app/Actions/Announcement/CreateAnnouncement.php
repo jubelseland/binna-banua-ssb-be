@@ -6,6 +6,7 @@ use App\Exceptions\ApiException;
 use App\Models\Announcement;
 use App\Models\User;
 use App\Support\DocumentStorage;
+use App\Support\ImageStorage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
@@ -26,10 +27,14 @@ final class CreateAnnouncement
             $attachmentPath = $data['attachment_path'] ?? null;
 
             if ($attachmentPath instanceof UploadedFile) {
-                $attachmentPath = DocumentStorage::store($attachmentPath, 'announcements/attachments');
+                $attachmentPath = ImageStorage::isImage($attachmentPath)
+                    ? ImageStorage::storeWithVisibility($attachmentPath, 'announcements/attachments', 'private')
+                    : DocumentStorage::store($attachmentPath, 'announcements/attachments');
             } elseif (is_string($attachmentPath) && filled($attachmentPath)) {
                 DocumentStorage::assertManagedPath($attachmentPath, 'announcements/attachments');
             }
+
+            $status = $data['status'] ?? 'draft';
 
             $announcement = Announcement::query()->create([
                 'tenant_id' => $user->tenant_id,
@@ -38,7 +43,8 @@ final class CreateAnnouncement
                 'content_id' => $data['content_id'],
                 'attachment_path' => $attachmentPath,
                 'expires_at' => $data['expires_at'] ?? null,
-                'status' => 'draft',
+                'status' => $status,
+                'published_at' => $status === 'published' ? now() : null,
             ]);
 
             foreach ($data['targets'] ?? [['target_type' => 'all', 'target_id' => null]] as $target) {
