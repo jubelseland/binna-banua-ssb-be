@@ -13,10 +13,14 @@ RUN apt-get update \
         libonig-dev \
         libpng-dev \
         libpq-dev \
+        libwebp-dev \
         libxml2-dev \
         libzip-dev \
         unzip \
-    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-configure gd \
+        --with-freetype \
+        --with-jpeg \
+        --with-webp \
     && docker-php-ext-install -j"$(nproc)" \
         bcmath \
         curl \
@@ -29,6 +33,7 @@ RUN apt-get update \
         pdo_pgsql \
         simplexml \
         zip \
+    && php -r 'if (!extension_loaded("gd") || !function_exists("imagewebp") || !(gd_info()["WebP Support"] ?? false)) { fwrite(STDERR, "GD WebP support is missing\n"); exit(1); } echo "GD WebP support OK\n";' \
     && a2enmod rewrite headers \
     && sed -ri -e "s!/var/www/html!${APACHE_DOCUMENT_ROOT}!g" \
         /etc/apache2/sites-available/*.conf \
@@ -46,6 +51,7 @@ RUN apt-get update \
 
 # Composer dependencies first.
 # Filament/Vite CSS imports files from vendor/.
+
 FROM php-base AS backend
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
@@ -79,6 +85,7 @@ RUN composer dump-autoload \
 
 
 # Vite build after vendor exists.
+
 FROM node:22-bookworm-slim AS frontend
 
 WORKDIR /app
