@@ -16,7 +16,8 @@ beforeEach(function (): void {
 
 test('scholarship students sidebar page lists students and exposes scholarship category filter', function (): void {
     $scholarship = Scholarship::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Beasiswa Prestasi']);
-    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id, 'name' => 'Siswa Beasiswa']);
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $student->student->update(['name' => 'Siswa Beasiswa']);
     StudentScholarship::factory()->create([
         'tenant_id' => $this->tenant->id,
         'student_id' => $student->student->id,

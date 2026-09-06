@@ -4,8 +4,9 @@ namespace App\Actions\Marketplace;
 
 use App\Exceptions\ApiException;
 use App\Models\MarketplaceOrder;
+use App\Models\MarketplaceOrderItem;
 use App\Models\MarketplaceProduct;
-use App\Models\MarketplaceProductVariant;
+use App\Models\MarketplaceProductVariantSize;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -31,10 +32,11 @@ final class CancelMarketplaceOrder
             }
 
             foreach ($order->orderItems as $item) {
-                if ($item->marketplace_product_variant_id !== null) {
-                    MarketplaceProductVariant::query()
+                /** @var MarketplaceOrderItem $item */
+                if ($item->marketplace_product_variant_size_id !== null) {
+                    MarketplaceProductVariantSize::query()
                         ->where('tenant_id', $buyer->tenant_id)
-                        ->whereKey($item->marketplace_product_variant_id)
+                        ->whereKey($item->marketplace_product_variant_size_id)
                         ->lockForUpdate()
                         ->increment('stock_quantity', $item->quantity);
                 } else {

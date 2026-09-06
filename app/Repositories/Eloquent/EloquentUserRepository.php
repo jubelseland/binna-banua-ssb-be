@@ -48,12 +48,12 @@ class EloquentUserRepository implements UserRepositoryInterface
 
     private function authQuery(): Builder
     {
-        return User::query()->with(['roles.permissions', 'student', 'employee.coachProfile', 'coachProfile']);
+        return User::query()->with(['roles.permissions', 'student.user', 'student.guardians', 'employee.coachProfile', 'coachProfile']);
     }
 
     public function loadAuthContext(User $user): User
     {
-        $user->load(['roles.permissions', 'student', 'employee.coachProfile', 'coachProfile']);
+        $user->load(['roles.permissions', 'student.user', 'student.guardians', 'employee.coachProfile', 'coachProfile']);
 
         return $user;
     }
@@ -97,7 +97,7 @@ class EloquentUserRepository implements UserRepositoryInterface
         $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
         $column = ltrim($sort, '-');
 
-        if (! in_array($column, ['created_at', 'name', 'email'], true)) {
+        if (! in_array($column, ['created_at', 'email'], true)) {
             $column = 'created_at';
             $direction = 'desc';
         }

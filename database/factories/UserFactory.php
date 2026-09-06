@@ -15,7 +15,7 @@ class UserFactory extends Factory
 
     public function definition(): array
     {
-        return ['tenant_id' => Tenant::factory(), 'name' => fake()->name(), 'username' => fake()->unique()->userName(), 'email' => fake()->unique()->safeEmail(), 'password' => Hash::make('password'), 'avatar_path' => null, 'is_active' => true, 'last_login_at' => null];
+        return ['tenant_id' => Tenant::factory(), 'email' => fake()->unique()->safeEmail(), 'password' => Hash::make('password'), 'is_active' => true, 'last_login_at' => null];
     }
 
     public function asCoach(): static

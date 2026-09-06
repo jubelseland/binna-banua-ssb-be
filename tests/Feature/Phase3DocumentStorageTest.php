@@ -43,6 +43,14 @@ test('storage path guards reject paths outside the managed directory', function 
         ->toThrow(ApiException::class, 'Lokasi gambar tidak valid');
 });
 
+test('document storage guard returns valid state and rejects unmanaged state', function (): void {
+    expect(DocumentStorage::guardPath('students/documents/report.pdf', 'students/documents'))
+        ->toBe('students/documents/report.pdf');
+
+    expect(fn (): mixed => DocumentStorage::guardPath('other/secret.pdf', 'students/documents'))
+        ->toThrow(ApiException::class, 'Lokasi dokumen tidak valid');
+});
+
 test('document storage rejects unsupported mime types', function (): void {
     Storage::fake('s3');
 

@@ -10,9 +10,7 @@ use Livewire\Attributes\On;
 class EmployeeSummaryStats extends ModuleSummaryStats
 {
     #[On('employee-summary-updated')]
-    public function refreshSummary(): void
-    {
-    }
+    public function refreshSummary(): void {}
 
     protected function getStats(): array
     {

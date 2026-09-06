@@ -8,12 +8,14 @@ use App\Models\MarketplaceOrder;
 use App\Models\User;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
@@ -35,9 +37,9 @@ class MarketplaceOrderResource extends TenantResource
 
     protected static string $viewPermission = 'marketplace.order.view';
 
-    protected static array $formFields = ['order_number' => 'text', 'buyer_user_id' => ['type' => 'relation', 'model' => 'App\Models\User', 'display' => 'name'], 'status' => 'badge', 'payment_method' => 'badge', 'sale_note' => 'textarea', 'completed_at' => 'datetime'];
+    protected static array $formFields = ['order_number' => 'text', 'buyer_user_id' => ['type' => 'relation', 'model' => 'App\Models\User', 'display' => 'email'], 'status' => 'badge', 'payment_method' => 'badge', 'sale_note' => 'textarea', 'completed_at' => 'datetime'];
 
-    protected static array $tableFields = ['order_number' => 'text', 'buyer.name' => 'text', 'status' => 'badge', 'payment_method' => 'badge', 'completed_at' => 'datetime'];
+    protected static array $tableFields = ['order_number' => 'text', 'buyer.email' => 'text', 'status' => 'badge', 'payment_method' => 'badge', 'completed_at' => 'datetime'];
 
     protected static array $filters = ['status' => ['pending' => 'Menunggu', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan'], 'payment_method' => ['cash' => 'Tunai', 'transfer' => 'Transfer', 'qris' => 'QRIS']];
 
@@ -60,10 +62,14 @@ class MarketplaceOrderResource extends TenantResource
                     ->label('Nomor pesanan')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('buyer.name')
+                TextColumn::make('buyer.email')
                     ->label('Pembeli')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('order_items_count')
+                    ->label('Item')
+                    ->counts('orderItems')
+                    ->numeric(),
                 TextColumn::make('status')
                     ->label('Status pesanan')
                     ->formatStateUsing(fn (string $state): string => static::statusLabels()[$state] ?? $state)
@@ -79,6 +85,10 @@ class MarketplaceOrderResource extends TenantResource
                     ->sortable(),
             ])
             ->recordActions([
+                ViewAction::make()
+                    ->icon(Heroicon::OutlinedEye)
+                    ->iconButton()
+                    ->tooltip('Lihat detail pesanan'),
                 Action::make('complete')
                     ->label('Selesaikan')
                     ->color('success')
@@ -130,6 +140,18 @@ class MarketplaceOrderResource extends TenantResource
     {
         return [
             'index' => Pages\ManageMarketplaceOrders::route('/'),
+            'view' => Pages\ViewMarketplaceOrder::route('/{record}'),
         ];
+    }
+
+    public static function getRelations(): array
+    {
+        return [RelationManagers\MarketplaceOrderItemsRelationManager::class];
+    }
+
+    /** @return Builder<MarketplaceOrder> */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->with(['buyer'])->withCount('orderItems');
     }
 }

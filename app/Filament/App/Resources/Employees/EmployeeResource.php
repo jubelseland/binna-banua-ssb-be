@@ -208,7 +208,7 @@ class EmployeeResource extends TenantResource
             ->label('Akun pengguna yang sudah ada')
             ->relationship(
                 'user',
-                'name',
+                'email',
                 fn (Builder $query, ?Employee $record): Builder => $query
                     ->where('tenant_id', auth()->user()?->tenant_id)
                     ->whereDoesntHave('student')

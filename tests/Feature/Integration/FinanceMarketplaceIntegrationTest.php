@@ -12,6 +12,7 @@ use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceOrder;
 use App\Models\MarketplaceProduct;
 use App\Models\MarketplaceProductVariant;
+use App\Models\MarketplaceProductVariantSize;
 use App\Models\Role;
 use App\Models\Scholarship;
 use App\Models\Squad;
@@ -127,7 +128,7 @@ test('marketplace order, stock rollback, cancellation and completion are atomic'
     expect($secondProduct->refresh()->stock_quantity)->toBe(2);
 });
 
-test('marketplace product variants have their own price, size, color and stock', function (): void {
+test('marketplace variants have named sizes with their own price and stock', function (): void {
     $buyer = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $category = MarketplaceCategory::factory()->create(['tenant_id' => $this->tenant->id]);
     $product = MarketplaceProduct::factory()->create([
@@ -138,7 +139,11 @@ test('marketplace product variants have their own price, size, color and stock',
     $variant = MarketplaceProductVariant::factory()->create([
         'tenant_id' => $this->tenant->id,
         'marketplace_product_id' => $product->id,
-        'color' => 'Merah',
+        'name' => 'Home Jersey',
+    ]);
+    $size = MarketplaceProductVariantSize::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_product_variant_id' => $variant->id,
         'size' => 'L',
         'price' => 275000,
         'stock_quantity' => 1,
@@ -149,20 +154,21 @@ test('marketplace product variants have their own price, size, color and stock',
         ->postJson('/api/v1/pwa/marketplace/orders', ['items' => [[
             'product_id' => $product->id,
             'variant_id' => $variant->id,
+            'variant_size_id' => $size->id,
             'quantity' => 1,
         ]]])
         ->assertCreated()
         ->json('data');
 
-    expect($variant->refresh()->stock_quantity)->toBe(0)
+    expect($size->refresh()->stock_quantity)->toBe(0)
         ->and($product->refresh()->stock_quantity)->toBe(99)
         ->and($order['order_items'][0]['marketplace_product_variant_id'])->toBe($variant->id)
         ->and((float) $order['order_items'][0]['unit_price_snapshot'])->toBe(275000.0)
-        ->and($order['order_items'][0]['color_snapshot'])->toBe('Merah')
+        ->and($order['order_items'][0]['variant_name_snapshot'])->toBe('Home Jersey')
         ->and($order['order_items'][0]['size_snapshot'])->toBe('L');
 
     $this->app['auth']->forgetGuards();
     $this->withToken($token)->postJson('/api/v1/pwa/marketplace/orders/' . $order['id'] . '/cancel')->assertOk();
 
-    expect($variant->refresh()->stock_quantity)->toBe(1);
+    expect($size->refresh()->stock_quantity)->toBe(1);
 });

@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\ApiException;
 use App\Models\MarketplaceProduct;
-use App\Models\MarketplaceProductVariant;
+use App\Models\MarketplaceProductVariantSize;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -29,10 +29,10 @@ final class MarketplaceProductService
         return $product->refresh();
     }
 
-    public function updateVariantStock(User $user, MarketplaceProductVariant $variant, int $stockQuantity): MarketplaceProductVariant
+    public function updateVariantSizeStock(User $user, MarketplaceProductVariantSize $variantSize, int $stockQuantity): MarketplaceProductVariantSize
     {
-        if ($user->tenant_id === null || (string) $variant->tenant_id !== (string) $user->tenant_id) {
-            throw new ApiException('RESOURCE_NOT_FOUND', 'Varian produk tidak ditemukan', 404);
+        if ($user->tenant_id === null || (string) $variantSize->tenant_id !== (string) $user->tenant_id) {
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Ukuran varian produk tidak ditemukan', 404);
         }
 
         if (! $user->hasRole('admin') && ! $user->hasPermission('marketplace.product.stock_update')) {
@@ -40,24 +40,24 @@ final class MarketplaceProductService
         }
 
         if ($stockQuantity < 0) {
-            throw new ApiException('INVALID_STOCK', 'Stok produk tidak boleh negatif', 422);
+            throw new ApiException('INVALID_STOCK', 'Stok ukuran produk tidak boleh negatif', 422);
         }
 
-        $variant->update(['stock_quantity' => $stockQuantity]);
+        $variantSize->update(['stock_quantity' => $stockQuantity]);
 
-        return $variant->refresh();
+        return $variantSize->refresh();
     }
 
-    public function addVariantStock(User $user, MarketplaceProductVariant $variant, int $quantity): MarketplaceProductVariant
+    public function addVariantSizeStock(User $user, MarketplaceProductVariantSize $variantSize, int $quantity): MarketplaceProductVariantSize
     {
         if ($quantity < 1) {
             throw new ApiException('INVALID_STOCK', 'Jumlah stok tambahan harus lebih besar dari nol', 422);
         }
 
-        return DB::transaction(function () use ($user, $variant, $quantity): MarketplaceProductVariant {
-            $variant = MarketplaceProductVariant::query()->whereKey($variant->getKey())->lockForUpdate()->firstOrFail();
+        return DB::transaction(function () use ($user, $variantSize, $quantity): MarketplaceProductVariantSize {
+            $variantSize = MarketplaceProductVariantSize::query()->whereKey($variantSize->getKey())->lockForUpdate()->firstOrFail();
 
-            return $this->updateVariantStock($user, $variant, $variant->stock_quantity + $quantity);
+            return $this->updateVariantSizeStock($user, $variantSize, $variantSize->stock_quantity + $quantity);
         });
     }
 }

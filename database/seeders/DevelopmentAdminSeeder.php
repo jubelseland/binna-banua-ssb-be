@@ -19,8 +19,6 @@ class DevelopmentAdminSeeder extends Seeder
         $admin = User::query()->firstOrCreate(
             ['tenant_id' => $tenant->id, 'email' => $email],
             [
-                'name' => 'Development Administrator',
-                'username' => 'dev-admin',
                 'password' => Hash::make($password),
                 'is_active' => true,
             ],

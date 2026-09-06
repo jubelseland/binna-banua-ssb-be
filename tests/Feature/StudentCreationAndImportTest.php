@@ -41,8 +41,7 @@ test('creating a student can create a siswa account and assign its role', functi
 
     expect($account)->toBeInstanceOf(User::class)
         ->and($account->hasRole('siswa'))->toBeTrue()
-        ->and(Hash::check('password123', $account->password))->toBeTrue()
-        ->and($account->username)->toBe('admin-finance-junior');
+        ->and(Hash::check('password123', $account->password))->toBeTrue();
 });
 
 test('creating a student can link an existing available siswa account', function (): void {
@@ -108,9 +107,12 @@ test('student import reports duplicate and required fields with clear messages',
             return [[
                 null,
                 null,
+                null,
+                null,
                 '3201010101010002',
                 '0098765433',
                 'Laki-laki',
+                null,
                 null,
                 null,
                 'Diajukan',
@@ -177,7 +179,14 @@ test('student import template is downloadable for an administrator', function ()
     $sheets = (new StudentImportTemplateExport)->sheets();
 
     expect($sheets)->toHaveCount(3)
-        ->and($sheets[0]->headings())->toContain('nama_lengkap *', 'email_akun *')
+        ->and($sheets[0]->headings())->toContain(
+            'nama_lengkap *',
+            'tanggal_lahir *',
+            'tempat_lahir',
+            'agama',
+            'no_telp',
+            'email_akun *',
+        )
         ->and($sheets[1]->array())->toHaveCount(7);
 
     $import = new StudentImport($this->admin);
@@ -194,10 +203,13 @@ test('student import creates students and accounts from the template columns', f
             return [[
                 'Raka Import',
                 '2013-07-15',
+                'Jakarta',
+                'Islam',
                 '1234567890123456',
                 '1234567890',
                 'Laki-laki',
                 'Jl. Stadion',
+                '08123456789',
                 '2026-09-01',
                 'Diajukan',
                 'Menunggu',
@@ -223,6 +235,9 @@ test('student import creates students and accounts from the template columns', f
     $student = Student::query()->where('tenant_id', $this->tenant->id)->where('name', 'Raka Import')->firstOrFail();
 
     expect($import->importedRows())->toBe(1)
+        ->and($student->birth_place)->toBe('Jakarta')
+        ->and($student->religion)->toBe('Islam')
+        ->and($student->phone)->toBe('08123456789')
         ->and($student->user)->not->toBeNull()
         ->and($student->user->hasRole('siswa'))->toBeTrue();
 });

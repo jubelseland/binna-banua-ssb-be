@@ -12,7 +12,7 @@ class StudentGuardian extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'student_id', 'name', 'relation', 'phone', 'email', 'is_primary_contact', 'is_emergency_contact', 'notes'];
+    protected $fillable = ['tenant_id', 'student_id', 'name', 'relation', 'occupation', 'phone', 'email', 'address', 'is_primary_contact', 'is_emergency_contact', 'notes'];
 
     protected $casts = ['is_primary_contact' => 'boolean', 'is_emergency_contact' => 'boolean'];
 

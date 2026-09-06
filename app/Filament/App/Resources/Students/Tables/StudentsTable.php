@@ -44,9 +44,25 @@ class StudentsTable
                     ->label('Tanggal lahir')
                     ->date()
                     ->sortable(),
+                TextColumn::make('birth_place')
+                    ->label('Tempat lahir')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('age')
+                    ->label('Usia')
+                    ->state(fn (Student $record): ?int => $record->birth_date?->age)
+                    ->suffix(' tahun'),
+                TextColumn::make('religion')
+                    ->label('Agama')
+                    ->badge()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('gender')
                     ->label('Jenis kelamin')
                     ->badge(),
+                TextColumn::make('phone')
+                    ->label('No. telepon')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('join_date')
                     ->label('Bergabung')
                     ->date()

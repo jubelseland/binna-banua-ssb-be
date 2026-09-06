@@ -3,7 +3,6 @@
 namespace App\Filament\App\Widgets;
 
 use App\Filament\App\Resources\Students\StudentResource;
-use App\Models\Student;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\Widget;
 use Livewire\Attributes\On;
@@ -17,9 +16,7 @@ class StudentSummaryStats extends Widget
     protected string $view = 'filament.app.widgets.student-summary-stats';
 
     #[On('student-summary-updated')]
-    public function refreshSummary(): void
-    {
-    }
+    public function refreshSummary(): void {}
 
     /** @return array{cards: list<array{label: string, value: string, description: string, tone: string, icon: Heroicon}>} */
     protected function getViewData(): array

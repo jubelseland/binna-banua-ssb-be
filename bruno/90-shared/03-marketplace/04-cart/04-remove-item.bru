@@ -1,11 +1,11 @@
 meta {
-  name: Marketplace Products
+  name: Remove Marketplace Cart Item
   type: http
-  seq: 13
+  seq: 25
 }
 
-get {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/marketplace/products
+delete {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/marketplace/cart/items/{{cartItemId}}
   body: none
   auth: none
 }

@@ -17,7 +17,9 @@ use App\Models\Squad;
 use App\Models\StudentLeaveRequest;
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function (): void {
     $this->seed();
@@ -109,4 +111,21 @@ test('announcement target resolution is tenant-scoped and publish retry does not
     }
 
     expect(fn (): mixed => app(CreateAnnouncement::class)($this->admin, ['title_id' => 'Invalid', 'content_id' => 'Isi', 'targets' => [['target_type' => 'student', 'target_id' => User::factory()->asStudent()->create(['tenant_id' => Tenant::factory()->create()->id])->student->id]]]))->toThrow(ApiException::class);
+});
+
+test('announcement image attachments use the private s3 webp pipeline', function (): void {
+    Storage::fake('s3');
+
+    $announcement = app(CreateAnnouncement::class)($this->admin, [
+        'title_id' => 'Dengan Gambar',
+        'content_id' => 'Isi',
+        'attachment_path' => UploadedFile::fake()->image('announcement.png'),
+    ]);
+
+    expect($announcement->attachment_path)
+        ->toStartWith('announcements/attachments/')
+        ->toEndWith('.webp');
+
+    Storage::disk('s3')->assertExists($announcement->attachment_path);
+    expect(Storage::disk('s3')->mimeType($announcement->attachment_path))->toBe('image/webp');
 });

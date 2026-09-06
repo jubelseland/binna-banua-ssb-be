@@ -5,21 +5,32 @@ namespace App\Filament\App\Resources\Announcements;
 use App\Actions\Announcement\ArchiveAnnouncement;
 use App\Actions\Announcement\PublishAnnouncement;
 use App\Filament\App\Resources\TenantResource;
+use App\Models\AgeClass;
 use App\Models\Announcement;
+use App\Models\Employee;
+use App\Models\Role;
+use App\Models\Squad;
+use App\Models\Student;
 use App\Models\User;
 use App\Support\DocumentStorage;
+use App\Support\ImageStorage;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Get;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Str;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
@@ -55,6 +66,11 @@ class AnnouncementResource extends TenantResource
     {
         return $table
             ->columns([
+                ImageColumn::make('attachment_path')
+                    ->label('Gambar')
+                    ->state(fn (Announcement $record): ?string => static::imageAttachmentUrl($record))
+                    ->imageSize(64)
+                    ->square(),
                 TextColumn::make('title_id')->label('Judul')->state(fn (Announcement $record): ?string => $record->translated('title'))->searchable(false)->sortable(false),
                 TextColumn::make('status')->label('Status')->badge(),
                 TextColumn::make('published_at')->label('Dipublikasikan')->dateTime(),
@@ -79,6 +95,7 @@ class AnnouncementResource extends TenantResource
                     ->tooltip('Edit pengumuman')
                     ->schema(static::announcementFormComponents())
                     ->fillForm(fn (Announcement $record): array => [
+                        'status' => $record->status,
                         'title_id' => $record->translated('title'),
                         'content_id' => $record->translated('content'),
                         'attachment_path' => $record->attachment_path,
@@ -87,6 +104,10 @@ class AnnouncementResource extends TenantResource
                     ->visible(fn (Announcement $record): bool => $record->status === 'draft' && static::canEdit($record))
                     ->action(function (Announcement $record, array $data): void {
                         abort_unless(static::canEdit($record), 403);
+                        unset($data['targets']);
+                        if (($data['status'] ?? '') === 'published' && $record->status !== 'published') {
+                            $data['published_at'] = now();
+                        }
                         $record->update($data);
                     }),
                 Action::make('publish')
@@ -138,6 +159,15 @@ class AnnouncementResource extends TenantResource
     public static function announcementFormComponents(): array
     {
         return [
+            Select::make('status')
+                ->label('Status')
+                ->options([
+                    'draft' => 'Draft',
+                    'published' => 'Published',
+                    'archived' => 'Archived',
+                ])
+                ->default('draft')
+                ->required(),
             TextInput::make('title_id')->label('Judul')->required()->maxLength(200),
             Textarea::make('content_id')->label('Konten')->required()->rows(4),
             FileUpload::make('attachment_path')
@@ -146,10 +176,67 @@ class AnnouncementResource extends TenantResource
                 ->visibility('private')
                 ->maxSize(DocumentStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
-                ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, 'announcements/attachments'))
+                ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => static::storeAttachment($file))
                 ->dehydrateStateUsing(fn (mixed $state): mixed => DocumentStorage::guardPath($state, 'announcements/attachments')),
             DateTimePicker::make('expires_at')->label('Berakhir')->nullable(),
+            Repeater::make('targets')
+                ->label('Target Pengumuman')
+                ->schema([
+                    Select::make('target_type')->label('Target')->options([
+                        'all' => 'Semua',
+                        'role' => 'Role',
+                        'age_class' => 'Age Class',
+                        'squad' => 'Squad',
+                        'student' => 'Student',
+                        'employee' => 'Pegawai',
+                    ])->required()->live(),
+                    Select::make('target_id')->label('Pilih Target')
+                        ->nullable()
+                        ->searchable()
+                        ->options(function (Get $get) {
+                            $tenantId = auth()->user()?->tenant_id;
+
+                            return match ($get('target_type')) {
+                                'role' => Role::where('tenant_id', $tenantId)->pluck('name', 'id')->toArray(),
+                                'age_class' => AgeClass::where('tenant_id', $tenantId)->pluck('name', 'id')->toArray(),
+                                'squad' => Squad::where('tenant_id', $tenantId)->pluck('name', 'id')->toArray(),
+                                'student' => Student::where('tenant_id', $tenantId)->pluck('name', 'id')->toArray(),
+                                'employee' => Employee::where('tenant_id', $tenantId)->with('user')->get()->mapWithKeys(fn (Employee $employee): array => [$employee->id => $employee->full_name])->toArray(),
+                                default => [],
+                            };
+                        })
+                        ->visible(fn (Get $get) => $get('target_type') !== 'all' && $get('target_type') !== null),
+                ])
+                ->defaultItems(1)
+                ->addActionLabel('Tambah Target'),
         ];
+    }
+
+    private static function imageAttachmentUrl(Announcement $record): ?string
+    {
+        $path = $record->attachment_path;
+
+        if (blank($path) || ! Str::endsWith(Str::lower($path), ['.jpg', '.jpeg', '.png', '.webp'])) {
+            return null;
+        }
+
+        return DocumentStorage::temporaryUrl($path, mimeType: static::imageAttachmentMimeType($path));
+    }
+
+    private static function imageAttachmentMimeType(string $path): string
+    {
+        return match (Str::lower(pathinfo($path, PATHINFO_EXTENSION))) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            default => 'image/webp',
+        };
+    }
+
+    private static function storeAttachment(TemporaryUploadedFile $file): string
+    {
+        return ImageStorage::isImage($file)
+            ? ImageStorage::storeWithVisibility($file, 'announcements/attachments', 'private')
+            : DocumentStorage::store($file, 'announcements/attachments');
     }
 
     public static function getRelations(): array

@@ -17,6 +17,7 @@ class EmployeeLeaveSummaryStats extends ModuleSummaryStats
 
         $query = EmployeeLeaveRequest::query()->where('tenant_id', $tenantId);
         $today = today();
+
         return [
             $this->stat('Total pengajuan', $this->countValue((clone $query)->count()), 'Seluruh periode', Heroicon::OutlinedDocumentText, 'primary'),
             $this->stat('Menunggu persetujuan', $this->countValue((clone $query)->where('status', 'submitted')->count()), 'Perlu ditinjau', Heroicon::OutlinedClock, 'warning'),

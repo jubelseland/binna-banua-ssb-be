@@ -2,9 +2,8 @@
 
 namespace App\Models;
 
-use App\Support\UserAvatarStorage;
 use Filament\Models\Contracts\FilamentUser;
-use Filament\Models\Contracts\HasAvatar;
+use Filament\Models\Contracts\HasName;
 use Filament\Models\Contracts\HasTenants;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -20,14 +19,14 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 
-class User extends Authenticatable implements FilamentUser, HasAvatar, HasTenants
+class User extends Authenticatable implements FilamentUser, HasName, HasTenants
 {
     use HasApiTokens;
     use HasFactory;
     use HasUuids;
     use Notifiable;
 
-    protected $fillable = ['tenant_id', 'name', 'username', 'email', 'password', 'avatar_path', 'is_active', 'last_login_at'];
+    protected $fillable = ['tenant_id', 'email', 'password', 'is_active', 'last_login_at'];
 
     protected $hidden = ['password', 'remember_token'];
 
@@ -72,6 +71,16 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasTenant
     public function userPushTokens(): HasMany
     {
         return $this->hasMany(UserPushToken::class);
+    }
+
+    public function marketplaceFavorites(): HasMany
+    {
+        return $this->hasMany(MarketplaceFavorite::class);
+    }
+
+    public function marketplaceCarts(): HasMany
+    {
+        return $this->hasMany(MarketplaceCart::class);
     }
 
     public function roleNames(): array
@@ -131,8 +140,11 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasTenant
         return $this->tenant_id === $tenant->getKey() && $this->is_active;
     }
 
-    public function getFilamentAvatarUrl(): ?string
+    public function getFilamentName(): string
     {
-        return UserAvatarStorage::url($this->avatar_path);
+        return $this->student?->name
+            ?? $this->employee?->full_name
+            ?? $this->email
+            ?? 'Pengguna';
     }
 }

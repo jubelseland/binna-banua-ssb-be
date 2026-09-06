@@ -10,7 +10,6 @@ use App\Filament\Pages\Dashboard;
 use App\Http\Middleware\SetSingleTenant;
 use App\Models\User;
 use App\Support\SidebarMascot;
-use App\Support\UserAvatarStorage;
 use CharrafiMed\GlobalSearchModal\GlobalSearchModalPlugin;
 use Filament\Enums\DatabaseNotificationsPosition;
 use Filament\Enums\GlobalSearchPosition;
@@ -150,7 +149,8 @@ class AppPanelProvider extends PanelProvider
         $authenticated = auth()->user();
         $user = $authenticated instanceof User ? $authenticated : null;
 
-        $nameParts = preg_split('/\s+/', trim((string) $user?->name), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $displayName = $user?->student?->name ?? $user?->employee?->full_name ?? $user?->email ?? '';
+        $nameParts = preg_split('/\s+/', trim($displayName), -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $initials = collect($nameParts)
             ->map(fn (string $part): string => mb_strtoupper(mb_substr($part, 0, 1)))
             ->take(2)
@@ -160,7 +160,7 @@ class AppPanelProvider extends PanelProvider
             'user' => $user,
             'roleName' => $user instanceof User ? $user->roles()->value('roles.name') : null,
             'mascotUrl' => SidebarMascot::randomUrl(),
-            'avatarUrl' => $user instanceof User ? UserAvatarStorage::url($user->avatar_path) : null,
+            'avatarUrl' => null,
             'initials' => $initials,
         ])->render();
     }

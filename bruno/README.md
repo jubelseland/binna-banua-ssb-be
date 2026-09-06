@@ -8,8 +8,8 @@ Collection ini hanya berisi kontrak API yang dikonsumsi satu PWA:
 - 30-employee/ — seluruh endpoint Employee/Custom Role PWA.
 - 90-shared/ — home, notifications, marketplace, dan push token.
 
-Endpoint Platform Web, Web Tenant/Admin, public registration, dan Guardian tidak
-termasuk collection ini.
+Endpoint Platform Web, Web Tenant/Admin, dan public registration tidak termasuk
+collection ini.
 
 ## Cara pakai
 
@@ -24,7 +24,9 @@ termasuk collection ini.
    X-Active-Actor sesuai domainnya.
 5. Untuk Marketplace, isi `marketplaceActor` dengan `student` atau `coach` yang
    dimiliki akun sebelum menjalankan request Marketplace.
-6. Isi UUID resource pada environment sebelum menjalankan request detail/mutation.
+6. Isi UUID resource pada environment sebelum menjalankan request detail/mutation. Untuk
+   Marketplace, `productSearch`, `categoryId`, `minPrice`, `maxPrice`, `inStock`, dan
+   `productSort` dapat diubah untuk menguji filter daftar produk.
 
 `active_actor` adalah actor context API, bukan kode role database. Nilainya tetap
 `student`, `coach`, atau `employee`. Role database `siswa` menghasilkan actor
@@ -39,5 +41,12 @@ http://ssb.test/api/v1.
 Payload attendance menggunakan multipart `latitude` dan `longitude`; tambahkan
 file field `selfie` bila `attendance_settings.require_selfie=true`. Student QR
 attendance hanya mengirim `qr_token`. Download raport menerima response file.
-Marketplace hanya menggunakan order dan cancel buyer; tidak ada payment atau
-pickup request.
+Marketplace mencakup kategori, daftar/detail produk, favorit, cart, order, dan
+cancel buyer. Request Marketplace dikelompokkan dalam subfolder `01-catalog`,
+`02-orders`, `03-favorites`, dan `04-cart`. Cart dapat dipakai sebagai sumber
+item saat membuat order dengan `use_cart=true`; tidak ada payment atau pickup
+request. Response produk memuat
+varian aktif dengan `name`, `sku`, `image_path`, dan array `sizes`. Setiap
+ukuran memiliki `id`, `size`, `price`, dan `stock_quantity`; harga ukuran akan
+memakai harga dasar produk bila tidak diisi. Cart dan order varian wajib
+mengirim `variant_id` serta `variant_size_id`.

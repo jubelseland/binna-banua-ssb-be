@@ -19,7 +19,9 @@ use App\Filament\App\Resources\HomeBanners\HomeBannerResource;
 use App\Filament\App\Resources\Injuries\InjuryResource;
 use App\Filament\App\Resources\MarketplaceCategories\MarketplaceCategoryResource;
 use App\Filament\App\Resources\MarketplaceOrders\MarketplaceOrderResource;
+use App\Filament\App\Resources\MarketplaceOrders\RelationManagers\MarketplaceOrderItemsRelationManager;
 use App\Filament\App\Resources\MarketplaceProducts\MarketplaceProductResource;
+use App\Filament\App\Resources\MarketplaceProducts\RelationManagers\MarketplaceProductVariantsRelationManager;
 use App\Filament\App\Resources\Notifications\NotificationResource;
 use App\Filament\App\Resources\PlayerReports\PlayerReportResource;
 use App\Filament\App\Resources\PromotionRuns\PromotionRunResource;
@@ -38,7 +40,9 @@ use App\Models\EmployeeLeaveRequest;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Repeater;
 
 test('personnel and academic resources use the requested labels', function (): void {
     expect(EmployeeAttendanceResource::getNavigationLabel())->toBe('Absensi Pegawai dan Pelatih')
@@ -84,8 +88,36 @@ test('marketplace and banner forms expose user-friendly fields', function (): vo
     );
 
     expect(array_intersect(['name_id', 'sort_order', 'is_active'], $componentNames(MarketplaceCategoryResource::formComponents())))->toHaveCount(3)
-        ->and(array_intersect(['marketplace_category_id', 'name_id', 'description_id', 'image_path', 'price', 'stock_quantity', 'is_active'], $componentNames(MarketplaceProductResource::formComponents())))->toHaveCount(7)
+        ->and(array_intersect(['marketplace_category_id', 'name_id', 'description_id', 'image_path', 'is_active', 'variants'], $componentNames(MarketplaceProductResource::formComponents())))->toHaveCount(6)
         ->and(array_intersect(['image_path', 'sort_order', 'is_active'], $componentNames(HomeBannerResource::formComponents())))->toHaveCount(3);
+});
+
+test('marketplace product form manages variants and stores product images on s3', function (): void {
+    $components = MarketplaceProductResource::formComponents();
+    $image = collect($components)->first(fn (object $component): bool => $component->getName() === 'image_path');
+    $variants = collect($components)->first(fn (object $component): bool => $component->getName() === 'variants');
+
+    expect($image)
+        ->toBeInstanceOf(FileUpload::class)
+        ->and($image->getDiskName())->toBe('s3')
+        ->and($image->getVisibility())->toBe('public')
+        ->and($variants)
+        ->toBeInstanceOf(Repeater::class)
+        ->and($variants->getRelationshipName())->toBe('variants')
+        ->and(array_map(
+            static fn (object $component): string => $component->getName(),
+            MarketplaceProductResource::variantFormComponents(),
+        ))
+        ->toEqual(['name', 'sku', 'image_path', 'size_selection', 'sizes', 'is_active']);
+});
+
+test('marketplace web exposes product variants and order item details', function (): void {
+    expect(MarketplaceProductResource::getRelations())
+        ->toContain(MarketplaceProductVariantsRelationManager::class)
+        ->and(MarketplaceOrderResource::getRelations())
+        ->toContain(MarketplaceOrderItemsRelationManager::class)
+        ->and(array_keys(MarketplaceOrderResource::getPages()))
+        ->toContain('view');
 });
 
 test('removed resources do not register sidebar navigation', function (): void {

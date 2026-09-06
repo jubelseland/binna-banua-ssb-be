@@ -21,6 +21,13 @@ final class ImageStorage
         return self::MIME_TYPES;
     }
 
+    public static function isImage(UploadedFile $file): bool
+    {
+        $mimeType = $file->getMimeType() ?: $file->getClientMimeType();
+
+        return is_string($mimeType) && Str::startsWith($mimeType, 'image/');
+    }
+
     public static function store(UploadedFile $file, string $directory): string
     {
         return self::storeWithVisibility($file, $directory, 'public');

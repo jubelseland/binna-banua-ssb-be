@@ -8,7 +8,6 @@ use App\Models\AnnouncementTarget;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
@@ -85,8 +84,23 @@ class AnnouncementTargetsRelationManager extends RelationManager
                 'squad' => 'Squad',
                 'student' => 'Student',
                 'employee' => 'Pegawai',
-            ])->required(),
-            TextInput::make('target_id')->label('Target ID')->nullable(),
+            ])->required()->live(),
+            Select::make('target_id')->label('Pilih Target')
+                ->nullable()
+                ->searchable()
+                ->options(function (Filament\Forms\Get $get) {
+                    $tenantId = auth()->user()?->tenant_id;
+
+                    return match ($get('target_type')) {
+                        'role' => App\Models\Role::where('tenant_id', $tenantId)->pluck('name', 'id')->toArray(),
+                        'age_class' => App\Models\AgeClass::where('tenant_id', $tenantId)->pluck('name', 'id')->toArray(),
+                        'squad' => App\Models\Squad::where('tenant_id', $tenantId)->pluck('name', 'id')->toArray(),
+                        'student' => App\Models\Student::where('tenant_id', $tenantId)->pluck('name', 'id')->toArray(),
+                        'employee' => App\Models\Employee::where('tenant_id', $tenantId)->get()->mapWithKeys(fn (App\Models\Employee $employee): array => [$employee->id => $employee->full_name])->toArray(),
+                        default => [],
+                    };
+                })
+                ->visible(fn (Filament\Forms\Get $get) => $get('target_type') !== 'all'),
         ];
     }
 

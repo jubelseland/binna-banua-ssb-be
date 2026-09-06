@@ -154,27 +154,10 @@ final class CreateEmployeeWithAccount
 
         return User::query()->create([
             'tenant_id' => $tenantId,
-            'name' => trim((string) $data['full_name']),
-            'username' => $this->uniqueUsername($tenantId, (string) $data['full_name']),
             'email' => $email,
             'password' => $password,
             'is_active' => true,
         ]);
-    }
-
-    private function uniqueUsername(string $tenantId, string $name): string
-    {
-        $base = Str::slug($name, '-');
-        $base = $base !== '' ? $base : 'employee';
-        $username = $base;
-        $suffix = 2;
-
-        while (User::query()->where('tenant_id', $tenantId)->where('username', $username)->exists()) {
-            $username = $base . '-' . $suffix;
-            $suffix++;
-        }
-
-        return $username;
     }
 
     private function nullableString(mixed $value): ?string

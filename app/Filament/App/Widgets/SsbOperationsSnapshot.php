@@ -7,8 +7,8 @@ use App\Filament\App\Resources\EmployeeLeaves\EmployeeLeaveResource;
 use App\Filament\App\Resources\FinanceBills\FinanceBillResource;
 use App\Filament\App\Resources\FinancePayments\FinancePaymentResource;
 use App\Filament\App\Resources\Schedules\ScheduleResource;
-use App\Filament\App\Resources\Students\StudentResource;
 use App\Filament\App\Resources\StudentLeaves\StudentLeaveResource;
+use App\Filament\App\Resources\Students\StudentResource;
 use App\Filament\App\Resources\TrainingSessions\TrainingSessionResource;
 use App\Models\User;
 use App\Queries\TenantDashboardQuery;
@@ -59,7 +59,7 @@ class SsbOperationsSnapshot extends Widget
         return $data;
     }
 
-    /** @return list<array{label: string, description: string, url: string, icon: \Filament\Support\Icons\Heroicon}> */
+    /** @return list<array{label: string, description: string, url: string, icon: Heroicon}> */
     private function shortcuts(): array
     {
         return [

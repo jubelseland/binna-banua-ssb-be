@@ -19,10 +19,13 @@ final class StudentImportTemplateSheet implements FromArray, ShouldAutoSize, Wit
         return [
             'nama_lengkap *',
             'tanggal_lahir *',
+            'tempat_lahir',
+            'agama',
             'nik',
             'nisn',
             'jenis_kelamin',
             'alamat',
+            'no_telp',
             'tanggal_bergabung',
             'status_pendaftaran',
             'status_pemain',

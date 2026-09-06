@@ -38,6 +38,9 @@ class StudentForm
                                 ->label('Tanggal lahir')
                                 ->maxDate(now())
                                 ->required(),
+                            TextInput::make('birth_place')
+                                ->label('Tempat lahir')
+                                ->maxLength(150),
                             TextInput::make('nik')
                                 ->label('NIK')
                                 ->maxLength(32)
@@ -67,7 +70,22 @@ class StudentForm
                                     'female' => 'Perempuan',
                                 ])
                                 ->nullable(),
+                            Select::make('religion')
+                                ->label('Agama')
+                                ->options([
+                                    'islam' => 'Islam',
+                                    'kristen' => 'Kristen',
+                                    'katolik' => 'Katolik',
+                                    'hindu' => 'Hindu',
+                                    'buddha' => 'Buddha',
+                                    'konghucu' => 'Konghucu',
+                                    'lainnya' => 'Lainnya',
+                                ])
+                                ->nullable(),
                         ]),
+                        TextInput::make('phone')
+                            ->label('No. telepon')
+                            ->maxLength(30),
                         Textarea::make('address')
                             ->label('Alamat')
                             ->rows(3)
@@ -195,7 +213,7 @@ class StudentForm
             ->label('Akun siswa')
             ->relationship(
                 'user',
-                'name',
+                'email',
                 fn (Builder $query, ?Student $record): Builder => $query
                     ->where('tenant_id', auth()->user()?->tenant_id)
                     ->whereExists(function (QueryBuilder $roleQuery): void {

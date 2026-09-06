@@ -30,9 +30,9 @@ return new class extends Migration
 
             DB::statement('DROP INDEX IF EXISTS coach_assignments_one_active_head_unique');
             DB::statement('DROP INDEX IF EXISTS coach_assignments_one_active_pair_unique');
-            DB::statement("CREATE UNIQUE INDEX coach_assignments_one_active_squad_unique
+            DB::statement('CREATE UNIQUE INDEX coach_assignments_one_active_squad_unique
                 ON coach_squad_assignments (tenant_id, squad_id)
-                WHERE is_active = true");
+                WHERE is_active = true');
         });
     }
 

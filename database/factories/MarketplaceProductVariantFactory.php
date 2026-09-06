@@ -17,10 +17,8 @@ class MarketplaceProductVariantFactory extends Factory
         return [
             'tenant_id' => Tenant::factory(),
             'marketplace_product_id' => MarketplaceProduct::factory(),
-            'color' => fake()->safeColorName(),
-            'size' => fake()->randomElement(['S', 'M', 'L', 'XL']),
-            'price' => 250000,
-            'stock_quantity' => 10,
+            'name' => fake()->words(2, true),
+            'image_path' => null,
             'is_active' => true,
         ];
     }

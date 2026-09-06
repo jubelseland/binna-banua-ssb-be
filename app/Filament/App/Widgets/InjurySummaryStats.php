@@ -19,6 +19,7 @@ class InjurySummaryStats extends ModuleSummaryStats
         $active = (clone $query)->whereNotIn('status', ['recovered', 'closed'])->distinct('student_id')->count('student_id');
         $monitoring = (clone $query)->where('status', 'monitoring')->distinct('student_id')->count('student_id');
         $referred = (clone $query)->where('status', 'referred')->distinct('student_id')->count('student_id');
+
         return [
             $this->stat('Siswa cedera aktif', $this->countValue($active), 'Belum pulih atau ditutup', Heroicon::OutlinedHeart, $active > 0 ? 'danger' : 'success'),
             $this->stat('Total siswa tercatat', $this->countValue((clone $query)->distinct('student_id')->count('student_id')), 'Siswa unik dengan riwayat cedera', Heroicon::OutlinedUsers, 'primary'),

@@ -45,9 +45,9 @@ class UserResource extends TenantResource
 
     protected static ?string $deletePermission = 'user.delete';
 
-    protected static array $formFields = ['name' => 'text', 'email' => 'text', 'password' => 'password'];
+    protected static array $formFields = ['email' => 'text', 'password' => 'password'];
 
-    protected static array $tableFields = ['name' => 'text', 'email' => 'text', 'is_active' => 'badge'];
+    protected static array $tableFields = ['email' => 'text', 'is_active' => 'badge'];
 
     protected static array $filters = [];
 
@@ -60,12 +60,6 @@ class UserResource extends TenantResource
                 ->columnSpanFull()
                 ->schema([
                     Grid::make(['default' => 1, 'md' => 2])->schema([
-                        TextInput::make('name')
-                            ->label('Nama Pengguna')
-                            ->placeholder('Contoh: Budi Santoso')
-                            ->required()
-                            ->maxLength(150)
-                            ->columnSpan(1),
                         TextInput::make('email')
                             ->label('Alamat Email')
                             ->placeholder('nama@contoh.com')
@@ -90,10 +84,6 @@ class UserResource extends TenantResource
     {
         return parent::table($table)
             ->columns([
-                TextColumn::make('name')
-                    ->label('Nama Pengguna')
-                    ->searchable()
-                    ->sortable(),
                 TextColumn::make('email')
                     ->label('Alamat Email')
                     ->searchable()

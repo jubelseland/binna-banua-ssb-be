@@ -13,7 +13,7 @@ class Student extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'user_id', 'nik', 'nisn', 'name', 'birth_date', 'gender', 'address', 'photo_path', 'join_date', 'registration_status', 'registration_submitted_at', 'registration_reviewed_at', 'registration_reviewed_by', 'registration_notes', 'player_status'];
+    protected $fillable = ['tenant_id', 'user_id', 'nik', 'nisn', 'name', 'birth_date', 'birth_place', 'religion', 'gender', 'address', 'phone', 'photo_path', 'join_date', 'registration_status', 'registration_submitted_at', 'registration_reviewed_at', 'registration_reviewed_by', 'registration_notes', 'player_status'];
 
     protected $casts = ['birth_date' => 'date', 'join_date' => 'date', 'registration_submitted_at' => 'datetime', 'registration_reviewed_at' => 'datetime'];
 

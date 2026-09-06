@@ -17,6 +17,10 @@ class UpdateStudentProfileRequest extends FormRequest
             'name' => ['sometimes', 'string', 'max:150'],
             'gender' => ['sometimes', 'nullable', 'string', 'max:20'],
             'address' => ['sometimes', 'nullable', 'string'],
+            'birth_date' => ['sometimes', 'date', 'before_or_equal:today'],
+            'birth_place' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'religion' => ['sometimes', 'nullable', 'string', 'max:50'],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:30'],
         ];
     }
 }
