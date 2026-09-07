@@ -8,7 +8,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::prefix('employee')->group(function (): void {
             Route::get('/me', [EmployeeController::class, 'employeeMe']);
             Route::patch('/me', [EmployeeController::class, 'updateEmployeeMe']);
-            Route::patch('/me/photo', [EmployeeController::class, 'updateEmployeePhoto']);
+            Route::post('/me/photo', [EmployeeController::class, 'updateEmployeePhoto']);
             Route::patch('/me/password', [EmployeeController::class, 'updateEmployeePassword']);
             Route::get('/attendance/today', [EmployeeController::class, 'employeeAttendanceToday']);
             Route::get('/attendance', [EmployeeController::class, 'employeeAttendance']);
