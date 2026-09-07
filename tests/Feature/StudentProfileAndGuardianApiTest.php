@@ -81,7 +81,7 @@ test('student can optionally upload and remove a profile photo', function (): vo
     Storage::fake('s3');
 
     $this->withToken($this->token)
-        ->patch('/api/v1/pwa/student/me/photo', [
+        ->post('/api/v1/pwa/student/me/photo', [
             'photo' => UploadedFile::fake()->image('profile.png'),
         ])
         ->assertOk()
@@ -93,7 +93,7 @@ test('student can optionally upload and remove a profile photo', function (): vo
     Storage::disk('s3')->assertExists($path);
 
     $this->withToken($this->token)
-        ->patch('/api/v1/pwa/student/me/photo', ['photo' => null])
+        ->post('/api/v1/pwa/student/me/photo', ['photo' => null])
         ->assertOk()
         ->assertJsonPath('data.photo_path', null);
 

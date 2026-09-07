@@ -9,7 +9,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::middleware('role:pelatih')->group(function (): void {
             Route::get('/coach/me', [CoachProfileController::class, 'me']);
             Route::patch('/coach/me', [CoachProfileController::class, 'updateMe']);
-            Route::patch('/coach/me/photo', [CoachProfileController::class, 'updatePhoto']);
+            Route::post('/coach/me/photo', [CoachProfileController::class, 'updatePhoto']);
             Route::patch('/coach/me/password', [CoachController::class, 'updateCoachPassword']);
             Route::get('/coach/sessions', [CoachController::class, 'coachSessions']);
             Route::get('/coach/sessions/{session}', [CoachController::class, 'coachSession']);
