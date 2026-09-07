@@ -7,6 +7,7 @@ use App\Filament\App\Resources\Students\StudentResource;
 use App\Models\Student;
 use App\Models\User;
 use App\Support\StudentPhotoStorage;
+use App\Support\StudentValueLabel;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -54,10 +55,12 @@ class StudentsTable
                     ->suffix(' tahun'),
                 TextColumn::make('religion')
                     ->label('Agama')
+                    ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::religion($state))
                     ->badge()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('gender')
                     ->label('Jenis kelamin')
+                    ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::gender($state))
                     ->badge(),
                 TextColumn::make('phone')
                     ->label('No. telepon')
@@ -70,10 +73,12 @@ class StudentsTable
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('registration_status')
                     ->label('Status pendaftaran')
+                    ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::registrationStatus($state))
                     ->badge()
                     ->sortable(),
                 TextColumn::make('player_status')
                     ->label('Status pemain')
+                    ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::playerStatus($state))
                     ->badge()
                     ->sortable(),
             ])

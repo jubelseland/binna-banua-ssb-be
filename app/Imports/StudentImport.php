@@ -33,7 +33,7 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
                 'name' => $row['nama_lengkap'],
                 'birth_date' => $row['tanggal_lahir'],
                 'birth_place' => $row['tempat_lahir'] ?? null,
-                'religion' => $row['agama'] ?? null,
+                'religion' => $this->normalizeReligion($row['agama'] ?? null),
                 'nik' => $row['nik'] ?? null,
                 'nisn' => $row['nisn'] ?? null,
                 'gender' => $row['jenis_kelamin'] ?? null,
@@ -231,6 +231,19 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
             '' => null,
             default => $normalized,
         };
+    }
+
+    private function normalizeReligion(mixed $value): ?string
+    {
+        return $this->normalizeValue($value, [
+            'islam' => 'islam',
+            'kristen' => 'kristen',
+            'katolik' => 'katolik',
+            'hindu' => 'hindu',
+            'buddha' => 'buddha',
+            'konghucu' => 'konghucu',
+            'lainnya' => 'lainnya',
+        ]);
     }
 
     /**

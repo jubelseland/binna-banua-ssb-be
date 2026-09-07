@@ -236,7 +236,7 @@ test('student import creates students and accounts from the template columns', f
 
     expect($import->importedRows())->toBe(1)
         ->and($student->birth_place)->toBe('Jakarta')
-        ->and($student->religion)->toBe('Islam')
+        ->and($student->religion)->toBe('islam')
         ->and($student->phone)->toBe('08123456789')
         ->and($student->user)->not->toBeNull()
         ->and($student->user->hasRole('siswa'))->toBeTrue();
