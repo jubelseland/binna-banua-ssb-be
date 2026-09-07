@@ -38,7 +38,10 @@ use App\Models\Employee;
 use App\Models\EmployeeAttendanceEntry;
 use App\Models\EmployeeLeaveRequest;
 use App\Models\Role;
+use App\Models\Squad;
 use App\Models\Tenant;
+use App\Models\TrainingPeriod;
+use App\Models\TrainingSession;
 use App\Models\User;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
@@ -259,4 +262,31 @@ test('schedule and session forms use team and academic period ownership', functi
         ->and(array_intersect(['tournament_team_id', 'coach_profile_id'], $sessionNames))->toBe([])
         ->and($schedulePeriod)->toBeInstanceOf(Hidden::class)
         ->and($sessionPeriod)->toBeInstanceOf(Hidden::class);
+});
+
+test('manajemen jadwal only lists sessions from the active period', function (): void {
+    $this->seed();
+    $tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $tenant->id)->where('code', 'admin')->value('id'));
+    $this->actingAs($admin);
+
+    $activePeriod = TrainingPeriod::factory()->active()->create(['tenant_id' => $tenant->id]);
+    $oldPeriod = TrainingPeriod::factory()->create(['tenant_id' => $tenant->id]);
+    $squad = Squad::factory()->create(['tenant_id' => $tenant->id]);
+    $activeSession = TrainingSession::factory()->create([
+        'tenant_id' => $tenant->id,
+        'training_period_id' => $activePeriod->id,
+        'squad_id' => $squad->id,
+    ]);
+    $oldSession = TrainingSession::factory()->create([
+        'tenant_id' => $tenant->id,
+        'training_period_id' => $oldPeriod->id,
+        'squad_id' => $squad->id,
+    ]);
+
+    expect(TrainingSessionResource::getEloquentQuery()->pluck('id')->all())
+        ->toBe([$activeSession->id])
+        ->and(TrainingSessionResource::activePeriodLabel())->toContain($activePeriod->name)
+        ->and(TrainingSessionResource::activePeriodLabel())->not->toContain($oldPeriod->name);
 });

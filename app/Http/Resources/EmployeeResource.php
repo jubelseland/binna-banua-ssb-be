@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Employee;
+use App\Support\EmployeePhotoStorage;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -29,6 +30,7 @@ class EmployeeResource extends JsonResource
             'join_date' => $this->join_date?->format('Y-m-d'),
             'employment_status' => $this->employment_status,
             'is_active' => $this->is_active,
+            'photo_path' => EmployeePhotoStorage::url($this->photo_path),
             'user' => UserResource::make($this->whenLoaded('user')),
             'coach_profile' => CoachProfileResource::make($this->whenLoaded('coachProfile')),
         ];

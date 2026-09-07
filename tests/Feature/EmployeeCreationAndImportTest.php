@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\EmployeeNumberService;
 use Illuminate\Http\UploadedFile;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -39,6 +40,31 @@ test('creating an employee creates an account and a custom role', function (): v
     expect($employee->user)->not->toBeNull()
         ->and($employee->user->hasRole('operator_keuangan'))->toBeTrue()
         ->and(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'operator_keuangan')->value('is_system'))->toBeFalse();
+});
+
+test('employee numbers are generated per tenant from the highest EMP number', function (): void {
+    Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_number' => 'EMP-007',
+    ]);
+    Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_number' => 'EMP-100',
+    ]);
+
+    expect(app(EmployeeNumberService::class)->nextNumber((string) $this->tenant->id))
+        ->toBe('EMP-101');
+
+    $employee = app(CreateEmployeeWithAccount::class)($this->admin, [
+        'full_name' => 'Nomor Otomatis',
+        'role_name' => 'Administrasi',
+        'employment_status' => 'active',
+        'account_mode' => 'create',
+        'account_email' => 'nomor.otomatis@example.com',
+        'account_password' => 'password123',
+    ]);
+
+    expect($employee->employee_number)->toBe('EMP-101');
 });
 
 test('creating an employee with the pelatih role supports coach profiles', function (): void {

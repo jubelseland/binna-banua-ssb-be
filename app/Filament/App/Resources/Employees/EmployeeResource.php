@@ -9,6 +9,7 @@ use App\Filament\App\Widgets\EmployeeSummaryStats;
 use App\Models\Employee;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\EmployeeNumberService;
 use App\Services\EmployeeService;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -190,7 +191,11 @@ class EmployeeResource extends TenantResource
                 ->columnSpanFull()
                 ->schema([
                     Grid::make(['default' => 1, 'md' => 2])->schema([
-                        TextInput::make('employee_number')->label('Nomor Pegawai')->maxLength(50),
+                        TextInput::make('employee_number')
+                            ->label('Nomor Pegawai')
+                            ->default(fn (): string => static::nextEmployeeNumber())
+                            ->maxLength(50)
+                            ->helperText('Nomor terisi otomatis dan dapat disesuaikan bila diperlukan.'),
                         TextInput::make('full_name')->label('Nama lengkap')->required()->maxLength(150),
                         TextInput::make('phone')->label('Telepon')->maxLength(30),
                         DatePicker::make('birth_date')->label('Tanggal lahir')->nullable(),
@@ -268,6 +273,15 @@ class EmployeeResource extends TenantResource
             ->createOptionForm(static::roleCreateFormComponents())
             ->createOptionUsing(fn (array $data): string => static::createRoleOption($data))
             ->helperText('Gunakan role Pelatih untuk coach. Staff menggunakan role custom sesuai tugasnya; akses modul diatur kemudian di Peran & Izin.');
+    }
+
+    public static function nextEmployeeNumber(): string
+    {
+        $tenantId = auth()->user()?->tenant_id;
+
+        return $tenantId === null
+            ? 'EMP-001'
+            : app(EmployeeNumberService::class)->nextNumber((string) $tenantId);
     }
 
     /** @return array<int, Component> */

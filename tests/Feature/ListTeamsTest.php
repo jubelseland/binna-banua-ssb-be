@@ -68,6 +68,18 @@ test('list tim links to a detail page that shows its student list', function ():
         ->assertSee('Jalur Kenaikan');
 });
 
+test('data tim and manajemen tim have separate detail pages', function (): void {
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+
+    $this->get('/app/squads/' . $squad->id)
+        ->assertOk()
+        ->assertSee($squad->name);
+
+    $this->get('/app/squads/' . $squad->id . '/management')
+        ->assertOk()
+        ->assertSee('Detail Manajemen Tim');
+});
+
 test('list tim assigns one or many students whose age matches the team', function (): void {
     $ageClass = AgeClass::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -119,6 +131,33 @@ test('list tim rejects students outside the team age group', function (): void {
         [(string) $student->id],
         ['starts_at' => now()->toDateString()],
     ))->toThrow(ApiException::class, 'usia salah satu siswa');
+});
+
+test('list tim rejects assigning a student who already has an active team', function (): void {
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age' => 12,
+    ]);
+    $firstSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+    ]);
+    $secondSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+    ]);
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'birth_date' => now()->subYears(12)->subDay()->toDateString(),
+    ]);
+
+    app(SquadMembershipService::class)->assign($this->admin, $student, $firstSquad, [
+        'starts_at' => now()->toDateString(),
+    ]);
+
+    expect(fn (): mixed => app(SquadMembershipService::class)->assign($this->admin, $student, $secondSquad, [
+        'starts_at' => now()->toDateString(),
+    ]))->toThrow(ApiException::class, 'sudah memiliki tim aktif');
 });
 
 test('list tim imports matching students from the first excel sheet only', function (): void {

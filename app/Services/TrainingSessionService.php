@@ -26,6 +26,7 @@ final class TrainingSessionService
         $owner = $this->validatedOwner($user, $data);
         $data = $this->applyActivePeriod($user, $owner, $data);
         $this->validatedReferences($user, $data);
+        $this->assertExistingSessionForDate($user, $data);
         $this->assertActualConflict($user, $data);
         $coachProfileId = $data['coach_profile_id'] ?? $this->activeCoachForSquad($owner['squad_id'], (string) $data['session_date']);
 
@@ -101,6 +102,20 @@ final class TrainingSessionService
         $this->ensurePermission($user, 'session.view');
 
         $query = TrainingSession::query()->where('tenant_id', $user->tenant_id);
+        $activePeriodId = TrainingPeriod::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('is_active', true)
+            ->value('id');
+
+        if ($activePeriodId === null) {
+            return $query;
+        }
+
+        $query->where(function (Builder $periodQuery) use ($activePeriodId): void {
+            $periodQuery
+                ->whereNull('training_period_id')
+                ->orWhere('training_period_id', $activePeriodId);
+        });
 
         if ($user->hasRole('pelatih') && ! $user->hasRole('admin')) {
             $coachProfileId = $user->coachProfile?->getKey();
@@ -362,6 +377,28 @@ final class TrainingSessionService
             if ($coachQuery->exists()) {
                 throw new ApiException('SESSION_COACH_OVERLAP', 'Jadwal Coach overlap', 422);
             }
+        }
+    }
+
+    /** @param array<string, mixed> $data */
+    private function assertExistingSessionForDate(User $user, array $data): void
+    {
+        $ownerColumn = ($data['tournament_team_id'] ?? null) !== null ? 'tournament_team_id' : 'squad_id';
+        $ownerId = $data[$ownerColumn] ?? null;
+
+        if ($ownerId === null || ! isset($data['session_date'])) {
+            return;
+        }
+
+        $exists = TrainingSession::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where($ownerColumn, $ownerId)
+            ->whereDate('session_date', $data['session_date'])
+            ->where('status', TrainingSession::STATUS_SCHEDULED)
+            ->exists();
+
+        if ($exists) {
+            throw new ApiException('SESSION_ALREADY_SCHEDULED', 'Sesi untuk Tim pada tanggal tersebut sudah dibuat.', 422);
         }
     }
 

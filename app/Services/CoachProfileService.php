@@ -7,7 +7,9 @@ use App\Models\CoachProfile;
 use App\Models\Employee;
 use App\Models\User;
 use App\Repositories\Contracts\CoachProfileRepositoryInterface;
+use App\Support\CoachPhotoStorage;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Http\UploadedFile;
 
 class CoachProfileService
 {
@@ -46,6 +48,21 @@ class CoachProfileService
         $profile = $this->profile($user);
 
         return $this->profiles->update($profile, $attributes);
+    }
+
+    public function updatePhoto(User $user, ?UploadedFile $photo): CoachProfile
+    {
+        $profile = $this->profile($user);
+        $previousPath = $profile->photo_path;
+        $newPath = $photo === null ? null : CoachPhotoStorage::store($photo);
+
+        $profile->update(['photo_path' => $newPath]);
+
+        if ($previousPath !== $newPath) {
+            CoachPhotoStorage::delete($previousPath);
+        }
+
+        return $profile->refresh()->load('employee.user');
     }
 
     public function find(User $user, string $id): CoachProfile

@@ -3,13 +3,16 @@
 namespace App\Http\Controllers\Api\V1\Concerns;
 
 use App\Exceptions\ApiException;
+use App\Http\Resources\EmployeeResource;
 use App\Models\EmployeeAttendanceEntry;
 use App\Models\EmployeeLeaveRequest;
 use App\Models\User;
 use App\Services\EmployeeLeaveService;
 use App\Support\DocumentStorage;
+use App\Support\EmployeePhotoStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 
 trait EmployeePwaEndpoints
@@ -18,7 +21,7 @@ trait EmployeePwaEndpoints
     {
         [$user, $employee] = $this->employeeActor($request);
 
-        return $this->success($employee->toArray());
+        return $this->success(new EmployeeResource($employee));
     }
 
     public function updateActorPassword(Request $request): JsonResponse
@@ -56,7 +59,27 @@ trait EmployeePwaEndpoints
         $data = $request->validate(['full_name' => ['sometimes', 'string', 'max:150'], 'phone' => ['sometimes', 'nullable', 'string', 'max:30'], 'address' => ['sometimes', 'nullable', 'string']]);
         $employee->update($data);
 
-        return $this->success($employee->refresh()->toArray());
+        return $this->success(new EmployeeResource($employee->refresh()));
+    }
+
+    public function updateEmployeePhoto(Request $request): JsonResponse
+    {
+        [, $employee] = $this->employeeActor($request);
+        $request->validate([
+            'photo' => ['sometimes', 'nullable', 'file', 'max:5120', 'mimetypes:image/jpeg,image/png,image/gif,image/webp'],
+        ]);
+        $previousPath = $employee->photo_path;
+        $photo = $request->file('photo');
+        $newPath = $photo instanceof UploadedFile
+            ? EmployeePhotoStorage::store($photo)
+            : ($request->exists('photo') ? null : $previousPath);
+        $employee->update(['photo_path' => $newPath]);
+
+        if ($previousPath !== $newPath) {
+            EmployeePhotoStorage::delete($previousPath);
+        }
+
+        return $this->success(new EmployeeResource($employee->refresh()), 'Foto profil employee berhasil diperbarui');
     }
 
     public function employeeAttendanceToday(Request $request): JsonResponse

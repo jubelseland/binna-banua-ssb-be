@@ -9,6 +9,7 @@ use App\Models\TrainingScheduleTemplate;
 use App\Models\User;
 use App\Services\ScheduleTemplateService;
 use Filament\Actions\Action;
+use Illuminate\Contracts\Support\Htmlable;
 
 class ManageSchedules extends ManageTenantRecords
 {
@@ -23,6 +24,10 @@ class ManageSchedules extends ManageTenantRecords
                 ->visible(fn (): bool => ScheduleResource::canCreate()),
             Action::make('createSchedule')
                 ->label('Tambah Jadwal')
+                ->modalDescription('Buat satu jadwal latihan untuk periode akademik aktif.')
+                ->modalWidth('4xl')
+                ->modalSubmitActionLabel('Simpan Jadwal')
+                ->modalCancelActionLabel('Batal')
                 ->schema(ScheduleResource::scheduleFormComponents())
                 ->visible(fn (): bool => ScheduleResource::canCreate())
                 ->action(function (array $data): void {
@@ -35,5 +40,10 @@ class ManageSchedules extends ManageTenantRecords
                     );
                 }),
         ];
+    }
+
+    public function getSubheading(): string | Htmlable | null
+    {
+        return 'Periode akademik aktif: ' . ScheduleResource::activePeriodLabel();
     }
 }

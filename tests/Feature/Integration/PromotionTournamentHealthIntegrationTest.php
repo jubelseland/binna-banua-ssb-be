@@ -226,3 +226,22 @@ test('head coach and active training period invariants remain deterministic on r
             'is_active' => false,
         ]))->toThrow(ApiException::class);
 });
+
+test('a coach can only be assigned to one active squad', function (): void {
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $anotherSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
+    $assignments = app(SquadMembershipService::class);
+
+    $assignments->assignCoach($this->admin, [
+        'squad_id' => $squad->id,
+        'coach_profile_id' => $coach->coachProfile->id,
+        'assignment_type' => CoachSquadAssignment::TYPE_HEAD,
+    ]);
+
+    expect(fn (): mixed => $assignments->assignCoach($this->admin, [
+        'squad_id' => $anotherSquad->id,
+        'coach_profile_id' => $coach->coachProfile->id,
+        'assignment_type' => CoachSquadAssignment::TYPE_HEAD,
+    ]))->toThrow(ApiException::class, 'sudah memiliki tim aktif');
+});
