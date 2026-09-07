@@ -23,6 +23,7 @@ test('student profile and auth me expose the complete student profile', function
         'birth_date' => '2012-01-15',
         'birth_place' => 'Jakarta',
         'religion' => 'islam',
+        'gender' => 'male',
         'phone' => '08123456789',
     ]);
 
@@ -32,7 +33,9 @@ test('student profile and auth me expose the complete student profile', function
         ->getJson('/api/v1/pwa/student/me')
         ->assertOk()
         ->assertJsonPath('data.birth_place', 'Jakarta')
-        ->assertJsonPath('data.religion', 'islam')
+        ->assertJsonPath('data.gender', 'Laki-laki')
+        ->assertJsonPath('data.gender_code', 'male')
+        ->assertJsonPath('data.religion', 'Islam')
         ->assertJsonPath('data.phone', '08123456789')
         ->assertJsonPath('data.email', 'student-profile@example.com')
         ->assertJsonPath('data.age', $expectedAge);
@@ -60,7 +63,7 @@ test('student can update the newly supported profile fields', function (): void 
         ])
         ->assertOk()
         ->assertJsonPath('data.name', 'Siswa Diperbarui')
-        ->assertJsonPath('data.religion', 'kristen')
+        ->assertJsonPath('data.religion', 'Kristen')
         ->assertJsonPath('data.birth_place', 'Bandung')
         ->assertJsonPath('data.phone', '08987654321');
 

@@ -4,6 +4,7 @@ namespace App\Exports;
 
 use App\Models\Student;
 use App\Models\User;
+use App\Support\StudentValueLabel;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
@@ -24,15 +25,15 @@ final class StudentExport implements FromCollection, ShouldAutoSize, WithHeading
                 $student->name,
                 $student->birth_date?->format('Y-m-d'),
                 $student->birth_place,
-                $student->religion,
+                StudentValueLabel::religion($student->religion),
                 $student->nik,
                 $student->nisn,
-                $student->gender,
+                StudentValueLabel::gender($student->gender),
                 $student->address,
                 $student->phone,
                 $student->join_date?->format('Y-m-d'),
-                $student->registration_status,
-                $student->player_status,
+                StudentValueLabel::registrationStatus($student->registration_status),
+                StudentValueLabel::playerStatus($student->player_status),
                 $student->user?->email,
             ]);
     }

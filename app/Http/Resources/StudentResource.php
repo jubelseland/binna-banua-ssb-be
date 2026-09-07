@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\Student;
 use App\Support\StudentPhotoStorage;
+use App\Support\StudentValueLabel;
 use DateTimeInterface;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -29,15 +30,19 @@ class StudentResource extends JsonResource
             'birth_date' => $this->formatDate($this->birth_date),
             'birth_place' => $this->birth_place,
             'age' => $this->birth_date === null ? null : Carbon::parse($this->birth_date)->age,
-            'religion' => $this->religion,
-            'gender' => $this->gender,
+            'religion' => StudentValueLabel::religion($this->religion),
+            'religion_code' => $this->religion,
+            'gender' => StudentValueLabel::gender($this->gender),
+            'gender_code' => $this->gender,
             'address' => $this->address,
             'phone' => $this->phone,
             'email' => $this->relationLoaded('user') ? $this->user?->email : null,
             'photo_path' => StudentPhotoStorage::url($this->photo_path),
             'join_date' => $this->formatDate($this->join_date),
-            'registration_status' => $this->registration_status,
-            'player_status' => $this->player_status,
+            'registration_status' => StudentValueLabel::registrationStatus($this->registration_status),
+            'registration_status_code' => $this->registration_status,
+            'player_status' => StudentValueLabel::playerStatus($this->player_status),
+            'player_status_code' => $this->player_status,
             'guardians' => $this->when(
                 $this->relationLoaded('guardians'),
                 fn (): array => StudentGuardianResource::collection($this->guardians)->resolve(),
