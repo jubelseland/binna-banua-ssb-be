@@ -51,11 +51,8 @@ final class SquadStudentImport implements SkipsEmptyRows, ToCollection, WithHead
                 continue;
             }
 
-            if ($student->squadMemberships()
-                ->where('squad_id', $this->squad->getKey())
-                ->where('status', 'active')
-                ->exists()) {
-                $errors[] = "Baris {$rowNumber}: siswa sudah aktif di Tim {$this->squad->name}.";
+            if ($student->squadMemberships()->where('status', 'active')->exists()) {
+                $errors[] = "Baris {$rowNumber}: siswa '{$student->name}' sudah memiliki Tim aktif.";
 
                 continue;
             }

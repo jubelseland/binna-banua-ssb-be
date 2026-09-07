@@ -182,7 +182,7 @@ class ListTeams extends SsbListPage implements HasTable
                     ->icon(Heroicon::OutlinedEye)
                     ->iconButton()
                     ->tooltip('Lihat detail tim')
-                    ->url(fn (Squad $record): string => SquadResource::getUrl('view', ['record' => $record]))
+                    ->url(fn (Squad $record): string => SquadResource::getUrl('management-view', ['record' => $record]))
                     ->visible(fn (Squad $record): bool => SquadResource::canView($record)),
             ]);
     }

@@ -104,6 +104,9 @@ class StudentMembershipsRelationManager extends RelationManager
             CheckboxList::make('student_ids')
                 ->label('Siswa')
                 ->options(fn (): array => $squad instanceof Squad ? static::eligibleStudentOptions($squad) : [])
+                ->helperText(fn (): ?string => $squad instanceof Squad && static::eligibleStudentOptions($squad) === []
+                    ? 'Semua siswa sudah memiliki tim.'
+                    : null)
                 ->bulkToggleable()
                 ->columns(2)
                 ->required(),
@@ -143,9 +146,7 @@ class StudentMembershipsRelationManager extends RelationManager
         return Student::query()
             ->where('tenant_id', $user->tenant_id)
             ->whereBetween('birth_date', [$earliestBirthDate->toDateString(), $latestBirthDate->toDateString()])
-            ->whereDoesntHave('squadMemberships', fn (Builder $query): Builder => $query
-                ->where('squad_id', $squad->getKey())
-                ->where('status', StudentSquadMembership::STATUS_ACTIVE))
+            ->whereDoesntHave('squadMemberships', fn (Builder $query): Builder => $query->where('status', StudentSquadMembership::STATUS_ACTIVE))
             ->orderBy('name')
             ->pluck('name', 'id')
             ->all();

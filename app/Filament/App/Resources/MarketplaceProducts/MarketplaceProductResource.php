@@ -8,9 +8,10 @@ use App\Models\MarketplaceProduct;
 use App\Models\MarketplaceProductVariant;
 use App\Models\MarketplaceProductVariantSize;
 use App\Models\User;
+use App\Services\MarketplaceProductService;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
-use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Repeater;
@@ -18,6 +19,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -168,10 +170,48 @@ class MarketplaceProductResource extends TenantResource
                     ->icon(Heroicon::OutlinedEye)
                     ->iconButton()
                     ->tooltip('Lihat produk'),
-                EditAction::make()
+                Action::make('editProduct')
+                    ->label('Edit Produk')
                     ->icon(Heroicon::OutlinedPencilSquare)
                     ->iconButton()
-                    ->tooltip('Edit produk'),
+                    ->tooltip('Edit produk')
+                    ->url(fn (MarketplaceProduct $record): string => static::getUrl('edit', ['record' => $record]))
+                    ->visible(fn (MarketplaceProduct $record): bool => static::canEdit($record)),
+                Action::make('updateVariantStock')
+                    ->label('Update Stok Varian')
+                    ->icon(Heroicon::OutlinedArchiveBox)
+                    ->iconButton()
+                    ->tooltip('Update stok per varian')
+                    ->schema(fn (MarketplaceProduct $record): array => [
+                        Select::make('variant_size_id')
+                            ->label('Varian dan ukuran')
+                            ->options(static::variantSizeOptions($record))
+                            ->searchable()
+                            ->preload()
+                            ->required(),
+                        TextInput::make('stock_quantity')
+                            ->label('Stok')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(0)
+                            ->required(),
+                    ])
+                    ->action(function (MarketplaceProduct $record, array $data): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && static::canUpdateStock($record), 403);
+
+                        $variantSize = MarketplaceProductVariantSize::query()
+                            ->where('tenant_id', $user->tenant_id)
+                            ->whereKey($data['variant_size_id'] ?? null)
+                            ->whereHas('variant', fn (Builder $query): Builder => $query->where('marketplace_product_id', $record->getKey()))
+                            ->first();
+
+                        abort_unless($variantSize instanceof MarketplaceProductVariantSize, 404);
+
+                        app(MarketplaceProductService::class)->updateVariantSizeStock($user, $variantSize, (int) $data['stock_quantity']);
+                        Notification::make()->success()->title('Stok varian berhasil diperbarui')->send();
+                    })
+                    ->visible(fn (MarketplaceProduct $record): bool => static::canUpdateStock($record)),
                 DeleteAction::make()
                     ->icon(Heroicon::OutlinedTrash)
                     ->iconButton()
@@ -335,6 +375,8 @@ class MarketplaceProductResource extends TenantResource
     {
         return [
             'index' => Pages\ManageMarketplaceProducts::route('/'),
+            'create' => Pages\CreateMarketplaceProduct::route('/create'),
+            'edit' => Pages\EditMarketplaceProduct::route('/{record}/edit'),
             'view' => Pages\ViewMarketplaceProduct::route('/{record}'),
         ];
     }
@@ -342,5 +384,28 @@ class MarketplaceProductResource extends TenantResource
     public static function getRelations(): array
     {
         return [RelationManagers\MarketplaceProductVariantsRelationManager::class];
+    }
+
+    /** @return array<string, string> */
+    private static function variantSizeOptions(MarketplaceProduct $product): array
+    {
+        $options = [];
+
+        foreach ($product->variants()->with('sizes')->get() as $variant) {
+            foreach ($variant->sizes as $size) {
+                $options[(string) $size->getKey()] = $variant->name . ' - ' . $size->size;
+            }
+        }
+
+        return $options;
+    }
+
+    private static function canUpdateStock(MarketplaceProduct $record): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User
+            && (string) $record->tenant_id === (string) $user->tenant_id
+            && ($user->hasRole('admin') || $user->hasPermission('marketplace.product.stock_update'));
     }
 }

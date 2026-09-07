@@ -77,6 +77,7 @@ class ScheduleResource extends TenantResource
                 ->label('Tim')
                 ->options(fn (): array => Squad::query()
                     ->where('tenant_id', auth()->user()?->tenant_id)
+                    ->where('is_active', true)
                     ->orderBy('name')
                     ->pluck('name', 'id')
                     ->all())
@@ -150,6 +151,17 @@ class ScheduleResource extends TenantResource
     {
         $query = parent::getEloquentQuery();
         $user = auth()->user();
+
+        $activePeriodId = TrainingPeriod::query()
+            ->where('tenant_id', $user instanceof User ? $user->tenant_id : null)
+            ->where('is_active', true)
+            ->value('id');
+
+        if ($activePeriodId === null) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $query->where('training_period_id', $activePeriodId);
 
         if ($user instanceof User && static::isCoachScoped($user)) {
             $coachProfileId = $user->coachProfile?->getKey();

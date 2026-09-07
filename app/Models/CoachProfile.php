@@ -13,7 +13,7 @@ class CoachProfile extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'employee_id', 'specialization', 'license_number', 'coaching_notes'];
+    protected $fillable = ['tenant_id', 'employee_id', 'specialization', 'license_number', 'coaching_notes', 'photo_path'];
 
     public function tenant(): BelongsTo
     {

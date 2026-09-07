@@ -120,6 +120,7 @@ class SquadResource extends TenantResource
         return [
             'index' => Pages\ManageSquads::route('/'),
             'view' => Pages\ViewSquad::route('/{record}'),
+            'management-view' => Pages\ViewManagedSquad::route('/{record}/management'),
         ];
     }
 

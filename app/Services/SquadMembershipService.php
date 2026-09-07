@@ -53,7 +53,7 @@ class SquadMembershipService
     }
 
     /**
-     * Move a student into a squad while keeping the previous membership as history.
+     * Assign a student to a squad when they do not already have an active team.
      *
      * @param  array<string, mixed>  $attributes
      */
@@ -84,15 +84,7 @@ class SquadMembershipService
             $active = $this->memberships->activeForStudent($student);
 
             if ($active !== null) {
-                if ((string) $active->squad_id === (string) $squad->getKey()) {
-                    throw new ApiException('MEMBERSHIP_ALREADY_ACTIVE', 'Siswa sudah aktif di squad ini', 409);
-                }
-
-                $this->memberships->update($active, [
-                    'ends_at' => $startsAt->toDateString(),
-                    'status' => StudentSquadMembership::STATUS_ENDED,
-                    'source' => StudentSquadMembership::SOURCE_TRANSFER,
-                ]);
+                throw new ApiException('MEMBERSHIP_ALREADY_ACTIVE', 'Siswa sudah memiliki tim aktif', 409);
             }
 
             return $this->memberships->create([
@@ -198,6 +190,19 @@ class SquadMembershipService
 
             if ($this->assignments->activeForSquad((string) $squad->getKey()) !== null) {
                 throw new ApiException('SQUAD_COACH_EXISTS', 'Tim ini sudah memiliki pelatih aktif. Gunakan fitur Ubah Pelatih.', 409);
+            }
+
+            CoachProfile::query()
+                ->whereKey($coachProfile->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (CoachSquadAssignment::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->where('coach_profile_id', $coachProfile->getKey())
+                ->active()
+                ->exists()) {
+                throw new ApiException('COACH_ALREADY_ASSIGNED', 'Pelatih ini sudah memiliki tim aktif', 409);
             }
 
             if (($attributes['assignment_type'] ?? CoachSquadAssignment::TYPE_HEAD) !== CoachSquadAssignment::TYPE_HEAD) {

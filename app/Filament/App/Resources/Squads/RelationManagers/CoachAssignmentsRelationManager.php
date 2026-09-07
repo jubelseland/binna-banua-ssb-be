@@ -17,6 +17,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class CoachAssignmentsRelationManager extends RelationManager
@@ -54,7 +55,7 @@ class CoachAssignmentsRelationManager extends RelationManager
             ->headerActions([
                 Action::make('assignCoach')
                     ->label('Tambah Pelatih')
-                    ->schema($this->formComponents())
+                    ->schema($this->formComponents(true))
                     ->visible(function (): bool {
                         $squad = $this->getOwnerRecord();
 
@@ -107,22 +108,50 @@ class CoachAssignmentsRelationManager extends RelationManager
     }
 
     /** @return array<int, Component> */
-    private function formComponents(): array
+    private function formComponents(bool $onlyUnassigned = false): array
     {
         return [
             Select::make('coach_profile_id')
                 ->label('Pelatih')
-                ->options(fn (): array => CoachProfile::query()
-                    ->where('tenant_id', auth()->user()?->tenant_id)
-                    ->with('employee')
-                    ->get()
-                    ->mapWithKeys(fn (CoachProfile $coach): array => [$coach->id => $coach->employee?->full_name ?? (string) $coach->id])
-                    ->all())
+                ->options(function () use ($onlyUnassigned): array {
+                    $query = CoachProfile::query()
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->with('employee');
+
+                    if ($onlyUnassigned) {
+                        $query->whereDoesntHave('squadAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active());
+                    }
+
+                    return $query
+                        ->get()
+                        ->mapWithKeys(fn (CoachProfile $coach): array => [$coach->id => $coach->employee?->full_name ?? (string) $coach->id])
+                        ->all();
+                })
+                ->helperText(fn (): ?string => $onlyUnassigned && $this->availableCoachOptions() === []
+                    ? 'Semua pelatih sudah memiliki tim.'
+                    : null)
                 ->searchable()
                 ->preload()
                 ->required(),
             DatePicker::make('starts_at')->label('Mulai')->default(now()->toDateString())->required(),
         ];
+    }
+
+    /** @return array<string, string> */
+    private function availableCoachOptions(): array
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User) {
+            return [];
+        }
+
+        return CoachProfile::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereDoesntHave('squadAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active())
+            ->pluck('id', 'id')
+            ->mapWithKeys(fn (mixed $id): array => [(string) $id => (string) $id])
+            ->all();
     }
 
     private static function canAssign(): bool

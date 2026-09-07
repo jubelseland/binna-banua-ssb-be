@@ -10,6 +10,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::middleware('role:siswa')->group(function (): void {
             Route::get('/student/me', [StudentProfileController::class, 'show']);
             Route::patch('/student/me', [StudentProfileController::class, 'update']);
+            Route::patch('/student/me/photo', [StudentProfileController::class, 'updatePhoto']);
             Route::patch('/student/me/password', [StudentProfileController::class, 'updatePassword']);
             Route::get('/student/guardians', [StudentGuardianController::class, 'index']);
             Route::patch('/student/guardians/{guardian}', [StudentGuardianController::class, 'update']);

@@ -65,6 +65,12 @@ final class GlobalSquadStudentImport implements SkipsEmptyRows, ToCollection, Wi
                 continue;
             }
 
+            if ($student->squadMemberships()->where('status', 'active')->exists()) {
+                $errors[] = "Baris {$rowNumber}: siswa '{$student->name}' sudah memiliki Tim aktif.";
+
+                continue;
+            }
+
             if (isset($memberships[$student->getKey()])) {
                 $errors[] = "Baris {$rowNumber}: siswa yang sama hanya boleh tercantum satu kali dalam satu file import.";
 

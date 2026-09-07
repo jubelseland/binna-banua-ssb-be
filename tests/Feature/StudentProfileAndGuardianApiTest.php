@@ -3,7 +3,9 @@
 use App\Models\StudentGuardian;
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function (): void {
     $this->seed();
@@ -73,6 +75,30 @@ test('student can update the newly supported profile fields', function (): void 
         'birth_place' => 'Bandung',
         'phone' => '08987654321',
     ]);
+});
+
+test('student can optionally upload and remove a profile photo', function (): void {
+    Storage::fake('s3');
+
+    $this->withToken($this->token)
+        ->patch('/api/v1/pwa/student/me/photo', [
+            'photo' => UploadedFile::fake()->image('profile.png'),
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.photo_path', fn (mixed $photo): bool => is_string($photo) && filled($photo));
+
+    $path = $this->studentUser->student->refresh()->photo_path;
+
+    expect($path)->toStartWith('students/photos/');
+    Storage::disk('s3')->assertExists($path);
+
+    $this->withToken($this->token)
+        ->patch('/api/v1/pwa/student/me/photo', ['photo' => null])
+        ->assertOk()
+        ->assertJsonPath('data.photo_path', null);
+
+    expect($this->studentUser->student->refresh()->photo_path)->toBeNull();
+    Storage::disk('s3')->assertMissing($path);
 });
 
 test('student guardians expose and update occupation and address', function (): void {

@@ -11,6 +11,7 @@ use App\Services\TrainingSessionService;
 use Filament\Actions\Action;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Contracts\Support\Htmlable;
 
 class ManageTrainingSessions extends ManageTenantRecords
 {
@@ -23,7 +24,10 @@ class ManageTrainingSessions extends ManageTenantRecords
                 ->label('Tambah Sesi Khusus')
                 ->icon(Heroicon::OutlinedCalendarDays)
                 ->modalHeading('Tambah Sesi Khusus')
+                ->modalDescription('Buat satu sesi latihan untuk tim pada periode akademik aktif.')
+                ->modalWidth('4xl')
                 ->modalSubmitActionLabel('Simpan Sesi')
+                ->modalCancelActionLabel('Batal')
                 ->schema(TrainingSessionResource::createFormComponents())
                 ->visible(fn (): bool => TrainingSessionResource::canCreate())
                 ->action(function (array $data): void {
@@ -39,6 +43,11 @@ class ManageTrainingSessions extends ManageTenantRecords
                     $this->dispatch('calendar--refresh');
                 }),
         ];
+    }
+
+    public function getSubheading(): string | Htmlable | null
+    {
+        return 'Periode akademik aktif: ' . TrainingSessionResource::activePeriodLabel();
     }
 
     /**

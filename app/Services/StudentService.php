@@ -6,6 +6,8 @@ use App\Exceptions\ApiException;
 use App\Models\Student;
 use App\Models\User;
 use App\Repositories\Contracts\StudentRepositoryInterface;
+use App\Support\StudentPhotoStorage;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 
 class StudentService
@@ -35,6 +37,21 @@ class StudentService
     public function updateProfile(User $user, array $attributes): Student
     {
         return $this->students->update($this->profile($user), $attributes);
+    }
+
+    public function updatePhoto(User $user, ?UploadedFile $photo): Student
+    {
+        $student = $this->profile($user);
+        $previousPath = $student->photo_path;
+        $newPath = $photo === null ? null : StudentPhotoStorage::store($photo);
+
+        $student->update(['photo_path' => $newPath]);
+
+        if ($previousPath !== $newPath) {
+            StudentPhotoStorage::delete($previousPath);
+        }
+
+        return $student->refresh();
     }
 
     public function updatePassword(User $user, string $password): void

@@ -3,7 +3,7 @@
 namespace App\Filament\App\Resources\MarketplaceProducts\Pages;
 
 use App\Filament\App\Resources\MarketplaceProducts\MarketplaceProductResource;
-use Filament\Actions\EditAction;
+use Filament\Actions\Action;
 use Filament\Resources\Pages\ViewRecord;
 
 class ViewMarketplaceProduct extends ViewRecord
@@ -13,7 +13,9 @@ class ViewMarketplaceProduct extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
-            EditAction::make(),
+            Action::make('editProduct')
+                ->label('Edit Produk')
+                ->url(fn (): string => MarketplaceProductResource::getUrl('edit', ['record' => $this->record])),
         ];
     }
 }

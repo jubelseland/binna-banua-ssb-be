@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\CoachProfile;
+use App\Support\CoachPhotoStorage;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -23,6 +24,7 @@ class CoachProfileResource extends JsonResource
             'specialization' => $this->specialization,
             'license_number' => $this->license_number,
             'coaching_notes' => $this->coaching_notes,
+            'photo_path' => CoachPhotoStorage::url($this->photo_path),
             'employee' => EmployeeResource::make($this->whenLoaded('employee')),
         ];
     }

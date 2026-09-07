@@ -45,6 +45,9 @@ class EmployeeService
         $this->ensureAccess($user, true, 'employee.create');
         $this->ensureUserIsAvailable($user, $attributes['user_id'] ?? null);
         $attributes['tenant_id'] = $user->tenant_id;
+        if (blank($attributes['employee_number'] ?? null)) {
+            $attributes['employee_number'] = app(EmployeeNumberService::class)->nextNumber((string) $user->tenant_id);
+        }
         $attributes['employment_status'] ??= 'active';
         $attributes['is_active'] ??= $attributes['employment_status'] === 'active';
 

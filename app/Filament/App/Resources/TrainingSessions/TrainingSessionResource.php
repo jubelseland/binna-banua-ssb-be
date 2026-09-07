@@ -278,6 +278,7 @@ class TrainingSessionResource extends TenantResource
                 ->label('Tim')
                 ->options(fn (): array => Squad::query()
                     ->where('tenant_id', auth()->user()?->tenant_id)
+                    ->where('is_active', true)
                     ->orderBy('name')
                     ->pluck('name', 'id')
                     ->all())
@@ -328,6 +329,7 @@ class TrainingSessionResource extends TenantResource
                 ->danger()
                 ->title(match ($exception->errorCode) {
                     'SESSION_OVERLAP', 'SESSION_COACH_OVERLAP' => 'Sesi bertabrakan',
+                    'SESSION_ALREADY_SCHEDULED' => 'Sesi sudah tersedia',
                     'SESSION_OUTSIDE_PERIOD' => 'Tanggal sesi di luar periode',
                     'TRAINING_PERIOD_ACTIVE_NOT_FOUND' => 'Periode akademik aktif belum tersedia',
                     default => 'Sesi tidak dapat diproses',
