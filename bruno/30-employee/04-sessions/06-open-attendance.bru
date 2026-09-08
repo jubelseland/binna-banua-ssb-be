@@ -1,0 +1,16 @@
+meta {
+  name: Buka Absensi Sesi Admin
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/admin/sessions/{{sessionId}}/attendance/open
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}

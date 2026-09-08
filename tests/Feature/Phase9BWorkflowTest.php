@@ -17,7 +17,10 @@ use App\Models\Squad;
 use App\Models\StudentLeaveRequest;
 use App\Models\Tenant;
 use App\Models\TenantLocation;
+use App\Models\TrainingSession;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 
 beforeEach(function (): void {
     $this->seed();
@@ -67,6 +70,130 @@ test('custom employee uses weekday attendance and cannot use student actor route
     $this->withToken($token)->postJson('/api/v1/pwa/employee/attendance/check-in', ['latitude' => -6.2, 'longitude' => 106.8])->assertOk();
     expect($employee->attendanceEntries()->count())->toBe(1);
     $this->withToken($token)->getJson('/api/v1/pwa/student/me')->assertStatus(403);
+});
+
+test('employee attendance enforces selfie, radius, and one check-in/check-out per day', function (): void {
+    Carbon::setTestNow(Carbon::parse('2026-09-09 08:00:00', 'Asia/Makassar'));
+    AttendanceSetting::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'latitude' => -6.2,
+        'longitude' => 106.8,
+        'radius_meters' => 100,
+        'require_selfie' => true,
+    ]);
+    $employeeUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $employee = Employee::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $employeeUser->id]);
+    $customRole = Role::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'attendance_staff', 'is_system' => false]);
+    $customRole->users()->attach($employeeUser->id);
+    $token = $employeeUser->createToken('attendance-security')->plainTextToken;
+
+    $this->withToken($token)
+        ->postJson('/api/v1/pwa/employee/attendance/check-in', ['latitude' => -6.2, 'longitude' => 106.8])
+        ->assertStatus(422)
+        ->assertJsonPath('error_code', 'SELFIE_REQUIRED');
+
+    $this->withToken($token)
+        ->post('/api/v1/pwa/employee/attendance/check-in', [
+            'latitude' => -6.3,
+            'longitude' => 106.8,
+            'selfie' => UploadedFile::fake()->image('selfie.jpg'),
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('error_code', 'ATTENDANCE_OUTSIDE_RADIUS');
+
+    $this->withToken($token)
+        ->post('/api/v1/pwa/employee/attendance/check-in', [
+            'latitude' => -6.2,
+            'longitude' => 106.8,
+            'selfie' => UploadedFile::fake()->image('selfie.jpg'),
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.check_in_radius_snapshot', 100);
+
+    $this->withToken($token)
+        ->postJson('/api/v1/pwa/employee/attendance/check-in', ['latitude' => -6.2, 'longitude' => 106.8])
+        ->assertStatus(409)
+        ->assertJsonPath('error_code', 'ALREADY_CHECKED_IN');
+
+    $this->withToken($token)
+        ->post('/api/v1/pwa/employee/attendance/check-out', [
+            'latitude' => -6.2,
+            'longitude' => 106.8,
+            'selfie' => UploadedFile::fake()->image('selfie.jpg'),
+        ])
+        ->assertOk();
+
+    $this->withToken($token)
+        ->postJson('/api/v1/pwa/employee/attendance/check-out', ['latitude' => -6.2, 'longitude' => 106.8])
+        ->assertStatus(409)
+        ->assertJsonPath('error_code', 'ALREADY_CHECKED_OUT');
+
+    Carbon::setTestNow();
+    expect($employee->attendanceEntries()->count())->toBe(1);
+});
+
+test('coach attendance enforces selfie, radius, and one check-in/check-out per session', function (): void {
+    AttendanceSetting::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'latitude' => -6.2,
+        'longitude' => 106.8,
+        'radius_meters' => 100,
+        'require_selfie' => true,
+    ]);
+    $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    CoachSquadAssignment::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'coach_profile_id' => $coach->coachProfile->id,
+        'squad_id' => $squad->id,
+    ]);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => null,
+        'squad_id' => $squad->id,
+        'coach_profile_id' => $coach->coachProfile->id,
+    ]);
+    $token = $coach->createToken('attendance-security')->plainTextToken;
+
+    $this->withToken($token)
+        ->postJson('/api/v1/pwa/coach/sessions/' . $session->id . '/check-in', ['latitude' => -6.2, 'longitude' => 106.8])
+        ->assertStatus(422)
+        ->assertJsonPath('error_code', 'SELFIE_REQUIRED');
+
+    $this->withToken($token)
+        ->post('/api/v1/pwa/coach/sessions/' . $session->id . '/check-in', [
+            'latitude' => -6.3,
+            'longitude' => 106.8,
+            'selfie' => UploadedFile::fake()->image('selfie.jpg'),
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('error_code', 'ATTENDANCE_OUTSIDE_RADIUS');
+
+    $this->withToken($token)
+        ->post('/api/v1/pwa/coach/sessions/' . $session->id . '/check-in', [
+            'latitude' => -6.2,
+            'longitude' => 106.8,
+            'selfie' => UploadedFile::fake()->image('selfie.jpg'),
+        ])
+        ->assertOk();
+
+    $this->withToken($token)
+        ->postJson('/api/v1/pwa/coach/sessions/' . $session->id . '/check-in', ['latitude' => -6.2, 'longitude' => 106.8])
+        ->assertStatus(409)
+        ->assertJsonPath('error_code', 'ALREADY_CHECKED_IN');
+
+    $this->withToken($token)
+        ->post('/api/v1/pwa/coach/sessions/' . $session->id . '/check-out', [
+            'latitude' => -6.2,
+            'longitude' => 106.8,
+            'selfie' => UploadedFile::fake()->image('selfie.jpg'),
+        ])
+        ->assertOk();
+
+    $this->withToken($token)
+        ->postJson('/api/v1/pwa/coach/sessions/' . $session->id . '/check-out', ['latitude' => -6.2, 'longitude' => 106.8])
+        ->assertStatus(409)
+        ->assertJsonPath('error_code', 'ALREADY_CHECKED_OUT');
 });
 
 test('employee attendance accepts either of the two configured locations without an active toggle', function (): void {

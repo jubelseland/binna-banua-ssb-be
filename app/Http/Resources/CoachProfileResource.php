@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\CoachProfile;
+use App\Models\Squad;
 use App\Support\CoachPhotoStorage;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -17,14 +18,20 @@ class CoachProfileResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $this->resource->loadMissing('squads');
+
         return [
             'id' => (string) $this->id,
             'tenant_id' => (string) $this->tenant_id,
             'employee_id' => (string) $this->employee_id,
-            'specialization' => $this->specialization,
             'license_number' => $this->license_number,
             'coaching_notes' => $this->coaching_notes,
             'photo_path' => CoachPhotoStorage::url($this->photo_path),
+            'teams' => $this->squads->map(fn (Squad $squad): array => [
+                'id' => (string) $squad->id,
+                'name' => $squad->name,
+                'code' => $squad->code,
+            ])->values()->all(),
             'employee' => EmployeeResource::make($this->whenLoaded('employee')),
         ];
     }

@@ -19,6 +19,11 @@ final class EmployeeImportTemplateSheet implements FromArray, ShouldAutoSize, Wi
         return [
             'nama_lengkap *',
             'nomor_employee',
+            'nik',
+            'no_ktp',
+            'no_kta',
+            'lisensi',
+            'kode_tim',
             'peran *',
             'telepon',
             'alamat',

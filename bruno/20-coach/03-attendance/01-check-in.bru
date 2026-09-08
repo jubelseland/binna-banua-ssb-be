@@ -1,7 +1,7 @@
 meta {
-  name: Coach Session Check-in
+  name: Coach Check-in Session
   type: http
-  seq: 53
+  seq: 1
 }
 
 post {
@@ -17,7 +17,7 @@ headers {
 }
 
 body:multipart-form {
-  latitude 13.7563
-  longitude 100.5018
+  latitude: {{attendanceLatitude}}
+  longitude: {{attendanceLongitude}}
+  selfie: @file(./selfie.jpg)
 }
-

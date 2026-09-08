@@ -78,7 +78,7 @@ class EmployeeLeaveResource extends TenantResource
                     ->openUrlInNewTab()
                     ->visible(fn (EmployeeLeaveRequest $record): bool => static::canView($record) && filled($record->attachment_path)),
                 Action::make('approve')
-                    ->label('Approve')
+                    ->label('Setujui')
                     ->color('success')
                     ->visible(fn (EmployeeLeaveRequest $record): bool => static::canReview($record, true))
                     ->action(function (EmployeeLeaveRequest $record): void {
@@ -90,7 +90,7 @@ class EmployeeLeaveResource extends TenantResource
                         Notification::make()->success()->title('Izin pegawai disetujui')->send();
                     }),
                 Action::make('reject')
-                    ->label('Reject')
+                    ->label('Tolak')
                     ->color('danger')
                     ->visible(fn (EmployeeLeaveRequest $record): bool => static::canReview($record, false))
                     ->action(function (EmployeeLeaveRequest $record): void {

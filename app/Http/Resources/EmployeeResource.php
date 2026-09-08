@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\Employee;
 use App\Support\EmployeePhotoStorage;
+use App\Support\StudentValueLabel;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -28,7 +29,8 @@ class EmployeeResource extends JsonResource
             'address' => $this->address,
             'birth_date' => $this->birth_date?->format('Y-m-d'),
             'join_date' => $this->join_date?->format('Y-m-d'),
-            'employment_status' => $this->employment_status,
+            'employment_status' => StudentValueLabel::employmentStatus($this->employment_status),
+            'employment_status_code' => $this->employment_status,
             'is_active' => $this->is_active,
             'photo_path' => EmployeePhotoStorage::url($this->photo_path),
             'user' => UserResource::make($this->whenLoaded('user')),

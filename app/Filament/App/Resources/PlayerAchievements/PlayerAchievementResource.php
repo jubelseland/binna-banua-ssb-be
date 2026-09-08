@@ -5,6 +5,7 @@ namespace App\Filament\App\Resources\PlayerAchievements;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\AchievementType;
 use App\Models\PlayerAchievement;
+use App\Models\Squad;
 use App\Models\Student;
 use App\Models\User;
 use App\Support\DocumentStorage;
@@ -16,6 +17,8 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -58,11 +61,35 @@ class PlayerAchievementResource extends TenantResource
     public static function formComponents(): array
     {
         return [
-            Select::make('student_id')->label('Siswa')->options(fn (): array => Student::query()->where('tenant_id', auth()->user()?->tenant_id)->orderBy('name')->pluck('name', 'id')->all())->searchable()->preload()->required(),
+            Select::make('type')
+                ->label('Jenis penerima')
+                ->options([PlayerAchievement::TYPE_INDIVIDUAL => 'Individu', PlayerAchievement::TYPE_TEAM => 'Tim'])
+                ->default(PlayerAchievement::TYPE_INDIVIDUAL)
+                ->live()
+                ->required()
+                ->afterStateUpdated(function (Set $set): void {
+                    $set('student_id', null);
+                    $set('squad_id', null);
+                }),
+            Select::make('squad_id')
+                ->label('Tim')
+                ->options(fn (): array => Squad::query()->where('tenant_id', auth()->user()?->tenant_id)->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())
+                ->searchable()
+                ->preload()
+                ->required(fn (Get $get): bool => $get('type') === PlayerAchievement::TYPE_TEAM)
+                ->visible(fn (Get $get): bool => $get('type') === PlayerAchievement::TYPE_TEAM),
+            Select::make('student_id')
+                ->label('Siswa')
+                ->options(fn (): array => Student::query()->where('tenant_id', auth()->user()?->tenant_id)->orderBy('name')->pluck('name', 'id')->all())
+                ->searchable()
+                ->preload()
+                ->required(fn (Get $get): bool => $get('type') === PlayerAchievement::TYPE_INDIVIDUAL)
+                ->visible(fn (Get $get): bool => $get('type') === PlayerAchievement::TYPE_INDIVIDUAL),
             Select::make('achievement_type_id')->label('Jenis prestasi')->options(fn (): array => AchievementType::query()->where('tenant_id', auth()->user()?->tenant_id)->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())->searchable()->preload()->required(),
             TextInput::make('title')->label('Judul')->required()->maxLength(200),
             TextInput::make('level')->label('Tingkat')->maxLength(100),
             TextInput::make('organizer')->label('Penyelenggara')->maxLength(150),
+            TextInput::make('location')->label('Lokasi prestasi')->maxLength(200),
             DatePicker::make('achievement_date')->label('Tanggal')->required(),
             TextInput::make('rank')->label('Peringkat')->maxLength(50),
             FileUpload::make('certificate_path')
@@ -81,7 +108,9 @@ class PlayerAchievementResource extends TenantResource
     {
         return $table
             ->columns([
-                TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
+                TextColumn::make('type')->label('Penerima')->formatStateUsing(fn (?string $state): ?string => $state === PlayerAchievement::TYPE_TEAM ? 'Tim' : 'Individu')->badge(),
+                TextColumn::make('squad.name')->label('Tim')->placeholder('-'),
+                TextColumn::make('student.name')->label('Siswa')->placeholder('-')->searchable()->sortable(),
                 TextColumn::make('title')->label('Judul')->searchable()->sortable(),
                 TextColumn::make('achievementType.name')->label('Jenis')->searchable(),
                 TextColumn::make('achievement_date')->label('Tanggal')->date()->sortable(),
@@ -116,7 +145,11 @@ class PlayerAchievementResource extends TenantResource
                 return $query->whereKey('__no_coach_scope__');
             }
 
-            $query->whereHas('student.squadMemberships.squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active()->where('coach_profile_id', $coachProfileId));
+            $query->where(function (Builder $scopeQuery) use ($coachProfileId): void {
+                $scopeQuery
+                    ->whereHas('student.squadMemberships.squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active()->where('coach_profile_id', $coachProfileId))
+                    ->orWhereHas('squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active()->where('coach_profile_id', $coachProfileId));
+            });
         }
 
         return $query;

@@ -3,81 +3,64 @@
 namespace App\Services;
 
 use App\Exceptions\ApiException;
+use App\Models\CoachProfile;
 use App\Models\Injury;
 use App\Models\Student;
-use App\Models\TrainingSession;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 final class InjuryService
 {
-    /** @param array<string, mixed> $data */
-    public function create(User $user, array $data): Injury
+    /** @param array{category: string, detail: string} $data */
+    public function submit(User $user, Student $student, array $data): Injury
     {
-        $this->ensureAccess($user, 'injury.create');
-        $this->ensureStudent($user, (string) $data['student_id']);
-
-        if (isset($data['training_session_id'])) {
-            $this->ensureSession($user, (string) $data['training_session_id']);
+        if ((string) $student->user_id !== (string) $user->id || (string) $student->tenant_id !== (string) $user->tenant_id) {
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Data siswa tidak ditemukan', 404);
         }
 
         return Injury::query()->create([
             'tenant_id' => $user->tenant_id,
-            'reported_by' => $user->id,
-            'status' => $data['status'] ?? 'reported',
-            ...$data,
+            'student_id' => $student->id,
+            'category' => $data['category'],
+            'detail' => $data['detail'],
+            'status' => Injury::STATUS_PENDING,
         ]);
     }
 
-    /** @param array<string, mixed> $data */
-    public function update(User $user, Injury $injury, array $data): Injury
+    public function review(User $user, Injury $injury, string $status, ?string $note = null): Injury
     {
-        $this->ensureAccess($user, 'injury.update');
-        $this->ensureRecordTenant($user, $injury);
+        $this->ensureTenant($user, $injury);
 
-        if (isset($data['student_id'])) {
-            $this->ensureStudent($user, (string) $data['student_id']);
+        if (! in_array($status, [Injury::STATUS_APPROVED, Injury::STATUS_REJECTED], true)) {
+            throw new ApiException('INVALID_INJURY_STATUS', 'Status keputusan cedera tidak valid', 422);
         }
 
-        if (isset($data['training_session_id'])) {
-            $this->ensureSession($user, (string) $data['training_session_id']);
+        if ($status === Injury::STATUS_REJECTED && blank($note)) {
+            throw new ApiException('REVIEW_NOTE_REQUIRED', 'Catatan wajib diisi saat menolak cedera', 422);
         }
 
-        $injury->update($data);
+        if ($injury->status !== Injury::STATUS_PENDING) {
+            throw new ApiException('INJURY_ALREADY_REVIEWED', 'Cedera sudah diproses sebelumnya', 422);
+        }
 
-        return $injury->refresh();
+        return DB::transaction(function () use ($user, $injury, $status, $note): Injury {
+            $injury->update(['status' => $status, 'reviewed_by' => $user->id, 'reviewed_at' => now(), 'review_note' => $note]);
+
+            return $injury->refresh()->load(['student', 'reviewedBy']);
+        });
     }
 
-    public function close(User $user, Injury $injury): Injury
+    public function ensureCoachCanAccess(User $user, Injury $injury, CoachProfile $coach): void
     {
-        $this->ensureAccess($user, 'injury.close');
-        $this->ensureRecordTenant($user, $injury);
-        $injury->update(['status' => 'closed']);
+        $this->ensureTenant($user, $injury);
 
-        return $injury->refresh();
-    }
-
-    private function ensureStudent(User $user, string $studentId): void
-    {
-        if (! Student::query()->where('tenant_id', $user->tenant_id)->whereKey($studentId)->exists()) {
-            throw new ApiException('RESOURCE_NOT_FOUND', 'Siswa tidak ditemukan', 404);
+        if (! $injury->student()->whereHas('squadMemberships', fn (Builder $query): Builder => $query->where('status', 'active')->whereHas('squad.coachAssignments', fn (Builder $assignment): Builder => $assignment->where('coach_profile_id', $coach->id)->where('is_active', true)))->exists()) {
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Cedera tidak ditemukan', 404);
         }
     }
 
-    private function ensureSession(User $user, string $sessionId): void
-    {
-        if (! TrainingSession::query()->where('tenant_id', $user->tenant_id)->whereKey($sessionId)->exists()) {
-            throw new ApiException('RESOURCE_NOT_FOUND', 'Session tidak ditemukan', 404);
-        }
-    }
-
-    private function ensureAccess(User $user, string $permission): void
-    {
-        if ($user->tenant_id === null || (! $user->hasRole('admin') && ! $user->hasPermission($permission))) {
-            throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengelola cedera', 403);
-        }
-    }
-
-    private function ensureRecordTenant(User $user, Injury $injury): void
+    private function ensureTenant(User $user, Injury $injury): void
     {
         if ((string) $injury->tenant_id !== (string) $user->tenant_id) {
             throw new ApiException('RESOURCE_NOT_FOUND', 'Cedera tidak ditemukan', 404);

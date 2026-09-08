@@ -60,7 +60,7 @@ class AnnouncementResource extends TenantResource
 
     protected static array $tableFields = ['title_id' => 'text', 'status' => 'badge', 'published_at' => 'datetime', 'expires_at' => 'datetime'];
 
-    protected static array $filters = ['status' => ['draft' => 'Draft', 'published' => 'Published', 'archived' => 'Archived']];
+    protected static array $filters = ['status' => ['draft' => 'Draf', 'published' => 'Terbit', 'archived' => 'Diarsipkan']];
 
     public static function table(Table $table): Table
     {
@@ -162,9 +162,9 @@ class AnnouncementResource extends TenantResource
             Select::make('status')
                 ->label('Status')
                 ->options([
-                    'draft' => 'Draft',
-                    'published' => 'Published',
-                    'archived' => 'Archived',
+                    'draft' => 'Draf',
+                    'published' => 'Terbit',
+                    'archived' => 'Diarsipkan',
                 ])
                 ->default('draft')
                 ->required(),

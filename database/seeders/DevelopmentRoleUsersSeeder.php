@@ -38,7 +38,6 @@ class DevelopmentRoleUsersSeeder extends Seeder
         CoachProfile::query()->updateOrCreate(
             ['tenant_id' => $tenant->id, 'employee_id' => $employee->id],
             [
-                'specialization' => 'Youth Development',
                 'license_number' => 'DEV-LIC-001',
             ],
         );

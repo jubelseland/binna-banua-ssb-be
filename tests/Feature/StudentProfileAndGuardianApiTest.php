@@ -1,6 +1,10 @@
 <?php
 
+use App\Models\AchievementType;
+use App\Models\PlayerAchievement;
+use App\Models\Squad;
 use App\Models\StudentGuardian;
+use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -48,6 +52,47 @@ test('student profile and auth me expose the complete student profile', function
         ->assertJsonPath('data.profiles.student.age', $expectedAge)
         ->assertJsonPath('data.profiles.student.email', 'student-profile@example.com')
         ->assertJsonMissingPath('data.user.name');
+});
+
+test('student can see the active team and its students', function (): void {
+    $teammateUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Tim U-12']);
+    StudentSquadMembership::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $this->studentUser->student->id, 'squad_id' => $squad->id]);
+    StudentSquadMembership::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $teammateUser->student->id, 'squad_id' => $squad->id]);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/student/team')
+        ->assertOk()
+        ->assertJsonPath('data.id', $squad->id)
+        ->assertJsonPath('data.name', 'Tim U-12');
+
+    $this->app['auth']->forgetGuards();
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/student/team/students')
+        ->assertOk()
+        ->assertJsonCount(2, 'data');
+});
+
+test('student receives team achievements in the achievement API', function (): void {
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $this->studentUser->student->id, 'squad_id' => $squad->id]);
+    $type = AchievementType::factory()->create(['tenant_id' => $this->tenant->id]);
+    PlayerAchievement::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'type' => PlayerAchievement::TYPE_TEAM,
+        'student_id' => null,
+        'squad_id' => $squad->id,
+        'achievement_type_id' => $type->id,
+        'title' => 'Juara Tim U-12',
+    ]);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/student/achievements')
+        ->assertOk()
+        ->assertJsonPath('data.0.title', 'Juara Tim U-12')
+        ->assertJsonPath('data.0.type', 'Tim')
+        ->assertJsonPath('data.0.type_code', 'team');
 });
 
 test('student can update the newly supported profile fields', function (): void {

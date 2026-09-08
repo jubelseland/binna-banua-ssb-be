@@ -1,0 +1,16 @@
+meta {
+  name: Ambil QR Absensi Sesi Admin
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/admin/sessions/{{sessionId}}/attendance/qr
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}

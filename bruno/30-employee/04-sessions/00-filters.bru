@@ -1,0 +1,16 @@
+meta {
+  name: Filter Jadwal Training Admin
+  type: http
+  seq: 0
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/admin/sessions/filters?age_class_id={{ageClassId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}

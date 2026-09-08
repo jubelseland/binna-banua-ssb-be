@@ -6,16 +6,21 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Injury extends Model
 {
+    public const STATUS_PENDING = 'pending';
+
+    public const STATUS_APPROVED = 'approved';
+
+    public const STATUS_REJECTED = 'rejected';
+
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'student_id', 'training_session_id', 'reported_by', 'occurred_at', 'location', 'injury_type', 'severity', 'initial_treatment', 'status', 'notes'];
+    protected $fillable = ['tenant_id', 'student_id', 'category', 'detail', 'status', 'reviewed_by', 'reviewed_at', 'review_note'];
 
-    protected $casts = ['occurred_at' => 'datetime'];
+    protected $casts = ['reviewed_at' => 'datetime'];
 
     public function tenant(): BelongsTo
     {
@@ -27,18 +32,8 @@ class Injury extends Model
         return $this->belongsTo(Student::class);
     }
 
-    public function trainingSession(): BelongsTo
+    public function reviewedBy(): BelongsTo
     {
-        return $this->belongsTo(TrainingSession::class);
-    }
-
-    public function reportedBy(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'reported_by');
-    }
-
-    public function referrals(): HasMany
-    {
-        return $this->hasMany(InjuryReferral::class);
+        return $this->belongsTo(User::class, 'reviewed_by');
     }
 }

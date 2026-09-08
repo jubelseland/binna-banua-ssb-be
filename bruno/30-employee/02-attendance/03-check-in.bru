@@ -1,7 +1,7 @@
 meta {
   name: Employee Check-in
   type: http
-  seq: 78
+  seq: 3
 }
 
 post {
@@ -17,7 +17,7 @@ headers {
 }
 
 body:multipart-form {
-  latitude 13.7563
-  longitude 100.5018
+  latitude: {{attendanceLatitude}}
+  longitude: {{attendanceLongitude}}
+  selfie: @file(./selfie.jpg)
 }
-

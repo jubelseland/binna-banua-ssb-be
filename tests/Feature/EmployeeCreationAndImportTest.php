@@ -1,10 +1,13 @@
 <?php
 
 use App\Actions\Employee\CreateEmployeeWithAccount;
+use App\Exports\EmployeeExport;
 use App\Exports\EmployeeImportTemplateExport;
 use App\Imports\EmployeeImport;
+use App\Models\CoachSquadAssignment;
 use App\Models\Employee;
 use App\Models\Role;
+use App\Models\Squad;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\EmployeeNumberService;
@@ -39,21 +42,22 @@ test('creating an employee creates an account and a custom role', function (): v
 
     expect($employee->user)->not->toBeNull()
         ->and($employee->user->hasRole('operator_keuangan'))->toBeTrue()
+        ->and($employee->employee_number)->toBe('OPERATOR_KEUANGAN-001')
         ->and(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'operator_keuangan')->value('is_system'))->toBeFalse();
 });
 
-test('employee numbers are generated per tenant from the highest EMP number', function (): void {
+test('employee numbers are generated per role from the highest role number', function (): void {
     Employee::factory()->create([
         'tenant_id' => $this->tenant->id,
-        'employee_number' => 'EMP-007',
+        'employee_number' => 'ADMINISTRASI-007',
     ]);
     Employee::factory()->create([
         'tenant_id' => $this->tenant->id,
-        'employee_number' => 'EMP-100',
+        'employee_number' => 'ADMINISTRASI-100',
     ]);
 
-    expect(app(EmployeeNumberService::class)->nextNumber((string) $this->tenant->id))
-        ->toBe('EMP-101');
+    expect(app(EmployeeNumberService::class)->nextNumber((string) $this->tenant->id, 'administrasi'))
+        ->toBe('ADMINISTRASI-101');
 
     $employee = app(CreateEmployeeWithAccount::class)($this->admin, [
         'full_name' => 'Nomor Otomatis',
@@ -64,7 +68,7 @@ test('employee numbers are generated per tenant from the highest EMP number', fu
         'account_password' => 'password123',
     ]);
 
-    expect($employee->employee_number)->toBe('EMP-101');
+    expect($employee->employee_number)->toBe('ADMINISTRASI-101');
 });
 
 test('creating an employee with the pelatih role supports coach profiles', function (): void {
@@ -80,6 +84,27 @@ test('creating an employee with the pelatih role supports coach profiles', funct
     ]);
 
     expect($employee->user->hasRole('pelatih'))->toBeTrue();
+});
+
+test('creating a pelatih can assign the active team by code', function (): void {
+    $role = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'pelatih')->firstOrFail();
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'U12']);
+
+    $employee = app(CreateEmployeeWithAccount::class)($this->admin, [
+        'full_name' => 'Pelatih U12',
+        'role_id' => $role->id,
+        'squad_code' => 'U12',
+        'employment_status' => 'active',
+        'account_mode' => 'create',
+        'account_email' => 'pelatih.u12@example.com',
+        'account_password' => 'password123',
+    ]);
+
+    expect(CoachSquadAssignment::query()
+        ->where('coach_profile_id', $employee->coachProfile->id)
+        ->where('squad_id', $squad->id)
+        ->where('is_active', true)
+        ->exists())->toBeTrue();
 });
 
 test('employee creation page is full page and shows account and role setup', function (): void {
@@ -104,7 +129,8 @@ test('employee import template and export are downloadable', function (): void {
     $sheets = (new EmployeeImportTemplateExport)->sheets();
 
     expect($sheets)->toHaveCount(3)
-        ->and($sheets[0]->headings())->toContain('nama_lengkap *', 'peran *', 'email_akun *')
+        ->and($sheets[0]->headings())->toContain('nama_lengkap *', 'kode_tim', 'peran *', 'email_akun *')
+        ->and((new EmployeeExport($this->admin))->headings())->toContain('Kode tim diajar')
         ->and($sheets[1]->array())->toHaveCount(5);
 
     $import = new EmployeeImport($this->admin);
@@ -121,6 +147,11 @@ test('employee import creates a custom role, account, and employee', function ()
             return [[
                 'Dewi Import',
                 'EMP-200',
+                null,
+                null,
+                null,
+                'Lisensi Import',
+                null,
                 'Admin Operasional',
                 '081234567890',
                 'Jl. SSB',
@@ -149,7 +180,8 @@ test('employee import creates a custom role, account, and employee', function ()
     $employee = Employee::query()->where('tenant_id', $this->tenant->id)->where('full_name', 'Dewi Import')->firstOrFail();
 
     expect($import->importedRows())->toBe(1)
-        ->and($employee->user->hasRole('admin_operasional'))->toBeTrue();
+        ->and($employee->user->hasRole('admin_operasional'))->toBeTrue()
+        ->and($employee->employee_number)->toBe('ADMIN_OPERASIONAL-001');
 });
 
 test('employee import reports duplicate and required fields with clear messages', function (): void {
@@ -169,6 +201,11 @@ test('employee import reports duplicate and required fields with clear messages'
             return [[
                 null,
                 'EMP-999',
+                null,
+                null,
+                null,
+                null,
+                null,
                 null,
                 null,
                 null,

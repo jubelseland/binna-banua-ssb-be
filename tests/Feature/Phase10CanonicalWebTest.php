@@ -61,6 +61,22 @@ test('seeded roles match the canonical Web permission boundaries', function (): 
     expect(UserResource::canDelete($regularUser))->toBeTrue();
 });
 
+test('role permission form follows current sidebar labels', function (): void {
+    $role = Role::factory()->create(['tenant_id' => $this->tenant->id]);
+    $method = new ReflectionMethod(RoleResource::class, 'permissionFormRows');
+    $method->setAccessible(true);
+    $rows = collect($method->invoke(null, $role));
+
+    expect($rows->pluck('module')->all())
+        ->toContain('Personel', 'Siswa', 'Latihan', 'Keuangan', 'Akun & Akses');
+
+    $trainingGroup = $rows->firstWhere('module', 'Latihan');
+    $trainingFeatures = collect($trainingGroup['features'] ?? [])->pluck('feature')->all();
+
+    expect($trainingFeatures)
+        ->toContain('Manajemen Jadwal', 'Buat Jadwal', 'Periode Akademik');
+});
+
 test('student resource exposes identifiers and keeps scholarships on the student detail', function (): void {
     expect((new Student)->getFillable())
         ->toContain('nik')

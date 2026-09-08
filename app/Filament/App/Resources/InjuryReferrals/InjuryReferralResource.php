@@ -28,6 +28,11 @@ class InjuryReferralResource extends TenantResource
 
     protected static ?string $pluralModelLabel = 'Rujukan Cedera';
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     protected static string $viewPermission = 'referral.view';
 
     protected static ?string $createPermission = null;
@@ -59,10 +64,5 @@ class InjuryReferralResource extends TenantResource
         return [
             'index' => Pages\ManageInjuryReferrals::route('/'),
         ];
-    }
-
-    public static function shouldRegisterNavigation(): bool
-    {
-        return false;
     }
 }

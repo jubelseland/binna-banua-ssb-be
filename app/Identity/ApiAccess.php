@@ -7,14 +7,14 @@ use App\Models\User;
 
 final class ApiAccess
 {
-    public static function assert(User $user): void
+    public static function assert(User $user, bool $allowAdmin = false): void
     {
         $roleNames = $user->roleNames();
 
-        if (in_array('admin', $roleNames, true)) {
+        if (in_array('admin', $roleNames, true) && ! $allowAdmin) {
             throw new ApiException(
                 errorCode: 'FORBIDDEN_ROLE',
-                message: 'Akun admin hanya digunakan di Web Tenant',
+                message: 'Akun admin hanya dapat mengakses PWA Admin',
                 status: 403,
             );
         }
@@ -34,7 +34,7 @@ final class ApiAccess
     private static function hasApiRole(User $user, array $roleNames): bool
     {
         foreach ($roleNames as $roleName) {
-            if (in_array($roleName, ['pelatih', 'siswa'], true)) {
+            if (in_array($roleName, ['admin', 'pelatih', 'siswa'], true)) {
                 return true;
             }
         }

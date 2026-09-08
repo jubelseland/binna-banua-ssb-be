@@ -7,6 +7,7 @@ use App\Models\Student;
 use App\Models\StudentSquadMembership;
 use App\Models\User;
 use App\Services\SquadMembershipService;
+use App\Support\StudentValueLabel;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
@@ -52,8 +53,8 @@ class StudentMembershipsRelationManager extends RelationManager
                 TextColumn::make('student.name')->label('Siswa')->searchable(),
                 TextColumn::make('starts_at')->label('Mulai')->date(),
                 TextColumn::make('ends_at')->label('Selesai')->date(),
-                TextColumn::make('status')->label('Status')->badge(),
-                TextColumn::make('source')->label('Sumber')->badge(),
+                TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
+                TextColumn::make('source')->label('Sumber')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge(),
             ])
             ->headerActions([
                 Action::make('assignStudent')

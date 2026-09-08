@@ -29,8 +29,12 @@ final class EmployeeImport implements SkipsEmptyRows, ToCollection, WithHeadingR
         foreach ($rows as $row) {
             $action($this->actor, [
                 'full_name' => $row['nama_lengkap'],
-                'employee_number' => $row['nomor_employee'] ?? null,
                 'role_name' => $row['peran'],
+                'nik' => $row['nik'] ?? null,
+                'ktp_number' => $row['no_ktp'] ?? null,
+                'kta_number' => $row['no_kta'] ?? null,
+                'license_number' => $row['lisensi'] ?? null,
+                'squad_code' => $row['kode_tim'] ?? null,
                 'phone' => $row['telepon'] ?? null,
                 'address' => $row['alamat'] ?? null,
                 'birth_date' => $row['tanggal_lahir'] ?? null,
@@ -86,6 +90,11 @@ final class EmployeeImport implements SkipsEmptyRows, ToCollection, WithHeadingR
             'nama_lengkap' => ['required', 'string', 'max:150'],
             'nomor_employee' => ['nullable', 'string', 'max:50'],
             'peran' => ['required', 'string', 'max:150'],
+            'nik' => ['nullable', 'string', 'max:32'],
+            'no_ktp' => ['nullable', 'string', 'max:32'],
+            'no_kta' => ['nullable', 'string', 'max:32'],
+            'lisensi' => ['nullable', 'string', 'max:100'],
+            'kode_tim' => ['nullable', 'string', 'max:50'],
             'telepon' => ['nullable', 'string', 'max:30'],
             'alamat' => ['nullable', 'string'],
             'tanggal_lahir' => ['nullable', 'date'],
@@ -123,6 +132,11 @@ final class EmployeeImport implements SkipsEmptyRows, ToCollection, WithHeadingR
     public function prepareForValidation(array $data, int $index): array
     {
         $data['nomor_employee'] = $this->normalizeString($data['nomor_employee'] ?? null);
+        $data['nik'] = $this->normalizeString($data['nik'] ?? null);
+        $data['no_ktp'] = $this->normalizeString($data['no_ktp'] ?? null);
+        $data['no_kta'] = $this->normalizeString($data['no_kta'] ?? null);
+        $data['lisensi'] = $this->normalizeString($data['lisensi'] ?? null);
+        $data['kode_tim'] = $this->normalizeString($data['kode_tim'] ?? null);
         $data['telepon'] = $this->normalizeString($data['telepon'] ?? null);
         $data['email_akun'] = $this->normalizeString($data['email_akun'] ?? null);
         $data['password_akun'] = $this->normalizeString($data['password_akun'] ?? null);

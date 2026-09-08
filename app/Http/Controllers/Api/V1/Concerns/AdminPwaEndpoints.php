@@ -1,0 +1,286 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1\Concerns;
+
+use App\Exceptions\ApiException;
+use App\Models\AgeClass;
+use App\Models\Injury;
+use App\Models\Squad;
+use App\Models\Student;
+use App\Models\StudentAttendanceEntry;
+use App\Models\TrainingSession;
+use App\Services\AttendanceQrService;
+use App\Services\InjuryService;
+use App\Services\TrainingSessionService;
+use App\Support\StudentValueLabel;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+trait AdminPwaEndpoints
+{
+    public function createAdminSession(Request $request): JsonResponse
+    {
+        $user = $this->admin($request, 'session.create');
+        $data = $request->validate([
+            'training_period_id' => ['sometimes', 'nullable', 'uuid'],
+            'squad_id' => ['sometimes', 'nullable', 'uuid', 'required_without:tournament_team_id'],
+            'tournament_team_id' => ['sometimes', 'nullable', 'uuid', 'required_without:squad_id'],
+            'coach_profile_id' => ['sometimes', 'nullable', 'uuid'],
+            'session_date' => ['required', 'date'],
+            'start_time' => ['required', 'date_format:H:i,H:i:s'],
+            'end_time' => ['required', 'date_format:H:i,H:i:s'],
+            'location' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'training_focus' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'training_focus_description' => ['sometimes', 'nullable', 'string'],
+            'notes' => ['sometimes', 'nullable', 'string'],
+        ]);
+        $record = app(TrainingSessionService::class)->create($user, $data);
+
+        return $this->success($record->load(['squad', 'tournamentTeam', 'coachProfile.employee'])->toArray(), 'Sesi latihan berhasil dibuat', 201);
+    }
+
+    public function adminSessions(Request $request): JsonResponse
+    {
+        $user = $this->admin($request, 'session.view');
+        $filters = $request->validate([
+            'status' => ['sometimes', 'in:' . implode(',', [TrainingSession::STATUS_SCHEDULED, TrainingSession::STATUS_COMPLETED, TrainingSession::STATUS_CANCELLED])],
+            'age_class_id' => ['sometimes', 'uuid'],
+            'squad_id' => ['sometimes', 'uuid'],
+        ]);
+        $query = app(TrainingSessionService::class)->queryForWeb($user)->with(['squad.ageClass', 'tournamentTeam.squad.ageClass', 'coachProfile.employee']);
+
+        if (filled($filters['status'] ?? null)) {
+            $query->where('status', $filters['status']);
+        }
+
+        if (filled($filters['age_class_id'] ?? null)) {
+            $query->where(function (Builder $ownerQuery) use ($filters): void {
+                $ownerQuery
+                    ->whereHas('squad', fn (Builder $squadQuery): Builder => $squadQuery->where('age_class_id', $filters['age_class_id']))
+                    ->orWhereHas('tournamentTeam.squad', fn (Builder $squadQuery): Builder => $squadQuery->where('age_class_id', $filters['age_class_id']));
+            });
+        }
+
+        if (filled($filters['squad_id'] ?? null)) {
+            $query->where(function (Builder $ownerQuery) use ($filters): void {
+                $ownerQuery
+                    ->where('squad_id', $filters['squad_id'])
+                    ->orWhereHas('tournamentTeam', fn (Builder $teamQuery): Builder => $teamQuery->where('squad_id', $filters['squad_id']));
+            });
+        }
+
+        return $this->success($this->paginateOrGet($query, $request));
+    }
+
+    public function adminSessionFilters(Request $request): JsonResponse
+    {
+        $user = $this->admin($request, 'session.view');
+        $data = $request->validate(['age_class_id' => ['sometimes', 'uuid']]);
+        $ageClasses = AgeClass::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('is_active', true)
+            ->orderBy('age')
+            ->orderBy('name')
+            ->get(['id', 'code', 'name', 'age']);
+        $squads = collect();
+
+        if (filled($data['age_class_id'] ?? null)) {
+            $squads = Squad::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->where('age_class_id', $data['age_class_id'])
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'age_class_id', 'code', 'name']);
+        }
+
+        return $this->success([
+            'age_classes' => $ageClasses,
+            'squads' => $squads,
+        ]);
+    }
+
+    public function adminSession(Request $request, string $session): JsonResponse
+    {
+        $user = $this->admin($request, 'session.view');
+        $record = app(TrainingSessionService::class)->findForWeb($user, $session);
+        $record->load(['squad.ageClass', 'tournamentTeam.squad.ageClass', 'coachProfile.employee']);
+
+        return $this->success($record->toArray());
+    }
+
+    public function updateAdminSession(Request $request, string $session): JsonResponse
+    {
+        $user = $this->admin($request, 'session.update');
+        $record = app(TrainingSessionService::class)->findForWeb($user, $session);
+
+        $data = $request->validate([
+            'session_date' => ['sometimes', 'date'],
+            'start_time' => ['sometimes', 'date_format:H:i,H:i:s'],
+            'end_time' => ['sometimes', 'date_format:H:i,H:i:s'],
+            'location' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'training_focus' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'training_focus_description' => ['sometimes', 'nullable', 'string'],
+            'notes' => ['sometimes', 'nullable', 'string'],
+        ]);
+        $record = app(TrainingSessionService::class)->update($user, $record, $data);
+
+        return $this->success($record->toArray(), 'Sesi latihan berhasil diperbarui');
+    }
+
+    public function rescheduleAdminSession(Request $request, string $session): JsonResponse
+    {
+        $user = $this->admin($request, 'session.reschedule');
+        $record = app(TrainingSessionService::class)->findForWeb($user, $session);
+        $data = $request->validate([
+            'session_date' => ['required', 'date'],
+            'start_time' => ['required', 'date_format:H:i,H:i:s'],
+            'end_time' => ['required', 'date_format:H:i,H:i:s'],
+        ]);
+        $record = app(TrainingSessionService::class)->reschedule($user, $record, $data);
+
+        return $this->success($record->toArray(), 'Sesi berhasil dijadwalkan ulang');
+    }
+
+    public function openAdminAttendance(Request $request, string $session): JsonResponse
+    {
+        $user = $this->admin($request, 'session.attendance.open');
+        $record = app(TrainingSessionService::class)->openAttendance(
+            $user,
+            app(TrainingSessionService::class)->findForWeb($user, $session),
+        );
+
+        return $this->success($record->toArray(), 'Absensi sesi berhasil dibuka');
+    }
+
+    public function adminAttendanceQr(Request $request, string $session): JsonResponse
+    {
+        $user = $this->admin($request, 'session.attendance.view');
+        $record = app(TrainingSessionService::class)->findForWeb($user, $session);
+
+        if ($record->attendance_opened_at === null) {
+            throw new ApiException('SESSION_NOT_OPEN', 'Absensi session belum dibuka', 422);
+        }
+
+        if ($record->attendance_closed_at !== null) {
+            throw new ApiException('ATTENDANCE_ALREADY_CLOSED', 'Absensi session sudah ditutup', 422);
+        }
+
+        $code = app(AttendanceQrService::class)->issue($record);
+
+        return $this->success([
+            'qr_code' => $code,
+            'qr_image' => app(AttendanceQrService::class)->imageDataUri($code),
+        ]);
+    }
+
+    public function adminStudentAttendance(Request $request, string $session): JsonResponse
+    {
+        $user = $this->admin($request, 'session.attendance.view');
+        $record = app(TrainingSessionService::class)->findForWeb($user, $session);
+        $students = $this->sessionStudents($record);
+        $entries = StudentAttendanceEntry::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('training_session_id', $record->id)
+            ->get()
+            ->keyBy('student_id');
+
+        return $this->success($students->map(fn (Student $student): array => [
+            'student' => $student->toArray(),
+            'attendance' => $entries->get($student->id)?->toArray(),
+        ])->values());
+    }
+
+    public function updateAdminStudentAttendance(Request $request, string $session, string $student): JsonResponse
+    {
+        $user = $this->admin($request, 'student_attendance.update');
+        $record = app(TrainingSessionService::class)->findForWeb($user, $session);
+        $studentRecord = $this->sessionStudents($record)->firstWhere('id', $student);
+
+        if (! $studentRecord instanceof Student) {
+            throw new ApiException('ATTENDANCE_NOT_ON_ROSTER', 'Siswa tidak terdaftar pada session ini', 422);
+        }
+
+        $data = $request->validate([
+            'status' => ['required', 'in:hadir,terlambat,izin,sakit,alpa'],
+            'notes' => ['sometimes', 'nullable', 'string'],
+        ]);
+        $entry = app(TrainingSessionService::class)->recordStudentAttendance($user, $record, $studentRecord, $data);
+
+        return $this->success($entry->toArray(), 'Absensi siswa berhasil diperbarui');
+    }
+
+    public function closeAdminAttendance(Request $request, string $session): JsonResponse
+    {
+        $user = $this->admin($request, 'session.attendance.close');
+        $record = app(TrainingSessionService::class)->closeAttendance(
+            $user,
+            app(TrainingSessionService::class)->findForWeb($user, $session),
+        );
+
+        return $this->success($record->toArray(), 'Absensi sesi berhasil ditutup');
+    }
+
+    public function completeAdminSession(Request $request, string $session): JsonResponse
+    {
+        $user = $this->admin($request, 'session.complete');
+        $record = app(TrainingSessionService::class)->complete(
+            $user,
+            app(TrainingSessionService::class)->findForWeb($user, $session),
+        );
+
+        return $this->success($record->toArray(), 'Sesi berhasil diselesaikan');
+    }
+
+    public function cancelAdminSession(Request $request, string $session): JsonResponse
+    {
+        $user = $this->admin($request, 'session.cancel');
+        $record = app(TrainingSessionService::class)->findForWeb($user, $session);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
+        $record = app(TrainingSessionService::class)->cancel($user, $record, $data['reason']);
+
+        return $this->success($record->toArray(), 'Sesi berhasil dibatalkan');
+    }
+
+    public function adminInjuries(Request $request): JsonResponse
+    {
+        $user = $this->admin($request, 'injury.view');
+        $query = Injury::query()->where('tenant_id', $user->tenant_id)->with(['student', 'reviewedBy']);
+
+        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
+    }
+
+    public function adminInjury(Request $request, string $injury): JsonResponse
+    {
+        $user = $this->admin($request, 'injury.view');
+        $record = Injury::query()->where('tenant_id', $user->tenant_id)->whereKey($injury)->with(['student', 'reviewedBy'])->first();
+        if ($record === null) {
+            throw $this->notFound('Data cedera tidak ditemukan');
+        }
+
+        return $this->success(StudentValueLabel::payload($record->toArray()));
+    }
+
+    public function approveAdminInjury(Request $request, string $injury): JsonResponse
+    {
+        return $this->reviewAdminInjury($request, $injury, Injury::STATUS_APPROVED);
+    }
+
+    public function rejectAdminInjury(Request $request, string $injury): JsonResponse
+    {
+        return $this->reviewAdminInjury($request, $injury, Injury::STATUS_REJECTED);
+    }
+
+    private function reviewAdminInjury(Request $request, string $injury, string $status): JsonResponse
+    {
+        $user = $this->admin($request, 'injury.update');
+        $record = Injury::query()->where('tenant_id', $user->tenant_id)->whereKey($injury)->first();
+        if ($record === null) {
+            throw $this->notFound('Data cedera tidak ditemukan');
+        }
+        $data = $request->validate(['note' => ['nullable', 'string', 'max:5000']]);
+        $record = app(InjuryService::class)->review($user, $record, $status, $data['note'] ?? null);
+
+        return $this->success(StudentValueLabel::payload($record->toArray()), 'Status cedera berhasil diperbarui');
+    }
+}

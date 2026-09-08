@@ -86,6 +86,8 @@ class AppPanelProvider extends PanelProvider
                     ->icon(Heroicon::OutlinedUserGroup),
                 NavigationGroup::make('Latihan')
                     ->icon(Heroicon::OutlinedCalendarDays),
+                NavigationGroup::make('Turnamen')
+                    ->icon(Heroicon::OutlinedTrophy),
                 NavigationGroup::make('Kesehatan')
                     ->icon(Heroicon::OutlinedHeart),
                 NavigationGroup::make('Raport & Prestasi')

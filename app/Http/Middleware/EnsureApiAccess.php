@@ -34,7 +34,7 @@ class EnsureApiAccess
             );
         }
 
-        ApiAccess::assert($user);
+        ApiAccess::assert($user, $request->is('api/v1/pwa/admin', 'api/v1/pwa/admin/*'));
 
         return $next($request);
     }

@@ -48,12 +48,12 @@ class EloquentUserRepository implements UserRepositoryInterface
 
     private function authQuery(): Builder
     {
-        return User::query()->with(['roles.permissions', 'student.user', 'student.guardians', 'employee.coachProfile', 'coachProfile']);
+        return User::query()->with(['roles.permissions', 'student.user', 'student.guardians', 'employee.coachProfile.squads', 'coachProfile.squads']);
     }
 
     public function loadAuthContext(User $user): User
     {
-        $user->load(['roles.permissions', 'student.user', 'student.guardians', 'employee.coachProfile', 'coachProfile']);
+        $user->load(['roles.permissions', 'student.user', 'student.guardians', 'employee.coachProfile.squads', 'coachProfile.squads']);
 
         return $user;
     }

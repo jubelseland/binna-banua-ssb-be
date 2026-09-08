@@ -7,6 +7,7 @@ use App\Models\Student;
 use App\Models\StudentSquadMembership;
 use App\Models\User;
 use App\Services\SquadMembershipService;
+use App\Support\StudentValueLabel;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -45,16 +46,16 @@ class StudentSquadMembershipsRelationManager extends RelationManager
 
         return $table
             ->columns([
-                TextColumn::make('squad.name')->label('Squad')->searchable(),
+                TextColumn::make('squad.name')->label('Tim')->searchable(),
                 TextColumn::make('squad.ageClass.name')->label('Usia')->badge(),
                 TextColumn::make('starts_at')->label('Mulai')->date()->sortable(),
                 TextColumn::make('ends_at')->label('Selesai')->date()->sortable(),
-                TextColumn::make('status')->label('Status')->badge(),
-                TextColumn::make('source')->label('Sumber')->badge(),
+                TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
+                TextColumn::make('source')->label('Sumber')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge(),
             ])
             ->headerActions([
                 Action::make('assignSquad')
-                    ->label('Tambah Squad')
+                    ->label('Tambah Tim')
                     ->schema($this->formSchema())
                     ->visible(fn (): bool => static::canAssign())
                     ->action(function (array $data) use ($student): void {
@@ -103,7 +104,7 @@ class StudentSquadMembershipsRelationManager extends RelationManager
 
         return [
             Select::make('squad_id')
-                ->label('Squad')
+                ->label('Tim')
                 ->options(fn (): array => $student instanceof Student ? static::availableSquadOptions($student) : [])
                 ->searchable()
                 ->preload()

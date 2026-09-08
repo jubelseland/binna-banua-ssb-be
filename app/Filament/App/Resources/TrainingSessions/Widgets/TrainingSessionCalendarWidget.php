@@ -11,12 +11,16 @@ use App\Services\AttendanceQrService;
 use App\Services\TrainingSessionService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Guava\Calendar\Contracts\HasCalendar;
@@ -322,6 +326,7 @@ class TrainingSessionCalendarWidget extends CalendarWidget
                     'end_time',
                     'location',
                     'training_focus',
+                    'training_focus_description',
                     'notes',
                 ])
             )
@@ -501,21 +506,30 @@ class TrainingSessionCalendarWidget extends CalendarWidget
                 'x-on:click' => 'closeMenu()',
             ])
             ->modalHeading('QR Absensi')
+            ->modalSubmitAction(false)
             ->model(TrainingSession::class)
             ->record(
                 fn (HasCalendar $livewire): ?Model => $livewire->getEventRecord()
             )
             ->schema([
-                Textarea::make('qr_token')
-                    ->label('QR Token (berubah setiap 60 detik)')
+                Placeholder::make('qr_preview')
+                    ->label('QR Absensi')
+                    ->content(fn (Get $get): HtmlString => new HtmlString(
+                        '<div class="flex justify-center"><img src="' . e((string) $get('qr_image')) . '" alt="QR Absensi" class="h-72 w-72 rounded-lg">',
+                    )),
+                TextInput::make('qr_code')
+                    ->label('Kode QR')
                     ->readOnly()
-                    ->rows(5),
+                    ->extraInputAttributes(['class' => 'text-center text-2xl font-bold tracking-[0.5em]']),
+                Hidden::make('qr_image'),
             ])
             ->fillForm(
                 function (TrainingSession $record): array {
+                    $code = app(AttendanceQrService::class)->issue($record);
+
                     return [
-                        'qr_token' => app(AttendanceQrService::class)
-                            ->issue($record),
+                        'qr_code' => $code,
+                        'qr_image' => app(AttendanceQrService::class)->imageDataUri($code),
                     ];
                 }
             )

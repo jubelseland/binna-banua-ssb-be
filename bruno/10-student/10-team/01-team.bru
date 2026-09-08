@@ -1,11 +1,11 @@
 meta {
-  name: Student Tournament Matches
+  name: Tim Siswa
   type: http
-  seq: 42
+  seq: 1
 }
 
 get {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/student/tournaments/{{tournamentId}}/matches
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/team
   body: none
   auth: none
 }
@@ -15,4 +15,3 @@ headers {
   Authorization: Bearer {{token}}
   X-Active-Actor: student
 }
-

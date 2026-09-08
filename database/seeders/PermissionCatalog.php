@@ -63,6 +63,7 @@ final class PermissionCatalog
         'marketplace.category' => ['marketplace.category.view', 'marketplace.category.manage'],
         'marketplace.product' => ['marketplace.product.view', 'marketplace.product.manage', 'marketplace.product.stock_update'],
         'marketplace.order' => ['marketplace.order.view', 'marketplace.order.complete'],
+        'marketplace.qris' => ['marketplace.qris.view', 'marketplace.qris.manage'],
         'announcement' => ['announcement.view', 'announcement.create', 'announcement.update', 'announcement.delete_draft', 'announcement.publish', 'announcement.archive'],
         'home_banner' => ['home_banner.view', 'home_banner.create', 'home_banner.update', 'home_banner.delete', 'home_banner.reorder'],
         'notification' => ['notification.view'],
@@ -92,7 +93,7 @@ final class PermissionCatalog
     public static function coachBaseline(): array
     {
         return [
-            'dashboard.view', 'student.view', 'squad.view', 'schedule.view', 'session.view',
+            'dashboard.view', 'student.view', 'squad.view', 'schedule.view', 'session.view', 'session.update',
             'session.complete', 'session.attendance.open', 'session.attendance.view',
             'session.attendance.close', 'student_attendance.view', 'student_attendance.create',
             'student_attendance.update', 'student_leave.view', 'student_leave.review', 'report.view',

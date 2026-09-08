@@ -6,6 +6,7 @@ use App\Actions\Leave\ReviewStudentLeaveByCoach;
 use App\Exceptions\ApiException;
 use App\Jobs\AutoApproveStudentLeave;
 use App\Models\CoachAttendanceEntry;
+use App\Models\Injury;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
@@ -14,12 +15,60 @@ use App\Models\Tournament;
 use App\Models\TournamentMatch;
 use App\Models\TournamentTeam;
 use App\Models\TrainingSession;
+use App\Services\AttendanceQrService;
+use App\Services\InjuryService;
+use App\Services\TrainingSessionService;
+use App\Support\StudentValueLabel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 trait CoachPwaEndpoints
 {
+    public function coachInjuries(Request $request): JsonResponse
+    {
+        [$user, $coach] = $this->coachActor($request);
+        $query = Injury::query()->where('tenant_id', $user->tenant_id)->whereHas('student.squadMemberships', fn (Builder $membership): Builder => $membership->where('status', 'active')->whereHas('squad.coachAssignments', fn (Builder $assignment): Builder => $assignment->where('coach_profile_id', $coach->id)->where('is_active', true)))->with(['student', 'reviewedBy']);
+
+        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
+    }
+
+    public function coachInjury(Request $request, string $injury): JsonResponse
+    {
+        [$user, $coach] = $this->coachActor($request);
+        $record = Injury::query()->where('tenant_id', $user->tenant_id)->whereKey($injury)->with(['student', 'reviewedBy'])->first();
+        if ($record === null) {
+            throw $this->notFound('Data cedera tidak ditemukan');
+        }
+        app(InjuryService::class)->ensureCoachCanAccess($user, $record, $coach);
+
+        return $this->success(StudentValueLabel::payload($record->toArray()));
+    }
+
+    public function reviewCoachInjury(Request $request, string $injury, string $status): JsonResponse
+    {
+        [$user, $coach] = $this->coachActor($request);
+        $record = Injury::query()->where('tenant_id', $user->tenant_id)->whereKey($injury)->first();
+        if ($record === null) {
+            throw $this->notFound('Data cedera tidak ditemukan');
+        }
+        app(InjuryService::class)->ensureCoachCanAccess($user, $record, $coach);
+        $data = $request->validate(['note' => ['nullable', 'string', 'max:5000']]);
+        $record = app(InjuryService::class)->review($user, $record, $status, $data['note'] ?? null);
+
+        return $this->success(StudentValueLabel::payload($record->toArray()), 'Status cedera berhasil diperbarui');
+    }
+
+    public function approveCoachInjury(Request $request, string $injury): JsonResponse
+    {
+        return $this->reviewCoachInjury($request, $injury, Injury::STATUS_APPROVED);
+    }
+
+    public function rejectCoachInjury(Request $request, string $injury): JsonResponse
+    {
+        return $this->reviewCoachInjury($request, $injury, Injury::STATUS_REJECTED);
+    }
+
     public function coachSessions(Request $request): JsonResponse
     {
         [$user, $coach] = $this->coachActor($request);
@@ -39,14 +88,51 @@ trait CoachPwaEndpoints
         return $this->success($record->toArray());
     }
 
+    public function updateCoachSession(Request $request, string $session): JsonResponse
+    {
+        [$user, $coach] = $this->coachActor($request);
+        $record = $this->resolveCoachSession($user, $coach, $session);
+        $data = $request->validate([
+            'training_focus' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'training_focus_description' => ['sometimes', 'nullable', 'string'],
+            'notes' => ['sometimes', 'nullable', 'string'],
+        ]);
+        $record = app(TrainingSessionService::class)->update($user, $record, $data);
+
+        return $this->success($record->toArray(), 'Sesi latihan berhasil diperbarui');
+    }
+
     public function coachCheckIn(Request $request, string $session): JsonResponse
     {
         [$user, $coach] = $this->coachActor($request);
         $record = $this->resolveCoachSession($user, $coach, $session);
         $this->ensureSessionActive($record);
+        $entry = CoachAttendanceEntry::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('training_session_id', $record->id)
+            ->where('coach_profile_id', $coach->id)
+            ->first();
+
+        if ($entry?->check_in_at !== null) {
+            throw new ApiException('ALREADY_CHECKED_IN', 'Coach sudah check-in untuk session ini', 409);
+        }
+
         $data = $this->attendanceInput($request);
         $distance = $this->validateLocation($user, $data);
-        $entry = CoachAttendanceEntry::query()->firstOrCreate(['tenant_id' => $user->tenant_id, 'training_session_id' => $record->id, 'coach_profile_id' => $coach->id], ['check_in_at' => now(), 'check_in_latitude' => $data['latitude'], 'check_in_longitude' => $data['longitude'], 'check_in_distance_meters' => $distance, 'check_in_radius_snapshot' => $this->radius($user), 'check_in_selfie_path' => $this->selfiePath($request), 'status' => $this->attendanceStatus($user)]);
+        $entry ??= new CoachAttendanceEntry([
+            'tenant_id' => $user->tenant_id,
+            'training_session_id' => $record->id,
+            'coach_profile_id' => $coach->id,
+        ]);
+        $entry->fill([
+            'check_in_at' => now(),
+            'check_in_latitude' => $data['latitude'],
+            'check_in_longitude' => $data['longitude'],
+            'check_in_distance_meters' => $distance,
+            'check_in_radius_snapshot' => $this->radius($user),
+            'check_in_selfie_path' => $this->selfiePath($request),
+            'status' => $this->attendanceStatus($user),
+        ])->save();
 
         return $this->success($entry->toArray(), 'Check-in Coach berhasil');
     }
@@ -59,6 +145,9 @@ trait CoachPwaEndpoints
         $entry = CoachAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('training_session_id', $record->id)->where('coach_profile_id', $coach->id)->first();
         if ($entry === null || $entry->check_in_at === null) {
             throw new ApiException('ATTENDANCE_NOT_STARTED', 'Coach belum check-in', 422);
+        }
+        if ($entry->check_out_at !== null) {
+            throw new ApiException('ALREADY_CHECKED_OUT', 'Coach sudah check-out untuk session ini', 409);
         }
         $data = $this->attendanceInput($request);
         $distance = $this->validateLocation($user, $data);
@@ -98,7 +187,12 @@ trait CoachPwaEndpoints
             throw new ApiException('SESSION_NOT_OPEN', 'Absensi session belum dibuka', 422);
         }
 
-        return $this->success(['qr_token' => $this->encodeQr($record), 'expires_at' => now()->addSeconds(60)->toIso8601String()]);
+        $qrCode = $this->encodeQr($record);
+
+        return $this->success([
+            'qr_code' => $qrCode,
+            'qr_image' => app(AttendanceQrService::class)->imageDataUri($qrCode),
+        ]);
     }
 
     public function coachStudentAttendance(Request $request, string $session): JsonResponse
@@ -121,7 +215,7 @@ trait CoachPwaEndpoints
             throw new ApiException('ATTENDANCE_NOT_ON_ROSTER', 'Siswa tidak terdaftar pada session ini', 422);
         }
         $data = $request->validate(['status' => ['required', 'in:hadir,terlambat,izin,sakit,alpa'], 'notes' => ['nullable', 'string']]);
-        $entry = StudentAttendanceEntry::query()->updateOrCreate(['tenant_id' => $user->tenant_id, 'training_session_id' => $record->id, 'student_id' => $studentRecord->id], $data + ['source' => StudentAttendanceEntry::SOURCE_MANUAL, 'checked_at' => now(), 'recorded_by' => $user->id]);
+        $entry = app(TrainingSessionService::class)->recordStudentAttendance($user, $record, $studentRecord, $data);
 
         return $this->success($entry->toArray());
     }

@@ -1,0 +1,16 @@
+meta {
+  name: Selesaikan Sesi Training Admin
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/admin/sessions/{{sessionId}}/complete
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}

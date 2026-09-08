@@ -48,7 +48,7 @@ class AuthService
             );
         }
 
-        ApiAccess::assert($user);
+        ApiAccess::assert($user, true);
 
         $newToken = $user->createToken('api-token');
 

@@ -4,6 +4,7 @@ use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceProduct;
 use App\Models\MarketplaceProductVariant;
 use App\Models\MarketplaceProductVariantSize;
+use App\Models\MarketplaceQris;
 use App\Models\Tenant;
 use App\Models\User;
 
@@ -55,6 +56,18 @@ test('marketplace products support search category price stock filters and favor
         ->postJson('/api/v1/pwa/marketplace/products/' . $jersey->id . '/favorite')
         ->assertOk()
         ->assertJsonPath('data.is_favorite', false);
+});
+
+test('marketplace qris endpoint returns the tenant qris image', function (): void {
+    MarketplaceQris::query()->create([
+        'tenant_id' => $this->tenant->id,
+        'photo_qris' => 'marketplace/qris/qris.webp',
+    ]);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/marketplace/qris')
+        ->assertOk()
+        ->assertJsonPath('data.photo_qris', fn (mixed $photo): bool => is_string($photo) && str_contains($photo, 'qris.webp'));
 });
 
 test('marketplace product API uses active variant price and returns variant photo', function (): void {

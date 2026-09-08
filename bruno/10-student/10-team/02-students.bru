@@ -1,11 +1,11 @@
 meta {
-  name: Student Tournament Sessions
+  name: Siswa Dalam Tim
   type: http
-  seq: 41
+  seq: 2
 }
 
 get {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/student/tournaments/{{tournamentId}}/sessions
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/team/students
   body: none
   auth: none
 }
@@ -15,4 +15,3 @@ headers {
   Authorization: Bearer {{token}}
   X-Active-Actor: student
 }
-

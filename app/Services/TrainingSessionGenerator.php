@@ -102,6 +102,7 @@ class TrainingSessionGenerator
             'end_time' => $template->end_time,
             'location' => $template->location,
             'training_focus' => $template->training_focus,
+            'training_focus_description' => $template->training_focus_description,
             'status' => TrainingSession::STATUS_SCHEDULED,
         ]);
 

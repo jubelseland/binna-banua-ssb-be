@@ -14,7 +14,7 @@ class EloquentCoachProfileRepository implements CoachProfileRepositoryInterface
     {
         $query = CoachProfile::query()
             ->where('coach_profiles.tenant_id', $user->tenant_id)
-            ->with('employee.user');
+            ->with(['employee.user', 'squads']);
 
         if (isset($filters['is_active'])) {
             $query->where('is_active', $filters['is_active']);
@@ -30,7 +30,7 @@ class EloquentCoachProfileRepository implements CoachProfileRepositoryInterface
         return CoachProfile::query()
             ->where('coach_profiles.tenant_id', $user->tenant_id)
             ->whereKey($id)
-            ->with('employee.user')
+            ->with(['employee.user', 'squads'])
             ->first();
     }
 
@@ -39,7 +39,7 @@ class EloquentCoachProfileRepository implements CoachProfileRepositoryInterface
         return CoachProfile::query()
             ->where('coach_profiles.tenant_id', $user->tenant_id)
             ->whereHas('employee', fn (Builder $query): Builder => $query->where('user_id', $user->getKey()))
-            ->with('employee.user')
+            ->with(['employee.user', 'squads'])
             ->first();
     }
 
@@ -66,7 +66,7 @@ class EloquentCoachProfileRepository implements CoachProfileRepositoryInterface
         $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
         $column = ltrim($sort, '-');
 
-        if (! in_array($column, ['created_at', 'specialization', 'is_active'], true)) {
+        if (! in_array($column, ['created_at'], true)) {
             $column = 'created_at';
             $direction = 'desc';
         }

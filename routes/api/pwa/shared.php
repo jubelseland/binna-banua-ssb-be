@@ -18,6 +18,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/categories', [MarketplaceController::class, 'marketplaceCategories']);
             Route::get('/products', [MarketplaceController::class, 'marketplaceProducts']);
             Route::get('/products/{product}', [MarketplaceController::class, 'marketplaceProduct']);
+            Route::get('/qris', [MarketplaceController::class, 'marketplaceQris']);
             Route::get('/favorites', [MarketplaceController::class, 'marketplaceFavorites']);
             Route::post('/products/{product}/favorite', [MarketplaceController::class, 'toggleMarketplaceFavorite']);
             Route::delete('/products/{product}/favorite', [MarketplaceController::class, 'removeMarketplaceFavorite']);

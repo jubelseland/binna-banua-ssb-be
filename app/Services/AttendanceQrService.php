@@ -4,40 +4,69 @@ namespace App\Services;
 
 use App\Exceptions\ApiException;
 use App\Models\TrainingSession;
-use Illuminate\Support\Facades\Crypt;
+use F9WebLtd\QrCode\Facades\QrCode;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 final class AttendanceQrService
 {
     public function issue(TrainingSession $session): string
     {
-        return Crypt::encryptString(json_encode([
-            'tenant_id' => $session->tenant_id,
-            'training_session_id' => $session->id,
-            'team_id' => $session->squad_id ?: $session->tournament_team_id,
-            'expires_at' => now()->addSeconds(60)->timestamp,
-        ], JSON_THROW_ON_ERROR));
+        return DB::transaction(function () use ($session): string {
+            $lockedSession = TrainingSession::query()
+                ->whereKey($session->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedSession->attendance_qr_code !== null) {
+                return $lockedSession->attendance_qr_code;
+            }
+
+            do {
+                $code = str_pad((string) random_int(0, 99999), 5, '0', STR_PAD_LEFT);
+            } while (TrainingSession::query()->where('attendance_qr_code', $code)->exists());
+
+            $lockedSession->update(['attendance_qr_code' => $code]);
+
+            return $code;
+        });
+    }
+
+    public function imageDataUri(string $code): string
+    {
+        $svg = QrCode::format('svg')
+            ->size(320)
+            ->margin(1)
+            ->generate($code);
+
+        return 'data:image/svg+xml;base64,' . base64_encode($svg);
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function verify(string $token): array
+    public function verify(string $code): array
     {
         try {
-            $payload = json_decode(Crypt::decryptString($token), true, 512, JSON_THROW_ON_ERROR);
+            if (! preg_match('/^\d{5}$/', $code)) {
+                throw new ApiException('QR_TOKEN_INVALID', 'QR attendance tidak valid', 422);
+            }
+
+            $session = TrainingSession::query()
+                ->where('attendance_qr_code', $code)
+                ->first();
         } catch (Throwable) {
             throw new ApiException('QR_TOKEN_INVALID', 'QR attendance tidak valid', 422);
         }
 
-        if (! is_array($payload) || ! isset($payload['tenant_id'], $payload['training_session_id'], $payload['team_id'], $payload['expires_at'])) {
+        if ($session === null) {
             throw new ApiException('QR_TOKEN_INVALID', 'QR attendance tidak valid', 422);
         }
 
-        if ($payload['expires_at'] < now()->timestamp) {
-            throw new ApiException('QR_TOKEN_EXPIRED', 'QR attendance sudah kedaluwarsa', 422);
-        }
-
-        return $payload;
+        return [
+            'tenant_id' => $session->tenant_id,
+            'training_session_id' => $session->id,
+            'team_id' => $session->squad_id ?: $session->tournament_team_id,
+        ];
     }
 }

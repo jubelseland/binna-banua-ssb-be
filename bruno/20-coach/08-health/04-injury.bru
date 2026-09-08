@@ -1,11 +1,11 @@
 meta {
-  name: Coach Tournament Matches
+  name: Detail Cedera Siswa Coach
   type: http
-  seq: 72
+  seq: 4
 }
 
 get {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/tournaments/{{tournamentId}}/matches
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/injuries/{{injuryId}}
   body: none
   auth: none
 }
@@ -15,4 +15,3 @@ headers {
   Authorization: Bearer {{token}}
   X-Active-Actor: coach
 }
-

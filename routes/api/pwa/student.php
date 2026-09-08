@@ -15,6 +15,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/student/guardians', [StudentGuardianController::class, 'index']);
             Route::patch('/student/guardians/{guardian}', [StudentGuardianController::class, 'update']);
             Route::get('/student/ssb-profile', [StudentController::class, 'studentSsbProfile']);
+            Route::get('/student/team', [StudentController::class, 'studentTeam']);
+            Route::get('/student/team/students', [StudentController::class, 'studentTeamStudents']);
             Route::get('/student/sessions', [StudentController::class, 'studentSessions']);
             Route::get('/student/sessions/{session}', [StudentController::class, 'studentSession']);
             Route::post('/student/attendance/scan', [StudentController::class, 'studentAttendanceScan']);
@@ -34,6 +36,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/student/tournaments/{tournament}/matches', [StudentController::class, 'studentTournamentMatches']);
             Route::get('/student/injuries', [StudentController::class, 'studentInjuries']);
             Route::get('/student/injuries/{injury}', [StudentController::class, 'studentInjury']);
+            Route::post('/student/injuries', [StudentController::class, 'storeStudentInjury']);
             Route::get('/student/bills', [StudentController::class, 'studentBills']);
             Route::get('/student/bills/{bill}', [StudentController::class, 'studentBill']);
             Route::post('/student/bills/{bill}/payment-attempts', [StudentController::class, 'storeBillPaymentAttempt']);
