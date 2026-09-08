@@ -45,9 +45,11 @@ class EmployeeService
         $this->ensureAccess($user, true, 'employee.create');
         $this->ensureUserIsAvailable($user, $attributes['user_id'] ?? null);
         $attributes['tenant_id'] = $user->tenant_id;
-        if (blank($attributes['employee_number'] ?? null)) {
-            $attributes['employee_number'] = app(EmployeeNumberService::class)->nextNumber((string) $user->tenant_id);
-        }
+        $attributes['employee_number'] = app(EmployeeNumberService::class)->nextNumber(
+            (string) $user->tenant_id,
+            (string) ($attributes['role_code'] ?? 'employee'),
+        );
+        unset($attributes['role_code']);
         $attributes['employment_status'] ??= 'active';
         $attributes['is_active'] ??= $attributes['employment_status'] === 'active';
 
@@ -110,8 +112,15 @@ class EmployeeService
             throw new ApiException('INVALID_EMPLOYEE_ROLE', 'Employee dengan Profil Coach harus menggunakan role Pelatih', 422);
         }
 
+        $currentRoleCode = $employee->user->roles()->whereNotIn('roles.code', ['admin', 'siswa'])->value('roles.code');
         $employee->user->roles()->sync([$role->getKey()]);
         $employee->user->forgetPermissionCache();
+
+        if ($currentRoleCode !== $role->code) {
+            $employee->update([
+                'employee_number' => app(EmployeeNumberService::class)->nextNumber((string) $user->tenant_id, $role->code),
+            ]);
+        }
 
         return $employee->refresh()->load(['user', 'coachProfile']);
     }

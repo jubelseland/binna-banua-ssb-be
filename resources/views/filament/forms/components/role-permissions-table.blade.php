@@ -41,7 +41,7 @@
             <table class="ssb-role-permissions-table__grid">
                 <thead>
                     <tr>
-                        <th scope="col">Modul</th>
+                        <th scope="col">Modul Sidebar</th>
                         <th scope="col">Akses Fitur</th>
                         <th scope="col">Semua</th>
                     </tr>

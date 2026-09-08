@@ -1,0 +1,23 @@
+meta {
+  name: Setujui Cedera Siswa Admin
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/admin/injuries/{{injuryId}}/approve
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "note": "Cedera sudah diverifikasi."
+  }
+}

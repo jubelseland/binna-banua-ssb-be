@@ -22,7 +22,7 @@ class TrainingSession extends Model implements Eventable
 
     public const STATUS_CANCELLED = 'cancelled';
 
-    protected $fillable = ['tenant_id', 'schedule_template_id', 'training_period_id', 'squad_id', 'tournament_team_id', 'coach_profile_id', 'session_date', 'start_time', 'end_time', 'location', 'training_focus', 'status', 'attendance_opened_at', 'attendance_opened_by', 'attendance_closed_at', 'notes'];
+    protected $fillable = ['tenant_id', 'schedule_template_id', 'training_period_id', 'squad_id', 'tournament_team_id', 'coach_profile_id', 'session_date', 'start_time', 'end_time', 'location', 'training_focus', 'training_focus_description', 'status', 'attendance_opened_at', 'attendance_opened_by', 'attendance_closed_at', 'attendance_qr_code', 'notes'];
 
     protected $casts = ['session_date' => 'date', 'attendance_opened_at' => 'datetime', 'attendance_closed_at' => 'datetime'];
 

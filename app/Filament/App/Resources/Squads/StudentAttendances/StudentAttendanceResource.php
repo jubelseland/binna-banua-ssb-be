@@ -8,6 +8,7 @@ use App\Models\StudentAttendanceEntry;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\TrainingSessionService;
+use App\Support\StudentValueLabel;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -63,7 +64,7 @@ class StudentAttendanceResource extends TenantResource
     {
         return [
             Select::make('training_session_id')
-                ->label('Training Session')
+                ->label('Sesi latihan')
                 ->options(function (): array {
                     $user = auth()->user();
                     $query = TrainingSession::query()->where('tenant_id', $user?->tenant_id);
@@ -127,7 +128,7 @@ class StudentAttendanceResource extends TenantResource
                 TextColumn::make('trainingSession.session_date')->label('Tanggal')->date()->sortable(),
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('status')->label('Status')->badge(),
-                TextColumn::make('source')->label('Sumber')->badge(),
+                TextColumn::make('source')->label('Sumber')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge(),
                 TextColumn::make('checked_at')->label('Dicatat')->dateTime(),
             ])
             ->filters([
@@ -147,7 +148,10 @@ class StudentAttendanceResource extends TenantResource
                     ->tooltip('Koreksi absensi')
                     ->schema([
                         Select::make('status')->label('Status')->options(static::statusOptions())->required(),
-                        Textarea::make('notes')->label('Catatan')->rows(3),
+                        Textarea::make('notes')
+                            ->label('Catatan')
+                            ->rows(3)
+                            ->required(fn (StudentAttendanceEntry $record): bool => $record->trainingSession?->attendance_closed_at !== null),
                     ])
                     ->fillForm(fn (StudentAttendanceEntry $record): array => $record->only(['status', 'notes']))
                     ->visible(fn (StudentAttendanceEntry $record): bool => static::canEdit($record) || static::allowsPermission('student_attendance.override'))

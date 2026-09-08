@@ -12,7 +12,11 @@ class PlayerAchievement extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'student_id', 'achievement_type_id', 'title', 'level', 'organizer', 'achievement_date', 'rank', 'certificate_path', 'notes'];
+    public const TYPE_INDIVIDUAL = 'individual';
+
+    public const TYPE_TEAM = 'team';
+
+    protected $fillable = ['tenant_id', 'type', 'student_id', 'squad_id', 'achievement_type_id', 'title', 'level', 'organizer', 'location', 'achievement_date', 'rank', 'certificate_path', 'notes'];
 
     protected $casts = ['achievement_date' => 'date'];
 
@@ -29,5 +33,10 @@ class PlayerAchievement extends Model
     public function achievementType(): BelongsTo
     {
         return $this->belongsTo(AchievementType::class);
+    }
+
+    public function squad(): BelongsTo
+    {
+        return $this->belongsTo(Squad::class);
     }
 }

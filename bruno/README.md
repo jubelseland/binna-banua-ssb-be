@@ -5,7 +5,7 @@ Collection ini hanya berisi kontrak API yang dikonsumsi satu PWA:
 - 00-auth/ — login, actor context, logout, dan password reset.
 - 10-student/ — seluruh endpoint Student PWA.
 - 20-coach/ — seluruh endpoint Coach PWA, termasuk session attendance dan student leave review.
-- 30-employee/ — seluruh endpoint Employee/Custom Role PWA.
+- 30-employee/ — seluruh endpoint Employee/Custom Role dan Admin PWA.
 - 90-shared/ — home, notifications, marketplace, dan push token.
 
 Endpoint Platform Web, Web Tenant/Admin, dan public registration tidak termasuk
@@ -40,7 +40,10 @@ http://ssb.test/api/v1.
 
 Payload attendance menggunakan multipart `latitude` dan `longitude`; tambahkan
 file field `selfie` bila `attendance_settings.require_selfie=true`. Student QR
-attendance hanya mengirim `qr_token`. Download raport menerima response file.
+attendance mengirim `qr_code` berupa 5 digit angka. Response Coach menyediakan
+`qr_code` dan `qr_image`; QR tetap sama selama attendance session masih terbuka
+dan menjadi tidak valid setelah attendance ditutup. Download raport menerima
+response file.
 Marketplace mencakup kategori, daftar/detail produk, favorit, cart, order, dan
 cancel buyer. Request Marketplace dikelompokkan dalam subfolder `01-catalog`,
 `02-orders`, `03-favorites`, dan `04-cart`. Cart dapat dipakai sebagai sumber

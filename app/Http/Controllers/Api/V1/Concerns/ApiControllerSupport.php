@@ -191,7 +191,7 @@ trait ApiControllerSupport
     protected function coachSessionQuery(User $user, Model $coach): Builder
     {
         return TrainingSession::query()->where('tenant_id', $user->tenant_id)->where(function (Builder $q) use ($coach): void {
-            $q->where('coach_profile_id', $coach->id)->orWhereHas('squad.coachAssignments', fn (Builder $assignment): Builder => $assignment->where('coach_profile_id', $coach->id)->where('is_active', true))->orWhereHas('tournamentTeam.squad.coachAssignments', fn (Builder $assignment): Builder => $assignment->where('coach_profile_id', $coach->id)->where('is_active', true));
+            $q->where('coach_profile_id', $coach->id)->orWhereHas('squad.coachAssignments', fn (Builder $assignment): Builder => $assignment->where('coach_profile_id', $coach->id)->active())->orWhereHas('tournamentTeam.squad.coachAssignments', fn (Builder $assignment): Builder => $assignment->where('coach_profile_id', $coach->id)->active());
         });
     }
 

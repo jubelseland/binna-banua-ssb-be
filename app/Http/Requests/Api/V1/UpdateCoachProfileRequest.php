@@ -23,7 +23,6 @@ class UpdateCoachProfileRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'specialization' => ['sometimes', 'nullable', 'string', 'max:100'],
             'license_number' => ['sometimes', 'nullable', 'string', 'max:100', Rule::unique('coach_profiles', 'license_number')->where('tenant_id', $this->user()?->tenant_id)->ignore($this->route('coachProfile'))],
             'coaching_notes' => ['sometimes', 'nullable', 'string'],
         ];

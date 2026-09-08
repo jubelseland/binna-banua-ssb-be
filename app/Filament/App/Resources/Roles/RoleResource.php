@@ -27,6 +27,99 @@ use UnitEnum;
 
 class RoleResource extends TenantResource
 {
+    /** @var array<string, string> */
+    private const PERMISSION_GROUP_LABELS = [
+        'dashboard' => 'Dashboard',
+        'tenant' => 'Data Master',
+        'employee' => 'Personel',
+        'coach' => 'Personel',
+        'employee_attendance' => 'Personel',
+        'coach_attendance' => 'Personel',
+        'employee_leave' => 'Personel',
+        'student' => 'Siswa',
+        'age_class' => 'Siswa',
+        'squad' => 'Siswa',
+        'student_attendance' => 'Siswa',
+        'student_leave' => 'Siswa',
+        'training_period' => 'Latihan',
+        'promotion' => 'Latihan',
+        'schedule' => 'Latihan',
+        'session' => 'Latihan',
+        'calendar' => 'Latihan',
+        'report' => 'Raport & Prestasi',
+        'achievement_type' => 'Raport & Prestasi',
+        'achievement' => 'Raport & Prestasi',
+        'tournament' => 'Turnamen',
+        'injury' => 'Kesehatan',
+        'health_partner' => 'Kesehatan',
+        'referral' => 'Kesehatan',
+        'bill_type' => 'Keuangan',
+        'billing_rule' => 'Keuangan',
+        'fee_override' => 'Keuangan',
+        'finance_bill' => 'Keuangan',
+        'scholarship' => 'Keuangan',
+        'finance_payment' => 'Keuangan',
+        'marketplace' => 'Toko Merchandise',
+        'announcement' => 'Manajemen Konten',
+        'home_banner' => 'Manajemen Konten',
+        'notification' => 'Manajemen Konten',
+        'user' => 'Akun & Akses',
+        'role' => 'Akun & Akses',
+    ];
+
+    /** @var array<string, string> */
+    private const PERMISSION_FEATURE_LABELS = [
+        'dashboard.dashboard' => 'Dashboard',
+        'tenant.profile' => 'Profil SSB & Pengaturan',
+        'tenant.settings' => 'Pengaturan Umum',
+        'tenant.attendance_settings' => 'Pengaturan Absensi',
+        'employee.employee' => 'Data Pegawai & Pelatih',
+        'coach.coach' => 'List Pelatih',
+        'employee_attendance.employee_attendance' => 'Absensi Pegawai & Pelatih',
+        'coach_attendance.coach_attendance' => 'Absensi Coach',
+        'employee_leave.employee_leave' => 'Izin Pegawai & Pelatih',
+        'student.student' => 'Data Siswa',
+        'student.registration' => 'Pendaftaran Siswa',
+        'student.account' => 'Akun Siswa',
+        'student.guardian' => 'Wali Siswa',
+        'student.document' => 'Dokumen Siswa',
+        'age_class.age_class' => 'Kelompok Usia',
+        'squad.squad' => 'Data Tim',
+        'training_period.training_period' => 'Periode Akademik',
+        'promotion.promotion' => 'Kenaikan Tahunan',
+        'schedule.schedule' => 'Buat Jadwal',
+        'session.session' => 'Manajemen Jadwal',
+        'session.attendance' => 'Absensi Sesi',
+        'calendar.calendar' => 'Kalender',
+        'student_attendance.student_attendance' => 'Absensi Siswa',
+        'student_leave.student_leave' => 'Izin Siswa',
+        'report.report' => 'Data Raport',
+        'achievement_type.achievement_type' => 'Jenis Prestasi',
+        'achievement.achievement' => 'Data Prestasi',
+        'tournament.tournament' => 'Turnamen',
+        'tournament.team' => 'Tournament Team',
+        'tournament.roster' => 'Roster Tournament',
+        'tournament.match' => 'Pertandingan',
+        'injury.injury' => 'Siswa Cedera',
+        'health_partner.health_partner' => 'Mitra Kesehatan',
+        'referral.referral' => 'Rujukan Cedera',
+        'bill_type.bill_type' => 'Jenis Tagihan',
+        'billing_rule.billing_rule' => 'Aturan Tagihan',
+        'fee_override.fee_override' => 'Override Tagihan Siswa',
+        'finance_bill.finance_bill' => 'Tagihan Siswa',
+        'scholarship.scholarship' => 'Data Beasiswa',
+        'finance_payment.finance_payment' => 'Riwayat Pembayaran',
+        'marketplace.category' => 'Kategori Produk',
+        'marketplace.product' => 'Data Produk',
+        'marketplace.order' => 'Riwayat Pesanan',
+        'marketplace.qris' => 'QRIS Marketplace',
+        'announcement.announcement' => 'Data Pengumuman',
+        'home_banner.home_banner' => 'Banner Beranda',
+        'notification.notification' => 'Notifikasi',
+        'user.user' => 'Data Pengguna',
+        'role.role' => 'Peran & Izin',
+    ];
+
     protected static ?string $model = Role::class;
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
@@ -153,7 +246,7 @@ class RoleResource extends TenantResource
                     ->modalSubmitActionLabel('Simpan Akses')
                     ->schema([
                         ViewField::make('permissions')
-                            ->label('Daftar Modul dan Akses Fitur')
+                            ->label('Daftar Modul Sidebar dan Akses Fitur')
                             ->view('filament.forms.components.role-permissions-table')
                             ->columnSpanFull(),
                     ])
@@ -199,15 +292,16 @@ class RoleResource extends TenantResource
             ->orderBy('module')
             ->orderBy('action')
             ->get()
-            ->groupBy('module')
+            ->groupBy(fn (Permission $permission): string => static::permissionGroupLabel($permission->module))
+            ->sortBy(fn (Collection $permissions, string $group): int => static::permissionGroupOrder($group))
             ->map(function (Collection $modulePermissions) use ($assignedPermissionIds): array {
                 /** @var Permission $firstPermission */
                 $firstPermission = $modulePermissions->first();
 
                 return [
-                    'module' => static::humanizePermissionPart($firstPermission->module),
+                    'module' => static::permissionGroupLabel($firstPermission->module),
                     'features' => $modulePermissions
-                        ->groupBy(fn (Permission $permission): string => static::permissionFeature($permission))
+                        ->groupBy(fn (Permission $permission): string => $permission->module . '.' . static::permissionFeature($permission))
                         ->map(function (Collection $permissions) use ($assignedPermissionIds): array {
                             /** @var Permission $firstPermission */
                             $firstPermission = $permissions->first();
@@ -217,7 +311,7 @@ class RoleResource extends TenantResource
 
                             return [
                                 'access_options' => $accessOptions,
-                                'feature' => static::humanizePermissionPart(static::permissionFeature($firstPermission)),
+                                'feature' => static::permissionFeatureLabel($firstPermission),
                                 'access' => array_values(array_intersect(array_keys($accessOptions), $assignedPermissionIds)),
                             ];
                         })
@@ -227,6 +321,26 @@ class RoleResource extends TenantResource
             })
             ->values()
             ->all();
+    }
+
+    private static function permissionGroupLabel(string $module): string
+    {
+        return self::PERMISSION_GROUP_LABELS[$module] ?? static::humanizePermissionPart($module);
+    }
+
+    private static function permissionGroupOrder(string $group): int
+    {
+        $order = array_values(array_unique(array_values(self::PERMISSION_GROUP_LABELS)));
+        $position = array_search($group, $order, true);
+
+        return $position === false ? count($order) : $position;
+    }
+
+    private static function permissionFeatureLabel(Permission $permission): string
+    {
+        $key = $permission->module . '.' . static::permissionFeature($permission);
+
+        return self::PERMISSION_FEATURE_LABELS[$key] ?? static::humanizePermissionPart(static::permissionFeature($permission));
     }
 
     private static function permissionFeature(Permission $permission): string
@@ -253,8 +367,10 @@ class RoleResource extends TenantResource
             'manage' => 'Kelola',
             'activate' => 'Aktifkan',
             'deactivate', 'set_inactive' => 'Nonaktifkan',
+            'set_alumni' => 'Jadikan Alumni',
             'reset_password' => 'Reset Password',
             'assign_role' => 'Atur Role',
+            'duplicate' => 'Duplikat',
             'review' => 'Tinjau',
             'accept' => 'Setujui',
             'reject' => 'Tolak',
@@ -263,6 +379,7 @@ class RoleResource extends TenantResource
             'end_membership', 'end_assignment' => 'Akhiri',
             'preview' => 'Pratinjau',
             'execute' => 'Jalankan',
+            'generate' => 'Generate',
             'override_destination', 'override' => 'Override',
             'reschedule' => 'Jadwalkan Ulang',
             'change_coach' => 'Ganti Pelatih',

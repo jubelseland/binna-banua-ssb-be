@@ -15,19 +15,24 @@ use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\HtmlString;
 use Throwable;
 use UnitEnum;
 
@@ -100,7 +105,7 @@ class TrainingSessionResource extends TenantResource
                     ->tooltip('Edit sesi')
                     ->schema(static::snapshotFormComponents())
                     ->fillForm(fn (TrainingSession $record): array => $record->only([
-                        'session_date', 'start_time', 'end_time', 'training_period_id', 'location', 'training_focus', 'notes',
+                        'session_date', 'start_time', 'end_time', 'training_period_id', 'location', 'training_focus', 'training_focus_description', 'notes',
                     ]))
                     ->visible(fn (TrainingSession $record): bool => static::canEdit($record))
                     ->action(function (TrainingSession $record, array $data): void {
@@ -157,9 +162,26 @@ class TrainingSessionResource extends TenantResource
                     ->icon(Heroicon::OutlinedQrCode)
                     ->iconButton()
                     ->tooltip('Tampilkan QR')
-                    ->schema([Textarea::make('qr_token')->label('QR Token (berubah setiap 60 detik)')->readOnly()->rows(5)])
+                    ->modalSubmitAction(false)
+                    ->schema([
+                        Placeholder::make('qr_preview')
+                            ->label('QR Absensi')
+                            ->content(fn (Get $get): Htmlable => new HtmlString(
+                                '<div class="flex justify-center"><img src="' . e((string) $get('qr_image')) . '" alt="QR Absensi" class="h-72 w-72 rounded-lg">',
+                            )),
+                        TextInput::make('qr_code')
+                            ->label('Kode QR')
+                            ->readOnly()
+                            ->extraInputAttributes(['class' => 'text-center text-2xl font-bold tracking-[0.5em]']),
+                        Hidden::make('qr_image'),
+                    ])
                     ->fillForm(function (TrainingSession $record): array {
-                        return ['qr_token' => app(AttendanceQrService::class)->issue($record)];
+                        $code = app(AttendanceQrService::class)->issue($record);
+
+                        return [
+                            'qr_code' => $code,
+                            'qr_image' => app(AttendanceQrService::class)->imageDataUri($code),
+                        ];
                     })
                     ->visible(fn (TrainingSession $record): bool => static::canView($record)
                         && $record->attendance_opened_at !== null
@@ -301,6 +323,10 @@ class TrainingSessionResource extends TenantResource
                 ->label('Materi')
                 ->helperText('Sesi ini hanya berlaku pada tanggal yang dipilih. Untuk latihan berulang, gunakan Data Jadwal Latihan.')
                 ->maxLength(150),
+            RichEditor::make('training_focus_description')
+                ->label('Deskripsi materi')
+                ->nullable()
+                ->columnSpanFull(),
             Textarea::make('notes')->label('Catatan')->rows(3),
         ];
     }

@@ -13,6 +13,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::patch('/coach/me/password', [CoachController::class, 'updateCoachPassword']);
             Route::get('/coach/sessions', [CoachController::class, 'coachSessions']);
             Route::get('/coach/sessions/{session}', [CoachController::class, 'coachSession']);
+            Route::patch('/coach/sessions/{session}', [CoachController::class, 'updateCoachSession']);
             Route::post('/coach/sessions/{session}/check-in', [CoachController::class, 'coachCheckIn']);
             Route::post('/coach/sessions/{session}/check-out', [CoachController::class, 'coachCheckOut']);
             Route::get('/coach/attendance', [CoachController::class, 'coachAttendance']);
@@ -25,6 +26,10 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/coach/squads', [CoachController::class, 'coachSquads']);
             Route::get('/coach/squads/{squad}', [CoachController::class, 'coachSquad']);
             Route::get('/coach/squads/{squad}/students', [CoachController::class, 'coachSquadStudents']);
+            Route::get('/coach/injuries', [CoachController::class, 'coachInjuries']);
+            Route::get('/coach/injuries/{injury}', [CoachController::class, 'coachInjury']);
+            Route::post('/coach/injuries/{injury}/approve', [CoachController::class, 'approveCoachInjury']);
+            Route::post('/coach/injuries/{injury}/reject', [CoachController::class, 'rejectCoachInjury']);
             Route::get('/coach/student-leaves', [CoachController::class, 'coachStudentLeaves']);
             Route::get('/coach/student-leaves/{leave}', [CoachController::class, 'coachStudentLeave']);
             Route::post('/coach/student-leaves/{leave}/approve', [CoachController::class, 'approveStudentLeave']);

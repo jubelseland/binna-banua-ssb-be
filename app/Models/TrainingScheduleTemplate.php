@@ -14,7 +14,7 @@ class TrainingScheduleTemplate extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'training_period_id', 'squad_id', 'tournament_team_id', 'coach_profile_id', 'day_of_week', 'start_time', 'end_time', 'starts_on', 'ends_on', 'location', 'training_focus', 'is_active'];
+    protected $fillable = ['tenant_id', 'training_period_id', 'squad_id', 'tournament_team_id', 'coach_profile_id', 'day_of_week', 'start_time', 'end_time', 'starts_on', 'ends_on', 'location', 'training_focus', 'training_focus_description', 'is_active'];
 
     protected $casts = ['day_of_week' => 'integer', 'starts_on' => 'date', 'ends_on' => 'date', 'is_active' => 'boolean'];
 

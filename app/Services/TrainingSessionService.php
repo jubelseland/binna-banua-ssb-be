@@ -42,6 +42,7 @@ final class TrainingSessionService
             'end_time' => $data['end_time'],
             'location' => $data['location'] ?? null,
             'training_focus' => $data['training_focus'] ?? null,
+            'training_focus_description' => $data['training_focus_description'] ?? null,
             'status' => TrainingSession::STATUS_SCHEDULED,
             'notes' => $data['notes'] ?? null,
         ]);
@@ -54,7 +55,7 @@ final class TrainingSessionService
         $this->ensureMutable($session);
 
         $attributes = array_intersect_key($data, array_flip([
-            'session_date', 'start_time', 'end_time', 'location', 'training_focus', 'notes', 'training_period_id',
+            'session_date', 'start_time', 'end_time', 'location', 'training_focus', 'training_focus_description', 'notes', 'training_period_id',
         ]));
         $this->validatedReferences($user, $attributes);
         $this->assertActualConflict($user, array_merge($session->toArray(), $attributes), $session->id);
@@ -222,6 +223,9 @@ final class TrainingSessionService
 
         if ($session->attendance_closed_at !== null && ! $isOverride) {
             throw new ApiException('ATTENDANCE_ALREADY_CLOSED', 'Absensi session sudah ditutup', 422);
+        }
+        if ($session->attendance_closed_at !== null && blank($data['notes'] ?? null)) {
+            throw new ApiException('ATTENDANCE_OVERRIDE_REASON_REQUIRED', 'Alasan koreksi wajib diisi untuk absensi yang sudah ditutup', 422);
         }
 
         if ($student->tenant_id !== $session->tenant_id || ! $this->studentBelongsToSession($student, $session)) {

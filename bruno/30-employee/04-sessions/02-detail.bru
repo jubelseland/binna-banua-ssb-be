@@ -1,11 +1,11 @@
 meta {
-  name: Student Tournaments
+  name: Detail Jadwal Training Admin
   type: http
-  seq: 39
+  seq: 2
 }
 
 get {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/student/tournaments
+  url: {{baseUrl}}{{apiBasePath}}/pwa/admin/sessions/{{sessionId}}
   body: none
   auth: none
 }
@@ -13,6 +13,4 @@ get {
 headers {
   Accept: application/json
   Authorization: Bearer {{token}}
-  X-Active-Actor: student
 }
-

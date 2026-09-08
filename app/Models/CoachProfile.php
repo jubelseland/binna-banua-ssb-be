@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CoachProfile extends Model
@@ -13,7 +14,7 @@ class CoachProfile extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'employee_id', 'specialization', 'license_number', 'coaching_notes', 'photo_path'];
+    protected $fillable = ['tenant_id', 'employee_id', 'license_number', 'coaching_notes', 'photo_path'];
 
     public function tenant(): BelongsTo
     {
@@ -28,6 +29,15 @@ class CoachProfile extends Model
     public function squadAssignments(): HasMany
     {
         return $this->hasMany(CoachSquadAssignment::class, 'coach_profile_id');
+    }
+
+    public function squads(): BelongsToMany
+    {
+        return $this->belongsToMany(Squad::class, 'coach_squad_assignments', 'coach_profile_id', 'squad_id')
+            ->withPivot(['assignment_type', 'starts_at', 'ends_at', 'is_active'])
+            ->wherePivot('is_active', true)
+            ->wherePivotNull('ends_at')
+            ->orderBy('squads.name');
     }
 
     public function scheduleTemplates(): HasMany

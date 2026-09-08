@@ -63,7 +63,7 @@ test('student ownership prevents access to another student data across PWA domai
     $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
     $report = PlayerReport::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $studentB->student->id, 'training_period_id' => $period->id, 'uploaded_by' => $admin->id]);
     $bill = FinanceBill::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $studentB->student->id]);
-    $injury = Injury::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $studentB->student->id, 'reported_by' => $admin->id]);
+    $injury = Injury::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $studentB->student->id]);
     $leave = StudentLeaveRequest::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $studentB->student->id]);
     $notification = Notification::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $studentB->id]);
     $token = $studentA->createToken('phase-12-security')->plainTextToken;

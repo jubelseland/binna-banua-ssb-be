@@ -19,6 +19,31 @@ final class StudentValueLabel
     /** @var array<string, string> */
     private const GUARDIAN_RELATIONS = ['father' => 'Ayah', 'mother' => 'Ibu', 'guardian' => 'Wali'];
 
+    /** @var array<string, string> */
+    private const STATUSES = [
+        'draft' => 'Draf', 'scheduled' => 'Terjadwal', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan',
+        'pending' => 'Menunggu', 'submitted' => 'Diajukan', 'coach_approved' => 'Disetujui Coach',
+        'approved' => 'Disetujui', 'auto_approved' => 'Disetujui otomatis', 'rejected' => 'Ditolak',
+        'active' => 'Aktif', 'inactive' => 'Tidak aktif', 'issued' => 'Terbit', 'paid' => 'Lunas',
+        'partially_paid' => 'Sebagian dibayar', 'reported' => 'Dilaporkan', 'monitoring' => 'Pemantauan',
+        'referred' => 'Dirujuk', 'recovered' => 'Pulih', 'closed' => 'Ditutup', 'planned' => 'Direncanakan',
+        'ongoing' => 'Berlangsung', 'present' => 'Hadir', 'absent' => 'Tidak hadir',
+    ];
+
+    /** @var array<string, string> */
+    private const SEVERITIES = ['minor' => 'Ringan', 'moderate' => 'Sedang', 'severe' => 'Berat'];
+
+    private const ACHIEVEMENT_TYPES = ['individual' => 'Individu', 'team' => 'Tim'];
+
+    /** @var array<string, string> */
+    private const SOURCES = ['qr' => 'QR Code', 'manual' => 'Manual', 'promotion' => 'Promosi', 'transfer' => 'Mutasi'];
+
+    /** @var array<string, string> */
+    private const ASSIGNMENT_TYPES = ['head' => 'Pelatih utama', 'assistant' => 'Asisten pelatih'];
+
+    /** @var array<int, string> */
+    private const DAYS_OF_WEEK = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'];
+
     public static function gender(?string $value): ?string
     {
         return self::lookup($value, self::GENDERS);
@@ -42,6 +67,75 @@ final class StudentValueLabel
     public static function guardianRelation(?string $value): ?string
     {
         return self::lookup($value, self::GUARDIAN_RELATIONS);
+    }
+
+    public static function status(?string $value): ?string
+    {
+        return self::lookup($value, self::STATUSES);
+    }
+
+    public static function severity(?string $value): ?string
+    {
+        return self::lookup($value, self::SEVERITIES);
+    }
+
+    public static function achievementType(?string $value): ?string
+    {
+        return self::lookup($value, self::ACHIEVEMENT_TYPES);
+    }
+
+    public static function source(?string $value): ?string
+    {
+        return self::lookup($value, self::SOURCES);
+    }
+
+    public static function employmentStatus(?string $value): ?string
+    {
+        return self::lookup($value, ['active' => 'Aktif', 'inactive' => 'Tidak aktif']);
+    }
+
+    public static function assignmentType(?string $value): ?string
+    {
+        return self::lookup($value, self::ASSIGNMENT_TYPES);
+    }
+
+    public static function dayOfWeek(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return self::DAYS_OF_WEEK[(int) $value] ?? (string) $value;
+    }
+
+    public static function payload(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        $localized = [];
+        foreach ($payload as $key => $value) {
+            $localized[$key] = is_array($value) ? self::payload($value) : $value;
+            if ($key === 'status' && is_string($value)) {
+                $localized[$key . '_code'] = $value;
+                $localized[$key] = self::status($value);
+            }
+            if ($key === 'source' && is_string($value)) {
+                $localized[$key . '_code'] = $value;
+                $localized[$key] = self::source($value);
+            }
+            if ($key === 'severity' && is_string($value)) {
+                $localized[$key . '_code'] = $value;
+                $localized[$key] = self::severity($value);
+            }
+            if ($key === 'type' && is_string($value) && array_key_exists($value, self::ACHIEVEMENT_TYPES)) {
+                $localized[$key . '_code'] = $value;
+                $localized[$key] = self::achievementType($value);
+            }
+        }
+
+        return $localized;
     }
 
     /** @param array<string, string> $values */

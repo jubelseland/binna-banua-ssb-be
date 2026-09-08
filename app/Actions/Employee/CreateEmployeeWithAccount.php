@@ -2,10 +2,13 @@
 
 namespace App\Actions\Employee;
 
+use App\Models\CoachProfile;
 use App\Models\Employee;
 use App\Models\Role;
+use App\Models\Squad;
 use App\Models\User;
 use App\Services\EmployeeService;
+use App\Services\SquadMembershipService;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -36,6 +39,10 @@ final class CreateEmployeeWithAccount
                 'tenant_id' => $tenantId,
                 'user_id' => $user->getKey(),
                 'employee_number' => $this->nullableString($data['employee_number'] ?? null),
+                'role_code' => $role->code,
+                'nik' => $this->nullableString($data['nik'] ?? null),
+                'ktp_number' => $this->nullableString($data['ktp_number'] ?? null),
+                'kta_number' => $this->nullableString($data['kta_number'] ?? null),
                 'full_name' => trim((string) $data['full_name']),
                 'phone' => $this->nullableString($data['phone'] ?? null),
                 'address' => $this->nullableString($data['address'] ?? null),
@@ -53,6 +60,19 @@ final class CreateEmployeeWithAccount
 
             $user->roles()->sync([$role->getKey()]);
             $user->forgetPermissionCache();
+
+            if ($role->code === 'pelatih') {
+                $coachProfile = CoachProfile::query()->updateOrCreate(
+                    ['tenant_id' => $tenantId, 'employee_id' => $employee->getKey()],
+                    ['license_number' => $this->nullableString($data['license_number'] ?? null)],
+                );
+
+                $this->assignSquad($actor, $coachProfile, $data['squad_code'] ?? null);
+            } elseif (filled($data['squad_code'] ?? null)) {
+                throw ValidationException::withMessages([
+                    'squad_code' => 'Kode tim hanya dapat diisi untuk role Pelatih.',
+                ]);
+            }
 
             return $employee->refresh()->load(['user', 'coachProfile']);
         });
@@ -157,6 +177,37 @@ final class CreateEmployeeWithAccount
             'email' => $email,
             'password' => $password,
             'is_active' => true,
+        ]);
+    }
+
+    private function assignSquad(User $actor, CoachProfile $coachProfile, mixed $squadCode): void
+    {
+        $squadCode = $this->nullableString($squadCode);
+
+        if ($squadCode === null) {
+            return;
+        }
+
+        if (str_contains($squadCode, ',')) {
+            throw ValidationException::withMessages([
+                'squad_code' => 'Satu pelatih hanya dapat dihubungkan ke satu kode tim aktif.',
+            ]);
+        }
+
+        $squad = Squad::query()
+            ->where('tenant_id', $actor->tenant_id)
+            ->where('code', $squadCode)
+            ->first();
+
+        if ($squad === null) {
+            throw ValidationException::withMessages([
+                'squad_code' => "Kode tim {$squadCode} tidak ditemukan pada SSB ini.",
+            ]);
+        }
+
+        app(SquadMembershipService::class)->assignCoach($actor, [
+            'squad_id' => $squad->getKey(),
+            'coach_profile_id' => $coachProfile->getKey(),
         ]);
     }
 

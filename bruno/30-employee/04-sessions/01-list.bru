@@ -1,0 +1,16 @@
+meta {
+  name: Daftar Jadwal Training Admin
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/admin/sessions
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}

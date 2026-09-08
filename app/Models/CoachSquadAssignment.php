@@ -38,6 +38,8 @@ class CoachSquadAssignment extends Model
 
     public function scopeActive(Builder $query): Builder
     {
-        return $query->where('is_active', true);
+        return $query
+            ->where('is_active', true)
+            ->whereNull('ends_at');
     }
 }

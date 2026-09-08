@@ -4,16 +4,21 @@ namespace App\Http\Controllers\Api\V1\Concerns;
 
 use App\Actions\Attendance\ScanStudentAttendanceQr;
 use App\Actions\Finance\CreateFinancePaymentAttempt;
+use App\Http\Resources\SquadResource;
+use App\Http\Resources\StudentResource;
 use App\Models\FinanceBill;
 use App\Models\Injury;
 use App\Models\PlayerAchievement;
 use App\Models\PlayerReport;
+use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
 use App\Models\StudentLeaveRequest;
 use App\Models\Tournament;
 use App\Models\TournamentMatch;
 use App\Models\TrainingSession;
+use App\Services\InjuryService;
 use App\Support\DocumentStorage;
+use App\Support\StudentValueLabel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,7 +39,33 @@ trait StudentPwaEndpoints
         [$user, $student] = $this->studentActor($request);
         $query = $this->studentSessionQuery($student);
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
+    }
+
+    public function studentTeam(Request $request): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $membership = $student->squadMemberships()->where('status', 'active')->with(['squad.ageClass', 'squad.coachAssignments.coachProfile.employee'])->latest('starts_at')->first();
+
+        if ($membership === null || $membership->squad === null) {
+            throw $this->notFound('Siswa belum memiliki tim aktif');
+        }
+
+        return $this->success(SquadResource::make($membership->squad)->resolve(), 'Data tim siswa berhasil diambil');
+    }
+
+    public function studentTeamStudents(Request $request): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $membership = $student->squadMemberships()->where('status', 'active')->latest('starts_at')->first();
+
+        if ($membership === null) {
+            throw $this->notFound('Siswa belum memiliki tim aktif');
+        }
+
+        $students = Student::query()->where('tenant_id', $student->tenant_id)->whereHas('squadMemberships', fn (Builder $query): Builder => $query->where('squad_id', $membership->squad_id)->where('status', 'active'))->orderBy('name')->get();
+
+        return $this->success(StudentResource::collection($students)->resolve(), 'Daftar siswa dalam tim berhasil diambil');
     }
 
     public function studentSession(Request $request, string $session): JsonResponse
@@ -46,16 +77,16 @@ trait StudentPwaEndpoints
             throw $this->notFound('Session tidak ditemukan');
         }
 
-        return $this->success($trainingSession->toArray());
+        return $this->success(StudentValueLabel::payload($trainingSession->toArray()));
     }
 
     public function studentAttendanceScan(Request $request): JsonResponse
     {
         [$user, $student] = $this->studentActor($request);
-        $data = $request->validate(['qr_token' => ['required', 'string']]);
-        $entry = app(ScanStudentAttendanceQr::class)($user, $student, $data['qr_token']);
+        $data = $request->validate(['qr_code' => ['required', 'digits:5']]);
+        $entry = app(ScanStudentAttendanceQr::class)($user, $student, $data['qr_code']);
 
-        return $this->success($entry->toArray(), 'Absensi berhasil dicatat', 201);
+        return $this->success(StudentValueLabel::payload($entry->toArray()), 'Absensi berhasil dicatat', 201);
     }
 
     public function studentAttendance(Request $request): JsonResponse
@@ -63,7 +94,7 @@ trait StudentPwaEndpoints
         [, $student] = $this->studentActor($request);
         $query = StudentAttendanceEntry::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->with('trainingSession');
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
     }
 
     public function studentAttendanceSummary(Request $request): JsonResponse
@@ -71,7 +102,7 @@ trait StudentPwaEndpoints
         [, $student] = $this->studentActor($request);
         $rows = StudentAttendanceEntry::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->select('status', DB::raw('count(*) as total'))->groupBy('status')->pluck('total', 'status');
 
-        return $this->success(['total' => $rows->sum(), 'by_status' => $rows]);
+        return $this->success(['total' => $rows->sum(), 'by_status' => $rows->mapWithKeys(fn (mixed $total, string $status): array => [StudentValueLabel::status($status) => $total])]);
     }
 
     public function studentLeaves(Request $request): JsonResponse
@@ -80,7 +111,7 @@ trait StudentPwaEndpoints
         $this->autoApproveDueLeaves($student->tenant_id);
         $query = StudentLeaveRequest::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id);
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
     }
 
     public function storeStudentLeave(Request $request): JsonResponse
@@ -102,7 +133,7 @@ trait StudentPwaEndpoints
             'status' => 'submitted',
         ]);
 
-        return $this->success($leave->toArray(), 'Izin siswa berhasil diajukan', 201);
+        return $this->success(StudentValueLabel::payload($leave->toArray()), 'Izin siswa berhasil diajukan', 201);
     }
 
     public function studentLeave(Request $request, string $leave): JsonResponse
@@ -114,7 +145,7 @@ trait StudentPwaEndpoints
             throw $this->notFound('Izin siswa tidak ditemukan');
         }
 
-        return $this->success($record->toArray());
+        return $this->success(StudentValueLabel::payload($record->toArray()));
     }
 
     public function studentReports(Request $request): JsonResponse
@@ -122,7 +153,7 @@ trait StudentPwaEndpoints
         [, $student] = $this->studentActor($request);
         $query = PlayerReport::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->with('trainingPeriod');
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
     }
 
     public function studentReport(Request $request, string $report): JsonResponse
@@ -134,7 +165,7 @@ trait StudentPwaEndpoints
             throw $this->notFound('Raport tidak ditemukan');
         }
 
-        return $this->success($record->toArray());
+        return $this->success(StudentValueLabel::payload($record->toArray()));
     }
 
     public function downloadStudentReport(Request $request, string $report): mixed
@@ -152,21 +183,33 @@ trait StudentPwaEndpoints
     public function studentAchievements(Request $request): JsonResponse
     {
         [, $student] = $this->studentActor($request);
-        $query = PlayerAchievement::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->with('achievementType');
+        $query = PlayerAchievement::query()->where('tenant_id', $student->tenant_id)->where(function (Builder $achievementQuery) use ($student): void {
+            $achievementQuery
+                ->where('student_id', $student->id)
+                ->orWhere(function (Builder $teamQuery) use ($student): void {
+                    $teamQuery->where('type', PlayerAchievement::TYPE_TEAM)->whereHas('squad.memberships', fn (Builder $membershipQuery): Builder => $membershipQuery->where('student_id', $student->id)->where('status', 'active'));
+                });
+        })->with(['achievementType', 'squad']);
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
     }
 
     public function studentAchievement(Request $request, string $achievement): JsonResponse
     {
         [, $student] = $this->studentActor($request);
-        $record = PlayerAchievement::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->whereKey($achievement)->first();
+        $record = PlayerAchievement::query()->where('tenant_id', $student->tenant_id)->whereKey($achievement)->where(function (Builder $achievementQuery) use ($student): void {
+            $achievementQuery
+                ->where('student_id', $student->id)
+                ->orWhere(function (Builder $teamQuery) use ($student): void {
+                    $teamQuery->where('type', PlayerAchievement::TYPE_TEAM)->whereHas('squad.memberships', fn (Builder $membershipQuery): Builder => $membershipQuery->where('student_id', $student->id)->where('status', 'active'));
+                });
+        })->with(['achievementType', 'squad'])->first();
 
         if ($record === null) {
             throw $this->notFound('Prestasi tidak ditemukan');
         }
 
-        return $this->success($record->toArray());
+        return $this->success(StudentValueLabel::payload($record->toArray()));
     }
 
     public function studentTournaments(Request $request): JsonResponse
@@ -174,7 +217,7 @@ trait StudentPwaEndpoints
         [, $student] = $this->studentActor($request);
         $query = Tournament::query()->where('tenant_id', $student->tenant_id)->whereHas('teams.rosters', fn (Builder $q): Builder => $q->where('student_id', $student->id));
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
     }
 
     public function studentTournament(Request $request, string $tournament): JsonResponse
@@ -186,7 +229,7 @@ trait StudentPwaEndpoints
             throw $this->notFound('Turnamen tidak ditemukan');
         }
 
-        return $this->success($record->toArray());
+        return $this->success(StudentValueLabel::payload($record->toArray()));
     }
 
     public function studentTournamentSessions(Request $request, string $tournament): JsonResponse
@@ -194,7 +237,7 @@ trait StudentPwaEndpoints
         [, $student] = $this->studentActor($request);
         $query = TrainingSession::query()->where('tenant_id', $student->tenant_id)->whereHas('tournamentTeam', fn (Builder $q): Builder => $q->where('tournament_id', $tournament)->whereHas('rosters', fn (Builder $roster): Builder => $roster->where('student_id', $student->id)));
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
     }
 
     public function studentTournamentMatches(Request $request, string $tournament): JsonResponse
@@ -202,27 +245,36 @@ trait StudentPwaEndpoints
         [, $student] = $this->studentActor($request);
         $query = TournamentMatch::query()->where('tenant_id', $student->tenant_id)->where('tournament_id', $tournament)->whereHas('tournamentTeam.rosters', fn (Builder $q): Builder => $q->where('student_id', $student->id));
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
     }
 
     public function studentInjuries(Request $request): JsonResponse
     {
         [, $student] = $this->studentActor($request);
-        $query = Injury::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->with('referrals');
+        $query = Injury::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->with('reviewedBy');
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
     }
 
     public function studentInjury(Request $request, string $injury): JsonResponse
     {
         [, $student] = $this->studentActor($request);
-        $record = Injury::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->whereKey($injury)->with('referrals')->first();
+        $record = Injury::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->whereKey($injury)->with('reviewedBy')->first();
 
         if ($record === null) {
             throw $this->notFound('Data cedera tidak ditemukan');
         }
 
-        return $this->success($record->toArray());
+        return $this->success(StudentValueLabel::payload($record->toArray()));
+    }
+
+    public function storeStudentInjury(Request $request): JsonResponse
+    {
+        [$user, $student] = $this->studentActor($request);
+        $data = $request->validate(['category' => ['required', 'string', 'max:100'], 'detail' => ['required', 'string', 'max:5000']]);
+        $record = app(InjuryService::class)->submit($user, $student, $data);
+
+        return $this->success(StudentValueLabel::payload($record->load('reviewedBy')->toArray()), 'Laporan cedera berhasil diajukan', 201);
     }
 
     public function studentBills(Request $request): JsonResponse
@@ -230,7 +282,7 @@ trait StudentPwaEndpoints
         [, $student] = $this->studentActor($request);
         $query = FinanceBill::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->with('payments');
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
     }
 
     public function studentBill(Request $request, string $bill): JsonResponse
@@ -242,7 +294,7 @@ trait StudentPwaEndpoints
             throw $this->notFound('Tagihan tidak ditemukan');
         }
 
-        return $this->success($record->toArray());
+        return $this->success(StudentValueLabel::payload($record->toArray()));
     }
 
     public function storeBillPaymentAttempt(Request $request, string $bill): JsonResponse
@@ -257,6 +309,6 @@ trait StudentPwaEndpoints
         $data = $request->validate(['amount' => ['required', 'numeric', 'gt:0'], 'channel' => ['required', 'string', 'max:30'], 'idempotency_key' => ['required', 'string', 'max:120']]);
         $attempt = app(CreateFinancePaymentAttempt::class)($user, $billRecord, $data);
 
-        return $this->success($attempt->toArray(), 'Permintaan pembayaran berhasil dibuat', 201);
+        return $this->success(StudentValueLabel::payload($attempt->toArray()), 'Permintaan pembayaran berhasil dibuat', 201);
     }
 }

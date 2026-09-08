@@ -16,15 +16,15 @@ class InjurySummaryStats extends ModuleSummaryStats
         }
 
         $query = Injury::query()->where('tenant_id', $tenantId);
-        $active = (clone $query)->whereNotIn('status', ['recovered', 'closed'])->distinct('student_id')->count('student_id');
-        $monitoring = (clone $query)->where('status', 'monitoring')->distinct('student_id')->count('student_id');
-        $referred = (clone $query)->where('status', 'referred')->distinct('student_id')->count('student_id');
+        $pending = (clone $query)->where('status', Injury::STATUS_PENDING)->distinct('student_id')->count('student_id');
+        $approved = (clone $query)->where('status', Injury::STATUS_APPROVED)->distinct('student_id')->count('student_id');
+        $rejected = (clone $query)->where('status', Injury::STATUS_REJECTED)->distinct('student_id')->count('student_id');
 
         return [
-            $this->stat('Siswa cedera aktif', $this->countValue($active), 'Belum pulih atau ditutup', Heroicon::OutlinedHeart, $active > 0 ? 'danger' : 'success'),
+            $this->stat('Menunggu persetujuan', $this->countValue($pending), 'Laporan cedera yang belum diproses', Heroicon::OutlinedClock, $pending > 0 ? 'warning' : 'success'),
             $this->stat('Total siswa tercatat', $this->countValue((clone $query)->distinct('student_id')->count('student_id')), 'Siswa unik dengan riwayat cedera', Heroicon::OutlinedUsers, 'primary'),
-            $this->stat('Dalam pemantauan', $this->countValue($monitoring), 'Perlu dipantau berkala', Heroicon::OutlinedClock, $monitoring > 0 ? 'warning' : 'success'),
-            $this->stat('Dirujuk', $this->countValue($referred), 'Membutuhkan tindak lanjut', Heroicon::OutlinedExclamationTriangle, $referred > 0 ? 'danger' : 'success'),
+            $this->stat('Disetujui', $this->countValue($approved), 'Laporan cedera yang disetujui', Heroicon::OutlinedCheckCircle, 'success'),
+            $this->stat('Ditolak', $this->countValue($rejected), 'Laporan cedera yang ditolak', Heroicon::OutlinedExclamationTriangle, $rejected > 0 ? 'danger' : 'success'),
         ];
     }
 }

@@ -1,0 +1,16 @@
+meta {
+  name: Tutup Absensi Sesi Admin
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/admin/sessions/{{sessionId}}/attendance/close
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}

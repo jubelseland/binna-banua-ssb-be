@@ -7,7 +7,7 @@ use App\Exceptions\ApiException;
 use App\Models\AchievementType;
 use App\Models\AgeClass;
 use App\Models\CoachSquadAssignment;
-use App\Models\HealthPartner;
+use App\Models\Injury;
 use App\Models\PlayerAchievement;
 use App\Models\PromotionRun;
 use App\Models\Role;
@@ -23,8 +23,6 @@ use App\Models\TrainingPeriod;
 use App\Models\TrainingScheduleTemplate;
 use App\Models\TrainingSession;
 use App\Models\User;
-use App\Services\InjuryReferralService;
-use App\Services\InjuryService;
 use App\Services\PlayerReportService;
 use App\Services\SquadMembershipService;
 use App\Services\TrainingSessionService;
@@ -147,14 +145,11 @@ test('report achievement and health referral remain tenant and student scoped', 
         'student_id' => $studentA->student->id,
         'achievement_type_id' => $achievementType->id,
     ]);
-    $partner = HealthPartner::factory()->create(['tenant_id' => $this->tenant->id]);
-    $injury = app(InjuryService::class)->create($this->admin, [
+    $injury = Injury::factory()->create([
+        'tenant_id' => $this->tenant->id,
         'student_id' => $studentA->student->id,
-        'injury_type' => 'Sprain',
-        'severity' => 'minor',
-        'occurred_at' => now(),
+        'status' => 'approved',
     ]);
-    $referral = app(InjuryReferralService::class)->create($this->admin, $injury, ['health_partner_id' => $partner->id]);
     $studentAToken = $studentA->createToken('phase-12-health')->plainTextToken;
     $studentBToken = $studentB->createToken('phase-12-health')->plainTextToken;
 
@@ -170,11 +165,7 @@ test('report achievement and health referral remain tenant and student scoped', 
 
     expect($report->average_score)->toBe('88.50')
         ->and($report->file_path)->not->toContain('report.pdf')
-        ->and($referral->injury_id)->toBe($injury->id)
-        ->and($injury->refresh()->status)->toBe('referred');
-
-    $foreignPartner = HealthPartner::factory()->create();
-    expect(fn (): mixed => app(InjuryReferralService::class)->create($this->admin, $injury, ['health_partner_id' => $foreignPartner->id]))->toThrow(ApiException::class);
+        ->and($injury->refresh()->status)->toBe('approved');
 });
 
 test('head coach and active training period invariants remain deterministic on repeated writes', function (): void {
@@ -244,4 +235,29 @@ test('a coach can only be assigned to one active squad', function (): void {
         'coach_profile_id' => $coach->coachProfile->id,
         'assignment_type' => CoachSquadAssignment::TYPE_HEAD,
     ]))->toThrow(ApiException::class, 'sudah memiliki tim aktif');
+});
+
+test('a coach with an ended assignment can be assigned to another squad', function (): void {
+    $previousSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $newSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
+
+    CoachSquadAssignment::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => $previousSquad->id,
+        'coach_profile_id' => $coach->coachProfile->id,
+        'is_active' => true,
+        'starts_at' => '2026-01-01',
+        'ends_at' => '2026-02-01',
+    ]);
+
+    expect(CoachSquadAssignment::query()->active()->where('coach_profile_id', $coach->coachProfile->id)->exists())->toBeFalse();
+
+    $assignment = app(SquadMembershipService::class)->assignCoach($this->admin, [
+        'squad_id' => $newSquad->id,
+        'coach_profile_id' => $coach->coachProfile->id,
+        'assignment_type' => CoachSquadAssignment::TYPE_HEAD,
+    ]);
+
+    expect($assignment->coach_profile_id)->toBe($coach->coachProfile->id);
 });

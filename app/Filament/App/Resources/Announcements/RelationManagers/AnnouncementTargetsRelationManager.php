@@ -41,7 +41,7 @@ class AnnouncementTargetsRelationManager extends RelationManager
 
         return $table
             ->columns([
-                TextColumn::make('target_type')->label('Target')->badge(),
+                TextColumn::make('target_type')->label('Sasaran')->badge(),
                 TextColumn::make('target_id')->label('Target ID'),
             ])
             ->headerActions([
@@ -77,11 +77,11 @@ class AnnouncementTargetsRelationManager extends RelationManager
     private function formComponents(): array
     {
         return [
-            Select::make('target_type')->label('Target')->options([
+            Select::make('target_type')->label('Sasaran')->options([
                 'all' => 'Semua',
                 'role' => 'Role',
                 'age_class' => 'Age Class',
-                'squad' => 'Squad',
+                'squad' => 'Tim',
                 'student' => 'Student',
                 'employee' => 'Pegawai',
             ])->required()->live(),

@@ -114,7 +114,7 @@ class StudentForm
                             Select::make('registration_status')
                                 ->label('Status pendaftaran')
                                 ->options([
-                                    'draft' => 'Draft',
+                                    'draft' => 'Draf',
                                     'submitted' => 'Diajukan',
                                     'under_review' => 'Sedang ditinjau',
                                     'accepted' => 'Diterima',

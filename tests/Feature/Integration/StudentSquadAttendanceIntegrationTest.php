@@ -25,6 +25,7 @@ beforeEach(function (): void {
 test('student squad session attendance is completed through coach QR lifecycle', function (): void {
     $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $manualStudent = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $outsider = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
@@ -38,6 +39,13 @@ test('student squad session attendance is completed through coach QR lifecycle',
     $squad->memberships()->create([
         'tenant_id' => $this->tenant->id,
         'student_id' => $student->student->id,
+        'starts_at' => now()->toDateString(),
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+    $squad->memberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $manualStudent->student->id,
         'starts_at' => now()->toDateString(),
         'status' => 'active',
         'source' => 'manual',
@@ -57,39 +65,57 @@ test('student squad session attendance is completed through coach QR lifecycle',
     ]);
     $coachToken = $coach->createToken('phase-12-attendance')->plainTextToken;
     $studentToken = $student->createToken('phase-12-attendance')->plainTextToken;
+    $manualStudentId = $manualStudent->student->id;
     $outsiderToken = $outsider->createToken('phase-12-attendance')->plainTextToken;
 
     $this->withToken($coachToken)
         ->postJson('/api/v1/pwa/coach/sessions/' . $session->id . '/check-in', ['latitude' => -6.2, 'longitude' => 106.8])
         ->assertOk();
     $this->withToken($coachToken)
+        ->patchJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/' . $manualStudentId, [
+            'status' => 'hadir',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('error_code', 'SESSION_NOT_OPEN');
+    $this->withToken($coachToken)
         ->postJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/open')
+        ->assertOk();
+    $this->withToken($coachToken)
+        ->patchJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/' . $manualStudentId, [
+            'status' => 'hadir',
+        ])
         ->assertOk();
     $qr = $this->withToken($coachToken)
         ->getJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/qr')
         ->assertOk()
-        ->json('data.qr_token');
+        ->json('data.qr_code');
 
     $this->app['auth']->forgetGuards();
     $this->withToken($outsiderToken)
-        ->postJson('/api/v1/pwa/student/attendance/scan', ['qr_token' => $qr])
+        ->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])
         ->assertStatus(422)
         ->assertJsonPath('error_code', 'ATTENDANCE_NOT_ON_ROSTER');
     $this->app['auth']->forgetGuards();
     $this->withToken($studentToken)
-        ->postJson('/api/v1/pwa/student/attendance/scan', ['qr_token' => $qr])
+        ->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])
         ->assertCreated();
     $this->app['auth']->forgetGuards();
     $this->withToken($studentToken)
-        ->postJson('/api/v1/pwa/student/attendance/scan', ['qr_token' => $qr])
+        ->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])
         ->assertStatus(409);
 
-    expect(StudentAttendanceEntry::query()->where('training_session_id', $session->id)->count())->toBe(1);
+    expect(StudentAttendanceEntry::query()->where('training_session_id', $session->id)->count())->toBe(2);
 
     $this->app['auth']->forgetGuards();
     $this->withToken($coachToken)
         ->postJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/close')
         ->assertOk();
+    $this->withToken($coachToken)
+        ->patchJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/' . $manualStudentId, [
+            'status' => 'izin',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('error_code', 'ATTENDANCE_ALREADY_CLOSED');
 
     $anotherStudent = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $squad->memberships()->create([
@@ -101,7 +127,7 @@ test('student squad session attendance is completed through coach QR lifecycle',
     ]);
     $this->app['auth']->forgetGuards();
     $this->withToken($anotherStudent->createToken('phase-12-attendance')->plainTextToken)
-        ->postJson('/api/v1/pwa/student/attendance/scan', ['qr_token' => $qr])
+        ->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])
         ->assertStatus(422)
         ->assertJsonPath('error_code', 'SESSION_NOT_OPEN');
 });
@@ -120,7 +146,7 @@ test('QR issued by one tenant cannot be used by another tenant student', functio
     $this->app['auth']->forgetGuards();
     $this->withToken($coachToken)->postJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/open')->assertOk();
     $this->app['auth']->forgetGuards();
-    $qr = $this->withToken($coachToken)->getJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/qr')->assertOk()->json('data.qr_token');
+    $qr = $this->withToken($coachToken)->getJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/qr')->assertOk()->json('data.qr_code');
 
     $otherTenant = Tenant::factory()->create();
     $otherStudent = User::factory()->asStudent()->create(['tenant_id' => $otherTenant->id]);
@@ -129,7 +155,7 @@ test('QR issued by one tenant cannot be used by another tenant student', functio
 
     $this->app['auth']->forgetGuards();
     $this->withToken($otherStudent->createToken('phase-12-attendance')->plainTextToken)
-        ->postJson('/api/v1/pwa/student/attendance/scan', ['qr_token' => $qr])
+        ->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])
         ->assertStatus(422)
         ->assertJsonPath('error_code', 'QR_TOKEN_INVALID');
 });

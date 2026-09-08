@@ -8,6 +8,7 @@ use App\Filament\App\Resources\TenantResource;
 use App\Jobs\AutoApproveStudentLeave;
 use App\Models\StudentLeaveRequest;
 use App\Models\User;
+use App\Support\StudentValueLabel;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -42,7 +43,7 @@ class StudentLeaveResource extends TenantResource
 
     protected static array $tableFields = ['student.name' => 'text', 'start_date' => 'date', 'end_date' => 'date', 'status' => 'badge', 'approval_source' => 'badge'];
 
-    protected static array $filters = ['status' => ['submitted' => 'Diajukan', 'coach_approved' => 'Disetujui Coach', 'approved' => 'Disetujui Admin', 'rejected' => 'Ditolak', 'auto_approved' => 'Auto approved']];
+    protected static array $filters = ['status' => ['submitted' => 'Diajukan', 'coach_approved' => 'Disetujui Coach', 'approved' => 'Disetujui Admin', 'rejected' => 'Ditolak', 'auto_approved' => 'Disetujui otomatis']];
 
     public static function table(Table $table): Table
     {
@@ -51,12 +52,12 @@ class StudentLeaveResource extends TenantResource
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('start_date')->label('Mulai')->date()->sortable(),
                 TextColumn::make('end_date')->label('Selesai')->date()->sortable(),
-                TextColumn::make('status')->label('Status')->badge(),
-                TextColumn::make('approval_source')->label('Sumber persetujuan')->badge(),
+                TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
+                TextColumn::make('approval_source')->label('Sumber persetujuan')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge(),
             ])
             ->recordActions([
                 Action::make('coachApprove')
-                    ->label('Approve Coach')
+                    ->label('Setujui Coach')
                     ->color('success')
                     ->visible(fn (StudentLeaveRequest $record): bool => static::canCoachReview($record))
                     ->action(function (StudentLeaveRequest $record): void {
@@ -69,7 +70,7 @@ class StudentLeaveResource extends TenantResource
                         Notification::make()->success()->title('Izin siswa disetujui Coach')->send();
                     }),
                 Action::make('coachReject')
-                    ->label('Reject Coach')
+                    ->label('Tolak Coach')
                     ->color('danger')
                     ->visible(fn (StudentLeaveRequest $record): bool => static::canCoachReview($record))
                     ->action(function (StudentLeaveRequest $record): void {
@@ -81,7 +82,7 @@ class StudentLeaveResource extends TenantResource
                         Notification::make()->success()->title('Izin siswa ditolak Coach')->send();
                     }),
                 Action::make('adminApprove')
-                    ->label('Approve Admin')
+                    ->label('Setujui Admin')
                     ->color('success')
                     ->visible(fn (StudentLeaveRequest $record): bool => static::canAdminReview($record, true))
                     ->action(function (StudentLeaveRequest $record): void {
@@ -93,7 +94,7 @@ class StudentLeaveResource extends TenantResource
                         Notification::make()->success()->title('Izin siswa disetujui Admin')->send();
                     }),
                 Action::make('adminReject')
-                    ->label('Reject Admin')
+                    ->label('Tolak Admin')
                     ->color('danger')
                     ->visible(fn (StudentLeaveRequest $record): bool => static::canAdminReview($record, false))
                     ->action(function (StudentLeaveRequest $record): void {

@@ -6,12 +6,15 @@ use App\Filament\App\Resources\Employees\Pages\CreateEmployee;
 use App\Filament\App\Resources\Roles\RoleResource;
 use App\Filament\App\Resources\TenantResource;
 use App\Filament\App\Widgets\EmployeeSummaryStats;
+use App\Models\CoachProfile;
 use App\Models\Employee;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\EmployeeNumberService;
 use App\Services\EmployeeService;
+use App\Support\StudentValueLabel;
 use BackedEnum;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -78,7 +81,7 @@ class EmployeeResource extends TenantResource
                 ->state(fn (Employee $record): string => $record->user?->roles()->pluck('name')->join(', ') ?: 'Belum ditetapkan')
                 ->badge()
                 ->color(fn (string $state): string => $state === 'Belum ditetapkan' ? 'gray' : 'info'),
-            TextColumn::make('employment_status')->label('Status')->badge(),
+            TextColumn::make('employment_status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::employmentStatus($state))->badge(),
             IconColumn::make('is_active')->label('Aktif')->boolean(),
         ])->recordActions([
             Action::make('editEmployee')
@@ -87,6 +90,10 @@ class EmployeeResource extends TenantResource
                 ->fillForm(fn (Employee $record): array => [
                     ...$record->only(['user_id', 'employee_number', 'full_name', 'phone', 'address', 'birth_date', 'join_date', 'employment_status']),
                     'role_id' => $record->user?->roles()->whereNotIn('roles.code', ['admin', 'siswa'])->value('roles.id'),
+                    'nik' => $record->nik,
+                    'ktp_number' => $record->ktp_number,
+                    'kta_number' => $record->kta_number,
+                    'license_number' => $record->coachProfile?->license_number,
                 ])
                 ->visible(fn (Employee $record): bool => static::canEdit($record))
                 ->action(function (Employee $record, array $data, LivewireComponent $livewire): void {
@@ -96,6 +103,13 @@ class EmployeeResource extends TenantResource
                     unset($data['role_id']);
                     $employee = app(EmployeeService::class)->update($user, (string) $record->id, $data);
                     app(EmployeeService::class)->setRole($user, $employee, $roleId);
+                    $roleCode = (string) Role::query()->where('tenant_id', $user->tenant_id)->whereKey($roleId)->value('code');
+                    if ($roleCode === 'pelatih') {
+                        CoachProfile::query()->updateOrCreate(
+                            ['tenant_id' => $user->tenant_id, 'employee_id' => $employee->getKey()],
+                            ['license_number' => filled($data['license_number'] ?? null) ? trim((string) $data['license_number']) : null],
+                        );
+                    }
                     Notification::make()->success()->title('Pegawai diperbarui')->send();
                     $livewire->dispatch('employee-summary-updated');
                 }),
@@ -193,10 +207,18 @@ class EmployeeResource extends TenantResource
                     Grid::make(['default' => 1, 'md' => 2])->schema([
                         TextInput::make('employee_number')
                             ->label('Nomor Pegawai')
-                            ->default(fn (): string => static::nextEmployeeNumber())
+                            ->readOnly()
                             ->maxLength(50)
-                            ->helperText('Nomor terisi otomatis dan dapat disesuaikan bila diperlukan.'),
+                            ->helperText('Nomor dibuat otomatis berdasarkan peran dan tidak dapat diubah manual.'),
                         TextInput::make('full_name')->label('Nama lengkap')->required()->maxLength(150),
+                        TextInput::make('nik')->label('NIK')->maxLength(32)->nullable(),
+                        TextInput::make('ktp_number')->label('No. KTP')->maxLength(32)->nullable(),
+                        TextInput::make('kta_number')->label('No. KTA')->maxLength(32)->nullable(),
+                        TextInput::make('license_number')
+                            ->label('Lisensi Pelatih')
+                            ->maxLength(100)
+                            ->nullable()
+                            ->visible(fn (Get $get): bool => static::selectedRoleCode($get('role_id')) === 'pelatih'),
                         TextInput::make('phone')->label('Telepon')->maxLength(30),
                         DatePicker::make('birth_date')->label('Tanggal lahir')->nullable(),
                         DatePicker::make('join_date')->label('Tanggal bergabung')->nullable(),
@@ -268,20 +290,37 @@ class EmployeeResource extends TenantResource
             ->native(false)
             ->searchable()
             ->preload()
+            ->live()
             ->required()
+            ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $set('employee_number', static::nextEmployeeNumber($state)))
             ->validationMessages(['required' => 'Peran pegawai wajib dipilih.'])
             ->createOptionForm(static::roleCreateFormComponents())
             ->createOptionUsing(fn (array $data): string => static::createRoleOption($data))
             ->helperText('Gunakan role Pelatih untuk coach. Staff menggunakan role custom sesuai tugasnya; akses modul diatur kemudian di Peran & Izin.');
     }
 
-    public static function nextEmployeeNumber(): string
+    public static function nextEmployeeNumber(?string $roleId = null): string
     {
         $tenantId = auth()->user()?->tenant_id;
+        $roleCode = $roleId === null
+            ? 'employee'
+            : (string) Role::query()->where('tenant_id', $tenantId)->whereKey($roleId)->value('code');
 
         return $tenantId === null
-            ? 'EMP-001'
-            : app(EmployeeNumberService::class)->nextNumber((string) $tenantId);
+            ? 'EMPLOYEE-001'
+            : app(EmployeeNumberService::class)->nextNumber((string) $tenantId, $roleCode ?: 'employee');
+    }
+
+    private static function selectedRoleCode(?string $roleId): ?string
+    {
+        if ($roleId === null) {
+            return null;
+        }
+
+        return Role::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->whereKey($roleId)
+            ->value('code');
     }
 
     /** @return array<int, Component> */
@@ -301,7 +340,17 @@ class EmployeeResource extends TenantResource
                 ->readOnly()
                 ->required()
                 ->alphaDash()
-                ->maxLength(100),
+                ->maxLength(100)
+                ->rules([
+                    function (string $attribute, mixed $value, Closure $fail): void {
+                        if (Role::query()
+                            ->where('tenant_id', auth()->user()?->tenant_id)
+                            ->where('code', $value)
+                            ->exists()) {
+                            $fail('Role tersebut sudah tersedia. Gunakan nama role lain.');
+                        }
+                    },
+                ]),
         ];
     }
 
@@ -325,7 +374,7 @@ class EmployeeResource extends TenantResource
         }
 
         if (Role::query()->where('tenant_id', $user->tenant_id)->where('code', $code)->exists()) {
-            throw ValidationException::withMessages(['name' => 'Role dengan nama tersebut sudah tersedia.']);
+            throw ValidationException::withMessages(['name' => 'Role tersebut sudah ada. Silakan pilih role yang sudah tersedia.']);
         }
 
         return (string) Role::query()->create([

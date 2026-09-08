@@ -12,6 +12,7 @@ use App\Services\ScheduleTemplateService;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
@@ -195,7 +196,7 @@ class BulkSchedules extends Page
         }
 
         return [
-            ...$schedule->only(['day_of_week', 'start_time', 'end_time', 'location', 'training_focus']),
+            ...$schedule->only(['day_of_week', 'start_time', 'end_time', 'location', 'training_focus', 'training_focus_description']),
             'day_label' => $dayLabel,
         ];
     }
@@ -247,6 +248,10 @@ class BulkSchedules extends Page
                                 ->placeholder('Contoh: Teknik dasar dan permainan kecil')
                                 ->rows(3)
                                 ->maxLength(150),
+                            RichEditor::make('training_focus_description')
+                                ->label('Deskripsi materi')
+                                ->nullable()
+                                ->columnSpanFull(),
                         ]),
                 ])
                 ->action(function (array $data): void {

@@ -102,10 +102,33 @@ trait EmployeePwaEndpoints
     {
         [$user, $employee] = $this->employeeActor($request);
         $this->ensureWeekday($user);
+        $date = $this->localNow($user)->toDateString();
+        $entry = EmployeeAttendanceEntry::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('employee_id', $employee->id)
+            ->whereDate('attendance_date', $date)
+            ->first();
+
+        if ($entry?->check_in_at !== null) {
+            throw new ApiException('ALREADY_CHECKED_IN', 'Employee sudah check-in hari ini', 409);
+        }
+
         $data = $this->attendanceInput($request);
         $distance = $this->validateLocation($user, $data);
-        $date = $this->localNow($user)->toDateString();
-        $entry = EmployeeAttendanceEntry::query()->firstOrCreate(['tenant_id' => $user->tenant_id, 'employee_id' => $employee->id, 'attendance_date' => $date], ['status' => $this->attendanceStatus($user), 'check_in_at' => now(), 'check_in_latitude' => $data['latitude'], 'check_in_longitude' => $data['longitude'], 'check_in_distance_meters' => $distance, 'check_in_radius_snapshot' => $this->radius($user), 'check_in_selfie_path' => $this->selfiePath($request)]);
+        $entry ??= new EmployeeAttendanceEntry([
+            'tenant_id' => $user->tenant_id,
+            'employee_id' => $employee->id,
+            'attendance_date' => $date,
+        ]);
+        $entry->fill([
+            'status' => $this->attendanceStatus($user),
+            'check_in_at' => now(),
+            'check_in_latitude' => $data['latitude'],
+            'check_in_longitude' => $data['longitude'],
+            'check_in_distance_meters' => $distance,
+            'check_in_radius_snapshot' => $this->radius($user),
+            'check_in_selfie_path' => $this->selfiePath($request),
+        ])->save();
 
         return $this->success($entry->toArray());
     }
@@ -115,9 +138,12 @@ trait EmployeePwaEndpoints
         [$user, $employee] = $this->employeeActor($request);
         $this->ensureWeekday($user);
         $date = $this->localNow($user)->toDateString();
-        $entry = EmployeeAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id)->where('attendance_date', $date)->first();
+        $entry = EmployeeAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id)->whereDate('attendance_date', $date)->first();
         if ($entry === null) {
             throw new ApiException('ATTENDANCE_NOT_STARTED', 'Employee belum check-in', 422);
+        }
+        if ($entry->check_out_at !== null) {
+            throw new ApiException('ALREADY_CHECKED_OUT', 'Employee sudah check-out hari ini', 409);
         }
         $data = $this->attendanceInput($request);
         $distance = $this->validateLocation($user, $data);

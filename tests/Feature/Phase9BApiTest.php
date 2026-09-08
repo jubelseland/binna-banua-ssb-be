@@ -4,6 +4,8 @@ use App\Models\AttendanceSetting;
 use App\Models\CoachSquadAssignment;
 use App\Models\Role;
 use App\Models\Squad;
+use App\Models\Student;
+use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\TrainingSession;
 use App\Models\User;
@@ -53,15 +55,190 @@ test('coach opens a session qr and student scans it once', function (): void {
     $this->app['auth']->forgetGuards();
     $this->withToken($coachToken)->postJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/open')->assertOk();
     $this->app['auth']->forgetGuards();
-    $qr = $this->withToken($coachToken)->getJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/qr')->assertOk()->json('data.qr_token');
+    $qrResponse = $this->withToken($coachToken)->getJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/qr')->assertOk();
+    $qr = $qrResponse->json('data.qr_code');
+    expect($qr)->toMatch('/^\d{5}$/');
+    expect($qrResponse->json('data.qr_image'))->toStartWith('data:image/svg+xml;base64,');
     $this->app['auth']->forgetGuards();
-    $this->withToken($studentToken)->postJson('/api/v1/pwa/student/attendance/scan', ['qr_token' => $qr])->assertCreated();
+    $this->withToken($studentToken)->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])->assertCreated();
     $this->app['auth']->forgetGuards();
-    $this->withToken($studentToken)->postJson('/api/v1/pwa/student/attendance/scan', ['qr_token' => $qr])->assertStatus(409);
+    $this->withToken($studentToken)->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])->assertStatus(409);
     $this->app['auth']->forgetGuards();
-    $expiredQr = $this->withToken($coachToken)->getJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/qr')->assertOk()->json('data.qr_token');
-    Carbon::setTestNow(now()->addSeconds(61));
+    $secondQrResponse = $this->withToken($coachToken)->getJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/qr')->assertOk();
+    expect($secondQrResponse->json('data.qr_code'))->toBe($qr)
+        ->and($secondQrResponse->json('data.qr_image'))->toBe($qrResponse->json('data.qr_image'))
+        ->and($secondQrResponse->json('data'))->not->toHaveKey('expires_at');
+
+    Carbon::setTestNow(now()->addDay());
     $this->app['auth']->forgetGuards();
-    $this->withToken($studentToken)->postJson('/api/v1/pwa/student/attendance/scan', ['qr_token' => $expiredQr])->assertStatus(422)->assertJsonPath('error_code', 'QR_TOKEN_EXPIRED');
+    $anotherStudent = User::factory()->asStudent()->create(['tenant_id' => $tenant->id]);
+    $squad->memberships()->create([
+        'tenant_id' => $tenant->id,
+        'student_id' => $anotherStudent->student->id,
+        'starts_at' => now()->toDateString(),
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+    $this->withToken($anotherStudent->createToken('phase-9b')->plainTextToken)
+        ->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])
+        ->assertCreated();
     Carbon::setTestNow();
+});
+
+test('coach can update the training session content from pwa', function (): void {
+    $tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
+    $coach = User::factory()->asCoach()->create(['tenant_id' => $tenant->id]);
+    $squad = Squad::factory()->create(['tenant_id' => $tenant->id]);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $tenant->id,
+        'squad_id' => $squad->id,
+        'training_period_id' => null,
+        'coach_profile_id' => $coach->coachProfile->id,
+        'training_focus' => 'Materi lama',
+        'training_focus_description' => 'Deskripsi lama',
+        'notes' => 'Catatan lama',
+    ]);
+
+    $response = $this->withToken($coach->createToken('phase-9b-update')->plainTextToken)
+        ->patchJson('/api/v1/pwa/coach/sessions/' . $session->id, [
+            'training_focus' => 'Teknik passing',
+            'training_focus_description' => 'Latihan passing pendek dan kontrol bola.',
+            'notes' => 'Bawa bola latihan.',
+        ]);
+
+    $response
+        ->assertOk()
+        ->assertJsonPath('data.training_focus', 'Teknik passing')
+        ->assertJsonPath('data.training_focus_description', 'Latihan passing pendek dan kontrol bola.')
+        ->assertJsonPath('data.notes', 'Bawa bola latihan.');
+
+    expect($session->refresh())
+        ->training_focus->toBe('Teknik passing')
+        ->training_focus_description->toBe('Latihan passing pendek dan kontrol bola.')
+        ->notes->toBe('Bawa bola latihan.');
+});
+
+test('admin can list, view, and update training sessions from pwa', function (): void {
+    $tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $tenant->id)->where('code', 'admin')->value('id'));
+    $squad = Squad::factory()->create(['tenant_id' => $tenant->id]);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $tenant->id,
+        'squad_id' => $squad->id,
+        'training_period_id' => null,
+        'training_focus' => 'Materi lama',
+        'training_focus_description' => 'Deskripsi lama',
+        'notes' => 'Catatan lama',
+    ]);
+    $squad->ageClass()->update(['tenant_id' => $tenant->id]);
+    $squad->load('ageClass');
+    $token = $admin->createToken('phase-9b-admin-sessions')->plainTextToken;
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/admin/sessions')
+        ->assertOk()
+        ->assertJsonFragment(['id' => $session->id]);
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/admin/sessions/' . $session->id)
+        ->assertOk()
+        ->assertJsonPath('data.training_focus', 'Materi lama');
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/admin/sessions/filters?age_class_id=' . $squad->age_class_id)
+        ->assertOk()
+        ->assertJsonPath('data.age_classes.0.id', $squad->age_class_id)
+        ->assertJsonPath('data.squads.0.id', $squad->id);
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/admin/sessions?age_class_id=' . $squad->age_class_id . '&squad_id=' . $squad->id)
+        ->assertOk()
+        ->assertJsonFragment(['id' => $session->id]);
+
+    $this->withToken($token)
+        ->patchJson('/api/v1/pwa/admin/sessions/' . $session->id, [
+            'training_focus' => 'Teknik dribbling',
+            'training_focus_description' => 'Latihan dribbling melewati cone.',
+            'notes' => 'Gunakan cone latihan.',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.training_focus', 'Teknik dribbling')
+        ->assertJsonPath('data.training_focus_description', 'Latihan dribbling melewati cone.')
+        ->assertJsonPath('data.notes', 'Gunakan cone latihan.');
+});
+
+test('admin can manage session attendance from pwa', function (): void {
+    $tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $tenant->id)->where('code', 'admin')->value('id'));
+    $student = Student::factory()->active()->create(['tenant_id' => $tenant->id]);
+    $squad = Squad::factory()->create(['tenant_id' => $tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+    ]);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $tenant->id,
+        'squad_id' => $squad->id,
+        'training_period_id' => null,
+    ]);
+    $token = $admin->createToken('phase-9b-admin-attendance')->plainTextToken;
+
+    $this->withToken($token)
+        ->patchJson('/api/v1/pwa/admin/sessions/' . $session->id . '/reschedule', [
+            'session_date' => now()->addDay()->toDateString(),
+            'start_time' => '16:00',
+            'end_time' => '18:00',
+        ])
+        ->assertOk();
+
+    $this->withToken($token)
+        ->postJson('/api/v1/pwa/admin/sessions/' . $session->id . '/attendance/open')
+        ->assertOk()
+        ->assertJsonPath('data.attendance_opened_by', $admin->id);
+
+    $qrResponse = $this->withToken($token)
+        ->getJson('/api/v1/pwa/admin/sessions/' . $session->id . '/attendance/qr')
+        ->assertOk();
+    expect($qrResponse->json('data.qr_code'))->toMatch('/^\d{5}$/')
+        ->and($qrResponse->json('data.qr_image'))->toStartWith('data:image/svg+xml;base64,');
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/admin/sessions/' . $session->id . '/attendance')
+        ->assertOk()
+        ->assertJsonPath('data.0.student.id', $student->id);
+
+    $this->withToken($token)
+        ->patchJson('/api/v1/pwa/admin/sessions/' . $session->id . '/attendance/' . $student->id, [
+            'status' => 'hadir',
+            'notes' => 'Dicatat admin.',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'hadir');
+
+    $this->withToken($token)
+        ->postJson('/api/v1/pwa/admin/sessions/' . $session->id . '/attendance/close')
+        ->assertOk();
+
+    $this->withToken($token)
+        ->patchJson('/api/v1/pwa/admin/sessions/' . $session->id . '/attendance/' . $student->id, [
+            'status' => 'izin',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('error_code', 'ATTENDANCE_OVERRIDE_REASON_REQUIRED');
+
+    $this->withToken($token)
+        ->patchJson('/api/v1/pwa/admin/sessions/' . $session->id . '/attendance/' . $student->id, [
+            'status' => 'izin',
+            'notes' => 'Koreksi berdasarkan konfirmasi wali.',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'izin');
+
+    $this->withToken($token)
+        ->postJson('/api/v1/pwa/admin/sessions/' . $session->id . '/complete')
+        ->assertOk()
+        ->assertJsonPath('data.status', 'completed');
 });

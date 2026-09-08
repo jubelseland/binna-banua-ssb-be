@@ -13,8 +13,10 @@ use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceFavorite;
 use App\Models\MarketplaceOrder;
 use App\Models\MarketplaceProduct;
+use App\Models\MarketplaceQris;
 use App\Models\User;
 use App\Services\MarketplaceCartService;
+use App\Support\ImageStorage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +24,16 @@ use Illuminate\Http\Request;
 
 trait MarketplaceEndpoints
 {
+    public function marketplaceQris(Request $request): JsonResponse
+    {
+        $user = $this->buyer($request);
+        $qris = MarketplaceQris::query()->where('tenant_id', $user->tenant_id)->first();
+
+        return $this->success([
+            'photo_qris' => $qris === null ? null : ImageStorage::temporaryUrl($qris->photo_qris),
+        ], 'Foto QRIS berhasil diambil');
+    }
+
     public function marketplaceCategories(Request $request): JsonResponse
     {
         $user = $this->buyer($request);

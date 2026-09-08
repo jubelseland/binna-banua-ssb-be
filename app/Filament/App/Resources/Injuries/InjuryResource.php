@@ -5,13 +5,15 @@ namespace App\Filament\App\Resources\Injuries;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\Injury;
 use App\Models\Student;
-use App\Models\TrainingSession;
 use App\Models\User;
+use App\Services\InjuryService;
+use App\Support\StudentValueLabel;
 use BackedEnum;
-use Filament\Forms\Components\DateTimePicker;
+use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -54,14 +56,9 @@ class InjuryResource extends TenantResource
     {
         return [
             Select::make('student_id')->label('Siswa')->options(fn (): array => Student::query()->where('tenant_id', auth()->user()?->tenant_id)->orderBy('name')->pluck('name', 'id')->all())->searchable()->preload()->required(),
-            Select::make('training_session_id')->label('Training Session')->options(fn (): array => TrainingSession::query()->where('tenant_id', auth()->user()?->tenant_id)->orderByDesc('session_date')->get()->mapWithKeys(fn (TrainingSession $session): array => [$session->id => $session->session_date?->format('d/m/Y') . ' ' . $session->start_time])->all())->searchable()->preload()->nullable(),
-            DateTimePicker::make('occurred_at')->label('Waktu kejadian')->required(),
-            TextInput::make('location')->label('Lokasi')->maxLength(200),
-            TextInput::make('injury_type')->label('Jenis cedera')->required()->maxLength(100),
-            Select::make('severity')->label('Tingkat keparahan')->options(['minor' => 'Ringan', 'moderate' => 'Sedang', 'severe' => 'Berat'])->required(),
-            Textarea::make('initial_treatment')->label('Penanganan awal')->rows(3),
-            Select::make('status')->label('Status')->options(['reported' => 'Dilaporkan', 'monitoring' => 'Pemantauan', 'referred' => 'Dirujuk', 'recovered' => 'Pulih', 'closed' => 'Ditutup'])->default('reported')->required(),
-            Textarea::make('notes')->label('Catatan')->rows(3),
+            TextInput::make('category')->label('Kategori cedera')->required()->maxLength(100),
+            Textarea::make('detail')->label('Keterangan detail')->required()->rows(5),
+            Textarea::make('review_note')->label('Catatan keputusan')->disabled()->rows(3),
         ];
     }
 
@@ -70,16 +67,37 @@ class InjuryResource extends TenantResource
         return $table
             ->columns([
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
-                TextColumn::make('occurred_at')->label('Waktu')->dateTime()->sortable(),
-                TextColumn::make('injury_type')->label('Jenis cedera')->searchable(),
-                TextColumn::make('severity')->label('Keparahan')->badge(),
-                TextColumn::make('status')->label('Status')->badge(),
+                TextColumn::make('category')->label('Kategori cedera')->searchable(),
+                TextColumn::make('detail')->label('Keterangan')->limit(50),
+                TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
             ])
             ->filters([
-                SelectFilter::make('status')->options(['reported' => 'Dilaporkan', 'monitoring' => 'Pemantauan', 'referred' => 'Dirujuk', 'recovered' => 'Pulih', 'closed' => 'Ditutup']),
-                SelectFilter::make('severity')->options(['minor' => 'Ringan', 'moderate' => 'Sedang', 'severe' => 'Berat']),
+                SelectFilter::make('status')->options(['pending' => 'Menunggu persetujuan', 'approved' => 'Disetujui', 'rejected' => 'Ditolak']),
             ])
-            ->recordActions([]);
+            ->recordActions([
+                Action::make('approve')
+                    ->label('Setujui')
+                    ->color('success')
+                    ->schema([Textarea::make('note')->label('Catatan')->rows(3)])
+                    ->visible(fn (Injury $record): bool => $record->status === Injury::STATUS_PENDING && static::allowsPermission('injury.update'))
+                    ->action(function (Injury $record, array $data): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User, 403);
+                        app(InjuryService::class)->review($user, $record, Injury::STATUS_APPROVED, $data['note'] ?? null);
+                        Notification::make()->success()->title('Cedera disetujui')->send();
+                    }),
+                Action::make('reject')
+                    ->label('Tolak')
+                    ->color('danger')
+                    ->schema([Textarea::make('note')->label('Catatan penolakan')->required()->rows(3)])
+                    ->visible(fn (Injury $record): bool => $record->status === Injury::STATUS_PENDING && static::allowsPermission('injury.update'))
+                    ->action(function (Injury $record, array $data): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User, 403);
+                        app(InjuryService::class)->review($user, $record, Injury::STATUS_REJECTED, $data['note']);
+                        Notification::make()->success()->title('Cedera ditolak')->send();
+                    }),
+            ]);
     }
 
     protected static function allowsPermission(string $permission): bool
@@ -117,10 +135,5 @@ class InjuryResource extends TenantResource
         return [
             'index' => Pages\ManageInjuries::route('/'),
         ];
-    }
-
-    public static function getRelations(): array
-    {
-        return [RelationManagers\InjuryReferralsRelationManager::class];
     }
 }

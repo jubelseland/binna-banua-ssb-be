@@ -1,0 +1,25 @@
+meta {
+  name: Update Jadwal Training Admin
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/admin/sessions/{{sessionId}}
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "training_focus": "Teknik passing",
+    "training_focus_description": "Latihan passing pendek dan kontrol bola.",
+    "notes": "Bawa bola latihan dan rompi."
+  }
+}

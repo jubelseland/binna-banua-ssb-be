@@ -38,7 +38,7 @@ class PaymentAttemptsRelationManager extends RelationManager
         return $table
             ->columns([
                 TextColumn::make('external_reference')->label('Referensi'),
-                TextColumn::make('channel')->label('Channel')->badge(),
+                TextColumn::make('channel')->label('Kanal')->badge(),
                 TextColumn::make('amount')->label('Nominal')->numeric(),
                 TextColumn::make('status')->label('Status')->badge(),
                 TextColumn::make('expires_at')->label('Kadaluarsa')->dateTime(),

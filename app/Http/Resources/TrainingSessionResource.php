@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\TrainingSession;
+use App\Support\StudentValueLabel;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -27,7 +28,9 @@ class TrainingSessionResource extends JsonResource
             'end_time' => $this->formatTime($this->end_time),
             'location' => $this->location,
             'training_focus' => $this->training_focus,
-            'status' => $this->status,
+            'training_focus_description' => $this->training_focus_description,
+            'status' => StudentValueLabel::status($this->status),
+            'status_code' => $this->status,
             'notes' => $this->notes,
             'squad' => SquadResource::make($this->whenLoaded('squad')),
             'coach_profile' => CoachProfileResource::make($this->whenLoaded('coachProfile')),

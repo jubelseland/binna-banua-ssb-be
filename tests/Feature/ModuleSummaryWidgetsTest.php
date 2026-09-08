@@ -96,3 +96,9 @@ test('student summary includes inactive accepted students that need activation',
 
     expect($card['value'])->toBe('1');
 });
+
+test('student attendance page does not display manual record attendance action', function (): void {
+    $this->get('/app/student-attendances')
+        ->assertOk()
+        ->assertDontSee('Catat Absensi');
+});

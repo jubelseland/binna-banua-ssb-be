@@ -14,6 +14,7 @@ use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -92,6 +93,10 @@ class ScheduleResource extends TenantResource
             TimePicker::make('end_time')->label('Jam selesai')->seconds(false)->required(),
             TextInput::make('location')->label('Lokasi')->maxLength(150),
             Textarea::make('training_focus')->label('Materi')->rows(3),
+            RichEditor::make('training_focus_description')
+                ->label('Deskripsi materi')
+                ->nullable()
+                ->columnSpanFull(),
             Toggle::make('is_active')->label('Aktif')->default(true),
         ];
     }
@@ -106,6 +111,7 @@ class ScheduleResource extends TenantResource
                 TextColumn::make('start_time')->label('Mulai')->sortable(),
                 TextColumn::make('end_time')->label('Selesai')->sortable(),
                 TextColumn::make('location')->label('Lokasi')->searchable(),
+                TextColumn::make('training_focus_description')->label('Deskripsi materi')->limit(80)->html(),
                 TextColumn::make('is_active')
                     ->label('Status')
                     ->badge()
@@ -124,7 +130,7 @@ class ScheduleResource extends TenantResource
 
                         return [
                             ...$record->only([
-                                'training_period_id', 'squad_id', 'day_of_week', 'start_time', 'end_time', 'location', 'training_focus', 'is_active',
+                                'training_period_id', 'squad_id', 'day_of_week', 'start_time', 'end_time', 'location', 'training_focus', 'training_focus_description', 'is_active',
                             ]),
                             'active_period_label' => static::periodLabel($record->trainingPeriod),
                         ];
