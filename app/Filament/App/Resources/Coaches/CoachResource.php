@@ -7,8 +7,11 @@ use App\Models\CoachProfile;
 use App\Models\User;
 use App\Services\CoachProfileService;
 use App\Services\EmployeeService;
+use App\Support\CoachPhotoStorage;
+use App\Support\ImageStorage;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -21,6 +24,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
 class CoachResource extends TenantResource
@@ -74,7 +78,10 @@ class CoachResource extends TenantResource
                 Action::make('editCoach')
                     ->label('Edit')
                     ->schema(static::coachFormComponents())
-                    ->fillForm(fn (CoachProfile $record): array => $record->only(['employee_id', 'license_number', 'coaching_notes']))
+                    ->fillForm(fn (CoachProfile $record): array => [
+                        ...$record->only(['employee_id', 'license_number', 'coaching_notes']),
+                        'photo_path' => $record->getRawOriginal('photo_path'),
+                    ])
                     ->visible(fn (CoachProfile $record): bool => static::canEdit($record))
                     ->action(function (CoachProfile $record, array $data): void {
                         $user = auth()->user();
@@ -113,7 +120,7 @@ class CoachResource extends TenantResource
     {
         return [
             Select::make('employee_id')
-                ->label('Pegawai')
+                ->label('Official')
                 ->relationship(
                     'employee',
                     'full_name',
@@ -142,9 +149,19 @@ class CoachResource extends TenantResource
                 ->searchable()
                 ->preload()
                 ->required()
-                ->helperText('Hanya pegawai dengan role Pelatih yang dapat dibuatkan profil pelatih.'),
+                ->helperText('Hanya Official dengan role Pelatih yang dapat dibuatkan profil pelatih.'),
             TextInput::make('license_number')->label('Nomor lisensi')->maxLength(100),
             Textarea::make('coaching_notes')->label('Catatan coaching')->rows(3),
+            FileUpload::make('photo_path')
+                ->label('Foto pelatih')
+                ->image()
+                ->disk('s3')
+                ->visibility('private')
+                ->fetchFileInformation(false)
+                ->maxSize(ImageStorage::MAX_SIZE_KB)
+                ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => CoachPhotoStorage::store($file))
+                ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, 'coaches/photos')),
         ];
     }
 

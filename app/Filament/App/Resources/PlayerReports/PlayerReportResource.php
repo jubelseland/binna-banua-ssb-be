@@ -11,6 +11,7 @@ use App\Services\PlayerReportService;
 use App\Support\DocumentStorage;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
@@ -107,6 +108,12 @@ class PlayerReportResource extends TenantResource
                         app(PlayerReportService::class)->update($user, $record, $data);
                         Notification::make()->success()->title('Raport diperbarui')->send();
                     }),
+                DeleteAction::make()
+                    ->label('Hapus')
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip('Hapus raport')
+                    ->visible(fn (PlayerReport $record): bool => static::canDelete($record)),
             ]);
     }
 

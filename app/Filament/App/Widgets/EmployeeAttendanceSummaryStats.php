@@ -30,7 +30,7 @@ class EmployeeAttendanceSummaryStats extends ModuleSummaryStats
             + (clone $coachToday)->whereNotNull('check_in_at')->whereNull('check_out_at')->count();
 
         return [
-            $this->stat('Check-in hari ini', $this->countValue($total), 'Pegawai dan pelatih', Heroicon::OutlinedIdentification, 'primary'),
+            $this->stat('Check-in hari ini', $this->countValue($total), 'Official dan pelatih', Heroicon::OutlinedIdentification, 'primary'),
             $this->stat('Tepat waktu', $this->countValue($onTime), 'Status hadir', Heroicon::OutlinedCheckCircle, 'success'),
             $this->stat('Terlambat', $this->countValue($late), 'Perlu perhatian', Heroicon::OutlinedClock, $late > 0 ? 'warning' : 'success'),
             $this->stat('Belum check-out', $this->countValue($pendingCheckout), 'Masih aktif hari ini', Heroicon::OutlinedArrowPath, $pendingCheckout > 0 ? 'warning' : 'success'),

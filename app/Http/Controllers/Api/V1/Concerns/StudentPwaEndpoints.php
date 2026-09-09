@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Api\V1\Concerns;
 use App\Actions\Attendance\ScanStudentAttendanceQr;
 use App\Actions\Finance\CreateFinancePaymentAttempt;
 use App\Http\Resources\SquadResource;
-use App\Http\Resources\StudentResource;
+use App\Http\Resources\StudentTeamMemberResource;
 use App\Models\FinanceBill;
 use App\Models\Injury;
 use App\Models\PlayerAchievement;
@@ -71,7 +71,7 @@ trait StudentPwaEndpoints
 
         $students = Student::query()->where('tenant_id', $student->tenant_id)->whereHas('squadMemberships', fn (Builder $query): Builder => $query->where('squad_id', $membership->squad_id)->where('status', 'active'))->orderBy('name')->get();
 
-        return $this->success(StudentResource::collection($students)->resolve(), 'Daftar siswa dalam tim berhasil diambil');
+        return $this->success(StudentTeamMemberResource::collection($students)->resolve(), 'Daftar siswa dalam tim berhasil diambil');
     }
 
     public function studentSession(Request $request, string $session): JsonResponse

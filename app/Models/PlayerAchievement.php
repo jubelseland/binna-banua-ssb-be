@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\ImageStorage;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -19,6 +20,25 @@ class PlayerAchievement extends Model
     protected $fillable = ['tenant_id', 'type', 'student_id', 'squad_id', 'achievement_type_id', 'title', 'level', 'organizer', 'location', 'achievement_date', 'rank', 'certificate_path', 'notes'];
 
     protected $casts = ['achievement_date' => 'date'];
+
+    protected ?string $oldCertificatePathPendingDeletion = null;
+
+    protected static function booted(): void
+    {
+        static::updating(function (PlayerAchievement $achievement): void {
+            if ($achievement->isDirty('certificate_path')) {
+                $achievement->oldCertificatePathPendingDeletion = $achievement->getRawOriginal('certificate_path');
+            }
+        });
+
+        static::updated(function (PlayerAchievement $achievement): void {
+            ImageStorage::delete($achievement->oldCertificatePathPendingDeletion, 'students/certificates');
+        });
+
+        static::deleted(function (PlayerAchievement $achievement): void {
+            ImageStorage::delete($achievement->getRawOriginal('certificate_path'), 'students/certificates');
+        });
+    }
 
     public function tenant(): BelongsTo
     {

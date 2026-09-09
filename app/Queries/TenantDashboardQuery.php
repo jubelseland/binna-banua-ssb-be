@@ -124,7 +124,7 @@ final class TenantDashboardQuery
             'attention' => [
                 ['type' => 'registrations', 'label' => 'Pendaftaran siswa', 'count' => number_format($pendingRegistrationCount, 0, ',', '.'), 'description' => 'Menunggu review penerimaan', 'color' => $pendingRegistrationCount > 0 ? 'warning' : 'success'],
                 ['type' => 'student_leaves', 'label' => 'Izin siswa', 'count' => number_format($pendingStudentLeaveCount, 0, ',', '.'), 'description' => 'Menunggu persetujuan', 'color' => $pendingStudentLeaveCount > 0 ? 'warning' : 'success'],
-                ['type' => 'employee_leaves', 'label' => 'Izin pegawai/pelatih', 'count' => number_format($pendingEmployeeLeaveCount, 0, ',', '.'), 'description' => 'Menunggu review admin', 'color' => $pendingEmployeeLeaveCount > 0 ? 'warning' : 'success'],
+                ['type' => 'employee_leaves', 'label' => 'Izin Official/pelatih', 'count' => number_format($pendingEmployeeLeaveCount, 0, ',', '.'), 'description' => 'Menunggu review admin', 'color' => $pendingEmployeeLeaveCount > 0 ? 'warning' : 'success'],
                 ['type' => 'attendance', 'label' => 'Absensi sesi tertunda', 'count' => number_format($pendingAttendanceCount, 0, ',', '.'), 'description' => 'Sesi selesai tanpa catatan absensi siswa', 'color' => $pendingAttendanceCount > 0 ? 'warning' : 'success'],
                 ['type' => 'bills', 'label' => 'Tagihan melewati jatuh tempo', 'count' => number_format($overdueCount, 0, ',', '.'), 'description' => 'Perlu ditindaklanjuti oleh keuangan', 'color' => $overdueCount > 0 ? 'danger' : 'success'],
             ],

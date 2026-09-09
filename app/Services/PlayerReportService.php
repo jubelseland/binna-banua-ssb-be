@@ -44,15 +44,10 @@ final class PlayerReportService
         }
 
         $file = $data['file'] ?? $data['file_path'] ?? null;
-        $previousPath = $report->file_path;
         if ($file instanceof UploadedFile || is_string($file)) {
             $report->fill($this->fileAttributes($file, $data));
         }
         $report->save();
-
-        if ($report->file_path !== $previousPath) {
-            DocumentStorage::delete($previousPath);
-        }
 
         return $report->refresh();
     }

@@ -9,6 +9,7 @@ use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\MarketplaceProductService;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function (): void {
     $this->seed();
@@ -106,4 +107,49 @@ test('edit form fills translated product fields and existing image path', functi
         'description_id' => 'Deskripsi produk',
         'image_path' => 'marketplace-products/existing.webp',
     ]);
+});
+
+test('replacing product and variant images deletes the old s3 files', function (): void {
+    Storage::fake('s3');
+    $oldProductPath = 'marketplace-products/old-product.webp';
+    $oldVariantPath = 'marketplace-product-variants/old-variant.webp';
+    Storage::disk('s3')->put($oldProductPath, 'old product');
+    Storage::disk('s3')->put($oldVariantPath, 'old variant');
+    $product = MarketplaceProduct::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'image_path' => $oldProductPath,
+    ]);
+    $variant = MarketplaceProductVariant::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_product_id' => $product->id,
+        'image_path' => $oldVariantPath,
+    ]);
+
+    $product->update(['image_path' => 'marketplace-products/new-product.webp']);
+    $variant->update(['image_path' => 'marketplace-product-variants/new-variant.webp']);
+
+    Storage::disk('s3')->assertMissing($oldProductPath);
+    Storage::disk('s3')->assertMissing($oldVariantPath);
+});
+
+test('deleting a product deletes its product and variant images from s3', function (): void {
+    Storage::fake('s3');
+    $productPath = 'marketplace-products/product.webp';
+    $variantPath = 'marketplace-product-variants/variant.webp';
+    Storage::disk('s3')->put($productPath, 'product');
+    Storage::disk('s3')->put($variantPath, 'variant');
+    $product = MarketplaceProduct::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'image_path' => $productPath,
+    ]);
+    MarketplaceProductVariant::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_product_id' => $product->id,
+        'image_path' => $variantPath,
+    ]);
+
+    $product->delete();
+
+    Storage::disk('s3')->assertMissing($productPath);
+    Storage::disk('s3')->assertMissing($variantPath);
 });

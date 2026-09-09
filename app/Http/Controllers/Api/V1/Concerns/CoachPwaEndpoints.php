@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Concerns;
 
 use App\Actions\Leave\ReviewStudentLeaveByCoach;
 use App\Exceptions\ApiException;
+use App\Http\Resources\StudentTeamMemberResource;
 use App\Jobs\AutoApproveStudentLeave;
 use App\Models\CoachAttendanceEntry;
 use App\Models\Injury;
@@ -284,8 +285,15 @@ trait CoachPwaEndpoints
     public function coachSquadStudents(Request $request, string $squad): JsonResponse
     {
         $record = $this->coachSquadRecord($request, $squad);
+        $students = $record->memberships()
+            ->where('status', 'active')
+            ->with('student')
+            ->get()
+            ->pluck('student')
+            ->filter()
+            ->values();
 
-        return $this->success($record->memberships()->where('status', 'active')->with('student')->get()->pluck('student')->filter()->values()->toArray());
+        return $this->success(StudentTeamMemberResource::collection($students)->resolve());
     }
 
     public function coachStudentLeaves(Request $request): JsonResponse

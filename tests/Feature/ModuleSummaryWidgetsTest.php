@@ -30,20 +30,20 @@ test('module list pages display their relevant summary cards', function (): void
         '/app/employees' => [
             'insight' => 'Total personel',
             'removed' => 'Ringkasan personel lama.',
-            'breadcrumb' => 'Data Pegawai & Pelatih',
-            'title' => 'Daftar Pegawai & Pelatih',
+            'breadcrumb' => 'Data Official & Pelatih',
+            'title' => 'Daftar Official & Pelatih',
         ],
         '/app/employee-attendances' => [
             'insight' => 'Check-in hari ini',
             'removed' => 'Pantau kehadiran personel pada hari ini.',
-            'breadcrumb' => 'Data Absensi Pegawai dan Pelatih',
-            'title' => 'Daftar Absensi Pegawai dan Pelatih',
+            'breadcrumb' => 'Data Absensi Official & Pelatih',
+            'title' => 'Daftar Absensi Official & Pelatih',
         ],
         '/app/employee-leaves' => [
             'insight' => 'Total pengajuan',
             'removed' => 'Status pengajuan izin personel dalam data SSB.',
-            'breadcrumb' => 'Data Izin Pegawai dan Pelatih',
-            'title' => 'Daftar Izin Pegawai dan Pelatih',
+            'breadcrumb' => 'Data Izin Official & Pelatih',
+            'title' => 'Daftar Izin Official & Pelatih',
         ],
         '/app/list-teams' => [
             'insight' => 'Tim aktif',

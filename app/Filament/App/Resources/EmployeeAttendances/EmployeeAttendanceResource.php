@@ -29,11 +29,11 @@ class EmployeeAttendanceResource extends TenantResource
 
     protected static ?int $navigationSort = 2;
 
-    protected static ?string $navigationLabel = 'Absensi Pegawai & Pelatih';
+    protected static ?string $navigationLabel = 'Absensi Official & Pelatih';
 
-    protected static ?string $modelLabel = 'Absensi Pegawai & Pelatih';
+    protected static ?string $modelLabel = 'Absensi Official & Pelatih';
 
-    protected static ?string $pluralModelLabel = 'Absensi Pegawai & Pelatih';
+    protected static ?string $pluralModelLabel = 'Absensi Official & Pelatih';
 
     protected static string $viewPermission = 'employee_attendance.view';
 
@@ -50,7 +50,7 @@ class EmployeeAttendanceResource extends TenantResource
     {
         return $table
             ->columns([
-                TextColumn::make('employee.full_name')->label('Pegawai')->searchable()->sortable(),
+                TextColumn::make('employee.full_name')->label('Official')->searchable()->sortable(),
                 TextColumn::make('attendance_date')->label('Tanggal')->date()->sortable(),
                 TextColumn::make('status')->label('Status')->badge(),
                 TextColumn::make('check_in_at')->label('Check-in')->dateTime(),
@@ -77,7 +77,7 @@ class EmployeeAttendanceResource extends TenantResource
                         abort_unless(static::canEdit($record), 403);
 
                         $record->update($data);
-                        Notification::make()->success()->title('Absensi pegawai dikoreksi')->send();
+                        Notification::make()->success()->title('Absensi Official dikoreksi')->send();
                     }),
             ]);
     }

@@ -6,8 +6,6 @@ use App\Support\ImageStorage;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
 class MarketplaceQris extends Model
 {
@@ -37,11 +35,6 @@ class MarketplaceQris extends Model
 
     private static function deletePhoto(?string $path): void
     {
-        if (blank($path) || Str::startsWith($path, ['http://', 'https://', 'data:'])) {
-            return;
-        }
-
-        ImageStorage::assertManagedPath($path, 'marketplace/qris');
-        Storage::disk('s3')->delete($path);
+        ImageStorage::delete($path, 'marketplace/qris');
     }
 }

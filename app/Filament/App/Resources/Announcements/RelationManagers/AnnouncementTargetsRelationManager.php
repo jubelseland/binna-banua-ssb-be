@@ -83,7 +83,7 @@ class AnnouncementTargetsRelationManager extends RelationManager
                 'age_class' => 'Age Class',
                 'squad' => 'Tim',
                 'student' => 'Student',
-                'employee' => 'Pegawai',
+                'employee' => 'Official',
             ])->required()->live(),
             Select::make('target_id')->label('Pilih Target')
                 ->nullable()

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\StudentPhotoStorage;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -16,6 +17,25 @@ class Student extends Model
     protected $fillable = ['tenant_id', 'user_id', 'nik', 'nisn', 'name', 'birth_date', 'birth_place', 'religion', 'gender', 'address', 'phone', 'photo_path', 'join_date', 'registration_status', 'registration_submitted_at', 'registration_reviewed_at', 'registration_reviewed_by', 'registration_notes', 'player_status'];
 
     protected $casts = ['birth_date' => 'date', 'join_date' => 'date', 'registration_submitted_at' => 'datetime', 'registration_reviewed_at' => 'datetime'];
+
+    protected ?string $oldPhotoPathPendingDeletion = null;
+
+    protected static function booted(): void
+    {
+        static::updating(function (Student $student): void {
+            if ($student->isDirty('photo_path')) {
+                $student->oldPhotoPathPendingDeletion = $student->getRawOriginal('photo_path');
+            }
+        });
+
+        static::updated(function (Student $student): void {
+            StudentPhotoStorage::delete($student->oldPhotoPathPendingDeletion);
+        });
+
+        static::deleted(function (Student $student): void {
+            StudentPhotoStorage::delete($student->getRawOriginal('photo_path'));
+        });
+    }
 
     public function tenant(): BelongsTo
     {

@@ -29,7 +29,7 @@ class EmployeeSummaryStats extends ModuleSummaryStats
         $withoutAccount = (clone $query)->whereNull('user_id')->count();
 
         return [
-            $this->stat('Total personel', $this->countValue($total), 'Pegawai dan pelatih', Heroicon::OutlinedUsers, 'primary'),
+            $this->stat('Total personel', $this->countValue($total), 'Official dan pelatih', Heroicon::OutlinedUsers, 'primary'),
             $this->stat('Personel aktif', $this->countValue($active), 'Sedang bertugas', Heroicon::OutlinedCheckCircle, 'success'),
             $this->stat('Pelatih', $this->countValue($coaches), 'Memiliki peran pelatih', Heroicon::OutlinedAcademicCap, 'info'),
             $this->stat('Belum terhubung akun', $this->countValue($withoutAccount), 'Perlu dilengkapi', Heroicon::OutlinedExclamationTriangle, $withoutAccount > 0 ? 'warning' : 'success'),
