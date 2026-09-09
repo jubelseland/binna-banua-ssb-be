@@ -37,7 +37,12 @@ trait MarketplaceEndpoints
     public function marketplaceCategories(Request $request): JsonResponse
     {
         $user = $this->buyer($request);
-        $query = MarketplaceCategory::query()->where('tenant_id', $user->tenant_id)->where('is_active', true)->orderBy('sort_order');
+        $query = MarketplaceCategory::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('created_at')
+            ->orderBy('id');
 
         return $this->success($this->paginateOrGet($query, $request));
     }
@@ -196,7 +201,7 @@ trait MarketplaceEndpoints
         $user = $this->buyer($request);
         $query = MarketplaceOrder::query()->where('tenant_id', $user->tenant_id)->where('buyer_user_id', $user->id)->with(['orderItems.product', 'orderItems.variant', 'orderItems.variantSize']);
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success($this->marketplaceOrderUrls($this->paginateOrGet($query, $request)));
     }
 
     public function marketplaceOrder(Request $request, string $order): JsonResponse
@@ -208,7 +213,7 @@ trait MarketplaceEndpoints
             throw $this->notFound('Pesanan tidak ditemukan');
         }
 
-        return $this->success($record->toArray());
+        return $this->success($this->marketplaceOrderPayload($record->toArray()));
     }
 
     public function storeMarketplaceOrder(StoreMarketplaceOrderRequest $request): JsonResponse
@@ -281,13 +286,66 @@ trait MarketplaceEndpoints
 
         if (is_array($product['variants'] ?? null)) {
             $product['variants'] = array_map(function (array $variant): array {
-                $variant['image_path'] = ImageStorage::publicUrl($variant['image_path'] ?? null);
-
-                return $variant;
+                return $this->marketplaceProductVariantPayload($variant);
             }, $product['variants']);
         }
 
         return $product;
+    }
+
+    private function marketplaceOrderUrls(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        if (array_key_exists('data', $payload) && is_array($payload['data'])) {
+            $payload['data'] = array_map(
+                fn (array $order): array => $this->marketplaceOrderPayload($order),
+                $payload['data'],
+            );
+
+            return $payload;
+        }
+
+        if (array_is_list($payload)) {
+            return array_map(
+                fn (array $order): array => $this->marketplaceOrderPayload($order),
+                $payload,
+            );
+        }
+
+        return $this->marketplaceOrderPayload($payload);
+    }
+
+    /** @param array<string, mixed> $order */
+    private function marketplaceOrderPayload(array $order): array
+    {
+        if (! is_array($order['order_items'] ?? null)) {
+            return $order;
+        }
+
+        $order['order_items'] = array_map(function (array $item): array {
+            if (is_array($item['product'] ?? null)) {
+                $item['product'] = $this->marketplaceProductPayload($item['product']);
+            }
+
+            if (is_array($item['variant'] ?? null)) {
+                $item['variant'] = $this->marketplaceProductVariantPayload($item['variant']);
+            }
+
+            return $item;
+        }, $order['order_items']);
+
+        return $order;
+    }
+
+    /** @param array<string, mixed> $variant */
+    private function marketplaceProductVariantPayload(array $variant): array
+    {
+        $variant['image_path'] = ImageStorage::publicUrl($variant['image_path'] ?? null);
+
+        return $variant;
     }
 
     private function orderByMarketplacePrice(Builder $query, string $direction): void

@@ -57,6 +57,7 @@ final class EmployeeLeaveService
         ]);
     }
 
+    /** @return Builder<EmployeeLeaveRequest> */
     public function queryForWeb(User $user): Builder
     {
         if ($user->tenant_id === null) {

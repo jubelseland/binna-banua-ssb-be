@@ -260,7 +260,7 @@ trait StudentPwaEndpoints
         $record = PlayerReport::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->whereKey($report)->first();
 
         if ($record === null) {
-            throw $this->notFound('Raport tidak ditemukan');
+            throw $this->notFound('Rapor tidak ditemukan');
         }
 
         return $this->success(StudentValueLabel::payload($record->toArray()));
@@ -272,7 +272,7 @@ trait StudentPwaEndpoints
         $record = PlayerReport::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->whereKey($report)->first();
 
         if ($record === null || ! DocumentStorage::exists($record->file_path)) {
-            throw $this->notFound('File raport tidak ditemukan');
+            throw $this->notFound('File rapor tidak ditemukan');
         }
 
         return DocumentStorage::download($record->file_path, $record->original_name, $record->mime_type);

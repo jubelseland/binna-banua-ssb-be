@@ -59,6 +59,37 @@ test('marketplace products support search category price stock filters and favor
         ->assertJsonPath('data.is_favorite', false);
 });
 
+test('marketplace categories expose catalog metadata in creation order', function (): void {
+    $firstCategory = MarketplaceCategory::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Jersey',
+    ]);
+    $secondCategory = MarketplaceCategory::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Kaos & T-shirt',
+    ]);
+
+    expect($firstCategory->code)
+        ->toBe('jersey')
+        ->and($firstCategory->icon)
+        ->toBe('fa-solid fa-shirt')
+        ->and($firstCategory->name_id)
+        ->toBe('Jersey')
+        ->and($firstCategory->sort_order)
+        ->toBe(1)
+        ->and($secondCategory->code)
+        ->toBe('kaos')
+        ->and($secondCategory->sort_order)
+        ->toBe(2);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/marketplace/categories')
+        ->assertOk()
+        ->assertJsonPath('data.0.code', 'jersey')
+        ->assertJsonPath('data.0.icon', 'fa-solid fa-shirt')
+        ->assertJsonPath('data.1.code', 'kaos');
+});
+
 test('marketplace qris endpoint returns the tenant qris image', function (): void {
     MarketplaceQris::query()->create([
         'tenant_id' => $this->tenant->id,
@@ -120,6 +151,8 @@ test('marketplace product API uses active variant price and returns variant phot
         ->assertOk();
 
     expect((float) $response->json('data.price'))->toBe(300000.0)
+        ->and($response->json('data.category.code'))->toBe('jersey')
+        ->and($response->json('data.category.icon'))->toBe('fa-solid fa-shirt')
         ->and($response->json('data.variants.0.id'))->toBe($variant->id)
         ->and($response->json('data.variants.0.name'))->toBe('Home Jersey')
         ->and(collect($response->json('data.variants.0.sizes'))->firstWhere('id', $size->id)['id'])->toBe($size->id)
@@ -214,4 +247,52 @@ test('variant checkout snapshots variant data clears matching cart item and prot
         ->getJson('/api/v1/pwa/marketplace/cart')
         ->assertOk()
         ->assertJsonCount(0, 'data.items');
+});
+
+test('marketplace order list and detail return product image URLs', function (): void {
+    Storage::fake('s3');
+    $category = MarketplaceCategory::factory()->create(['tenant_id' => $this->tenant->id]);
+    $product = MarketplaceProduct::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_category_id' => $category->id,
+        'stock_quantity' => 5,
+        'image_path' => 'marketplace-products/order-product.webp',
+    ]);
+    $variant = MarketplaceProductVariant::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_product_id' => $product->id,
+        'image_path' => 'marketplace-product-variants/order-variant.webp',
+    ]);
+    $variantSize = MarketplaceProductVariantSize::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_product_variant_id' => $variant->id,
+        'stock_quantity' => 2,
+    ]);
+
+    $order = $this->withToken($this->token)
+        ->postJson('/api/v1/pwa/marketplace/orders', [
+            'items' => [[
+                'product_id' => $product->id,
+                'variant_id' => $variant->id,
+                'variant_size_id' => $variantSize->id,
+                'quantity' => 1,
+            ]],
+        ])
+        ->assertCreated()
+        ->json('data');
+
+    $productUrl = Storage::disk('s3')->url($product->image_path);
+    $variantUrl = Storage::disk('s3')->url($variant->image_path);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/marketplace/orders')
+        ->assertOk()
+        ->assertJsonPath('data.0.order_items.0.product.image_path', $productUrl)
+        ->assertJsonPath('data.0.order_items.0.variant.image_path', $variantUrl);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/marketplace/orders/' . $order['id'])
+        ->assertOk()
+        ->assertJsonPath('data.order_items.0.product.image_path', $productUrl)
+        ->assertJsonPath('data.order_items.0.variant.image_path', $variantUrl);
 });

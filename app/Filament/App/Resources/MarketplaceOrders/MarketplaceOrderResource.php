@@ -9,11 +9,16 @@ use App\Models\User;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\FiltersLayout;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -78,12 +83,27 @@ class MarketplaceOrderResource extends TenantResource
                     ->label('Metode pembayaran')
                     ->formatStateUsing(fn (?string $state): string => static::paymentMethodLabels()[$state] ?? '-')
                     ->badge(),
+                TextColumn::make('created_at')
+                    ->label('Tanggal pesanan')
+                    ->dateTime('d M Y, H:i')
+                    ->sortable(),
                 TextColumn::make('completed_at')
                     ->label('Tanggal selesai')
                     ->dateTime('d M Y, H:i')
                     ->placeholder('-')
                     ->sortable(),
             ])
+            ->filters([
+                SelectFilter::make('status')
+                    ->label('Status')
+                    ->options(static::$filters['status']),
+                SelectFilter::make('payment_method')
+                    ->label('Metode pembayaran')
+                    ->options(static::$filters['payment_method']),
+                static::dateRangeFilter(),
+            ], FiltersLayout::BeforeContentCollapsible)
+            ->filtersFormColumns(1)
+            ->filtersFormWidth(Width::Medium)
             ->recordActions([
                 ViewAction::make()
                     ->icon(Heroicon::OutlinedEye)
@@ -92,6 +112,9 @@ class MarketplaceOrderResource extends TenantResource
                 Action::make('complete')
                     ->label('Selesaikan')
                     ->color('success')
+                    ->icon(Heroicon::OutlinedCheckCircle)
+                    ->iconButton()
+                    ->tooltip('Tandai pesanan selesai')
                     ->requiresConfirmation()
                     ->schema([
                         Select::make('payment_method')
@@ -113,7 +136,8 @@ class MarketplaceOrderResource extends TenantResource
 
                         app(CompleteMarketplaceOrder::class)($user, $record->getKey(), $data);
                     }),
-            ]);
+            ])
+            ->poll('10s');
     }
 
     /** @return array<string, string> */
@@ -134,6 +158,56 @@ class MarketplaceOrderResource extends TenantResource
             'transfer' => 'Transfer',
             'qris' => 'QRIS',
         ];
+    }
+
+    public static function dateRangeFilter(): Filter
+    {
+        return Filter::make('date_range')
+            ->label('Range tanggal')
+            ->schema([
+                DatePicker::make('date_from')->label('Dari tanggal')->native(false),
+                DatePicker::make('date_until')->label('Sampai tanggal')->native(false)->afterOrEqual('date_from'),
+            ])
+            ->columns(2)
+            ->query(fn (Builder $query, array $data): Builder => static::applyDateRangeFilter($query, $data))
+            ->indicateUsing(fn (array $data): array => static::dateRangeIndicators($data));
+    }
+
+    /** @param array<string, mixed>|string|null $dateFrom */
+    public static function applyDateRangeFilter(Builder $query, array | string | null $dateFrom, ?string $dateUntil = null): Builder
+    {
+        if (is_array($dateFrom)) {
+            $data = $dateFrom;
+            $dateFrom = $data['date_from'] ?? $data['from'] ?? null;
+            $dateUntil = $data['date_until'] ?? $data['until'] ?? null;
+        }
+
+        return $query
+            ->when(filled($dateFrom), fn (Builder $orderQuery): Builder => $orderQuery->whereDate('marketplace_orders.created_at', '>=', $dateFrom))
+            ->when(filled($dateUntil), fn (Builder $orderQuery): Builder => $orderQuery->whereDate('marketplace_orders.created_at', '<=', $dateUntil));
+    }
+
+    public static function applyStatusFilter(Builder $query, ?string $status): Builder
+    {
+        return $query->when(filled($status), fn (Builder $orderQuery): Builder => $orderQuery->where('marketplace_orders.status', $status));
+    }
+
+    public static function applyPaymentMethodFilter(Builder $query, ?string $paymentMethod): Builder
+    {
+        return $query->when(filled($paymentMethod), fn (Builder $orderQuery): Builder => $orderQuery->where('marketplace_orders.payment_method', $paymentMethod));
+    }
+
+    /** @return array<int, string> */
+    private static function dateRangeIndicators(array $data): array
+    {
+        $from = $data['date_from'] ?? null;
+        $until = $data['date_until'] ?? null;
+
+        if (blank($from) && blank($until)) {
+            return [];
+        }
+
+        return ['Tanggal: ' . ($from ?: 'awal') . ' s/d ' . ($until ?: 'akhir')];
     }
 
     public static function getPages(): array

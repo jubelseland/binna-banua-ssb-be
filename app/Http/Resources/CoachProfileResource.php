@@ -25,7 +25,6 @@ class CoachProfileResource extends JsonResource
             'tenant_id' => (string) $this->tenant_id,
             'employee_id' => (string) $this->employee_id,
             'license_number' => $this->license_number,
-            'coaching_notes' => $this->coaching_notes,
             'photo_path' => CoachPhotoStorage::url($this->photo_path),
             'teams' => $this->squads->map(fn (Squad $squad): array => [
                 'id' => (string) $squad->id,

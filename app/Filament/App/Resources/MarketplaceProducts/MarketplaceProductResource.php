@@ -21,6 +21,8 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
@@ -72,69 +74,110 @@ class MarketplaceProductResource extends TenantResource
     public static function formComponents(): array
     {
         return [
-            Select::make('marketplace_category_id')
-                ->label('Kategori')
-                ->options(function (): array {
-                    $user = auth()->user();
-                    $tenantId = $user instanceof User ? $user->getAttribute('tenant_id') : null;
+            Section::make('Informasi produk')
+                ->description('Lengkapi identitas dan kategori produk yang akan ditampilkan di toko.')
+                ->schema([
+                    Grid::make(['default' => 1, 'md' => 2])
+                        ->schema([
+                            Select::make('marketplace_category_id')
+                                ->label('Kategori')
+                                ->options(fn (): array => self::categoryOptions())
+                                ->searchable()
+                                ->preload()
+                                ->required()
+                                ->columnSpan(1),
+                            TextInput::make('name_id')
+                                ->label('Nama produk')
+                                ->placeholder('Contoh: Jersey Latihan SSB')
+                                ->required()
+                                ->maxLength(200)
+                                ->columnSpan(1),
+                            Textarea::make('description_id')
+                                ->label('Deskripsi produk')
+                                ->placeholder('Tuliskan informasi singkat produk.')
+                                ->rows(4)
+                                ->columnSpanFull(),
+                        ])
+                        ->columnSpanFull(),
+                ])
+                ->columnSpanFull(),
+            Section::make('Media produk')
+                ->description('Gunakan gambar produk yang jelas. Kosongkan saat edit jika tidak ingin mengganti gambar lama.')
+                ->schema([
+                    static::makeFormComponent('image_path', [
+                        'type' => 'image',
+                        'label' => 'Gambar produk',
+                        'directory' => 'marketplace-products',
+                        'helperText' => 'Format JPG, PNG, GIF, atau WebP. Maksimal 5 MB dan otomatis dikonversi ke WebP.',
+                        'previewable' => false,
+                    ])
+                        ->columnSpanFull(),
+                ])
+                ->columnSpanFull(),
+            Section::make('Harga dan stok')
+                ->description('Atur harga dasar dan stok produk jika produk tidak menggunakan ukuran varian.')
+                ->schema([
+                    Grid::make(['default' => 1, 'md' => 3])
+                        ->schema([
+                            self::moneyInput('price', 'Harga dasar')
+                                ->required()
+                                ->helperText('Dipakai jika harga ukuran tidak diisi.')
+                                ->columnSpan(1),
+                            TextInput::make('stock_quantity')
+                                ->label('Stok produk tanpa varian')
+                                ->numeric()
+                                ->integer()
+                                ->minValue(0)
+                                ->default(0)
+                                ->columnSpan(1),
+                            Toggle::make('is_active')
+                                ->label('Status aktif')
+                                ->default(true)
+                                ->columnSpan(1),
+                        ])
+                        ->columnSpanFull(),
+                ])
+                ->columnSpanFull(),
+            Section::make('Varian produk')
+                ->description('Tambahkan varian, SKU, gambar, ukuran, harga, dan stok. Semua bagian varian dapat dibuka atau ditutup.')
+                ->schema([
+                    Repeater::make('variants')
+                        ->relationship()
+                        ->schema(fn (Get $get): array => self::variantFormComponents($get->string('../name_id', true)))
+                        ->mutateRelationshipDataBeforeCreateUsing(function (array $data): array {
+                            $user = auth()->user();
+                            $tenantId = $user instanceof User ? $user->getAttribute('tenant_id') : null;
 
-                    return MarketplaceCategory::query()
-                        ->where('tenant_id', $tenantId)
-                        ->where('is_active', true)
-                        ->orderBy('sort_order')
-                        ->orderBy('id')
-                        ->get()
-                        ->mapWithKeys(fn (MarketplaceCategory $category): array => [$category->getKey() => $category->name_id])
-                        ->all();
-                })
-                ->searchable()
-                ->preload()
-                ->required(),
-            TextInput::make('name_id')
-                ->label('Nama produk')
-                ->placeholder('Contoh: Jersey Latihan SSB')
-                ->required()
-                ->maxLength(200),
-            Textarea::make('description_id')
-                ->label('Deskripsi produk')
-                ->placeholder('Tuliskan informasi singkat produk.')
-                ->rows(4),
-            static::makeFormComponent('image_path', [
-                'type' => 'image',
-                'label' => 'Gambar produk',
-                'directory' => 'marketplace-products',
-            ]),
-            self::moneyInput('price', 'Harga dasar')
-                ->required()
-                ->helperText('Dipakai jika harga ukuran tidak diisi.'),
-            TextInput::make('stock_quantity')
-                ->label('Stok produk tanpa varian')
-                ->numeric()
-                ->integer()
-                ->minValue(0)
-                ->default(0),
-            Toggle::make('is_active')
-                ->label('Status aktif')
-                ->default(true),
-            Repeater::make('variants')
-                ->label('Varian produk')
-                ->relationship()
-                ->schema(fn (Get $get): array => self::variantFormComponents($get->string('../name_id', true)))
-                ->mutateRelationshipDataBeforeCreateUsing(function (array $data): array {
-                    $user = auth()->user();
-                    $tenantId = $user instanceof User ? $user->getAttribute('tenant_id') : null;
+                            abort_unless(is_string($tenantId) && $tenantId !== '', 403);
 
-                    abort_unless(is_string($tenantId) && $tenantId !== '', 403);
-
-                    return [...$data, 'tenant_id' => $tenantId];
-                })
-                ->columns(2)
-                ->columnSpanFull()
-                ->collapsible()
-                ->itemLabel(fn (array $state): string => self::variantItemLabel($state))
-                ->addActionLabel('Tambah varian')
-                ->visible(fn (string $operation): bool => $operation !== 'view'),
+                            return [...$data, 'tenant_id' => $tenantId];
+                        })
+                        ->columns(2)
+                        ->columnSpanFull()
+                        ->collapsible()
+                        ->itemLabel(fn (array $state): string => self::variantItemLabel($state))
+                        ->addActionLabel('Tambah varian')
+                        ->visible(fn (string $operation): bool => $operation !== 'view'),
+                ])
+                ->columnSpanFull(),
         ];
+    }
+
+    /** @return array<string, string> */
+    private static function categoryOptions(): array
+    {
+        $user = auth()->user();
+        $tenantId = $user instanceof User ? $user->getAttribute('tenant_id') : null;
+
+        return MarketplaceCategory::query()
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get()
+            ->mapWithKeys(fn (MarketplaceCategory $category): array => [$category->getKey() => $category->name_id])
+            ->all();
     }
 
     public static function table(Table $table): Table
@@ -155,7 +198,11 @@ class MarketplaceProductResource extends TenantResource
                     ->state(fn (MarketplaceProduct $record): ?string => $record->category instanceof MarketplaceCategory ? $record->category->name_id : null),
                 TextColumn::make('variant_skus')
                     ->label('SKU')
-                    ->state(fn (MarketplaceProduct $record): string => $record->variants->pluck('sku')->filter()->implode(', ') ?: '-'),
+                    ->state(fn (MarketplaceProduct $record): string => $record->variants
+                        ->pluck('sku')
+                        ->filter()
+                        ->map(static fn (string $sku): string => self::formatSkuForTable($sku))
+                        ->implode(', ') ?: '-'),
                 TextColumn::make('stock_quantity')
                     ->label('Stok tanpa varian')
                     ->numeric()
@@ -256,7 +303,8 @@ class MarketplaceProductResource extends TenantResource
                 ->label('Nama varian')
                 ->placeholder('Contoh: Home Jersey')
                 ->required()
-                ->maxLength(100),
+                ->maxLength(100)
+                ->columnSpan(1),
             TextInput::make('sku')
                 ->label('SKU')
                 ->default(fn (): string => MarketplaceProductVariant::generateUniqueSku($productName))
@@ -265,12 +313,16 @@ class MarketplaceProductResource extends TenantResource
                 ->regex('/^SKU-[A-Z0-9-]+-[A-Z0-9]{12}$/')
                 ->unique(table: MarketplaceProductVariant::class, column: 'sku', ignoreRecord: true)
                 ->placeholder('Contoh: SKU-JERSEY-LATIHAN-XXXXXXXXXXXX')
-                ->helperText('SKU dibuat dari nama produk dan 12 karakter unik.'),
+                ->helperText('SKU dibuat dari nama produk dan 12 karakter unik.')
+                ->columnSpan(1),
             static::makeFormComponent('image_path', [
                 'type' => 'image',
                 'label' => 'Foto varian',
                 'directory' => 'marketplace-product-variants',
-            ]),
+                'helperText' => 'Opsional. Kosongkan jika varian menggunakan gambar utama produk.',
+                'previewable' => false,
+            ])
+                ->columnSpanFull(),
             CheckboxList::make('size_selection')
                 ->label('Pilih ukuran')
                 ->options(self::sizeOptions())
@@ -353,7 +405,8 @@ class MarketplaceProductResource extends TenantResource
                 ->itemLabel(fn (array $state): string => $state['size'] ?? 'Ukuran baru'),
             Toggle::make('is_active')
                 ->label('Varian aktif')
-                ->default(true),
+                ->default(true)
+                ->columnSpan(1),
         ];
     }
 
@@ -375,6 +428,15 @@ class MarketplaceProductResource extends TenantResource
             ->dehydrateStateUsing(fn (mixed $state): mixed => is_string($state) ? str_replace('.', '', $state) : $state)
             ->numeric()
             ->minValue(0);
+    }
+
+    private static function formatSkuForTable(string $sku): string
+    {
+        $normalizedSku = preg_replace('/[^A-Za-z0-9]/', '', $sku) ?? '';
+
+        return strlen($normalizedSku) > 8
+            ? substr($normalizedSku, 0, 8) . '...'
+            : $normalizedSku;
     }
 
     /** @param array<string, mixed> $state */

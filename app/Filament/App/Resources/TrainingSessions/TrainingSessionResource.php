@@ -74,7 +74,7 @@ class TrainingSessionResource extends TenantResource
                 TextColumn::make('start_time')->label('Mulai')->sortable(),
                 TextColumn::make('end_time')->label('Selesai')->sortable(),
                 TextColumn::make('status')
-                    ->label('Status')
+                    ->label('Status sesi')
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => match ($state) {
                         TrainingSession::STATUS_SCHEDULED => 'Terjadwal',
@@ -88,6 +88,11 @@ class TrainingSessionResource extends TenantResource
                         TrainingSession::STATUS_CANCELLED => 'danger',
                         default => 'gray',
                     }),
+                TextColumn::make('attendance_status')
+                    ->label('Status absensi')
+                    ->state(fn (TrainingSession $record): string => static::attendanceStatusLabel($record))
+                    ->badge()
+                    ->color(fn (TrainingSession $record): string => static::attendanceStatusColor($record)),
                 TextColumn::make('attendance_opened_at')->label('Absensi dibuka')->dateTime(),
             ])
             ->filters([
@@ -249,7 +254,26 @@ class TrainingSessionResource extends TenantResource
                             'Sesi berhasil dibatalkan',
                         );
                     }),
-            ]);
+            ])
+            ->poll('10s');
+    }
+
+    public static function attendanceStatusLabel(TrainingSession $record): string
+    {
+        return match ($record->attendanceStatus()) {
+            'open' => 'Dibuka',
+            'closed' => 'Ditutup',
+            default => 'Belum dibuka',
+        };
+    }
+
+    public static function attendanceStatusColor(TrainingSession $record): string
+    {
+        return match ($record->attendanceStatus()) {
+            'open' => 'warning',
+            'closed' => 'gray',
+            default => 'info',
+        };
     }
 
     public static function getEloquentQuery(): Builder

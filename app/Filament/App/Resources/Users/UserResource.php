@@ -6,6 +6,7 @@ use App\Filament\App\Resources\TenantResource;
 use App\Models\Role;
 use App\Models\User;
 use BackedEnum;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\Select;
@@ -19,6 +20,8 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Unique;
 use UnitEnum;
 
 class UserResource extends TenantResource
@@ -66,6 +69,22 @@ class UserResource extends TenantResource
                             ->email()
                             ->required()
                             ->maxLength(150)
+                            ->mutateStateForValidationUsing(fn (?string $state): ?string => filled($state) ? Str::lower(trim($state)) : null)
+                            ->dehydrateStateUsing(fn (?string $state): ?string => filled($state) ? Str::lower(trim($state)) : null)
+                            ->unique(
+                                User::class,
+                                'email',
+                                ignoreRecord: true,
+                                modifyRuleUsing: function (Unique $rule): Unique {
+                                    $user = auth()->user();
+
+                                    return $user instanceof User
+                                        ? $rule->where('tenant_id', $user->tenant_id)
+                                        : $rule->whereNull('tenant_id');
+                                },
+                            )
+                            ->rules(fn (TextInput $component): Closure => self::uniqueEmailRule($component))
+                            ->validationMessages(['unique' => 'Alamat email sudah digunakan oleh pengguna lain.'])
                             ->columnSpan(1),
                         TextInput::make('password')
                             ->label('Kata Sandi')
@@ -73,6 +92,8 @@ class UserResource extends TenantResource
                             ->revealable()
                             ->helperText('Isi saat membuat pengguna baru. Kosongkan saat tidak ingin mengubahnya.')
                             ->required(fn (string $operation): bool => $operation === 'create')
+                            ->minLength(8)
+                            ->maxLength(150)
                             ->dehydrated(fn (?string $state): bool => filled($state))
                             ->columnSpanFull(),
                     ]),
@@ -222,5 +243,29 @@ class UserResource extends TenantResource
     private static function authorizeStatus(User $record, string $permission): void
     {
         abort_unless(static::canManageStatus($record, $permission), 403);
+    }
+
+    private static function uniqueEmailRule(TextInput $component): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($component): void {
+            $user = auth()->user();
+
+            if (! $user instanceof User || ! is_string($value)) {
+                return;
+            }
+
+            $query = User::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->whereRaw('LOWER(email) = ?', [Str::lower(trim($value))]);
+            $record = $component->getRecord();
+
+            if ($record instanceof User) {
+                $query->whereKeyNot($record->getKey());
+            }
+
+            if ($query->exists()) {
+                $fail('Alamat email sudah digunakan oleh pengguna lain.');
+            }
+        };
     }
 }

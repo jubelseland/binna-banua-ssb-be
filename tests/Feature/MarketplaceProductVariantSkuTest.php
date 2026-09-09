@@ -1,11 +1,16 @@
 <?php
 
 use App\Filament\App\Resources\MarketplaceProducts\MarketplaceProductResource;
+use App\Filament\App\Resources\MarketplaceProducts\Pages\ManageMarketplaceProducts;
 use App\Models\MarketplaceProduct;
 use App\Models\MarketplaceProductVariant;
+use App\Models\Role;
 use App\Models\Tenant;
+use App\Models\User;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Repeater;
+use Livewire\Livewire;
 
 test('variant form pre-fills a product-based unique sku', function (): void {
     $product = MarketplaceProduct::factory()->create(['name' => 'Jersey Latihan']);
@@ -71,4 +76,29 @@ test('size pricing falls back to the product base price when omitted', function 
 
     expect((float) $product->refresh()->price)->toBe(275000.0)
         ->and((float) $size->refresh()->price)->toBe(275000.0);
+});
+
+test('product table displays each sku as eight alphanumeric characters followed by an ellipsis', function (): void {
+    $tenant = Tenant::factory()->create();
+    $adminRole = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach($adminRole);
+    $product = MarketplaceProduct::factory()->create(['tenant_id' => $tenant->id]);
+
+    MarketplaceProductVariant::factory()->create([
+        'tenant_id' => $tenant->id,
+        'marketplace_product_id' => $product->id,
+        'sku' => 'SKU-JERSEY-LATIHAN-ABC123',
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($admin)
+        ->test(ManageMarketplaceProducts::class)
+        ->assertTableColumnStateSet('variant_skus', 'SKUJERSE...', $product);
 });

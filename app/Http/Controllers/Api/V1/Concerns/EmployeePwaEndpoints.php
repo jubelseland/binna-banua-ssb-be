@@ -65,7 +65,13 @@ trait EmployeePwaEndpoints
     public function updateEmployeeMe(Request $request): JsonResponse
     {
         [, $employee] = $this->employeeOnlyActor($request);
-        $data = $request->validate(['full_name' => ['sometimes', 'string', 'max:150'], 'phone' => ['sometimes', 'nullable', 'string', 'max:30'], 'address' => ['sometimes', 'nullable', 'string']]);
+        $data = $request->validate([
+            'full_name' => ['sometimes', 'string', 'max:150'],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:30'],
+            'address' => ['sometimes', 'nullable', 'string'],
+            'gender' => ['sometimes', 'nullable', 'in:male,female'],
+            'religion' => ['sometimes', 'nullable', 'in:islam,kristen,katolik,hindu,buddha,konghucu,lainnya'],
+        ]);
         $employee->update($data);
 
         return $this->success(new EmployeeResource($employee->refresh()));

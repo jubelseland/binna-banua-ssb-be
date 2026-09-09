@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\EmployeeLeaveService;
 use App\Support\DocumentStorage;
 use BackedEnum;
+use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -20,6 +21,8 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\FiltersLayout;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,6 +30,7 @@ use Illuminate\Database\Eloquent\Model;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
+/** @extends TenantResource<EmployeeLeaveRequest> */
 class EmployeeLeaveResource extends TenantResource
 {
     protected static ?string $model = EmployeeLeaveRequest::class;
@@ -69,7 +73,9 @@ class EmployeeLeaveResource extends TenantResource
                     ->label('Status')
                     ->options(static::$filters['status']),
                 static::employeeRoleFilter(),
-            ])
+                static::dateRangeFilter(),
+            ], FiltersLayout::BeforeContentCollapsible)
+            ->filtersFormColumns(1)
             ->recordActions([
                 Action::make('viewAttachment')
                     ->label('Lihat lampiran')
@@ -101,7 +107,49 @@ class EmployeeLeaveResource extends TenantResource
 
                         Notification::make()->success()->title('Izin Official ditolak')->send();
                     }),
-            ]);
+            ])
+            ->poll('10s');
+    }
+
+    public static function dateRangeFilter(): Filter
+    {
+        return Filter::make('date_range')
+            ->label('Range tanggal')
+            ->schema([
+                DatePicker::make('date_from')
+                    ->label('Dari tanggal')
+                    ->native(false),
+                DatePicker::make('date_until')
+                    ->label('Sampai tanggal')
+                    ->native(false)
+                    ->afterOrEqual('date_from'),
+            ])
+            ->columns(2)
+            ->query(fn (Builder $query, array $data): Builder => static::applyDateRangeFilter($query, $data))
+            ->indicateUsing(function (array $data): string {
+                $from = $data['date_from'] ?? null;
+                $until = $data['date_until'] ?? null;
+                $formatDate = fn (mixed $date): string => filled($date)
+                    ? Carbon::parse((string) $date)->format('d/m/Y')
+                    : '-';
+
+                return 'Periode: ' . $formatDate($from) . ' s.d. ' . $formatDate($until);
+            });
+    }
+
+    /**
+     * @param  Builder<EmployeeLeaveRequest>  $query
+     * @param  array<string, mixed>  $data
+     * @return Builder<EmployeeLeaveRequest>
+     */
+    public static function applyDateRangeFilter(Builder $query, array $data): Builder
+    {
+        $from = $data['date_from'] ?? $data['from'] ?? null;
+        $until = $data['date_until'] ?? $data['until'] ?? null;
+
+        return $query
+            ->when(filled($from), fn (Builder $query): Builder => $query->whereDate('end_date', '>=', $from))
+            ->when(filled($until), fn (Builder $query): Builder => $query->whereDate('start_date', '<=', $until));
     }
 
     public static function form(Schema $schema): Schema
@@ -138,12 +186,13 @@ class EmployeeLeaveResource extends TenantResource
         ];
     }
 
+    /** @return Builder<EmployeeLeaveRequest> */
     public static function getEloquentQuery(): Builder
     {
         $user = auth()->user();
 
         if (! $user instanceof User || ! $user->hasRole('admin') && ! $user->hasPermission('employee_leave.view')) {
-            return parent::getEloquentQuery()->whereKey('__no_leave_access__');
+            return EmployeeLeaveRequest::query()->whereKey('__no_leave_access__');
         }
 
         return app(EmployeeLeaveService::class)->queryForWeb($user);

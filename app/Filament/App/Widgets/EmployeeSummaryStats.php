@@ -5,6 +5,7 @@ namespace App\Filament\App\Widgets;
 use App\Models\Employee;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Livewire\Attributes\On;
 
 class EmployeeSummaryStats extends ModuleSummaryStats
@@ -24,7 +25,18 @@ class EmployeeSummaryStats extends ModuleSummaryStats
         $total = (clone $query)->count();
         $active = (clone $query)->where('is_active', true)->count();
         $coaches = (clone $query)
-            ->whereHas('user.roles', fn (Builder $roleQuery): Builder => $roleQuery->where('roles.code', 'pelatih'))
+            ->whereHas('user', function (Builder $userQuery) use ($tenantId): void {
+                $userQuery->where('users.tenant_id', $tenantId)
+                    ->whereExists(function (QueryBuilder $roleQuery) use ($tenantId): void {
+                        $roleQuery
+                            ->selectRaw('1')
+                            ->from('user_roles')
+                            ->join('roles', 'roles.id', '=', 'user_roles.role_id')
+                            ->whereColumn('user_roles.user_id', 'users.id')
+                            ->where('roles.tenant_id', $tenantId)
+                            ->where('roles.code', 'pelatih');
+                    });
+            })
             ->count();
         $withoutAccount = (clone $query)->whereNull('user_id')->count();
 

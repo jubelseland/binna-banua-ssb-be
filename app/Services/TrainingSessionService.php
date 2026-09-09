@@ -108,15 +108,13 @@ final class TrainingSessionService
             ->where('is_active', true)
             ->value('id');
 
-        if ($activePeriodId === null) {
-            return $query;
+        if ($activePeriodId !== null) {
+            $query->where(function (Builder $periodQuery) use ($activePeriodId): void {
+                $periodQuery
+                    ->whereNull('training_period_id')
+                    ->orWhere('training_period_id', $activePeriodId);
+            });
         }
-
-        $query->where(function (Builder $periodQuery) use ($activePeriodId): void {
-            $periodQuery
-                ->whereNull('training_period_id')
-                ->orWhere('training_period_id', $activePeriodId);
-        });
 
         if ($user->hasRole('pelatih') && ! $user->hasRole('admin')) {
             $coachProfileId = $user->coachProfile?->getKey();

@@ -2,11 +2,20 @@
 
 namespace App\Filament\App\Widgets;
 
-use App\Models\StudentAttendanceEntry;
+use App\Filament\App\Resources\Squads\StudentAttendances\Pages\ManageStudentAttendances;
 use Filament\Support\Icons\Heroicon;
+use Filament\Widgets\Concerns\InteractsWithPageTable;
+use Illuminate\Database\Eloquent\Builder;
 
 class StudentAttendanceSummaryStats extends ModuleSummaryStats
 {
+    use InteractsWithPageTable;
+
+    protected function getTablePage(): string
+    {
+        return ManageStudentAttendances::class;
+    }
+
     protected function getStats(): array
     {
         $tenantId = $this->tenantId();
@@ -15,19 +24,28 @@ class StudentAttendanceSummaryStats extends ModuleSummaryStats
             return [];
         }
 
-        $query = StudentAttendanceEntry::query()
-            ->where('tenant_id', $tenantId)
-            ->whereDate('checked_at', today());
+        $query = $this->getPageTableQuery();
+        $dateFrom = data_get($this->tableFilters, 'date_range.date_from');
+        $dateUntil = data_get($this->tableFilters, 'date_range.date_until');
+        $hasDateRange = filled($dateFrom) || filled($dateUntil);
+
+        if (! $hasDateRange) {
+            $query->whereHas('trainingSession', fn (Builder $sessionQuery): Builder => $sessionQuery->whereDate('session_date', today()));
+        }
+
         $total = (clone $query)->count();
         $present = (clone $query)->where('status', 'hadir')->count();
         $late = (clone $query)->where('status', 'terlambat')->count();
         $absent = (clone $query)->whereIn('status', ['izin', 'sakit', 'alpa'])->count();
+        $rangeLabel = $hasDateRange
+            ? ($dateFrom ?: 'awal') . ' - ' . ($dateUntil ?: 'akhir')
+            : today()->format('d/m/Y');
 
         return [
-            $this->stat('Catatan hari ini', $this->countValue($total), 'Absensi yang sudah dicatat', Heroicon::OutlinedClipboardDocumentCheck, 'primary'),
-            $this->stat('Hadir', $this->countValue($present), $this->percentValue($present, $total) . ' dari total catatan', Heroicon::OutlinedCheckCircle, 'success'),
-            $this->stat('Terlambat', $this->countValue($late), 'Perlu pembinaan', Heroicon::OutlinedClock, $late > 0 ? 'warning' : 'success'),
-            $this->stat('Tidak hadir', $this->countValue($absent), 'Izin, sakit, atau alpa', Heroicon::OutlinedExclamationTriangle, $absent > 0 ? 'warning' : 'success'),
+            $this->stat($hasDateRange ? 'Catatan periode' : 'Catatan hari ini', $this->countValue($total), "Absensi yang sudah dicatat • {$rangeLabel}", Heroicon::OutlinedClipboardDocumentCheck, 'primary'),
+            $this->stat('Hadir', $this->countValue($present), $this->percentValue($present, $total) . " dari total catatan • {$rangeLabel}", Heroicon::OutlinedCheckCircle, 'success'),
+            $this->stat('Terlambat', $this->countValue($late), "Perlu pembinaan • {$rangeLabel}", Heroicon::OutlinedClock, $late > 0 ? 'warning' : 'success'),
+            $this->stat('Tidak hadir', $this->countValue($absent), "Izin, sakit, atau alpa • {$rangeLabel}", Heroicon::OutlinedExclamationTriangle, $absent > 0 ? 'warning' : 'success'),
         ];
     }
 }

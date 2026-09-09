@@ -9,7 +9,11 @@ use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\MarketplaceProductService;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\FileUpload;
+use Filament\Schemas\Components\Section;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
 
 beforeEach(function (): void {
     $this->seed();
@@ -89,12 +93,21 @@ test('variant stock shortcut options include the current stock', function (): vo
 });
 
 test('edit form fills translated product fields and existing image path', function (): void {
+    Storage::fake('s3');
+    Storage::disk('s3')->put('marketplace-products/existing.webp', 'fake-image');
+
     $product = MarketplaceProduct::factory()->create([
         'tenant_id' => $this->tenant->id,
         'name' => ['id' => 'Jersey Baru', 'en' => 'New Jersey'],
         'description' => ['id' => 'Deskripsi produk', 'en' => 'Product description'],
         'image_path' => 'marketplace-products/existing.webp',
     ]);
+
+    $sections = array_values(array_filter(
+        MarketplaceProductResource::formComponents(),
+        fn (object $component): bool => $component instanceof Section,
+    ));
+
     $page = app(EditMarketplaceProduct::class);
     $page->record = $product;
     $method = new ReflectionMethod(EditMarketplaceProduct::class, 'mutateFormDataBeforeFill');
@@ -106,7 +119,21 @@ test('edit form fills translated product fields and existing image path', functi
         'name_id' => 'Jersey Baru',
         'description_id' => 'Deskripsi produk',
         'image_path' => 'marketplace-products/existing.webp',
-    ]);
+    ])
+        ->and($sections)->toHaveCount(4)
+        ->and($sections)->each->toBeInstanceOf(Section::class);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $editPage = Livewire::actingAs($this->admin)
+        ->test(EditMarketplaceProduct::class, ['record' => $product->id]);
+    $imageField = $editPage->instance()->form->getComponentByStatePath('image_path');
+
+    $editPage->assertFormSet(['image_path' => 'marketplace-products/existing.webp']);
+
+    expect($imageField)
+        ->toBeInstanceOf(FileUpload::class)
+        ->and($imageField->isPreviewable())->toBeFalse();
 });
 
 test('replacing product and variant images deletes the old s3 files', function (): void {

@@ -200,6 +200,8 @@ test('employee import creates a custom role, account, and employee', function ()
                 '081234567890',
                 'Jl. SSB',
                 '1990-04-15',
+                'Perempuan',
+                'Islam',
                 '2026-09-01',
                 'Aktif',
                 'dewi.import@example.com',
@@ -225,6 +227,8 @@ test('employee import creates a custom role, account, and employee', function ()
 
     expect($import->importedRows())->toBe(1)
         ->and($employee->user->hasRole('admin_operasional'))->toBeTrue()
+        ->and($employee->gender)->toBe('female')
+        ->and($employee->religion)->toBe('islam')
         ->and($employee->employee_number)->toMatch('/^dewi_import_\d{6}$/');
 });
 
@@ -245,6 +249,8 @@ test('employee import reports duplicate and required fields with clear messages'
             return [[
                 null,
                 'EMP-999',
+                null,
+                null,
                 null,
                 null,
                 null,

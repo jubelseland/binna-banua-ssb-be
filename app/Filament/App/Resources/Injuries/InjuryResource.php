@@ -10,14 +10,18 @@ use App\Services\InjuryService;
 use App\Support\StudentValueLabel;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\FiltersLayout;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -69,11 +73,15 @@ class InjuryResource extends TenantResource
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('category')->label('Kategori cedera')->searchable(),
                 TextColumn::make('detail')->label('Keterangan')->limit(50),
+                TextColumn::make('created_at')->label('Tanggal laporan')->date()->sortable(),
                 TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
             ])
             ->filters([
                 SelectFilter::make('status')->options(['pending' => 'Menunggu persetujuan', 'approved' => 'Disetujui', 'rejected' => 'Ditolak']),
-            ])
+                static::dateRangeFilter(),
+            ], FiltersLayout::BeforeContentCollapsible)
+            ->filtersFormColumns(1)
+            ->filtersFormWidth(Width::Small)
             ->recordActions([
                 Action::make('approve')
                     ->label('Setujui')
@@ -97,7 +105,8 @@ class InjuryResource extends TenantResource
                         app(InjuryService::class)->review($user, $record, Injury::STATUS_REJECTED, $data['note']);
                         Notification::make()->success()->title('Cedera ditolak')->send();
                     }),
-            ]);
+            ])
+            ->poll('10s');
     }
 
     protected static function allowsPermission(string $permission): bool
@@ -123,6 +132,51 @@ class InjuryResource extends TenantResource
         }
 
         return $query;
+    }
+
+    public static function dateRangeFilter(): Filter
+    {
+        return Filter::make('date_range')
+            ->label('Range tanggal')
+            ->schema([
+                DatePicker::make('date_from')->label('Dari tanggal')->native(false),
+                DatePicker::make('date_until')->label('Sampai tanggal')->native(false)->afterOrEqual('date_from'),
+            ])
+            ->columns(1)
+            ->query(fn (Builder $query, array $data): Builder => static::applyDateRangeFilter($query, $data))
+            ->indicateUsing(fn (array $data): array => static::dateRangeIndicators($data));
+    }
+
+    /** @param array<string, mixed>|string|null $dateFrom */
+    public static function applyDateRangeFilter(Builder $query, array | string | null $dateFrom, ?string $dateUntil = null): Builder
+    {
+        if (is_array($dateFrom)) {
+            $data = $dateFrom;
+            $dateFrom = $data['date_from'] ?? $data['from'] ?? null;
+            $dateUntil = $data['date_until'] ?? $data['until'] ?? null;
+        }
+
+        return $query
+            ->when(filled($dateFrom), fn (Builder $injuryQuery): Builder => $injuryQuery->whereDate('created_at', '>=', $dateFrom))
+            ->when(filled($dateUntil), fn (Builder $injuryQuery): Builder => $injuryQuery->whereDate('created_at', '<=', $dateUntil));
+    }
+
+    public static function applyStatusFilter(Builder $query, ?string $status): Builder
+    {
+        return $query->when(filled($status), fn (Builder $statusQuery): Builder => $statusQuery->where('status', $status));
+    }
+
+    /** @return array<int, string> */
+    private static function dateRangeIndicators(array $data): array
+    {
+        $from = $data['date_from'] ?? null;
+        $until = $data['date_until'] ?? null;
+
+        if (blank($from) && blank($until)) {
+            return [];
+        }
+
+        return ['Tanggal: ' . ($from ?: 'awal') . ' s/d ' . ($until ?: 'akhir')];
     }
 
     protected static function recordIsAccessible(Model $record): bool

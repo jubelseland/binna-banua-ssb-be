@@ -2,7 +2,9 @@
 
 use App\Filament\App\Resources\Squads\StudentAttendances\Pages\ManageStudentAttendances;
 use App\Filament\App\Resources\Squads\StudentAttendances\StudentAttendanceResource;
+use App\Filament\App\Widgets\EmployeeSummaryStats;
 use App\Filament\App\Widgets\StudentSummaryStats;
+use App\Models\Employee;
 use App\Models\Role;
 use App\Models\Squad;
 use App\Models\Student;
@@ -102,6 +104,28 @@ test('student summary includes inactive accepted students that need activation',
     $card = collect($summary['cards'])->firstWhere('label', 'Perlu diaktifkan');
 
     expect($card['value'])->toBe('1');
+});
+
+test('employee summary counts linked employees with the pelatih role', function (): void {
+    $coachRole = Role::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('code', 'pelatih')
+        ->firstOrFail();
+    $method = new ReflectionMethod(EmployeeSummaryStats::class, 'getViewData');
+    $before = $method->invoke(new EmployeeSummaryStats);
+    $beforeCount = (int) collect($before['cards'])->firstWhere('label', 'Pelatih')['value'];
+    $coachAccount = User::factory()->create(['tenant_id' => $this->tenant->id]);
+
+    Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $coachAccount->id,
+    ]);
+    $coachAccount->roles()->attach($coachRole->id);
+
+    $summary = $method->invoke(new EmployeeSummaryStats);
+    $card = collect($summary['cards'])->firstWhere('label', 'Pelatih');
+
+    expect($card['value'])->toBe((string) ($beforeCount + 1));
 });
 
 test('student attendance page does not display manual record attendance action', function (): void {
