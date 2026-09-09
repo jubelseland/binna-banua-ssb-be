@@ -28,6 +28,7 @@ final class EmployeeImportTemplateSheet implements FromArray, ShouldAutoSize, Wi
             'telepon',
             'alamat',
             'tanggal_lahir',
+            'tempat_lahir',
             'jenis_kelamin',
             'agama',
             'tanggal_bergabung',

@@ -82,6 +82,7 @@ class EmployeeResource extends TenantResource
         return $table->columns([
             TextColumn::make('employee_number')->label('Nomor')->searchable()->sortable(),
             TextColumn::make('full_name')->label('Nama')->searchable()->sortable(),
+            TextColumn::make('birth_place')->label('Tempat lahir')->searchable(),
             TextColumn::make('gender')->label('Jenis kelamin')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::gender($state)),
             TextColumn::make('religion')->label('Agama')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::religion($state)),
             TextColumn::make('role_name')
@@ -242,7 +243,7 @@ class EmployeeResource extends TenantResource
                         TextInput::make('kta_number')->label('No. KTA')->maxLength(32)->nullable(),
                         Select::make('gender')
                             ->label('Jenis kelamin')
-                            ->options(['male' => 'Laki-laki', 'female' => 'Perempuan'])
+                            ->options(StudentValueLabel::genderOptions())
                             ->native(false)
                             ->nullable(),
                         Select::make('religion')
@@ -257,6 +258,7 @@ class EmployeeResource extends TenantResource
                             ->visible(fn (Get $get): bool => static::selectedRoleCode($get('role_id')) === 'pelatih'),
                         TextInput::make('phone')->label('Telepon')->maxLength(30),
                         DatePicker::make('birth_date')->label('Tanggal lahir')->nullable(),
+                        TextInput::make('birth_place')->label('Tempat lahir')->maxLength(150),
                         DatePicker::make('join_date')->label('Tanggal bergabung')->nullable(),
                         static::employmentStatusField(),
                         FileUpload::make('photo_path')

@@ -47,7 +47,7 @@ class CoachProfileService
         $this->ensureCoach($user);
 
         $profile = $this->profile($user);
-        $employeeAttributes = Arr::only($attributes, ['full_name', 'phone', 'address', 'gender', 'religion']);
+        $employeeAttributes = Arr::only($attributes, ['full_name', 'phone', 'address', 'birth_place', 'gender', 'religion']);
         $profileAttributes = Arr::except($attributes, array_keys($employeeAttributes));
 
         if ($employeeAttributes !== []) {
