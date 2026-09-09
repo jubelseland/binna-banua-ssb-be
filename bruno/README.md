@@ -5,7 +5,7 @@ Collection ini hanya berisi kontrak API yang dikonsumsi satu PWA:
 - 00-auth/ — login, actor context, logout, dan password reset.
 - 10-student/ — seluruh endpoint Student PWA.
 - 20-coach/ — seluruh endpoint Coach PWA, termasuk session attendance dan student leave review.
-- 30-employee/ — seluruh endpoint Employee/Custom Role dan Admin PWA.
+- 30-employee/ — seluruh endpoint Employee/Custom Role, termasuk manajemen sesi dan kesehatan.
 - 90-shared/ — home, notifications, marketplace, dan push token.
 
 Endpoint Platform Web, Web Tenant/Admin, dan public registration tidak termasuk

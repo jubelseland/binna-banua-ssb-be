@@ -6,6 +6,7 @@ use App\Actions\Leave\ReviewStudentLeaveByAdmin;
 use App\Exceptions\ApiException;
 use App\Http\Resources\EmployeeResource;
 use App\Models\AgeClass;
+use App\Models\Employee;
 use App\Models\EmployeeAttendanceEntry;
 use App\Models\EmployeeLeaveRequest;
 use App\Models\Squad;
@@ -329,13 +330,20 @@ trait EmployeePwaEndpoints
     }
 
     /**
-     * @return array{0: User, 1: Employee}
+     * @return array{0: User, 1: ?Employee}
      */
     private function employeeStudentLeaveActor(Request $request, string $permission): array
     {
+        $user = $this->user($request);
+        $this->tenant($user);
+
+        if ($user->hasRole('admin')) {
+            return [$user, null];
+        }
+
         [$user, $employee] = $this->employeeActor($request);
 
-        if (! $user->hasRole('admin') && ! $user->hasPermission($permission)) {
+        if (! $user->hasPermission($permission)) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengelola izin siswa', 403);
         }
 

@@ -3,6 +3,7 @@
 use App\Actions\Employee\CreateEmployeeWithAccount;
 use App\Exports\EmployeeExport;
 use App\Exports\EmployeeImportTemplateExport;
+use App\Filament\App\Resources\Employees\EmployeeResource;
 use App\Imports\EmployeeImport;
 use App\Models\CoachSquadAssignment;
 use App\Models\Employee;
@@ -12,6 +13,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\EmployeeNumberService;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Excel as ExcelFormat;
@@ -91,6 +93,28 @@ test('creating an employee with the pelatih role supports coach profiles', funct
     ]);
 
     expect($employee->user->hasRole('pelatih'))->toBeTrue();
+
+    $this->postJson('/api/v1/auth/login', [
+        'login' => 'budi@example.com',
+        'password' => 'password123',
+    ])->assertOk()
+        ->assertJsonPath('data.user.email', 'budi@example.com')
+        ->assertJsonPath('data.active_actor', 'coach');
+});
+
+test('employee role creation rejects a duplicate role in the current tenant', function (): void {
+    Role::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Operator Lapangan',
+        'code' => 'operator_lapangan',
+        'is_system' => false,
+    ]);
+
+    $createOptionUsing = EmployeeResource::roleField()->getCreateOptionUsing();
+
+    expect($createOptionUsing)->not->toBeNull()
+        ->and(fn (): mixed => $createOptionUsing(['name' => 'Operator Lapangan']))
+        ->toThrow(ValidationException::class, 'Role tersebut sudah ada');
 });
 
 test('creating a pelatih can assign the active team by code', function (): void {

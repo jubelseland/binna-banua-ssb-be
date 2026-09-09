@@ -1,11 +1,11 @@
 meta {
-  name: Tutup Absensi Sesi Admin
+  name: Tutup Absensi Sesi Employee
   type: http
   seq: 10
 }
 
 post {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/admin/sessions/{{sessionId}}/attendance/close
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/sessions/{{sessionId}}/attendance/close
   body: none
   auth: none
 }

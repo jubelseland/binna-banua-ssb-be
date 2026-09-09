@@ -1,11 +1,11 @@
 meta {
-  name: Download Admin Attendance QR
+  name: Download Employee Attendance QR
   type: http
   seq: 8
 }
 
 get {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/admin/sessions/{{sessionId}}/attendance/qr/download
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/sessions/{{sessionId}}/attendance/qr/download
   body: none
   auth: none
 }

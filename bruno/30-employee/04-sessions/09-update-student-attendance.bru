@@ -1,11 +1,11 @@
 meta {
-  name: Koreksi Absensi Siswa Admin
+  name: Koreksi Absensi Siswa Employee
   type: http
   seq: 9
 }
 
 patch {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/admin/sessions/{{sessionId}}/attendance/{{studentId}}
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/sessions/{{sessionId}}/attendance/{{studentId}}
   body: json
   auth: none
 }

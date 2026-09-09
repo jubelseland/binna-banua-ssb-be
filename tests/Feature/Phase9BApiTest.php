@@ -2,6 +2,8 @@
 
 use App\Models\AttendanceSetting;
 use App\Models\CoachSquadAssignment;
+use App\Models\Employee;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Squad;
 use App\Models\Student;
@@ -19,6 +21,7 @@ test('non-pwa api surfaces are not exposed', function (): void {
     $this->postJson('/api/v1/public/students/register')->assertNotFound();
     $this->postJson('/api/v1/platform/auth/login')->assertNotFound();
     $this->getJson('/api/v1/admin/employees')->assertNotFound();
+    $this->getJson('/api/v1/pwa/admin/sessions')->assertNotFound();
 });
 
 test('active actor must belong to the authenticated user', function (): void {
@@ -125,10 +128,13 @@ test('coach can update the training session content from pwa', function (): void
         ->notes->toBe('Bawa bola latihan.');
 });
 
-test('admin can list, view, and update training sessions from pwa', function (): void {
+test('non-admin employee pwa can list, view, and update training sessions', function (): void {
     $tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
-    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
-    $admin->roles()->attach(Role::query()->where('tenant_id', $tenant->id)->where('code', 'admin')->value('id'));
+    $employeeUser = User::factory()->create(['tenant_id' => $tenant->id]);
+    Employee::factory()->create(['tenant_id' => $tenant->id, 'user_id' => $employeeUser->id]);
+    $role = Role::factory()->create(['tenant_id' => $tenant->id, 'code' => 'session_operator', 'is_system' => false]);
+    $role->permissions()->attach(Permission::query()->whereIn('code', ['session.view', 'session.update'])->pluck('id'));
+    $role->users()->attach($employeeUser->id);
     $squad = Squad::factory()->create(['tenant_id' => $tenant->id]);
     $session = TrainingSession::factory()->create([
         'tenant_id' => $tenant->id,
@@ -140,31 +146,31 @@ test('admin can list, view, and update training sessions from pwa', function ():
     ]);
     $squad->ageClass()->update(['tenant_id' => $tenant->id]);
     $squad->load('ageClass');
-    $token = $admin->createToken('phase-9b-admin-sessions')->plainTextToken;
+    $token = $employeeUser->createToken('phase-9b-employee-sessions')->plainTextToken;
 
     $this->withToken($token)
-        ->getJson('/api/v1/pwa/admin/sessions')
+        ->getJson('/api/v1/pwa/employee/sessions')
         ->assertOk()
         ->assertJsonFragment(['id' => $session->id]);
 
     $this->withToken($token)
-        ->getJson('/api/v1/pwa/admin/sessions/' . $session->id)
+        ->getJson('/api/v1/pwa/employee/sessions/' . $session->id)
         ->assertOk()
         ->assertJsonPath('data.training_focus', 'Materi lama');
 
     $this->withToken($token)
-        ->getJson('/api/v1/pwa/admin/sessions/filters?age_class_id=' . $squad->age_class_id)
+        ->getJson('/api/v1/pwa/employee/sessions/filters?age_class_id=' . $squad->age_class_id)
         ->assertOk()
         ->assertJsonPath('data.age_classes.0.id', $squad->age_class_id)
         ->assertJsonPath('data.squads.0.id', $squad->id);
 
     $this->withToken($token)
-        ->getJson('/api/v1/pwa/admin/sessions?age_class_id=' . $squad->age_class_id . '&squad_id=' . $squad->id)
+        ->getJson('/api/v1/pwa/employee/sessions?age_class_id=' . $squad->age_class_id . '&squad_id=' . $squad->id)
         ->assertOk()
         ->assertJsonFragment(['id' => $session->id]);
 
     $this->withToken($token)
-        ->patchJson('/api/v1/pwa/admin/sessions/' . $session->id, [
+        ->patchJson('/api/v1/pwa/employee/sessions/' . $session->id, [
             'training_focus' => 'Teknik dribbling',
             'training_focus_description' => 'Latihan dribbling melewati cone.',
             'notes' => 'Gunakan cone latihan.',
@@ -175,7 +181,7 @@ test('admin can list, view, and update training sessions from pwa', function ():
         ->assertJsonPath('data.notes', 'Gunakan cone latihan.');
 });
 
-test('admin can manage session attendance from pwa', function (): void {
+test('employee pwa can manage session attendance', function (): void {
     $tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
     $admin = User::factory()->create(['tenant_id' => $tenant->id]);
     $admin->roles()->attach(Role::query()->where('tenant_id', $tenant->id)->where('code', 'admin')->value('id'));
@@ -194,7 +200,7 @@ test('admin can manage session attendance from pwa', function (): void {
     $token = $admin->createToken('phase-9b-admin-attendance')->plainTextToken;
 
     $this->withToken($token)
-        ->patchJson('/api/v1/pwa/admin/sessions/' . $session->id . '/reschedule', [
+        ->patchJson('/api/v1/pwa/employee/sessions/' . $session->id . '/reschedule', [
             'session_date' => now()->addDay()->toDateString(),
             'start_time' => '16:00',
             'end_time' => '18:00',
@@ -202,23 +208,23 @@ test('admin can manage session attendance from pwa', function (): void {
         ->assertOk();
 
     $this->withToken($token)
-        ->postJson('/api/v1/pwa/admin/sessions/' . $session->id . '/attendance/open')
+        ->postJson('/api/v1/pwa/employee/sessions/' . $session->id . '/attendance/open')
         ->assertOk()
         ->assertJsonPath('data.attendance_opened_by', $admin->id);
 
     $qrResponse = $this->withToken($token)
-        ->getJson('/api/v1/pwa/admin/sessions/' . $session->id . '/attendance/qr')
+        ->getJson('/api/v1/pwa/employee/sessions/' . $session->id . '/attendance/qr')
         ->assertOk();
     expect($qrResponse->json('data.qr_code'))->toMatch('/^\d{5}$/')
         ->and($qrResponse->json('data.qr_image'))->toStartWith('data:image/svg+xml;base64,');
 
     $this->withToken($token)
-        ->getJson('/api/v1/pwa/admin/sessions/' . $session->id . '/attendance')
+        ->getJson('/api/v1/pwa/employee/sessions/' . $session->id . '/attendance')
         ->assertOk()
         ->assertJsonPath('data.0.student.id', $student->id);
 
     $this->withToken($token)
-        ->patchJson('/api/v1/pwa/admin/sessions/' . $session->id . '/attendance/' . $student->id, [
+        ->patchJson('/api/v1/pwa/employee/sessions/' . $session->id . '/attendance/' . $student->id, [
             'status' => 'hadir',
             'notes' => 'Dicatat admin.',
         ])
@@ -226,18 +232,18 @@ test('admin can manage session attendance from pwa', function (): void {
         ->assertJsonPath('data.status', 'hadir');
 
     $this->withToken($token)
-        ->postJson('/api/v1/pwa/admin/sessions/' . $session->id . '/attendance/close')
+        ->postJson('/api/v1/pwa/employee/sessions/' . $session->id . '/attendance/close')
         ->assertOk();
 
     $this->withToken($token)
-        ->patchJson('/api/v1/pwa/admin/sessions/' . $session->id . '/attendance/' . $student->id, [
+        ->patchJson('/api/v1/pwa/employee/sessions/' . $session->id . '/attendance/' . $student->id, [
             'status' => 'izin',
         ])
         ->assertStatus(422)
         ->assertJsonPath('error_code', 'ATTENDANCE_OVERRIDE_REASON_REQUIRED');
 
     $this->withToken($token)
-        ->patchJson('/api/v1/pwa/admin/sessions/' . $session->id . '/attendance/' . $student->id, [
+        ->patchJson('/api/v1/pwa/employee/sessions/' . $session->id . '/attendance/' . $student->id, [
             'status' => 'izin',
             'notes' => 'Koreksi berdasarkan konfirmasi wali.',
         ])
@@ -245,7 +251,7 @@ test('admin can manage session attendance from pwa', function (): void {
         ->assertJsonPath('data.status', 'izin');
 
     $this->withToken($token)
-        ->postJson('/api/v1/pwa/admin/sessions/' . $session->id . '/complete')
+        ->postJson('/api/v1/pwa/employee/sessions/' . $session->id . '/complete')
         ->assertOk()
         ->assertJsonPath('data.status', 'completed');
 });

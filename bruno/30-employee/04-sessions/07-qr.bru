@@ -1,11 +1,11 @@
 meta {
-  name: Ambil QR Absensi Sesi Admin
+  name: Ambil QR Absensi Sesi Employee
   type: http
   seq: 7
 }
 
 get {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/admin/sessions/{{sessionId}}/attendance/qr
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/sessions/{{sessionId}}/attendance/qr
   body: none
   auth: none
 }
