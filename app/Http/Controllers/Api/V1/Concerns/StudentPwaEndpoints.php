@@ -255,7 +255,16 @@ trait StudentPwaEndpoints
             $achievementQuery
                 ->where('student_id', $student->id)
                 ->orWhere(function (Builder $teamQuery) use ($student): void {
-                    $teamQuery->where('type', PlayerAchievement::TYPE_TEAM)->whereHas('squad.memberships', fn (Builder $membershipQuery): Builder => $membershipQuery->where('student_id', $student->id)->where('status', 'active'));
+                    $teamQuery->where('type', PlayerAchievement::TYPE_TEAM)->whereHas('squad.memberships', function (Builder $membershipQuery) use ($student): void {
+                        $membershipQuery
+                            ->where('student_id', $student->id)
+                            ->whereColumn('student_squad_memberships.starts_at', '<=', 'player_achievements.achievement_date')
+                            ->where(function (Builder $dateQuery): void {
+                                $dateQuery
+                                    ->whereNull('student_squad_memberships.ends_at')
+                                    ->orWhereColumn('student_squad_memberships.ends_at', '>=', 'player_achievements.achievement_date');
+                            });
+                    });
                 });
         })->with(['achievementType', 'squad']);
 
@@ -269,7 +278,16 @@ trait StudentPwaEndpoints
             $achievementQuery
                 ->where('student_id', $student->id)
                 ->orWhere(function (Builder $teamQuery) use ($student): void {
-                    $teamQuery->where('type', PlayerAchievement::TYPE_TEAM)->whereHas('squad.memberships', fn (Builder $membershipQuery): Builder => $membershipQuery->where('student_id', $student->id)->where('status', 'active'));
+                    $teamQuery->where('type', PlayerAchievement::TYPE_TEAM)->whereHas('squad.memberships', function (Builder $membershipQuery) use ($student): void {
+                        $membershipQuery
+                            ->where('student_id', $student->id)
+                            ->whereColumn('student_squad_memberships.starts_at', '<=', 'player_achievements.achievement_date')
+                            ->where(function (Builder $dateQuery): void {
+                                $dateQuery
+                                    ->whereNull('student_squad_memberships.ends_at')
+                                    ->orWhereColumn('student_squad_memberships.ends_at', '>=', 'player_achievements.achievement_date');
+                            });
+                    });
                 });
         })->with(['achievementType', 'squad'])->first();
 

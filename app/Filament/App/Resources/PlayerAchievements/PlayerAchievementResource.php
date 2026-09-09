@@ -9,6 +9,7 @@ use App\Models\Squad;
 use App\Models\Student;
 use App\Models\User;
 use App\Support\DocumentStorage;
+use App\Support\ImageStorage;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -94,12 +95,13 @@ class PlayerAchievementResource extends TenantResource
             TextInput::make('rank')->label('Peringkat')->maxLength(50),
             FileUpload::make('certificate_path')
                 ->label('Sertifikat')
+                ->image()
                 ->disk('s3')
                 ->visibility('private')
-                ->maxSize(DocumentStorage::MAX_SIZE_KB)
-                ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
-                ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, 'students/certificates'))
-                ->dehydrateStateUsing(fn (mixed $state): mixed => DocumentStorage::guardPath($state, 'students/certificates')),
+                ->maxSize(ImageStorage::MAX_SIZE_KB)
+                ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => ImageStorage::storeWithVisibility($file, 'students/certificates', 'private'))
+                ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, 'students/certificates')),
             Textarea::make('notes')->label('Catatan')->rows(3),
         ];
     }
@@ -122,7 +124,7 @@ class PlayerAchievementResource extends TenantResource
                     ->icon(Heroicon::OutlinedEye)
                     ->iconButton()
                     ->tooltip('Lihat sertifikat')
-                    ->url(fn (PlayerAchievement $record): ?string => DocumentStorage::temporaryUrl($record->certificate_path))
+                    ->url(fn (PlayerAchievement $record): ?string => static::certificateUrl($record))
                     ->openUrlInNewTab()
                     ->visible(fn (PlayerAchievement $record): bool => static::canView($record) && filled($record->certificate_path)),
             ]);
@@ -131,6 +133,19 @@ class PlayerAchievementResource extends TenantResource
     protected static function recordIsAccessible(Model $record): bool
     {
         return static::getEloquentQuery()->whereKey($record->getKey())->exists();
+    }
+
+    private static function certificateUrl(PlayerAchievement $record): ?string
+    {
+        $path = $record->certificate_path;
+
+        if (blank($path)) {
+            return null;
+        }
+
+        return str_ends_with(strtolower($path), '.webp')
+            ? ImageStorage::temporaryUrl($path)
+            : DocumentStorage::temporaryUrl($path);
     }
 
     public static function getEloquentQuery(): Builder
