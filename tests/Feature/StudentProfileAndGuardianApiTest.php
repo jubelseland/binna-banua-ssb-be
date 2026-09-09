@@ -95,6 +95,41 @@ test('student receives team achievements in the achievement API', function (): v
         ->assertJsonPath('data.0.type_code', 'team');
 });
 
+test('student retains historical team achievements after changing squads', function (): void {
+    $oldSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $newSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $this->studentUser->student->id,
+        'squad_id' => $oldSquad->id,
+        'starts_at' => '2025-01-01',
+        'ends_at' => '2026-01-01',
+        'status' => StudentSquadMembership::STATUS_ENDED,
+    ]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $this->studentUser->student->id,
+        'squad_id' => $newSquad->id,
+        'starts_at' => '2026-01-01',
+        'status' => StudentSquadMembership::STATUS_ACTIVE,
+    ]);
+    $type = AchievementType::factory()->create(['tenant_id' => $this->tenant->id]);
+    PlayerAchievement::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'type' => PlayerAchievement::TYPE_TEAM,
+        'student_id' => null,
+        'squad_id' => $oldSquad->id,
+        'achievement_type_id' => $type->id,
+        'achievement_date' => '2025-12-01',
+        'title' => 'Prestasi Tim Lama',
+    ]);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/student/achievements')
+        ->assertOk()
+        ->assertJsonFragment(['title' => 'Prestasi Tim Lama']);
+});
+
 test('student can update the newly supported profile fields', function (): void {
     $this->withToken($this->token)
         ->patchJson('/api/v1/pwa/student/me', [
