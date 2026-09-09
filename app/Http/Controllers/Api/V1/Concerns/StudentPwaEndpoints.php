@@ -18,6 +18,7 @@ use App\Models\TournamentMatch;
 use App\Models\TrainingSession;
 use App\Services\InjuryService;
 use App\Support\DocumentStorage;
+use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -216,6 +217,35 @@ trait StudentPwaEndpoints
         return $this->success(StudentValueLabel::payload($record->toArray()));
     }
 
+    protected function studentAchievementPayload(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        if (array_key_exists('data', $payload) && is_array($payload['data'])) {
+            $payload['data'] = array_map(
+                fn (array $record): array => $this->studentAchievementRecordPayload($record),
+                $payload['data'],
+            );
+
+            return $payload;
+        }
+
+        return array_is_list($payload)
+            ? array_map(fn (array $record): array => $this->studentAchievementRecordPayload($record), $payload)
+            : $this->studentAchievementRecordPayload($payload);
+    }
+
+    /** @param array<string, mixed> $record */
+    protected function studentAchievementRecordPayload(array $record): array
+    {
+        $payload = StudentValueLabel::payload($record);
+        $payload['certificate_path'] = ImageStorage::temporaryUrl($record['certificate_path'] ?? null);
+
+        return $payload;
+    }
+
     public function studentReports(Request $request): JsonResponse
     {
         [, $student] = $this->studentActor($request);
@@ -268,7 +298,7 @@ trait StudentPwaEndpoints
                 });
         })->with(['achievementType', 'squad']);
 
-        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
+        return $this->success($this->studentAchievementPayload($this->paginateOrGet($query, $request)));
     }
 
     public function studentAchievement(Request $request, string $achievement): JsonResponse
@@ -295,7 +325,7 @@ trait StudentPwaEndpoints
             throw $this->notFound('Prestasi tidak ditemukan');
         }
 
-        return $this->success(StudentValueLabel::payload($record->toArray()));
+        return $this->success($this->studentAchievementPayload($record->toArray()));
     }
 
     public function studentTournaments(Request $request): JsonResponse

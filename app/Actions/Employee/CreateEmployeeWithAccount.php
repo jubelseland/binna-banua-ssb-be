@@ -99,7 +99,7 @@ final class CreateEmployeeWithAccount
                 }
 
                 if (in_array($code, ['admin', 'siswa'], true) || $code === '') {
-                    throw ValidationException::withMessages(['role_name' => 'Nama role pegawai tidak valid.']);
+                    throw ValidationException::withMessages(['role_name' => 'Nama role Official tidak valid.']);
                 }
 
                 $role = Role::query()->create([
@@ -112,7 +112,7 @@ final class CreateEmployeeWithAccount
         }
 
         if (! $role instanceof Role || in_array($role->code, ['admin', 'siswa'], true)) {
-            throw ValidationException::withMessages(['role_id' => 'Pilih role pegawai yang valid.']);
+            throw ValidationException::withMessages(['role_id' => 'Pilih role Official yang valid.']);
         }
 
         return $role;

@@ -12,6 +12,8 @@ use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
@@ -127,6 +129,18 @@ class PlayerAchievementResource extends TenantResource
                     ->url(fn (PlayerAchievement $record): ?string => static::certificateUrl($record))
                     ->openUrlInNewTab()
                     ->visible(fn (PlayerAchievement $record): bool => static::canView($record) && filled($record->certificate_path)),
+                EditAction::make()
+                    ->label('Ubah Prestasi')
+                    ->icon(Heroicon::OutlinedPencil)
+                    ->iconButton()
+                    ->tooltip('Ubah prestasi')
+                    ->visible(fn (Model $record): bool => static::canEdit($record)),
+                DeleteAction::make()
+                    ->label('Hapus Prestasi')
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip('Hapus prestasi')
+                    ->visible(fn (Model $record): bool => static::canDelete($record)),
             ]);
     }
 

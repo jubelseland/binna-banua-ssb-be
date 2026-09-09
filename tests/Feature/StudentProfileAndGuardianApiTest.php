@@ -92,7 +92,29 @@ test('student receives team achievements in the achievement API', function (): v
         ->assertOk()
         ->assertJsonPath('data.0.title', 'Juara Tim U-12')
         ->assertJsonPath('data.0.type', 'Tim')
-        ->assertJsonPath('data.0.type_code', 'team');
+        ->assertJsonPath('data.0.type_code', 'team')
+        ->assertJsonPath('data.0.certificate_path', null);
+});
+
+test('student achievement API returns a certificate URL instead of the S3 path', function (): void {
+    Storage::fake('s3');
+    $certificatePath = 'students/certificates/achievement.webp';
+    Storage::disk('s3')->put($certificatePath, 'certificate');
+    $type = AchievementType::factory()->create(['tenant_id' => $this->tenant->id]);
+
+    PlayerAchievement::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $this->studentUser->student->id,
+        'achievement_type_id' => $type->id,
+        'certificate_path' => $certificatePath,
+    ]);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/student/achievements')
+        ->assertOk()
+        ->assertJsonPath('data.0.certificate_path', fn (mixed $url): bool => is_string($url)
+            && str_starts_with($url, 'http')
+            && $url !== $certificatePath);
 });
 
 test('student retains historical team achievements after changing squads', function (): void {

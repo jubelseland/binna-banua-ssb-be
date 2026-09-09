@@ -29,6 +29,22 @@ final class MarketplaceProductService
         return $product->refresh();
     }
 
+    public function addStock(User $user, MarketplaceProduct $product, int $quantity): MarketplaceProduct
+    {
+        if ($quantity < 1) {
+            throw new ApiException('INVALID_STOCK', 'Jumlah stok tambahan harus lebih besar dari nol', 422);
+        }
+
+        return DB::transaction(function () use ($user, $product, $quantity): MarketplaceProduct {
+            $product = MarketplaceProduct::query()->whereKey($product->getKey())->lockForUpdate()->firstOrFail();
+
+            $this->assertCanUpdateStock($user, $product);
+            $product->increment('stock_quantity', $quantity);
+
+            return $product->refresh();
+        });
+    }
+
     public function updateVariantSizeStock(User $user, MarketplaceProductVariantSize $variantSize, int $stockQuantity): MarketplaceProductVariantSize
     {
         if ($user->tenant_id === null || (string) $variantSize->tenant_id !== (string) $user->tenant_id) {
@@ -57,7 +73,21 @@ final class MarketplaceProductService
         return DB::transaction(function () use ($user, $variantSize, $quantity): MarketplaceProductVariantSize {
             $variantSize = MarketplaceProductVariantSize::query()->whereKey($variantSize->getKey())->lockForUpdate()->firstOrFail();
 
-            return $this->updateVariantSizeStock($user, $variantSize, $variantSize->stock_quantity + $quantity);
+            $this->assertCanUpdateStock($user, $variantSize);
+            $variantSize->increment('stock_quantity', $quantity);
+
+            return $variantSize->refresh();
         });
+    }
+
+    private function assertCanUpdateStock(User $user, MarketplaceProduct | MarketplaceProductVariantSize $stockable): void
+    {
+        if ($user->tenant_id === null || (string) $stockable->tenant_id !== (string) $user->tenant_id) {
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Produk tidak ditemukan', 404);
+        }
+
+        if (! $user->hasRole('admin') && ! $user->hasPermission('marketplace.product.stock_update')) {
+            throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengubah stok produk', 403);
+        }
     }
 }

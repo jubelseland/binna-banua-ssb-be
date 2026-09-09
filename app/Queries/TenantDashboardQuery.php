@@ -3,6 +3,8 @@
 namespace App\Queries;
 
 use App\Models\Announcement;
+use App\Models\CoachAttendanceEntry;
+use App\Models\EmployeeAttendanceEntry;
 use App\Models\EmployeeLeaveRequest;
 use App\Models\FinanceBill;
 use App\Models\FinancePayment;
@@ -14,12 +16,14 @@ use App\Models\StudentLeaveRequest;
 use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 final class TenantDashboardQuery
 {
     /**
-     * @return array{range: string, rangeLabel: string, periodLabel: string, metrics: list<array{label: string, value: string, description: string, color: string}>, attendance: array{rate: string, total: int, present: int, late: int, absent: int, trend: list<array{label: string, total: int, present: int, late: int, absent: int, rate: string}>}, sessionAnalytics: array{total: int, trend: list<array{label: string, total: int}>, statuses: list<array{label: string, value: int, color: string}>}, finance: array{outstanding: string, outstandingCount: string, overdueCount: string, payments: string}, schedule: list<array{date: string, time: string, group: string, coach: string, field: string, status: string}>, scheduleDate: string, attention: list<array{type: string, label: string, count: string, description: string, color: string}>, activities: list<array{title: string, detail: string, time: string, color: string}>}
+     * @return array{range: string, rangeLabel: string, periodLabel: string, metrics: list<array{label: string, value: string, description: string, color: string}>, attendance: array{rate: string, total: int, present: int, late: int, absent: int, trend: list<array{label: string, total: int, present: int, late: int, absent: int, rate: string}>}, officialAttendance: array{rate: string, total: int, present: int, late: int, absent: int, trend: list<array{label: string, total: int, present: int, late: int, absent: int, rate: string}>}, coachAttendance: array{rate: string, total: int, present: int, late: int, absent: int, trend: list<array{label: string, total: int, present: int, late: int, absent: int, rate: string}>}, sessionAnalytics: array{total: int, trend: list<array{label: string, total: int}>, statuses: list<array{label: string, value: int, color: string}>}, finance: array{outstanding: string, outstandingCount: string, overdueCount: string, payments: string}, schedule: list<array{date: string, time: string, group: string, coach: string, field: string, status: string}>, scheduleDate: string, attention: list<array{type: string, label: string, count: string, description: string, color: string}>, activities: list<array{title: string, detail: string, time: string, color: string}>}
      */
     public function for(User $user, string $range = 'month'): array
     {
@@ -43,6 +47,8 @@ final class TenantDashboardQuery
             ->get();
 
         $attendance = $this->attendanceSummary($tenantId, $startDate, $endDate, $range);
+        $officialAttendance = $this->officialAttendanceSummary($tenantId, $startDate, $endDate, $range);
+        $coachAttendance = $this->coachAttendanceSummary($tenantId, $startDate, $endDate, $range);
         $sessionAnalytics = $this->sessionAnalytics($tenantId, $startDate, $endDate, $range);
         $outstandingBills = FinanceBill::query()
             ->where('tenant_id', $tenantId)
@@ -97,6 +103,8 @@ final class TenantDashboardQuery
                 ['label' => 'Pembayaran masuk', 'value' => $this->formatRupiah((float) $payments), 'description' => sprintf('Tercatat pada %s', $rangeLabel), 'color' => $payments > 0 ? 'success' : 'info'],
             ],
             'attendance' => $attendance,
+            'officialAttendance' => $officialAttendance,
+            'coachAttendance' => $coachAttendance,
             'sessionAnalytics' => $sessionAnalytics,
             'finance' => [
                 'outstanding' => $this->formatRupiah($outstandingAmount),
@@ -172,6 +180,84 @@ final class TenantDashboardQuery
             $bucketLate = $bucketEntries->where('status', 'terlambat')->count();
             $bucketAbsent = $bucketEntries->whereIn('status', ['izin', 'sakit', 'alpa'])->count();
             $bucketRate = $bucketTotal > 0 ? round((($bucketPresent + $bucketLate) / $bucketTotal) * 100, 1) : 0;
+
+            $trend[] = [
+                'label' => $stepDays === 1 ? $cursor->translatedFormat('d M') : $cursor->translatedFormat('d M') . '-' . $bucketEnd->translatedFormat('d M'),
+                'total' => $bucketTotal,
+                'present' => $bucketPresent,
+                'late' => $bucketLate,
+                'absent' => $bucketAbsent,
+                'rate' => $bucketTotal > 0 ? number_format($bucketRate, 1, ',', '.') . '%' : '—',
+            ];
+            $cursor = $bucketEnd->copy()->addDay()->startOfDay();
+        }
+
+        return [
+            'rate' => $total > 0 ? number_format($rate, 1, ',', '.') . '%' : '—',
+            'total' => $total,
+            'present' => $present,
+            'late' => $late,
+            'absent' => $absent,
+            'trend' => $trend,
+        ];
+    }
+
+    /** @return array{rate: string, total: int, present: int, late: int, absent: int, trend: list<array{label: string, total: int, present: int, late: int, absent: int, rate: string}>} */
+    private function officialAttendanceSummary(string $tenantId, Carbon $startDate, Carbon $endDate, string $range): array
+    {
+        $entries = EmployeeAttendanceEntry::query()
+            ->where('tenant_id', $tenantId)
+            ->whereDate('attendance_date', '>=', $startDate->toDateString())
+            ->whereDate('attendance_date', '<=', $endDate->toDateString())
+            ->get(['attendance_date', 'status']);
+
+        return $this->personnelAttendanceSummary($entries, fn (EmployeeAttendanceEntry $entry): ?Carbon => $entry->attendance_date, $startDate, $endDate, $range);
+    }
+
+    /** @return array{rate: string, total: int, present: int, late: int, absent: int, trend: list<array{label: string, total: int, present: int, late: int, absent: int, rate: string}>} */
+    private function coachAttendanceSummary(string $tenantId, Carbon $startDate, Carbon $endDate, string $range): array
+    {
+        $entries = CoachAttendanceEntry::query()
+            ->where('tenant_id', $tenantId)
+            ->whereHas('trainingSession', fn (Builder $query): Builder => $query
+                ->whereDate('session_date', '>=', $startDate->toDateString())
+                ->whereDate('session_date', '<=', $endDate->toDateString()))
+            ->with('trainingSession:id,session_date')
+            ->get(['training_session_id', 'status']);
+
+        return $this->personnelAttendanceSummary($entries, fn (CoachAttendanceEntry $entry): ?Carbon => $entry->trainingSession?->session_date, $startDate, $endDate, $range);
+    }
+
+    /**
+     * @param  Collection<int, EmployeeAttendanceEntry|CoachAttendanceEntry>  $entries
+     * @param  callable(EmployeeAttendanceEntry|CoachAttendanceEntry): ?Carbon  $dateResolver
+     * @return array{rate: string, total: int, present: int, late: int, absent: int, trend: list<array{label: string, total: int, present: int, late: int, absent: int, rate: string}>}
+     */
+    private function personnelAttendanceSummary(Collection $entries, callable $dateResolver, Carbon $startDate, Carbon $endDate, string $range): array
+    {
+        $total = $entries->count();
+        $present = $entries->where('status', 'present')->count();
+        $late = $entries->where('status', 'late')->count();
+        $absent = $entries->whereIn('status', ['absent', 'excused'])->count();
+        $rate = $total > 0 ? (($present + $late) / $total) * 100 : 0;
+        $stepDays = $range === 'period' ? 7 : 1;
+        $trend = [];
+        $cursor = $startDate->copy()->startOfDay();
+
+        while ($cursor->lte($endDate)) {
+            $bucketEnd = $cursor->copy()->addDays($stepDays - 1)->min($endDate->copy()->endOfDay());
+            $bucketEntries = $entries->filter(function (EmployeeAttendanceEntry | CoachAttendanceEntry $entry) use ($dateResolver, $cursor, $bucketEnd): bool {
+                $entryDate = $dateResolver($entry);
+
+                return $entryDate !== null
+                    && $entryDate->greaterThanOrEqualTo($cursor)
+                    && $entryDate->lessThanOrEqualTo($bucketEnd);
+            });
+            $bucketTotal = $bucketEntries->count();
+            $bucketPresent = $bucketEntries->where('status', 'present')->count();
+            $bucketLate = $bucketEntries->where('status', 'late')->count();
+            $bucketAbsent = $bucketEntries->whereIn('status', ['absent', 'excused'])->count();
+            $bucketRate = $bucketTotal > 0 ? (($bucketPresent + $bucketLate) / $bucketTotal) * 100 : 0;
 
             $trend[] = [
                 'label' => $stepDays === 1 ? $cursor->translatedFormat('d M') : $cursor->translatedFormat('d M') . '-' . $bucketEnd->translatedFormat('d M'),
@@ -327,6 +413,8 @@ final class TenantDashboardQuery
                 ['label' => 'Pembayaran masuk', 'value' => 'Rp0', 'description' => 'Belum ada pembayaran', 'color' => 'info'],
             ],
             'attendance' => ['rate' => '—', 'total' => 0, 'present' => 0, 'late' => 0, 'absent' => 0, 'trend' => []],
+            'officialAttendance' => ['rate' => '—', 'total' => 0, 'present' => 0, 'late' => 0, 'absent' => 0, 'trend' => []],
+            'coachAttendance' => ['rate' => '—', 'total' => 0, 'present' => 0, 'late' => 0, 'absent' => 0, 'trend' => []],
             'sessionAnalytics' => ['total' => 0, 'trend' => [], 'statuses' => [
                 ['label' => 'Selesai', 'value' => 0, 'color' => '#22c55e'],
                 ['label' => 'Terjadwal', 'value' => 0, 'color' => '#2563eb'],

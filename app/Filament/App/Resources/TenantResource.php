@@ -25,6 +25,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 /**
@@ -325,6 +326,17 @@ abstract class TenantResource extends Resource
                 ->image()
                 ->disk('s3')
                 ->visibility($visibility)
+                ->fetchFileInformation(false)
+                ->getUploadedFileUsing(function (string $file, string | array | null $storedFileNames): array {
+                    return [
+                        'name' => (is_string($storedFileNames) && filled($storedFileNames))
+                            ? $storedFileNames
+                            : basename($file),
+                        'size' => 0,
+                        'type' => 'image/webp',
+                        'url' => Storage::disk('s3')->url($file),
+                    ];
+                })
                 ->maxSize(ImageStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => ImageStorage::storeWithVisibility($file, $directory, $visibility))

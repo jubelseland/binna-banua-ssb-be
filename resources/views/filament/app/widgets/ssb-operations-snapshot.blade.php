@@ -144,6 +144,46 @@
             </section>
         </div>
 
+        <div class="ssb-operations-snapshot__chart-grid">
+            @foreach ([
+                ['title' => 'Tren absensi official', 'description' => 'Kehadiran official per ' . ($range === 'period' ? 'pekan' : 'hari') . '.', 'summary' => $officialAttendance, 'aria' => 'Grafik tren absensi official'],
+                ['title' => 'Tren absensi pelatih', 'description' => 'Kehadiran pelatih per ' . ($range === 'period' ? 'pekan' : 'hari') . '.', 'summary' => $coachAttendance, 'aria' => 'Grafik tren absensi pelatih'],
+            ] as $personnelChart)
+                @php
+                    $personnelAttendance = $personnelChart['summary'];
+                    $personnelMax = max(1, max(array_column($personnelAttendance['trend'], 'total') ?: [0]));
+                @endphp
+                <section class="ssb-operations-snapshot__panel ssb-operations-snapshot__chart-panel">
+                    <div class="ssb-operations-snapshot__panel-header">
+                        <div>
+                            <h3>{{ $personnelChart['title'] }}</h3>
+                            <p>{{ $personnelChart['description'] }}</p>
+                        </div>
+                        <span class="ssb-operations-snapshot__panel-value">{{ $personnelAttendance['rate'] }}</span>
+                    </div>
+                    <div class="ssb-operations-snapshot__attendance-summary">
+                        <span><i class="is-present"></i>Hadir <b>{{ $personnelAttendance['present'] }}</b></span>
+                        <span><i class="is-late"></i>Terlambat <b>{{ $personnelAttendance['late'] }}</b></span>
+                        <span><i class="is-absent"></i>Tidak hadir <b>{{ $personnelAttendance['absent'] }}</b></span>
+                    </div>
+                    <div class="ssb-operations-snapshot__chart" aria-label="{{ $personnelChart['aria'] }}">
+                        @forelse ($personnelAttendance['trend'] as $point)
+                            <div class="ssb-operations-snapshot__chart-column" title="{{ $point['label'] }}: {{ $point['rate'] }}">
+                                <div class="ssb-operations-snapshot__chart-bar" style="height: {{ max(4, round(($point['total'] / $personnelMax) * 100)) }}%">
+                                    <span class="is-present" style="height: {{ round(($point['present'] / $personnelMax) * 100, 2) }}%"></span>
+                                    <span class="is-late" style="height: {{ round(($point['late'] / $personnelMax) * 100, 2) }}%"></span>
+                                    <span class="is-absent" style="height: {{ round(($point['absent'] / $personnelMax) * 100, 2) }}%"></span>
+                                </div>
+                                <small>{{ $point['label'] }}</small>
+                            </div>
+                        @empty
+                            <p class="ssb-operations-snapshot__empty">Belum ada data absensi pada rentang ini.</p>
+                        @endforelse
+                    </div>
+                </section>
+            @endforeach
+        </div>
+
         @php
             $sessionTrend = collect($sessionAnalytics['trend'])->values();
             $sessionMax = max(1, (int) ($sessionTrend->max('total') ?? 0));
