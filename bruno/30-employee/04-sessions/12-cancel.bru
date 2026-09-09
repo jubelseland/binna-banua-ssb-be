@@ -1,11 +1,11 @@
 meta {
-  name: Batalkan Sesi Training Admin
+  name: Batalkan Sesi Training Employee
   type: http
   seq: 12
 }
 
 post {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/admin/sessions/{{sessionId}}/cancel
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/sessions/{{sessionId}}/cancel
   body: json
   auth: none
 }

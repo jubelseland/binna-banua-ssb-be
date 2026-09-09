@@ -1,11 +1,11 @@
 meta {
-  name: Reschedule Jadwal Training Admin
+  name: Reschedule Jadwal Training Employee
   type: http
   seq: 5
 }
 
 patch {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/admin/sessions/{{sessionId}}/reschedule
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/sessions/{{sessionId}}/reschedule
   body: json
   auth: none
 }

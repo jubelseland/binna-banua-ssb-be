@@ -14,7 +14,6 @@ use App\Services\EmployeeNumberService;
 use App\Services\EmployeeService;
 use App\Support\StudentValueLabel;
 use BackedEnum;
-use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -341,16 +340,13 @@ class EmployeeResource extends TenantResource
                 ->required()
                 ->alphaDash()
                 ->maxLength(100)
-                ->rules([
-                    function (string $attribute, mixed $value, Closure $fail): void {
-                        if (Role::query()
-                            ->where('tenant_id', auth()->user()?->tenant_id)
-                            ->where('code', $value)
-                            ->exists()) {
-                            $fail('Role tersebut sudah tersedia. Gunakan nama role lain.');
-                        }
-                    },
-                ]),
+                ->unique(
+                    Role::class,
+                    'code',
+                    ignoreRecord: false,
+                    modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('tenant_id', auth()->user()?->tenant_id),
+                )
+                ->validationMessages(['unique' => 'Role tersebut sudah tersedia. Gunakan nama role lain.']),
         ];
     }
 

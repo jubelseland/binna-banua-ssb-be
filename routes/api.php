@@ -8,5 +8,4 @@ Route::prefix('v1')->group(function (): void {
     require base_path('routes/api/pwa/student.php');
     require base_path('routes/api/pwa/coach.php');
     require base_path('routes/api/pwa/employee.php');
-    require base_path('routes/api/pwa/admin.php');
 });

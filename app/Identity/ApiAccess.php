@@ -14,7 +14,7 @@ final class ApiAccess
         if (in_array('admin', $roleNames, true) && ! $allowAdmin) {
             throw new ApiException(
                 errorCode: 'FORBIDDEN_ROLE',
-                message: 'Akun admin hanya dapat mengakses PWA Admin',
+                message: 'Akun admin hanya dapat mengakses PWA Employee',
                 status: 403,
             );
         }
