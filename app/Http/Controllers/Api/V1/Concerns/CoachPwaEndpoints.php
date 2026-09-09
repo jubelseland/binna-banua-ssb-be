@@ -22,6 +22,7 @@ use App\Support\StudentValueLabel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 trait CoachPwaEndpoints
 {
@@ -192,6 +193,24 @@ trait CoachPwaEndpoints
         return $this->success([
             'qr_code' => $qrCode,
             'qr_image' => app(AttendanceQrService::class)->imageDataUri($qrCode),
+        ]);
+    }
+
+    public function downloadStudentAttendanceQr(Request $request, string $session): Response
+    {
+        [$user, $coach] = $this->coachActor($request);
+        $record = $this->resolveCoachSession($user, $coach, $session);
+        $this->ensureSessionActive($record);
+
+        if ($record->attendance_opened_at === null) {
+            throw new ApiException('SESSION_NOT_OPEN', 'Absensi session belum dibuka', 422);
+        }
+
+        $code = $this->encodeQr($record);
+
+        return response(app(AttendanceQrService::class)->imageSvg($code), 200, [
+            'Content-Type' => 'image/svg+xml',
+            'Content-Disposition' => 'attachment; filename="qr-absensi-' . $record->id . '.svg"',
         ]);
     }
 

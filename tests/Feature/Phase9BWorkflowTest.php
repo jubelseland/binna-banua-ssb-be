@@ -5,6 +5,7 @@ use App\Actions\Leave\ReviewEmployeeLeave;
 use App\Actions\Student\RegisterStudent;
 use App\Actions\Student\ReviewStudentRegistration;
 use App\Jobs\AutoApproveStudentLeave;
+use App\Models\AgeClass;
 use App\Models\AttendanceSetting;
 use App\Models\CoachSquadAssignment;
 use App\Models\Employee;
@@ -12,6 +13,7 @@ use App\Models\EmployeeLeaveRequest;
 use App\Models\FinanceBill;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceProduct;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Squad;
 use App\Models\StudentLeaveRequest;
@@ -232,6 +234,26 @@ test('employee attendance accepts either of the two configured locations without
     expect($employee->attendanceEntries()->count())->toBe(1);
 });
 
+test('employee session filters use age class and squad together', function (): void {
+    $employeeUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    Employee::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $employeeUser->id]);
+    $role = Role::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'schedule_viewer', 'is_system' => false]);
+    $role->permissions()->attach(Permission::query()->where('code', 'session.view')->value('id'));
+    $role->users()->attach($employeeUser->id);
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'U14_EMPLOYEE_FILTER', 'age' => 14]);
+    $otherAgeClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'U15_EMPLOYEE_FILTER', 'age' => 15]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
+    $otherSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $otherAgeClass->id]);
+    $session = TrainingSession::factory()->create(['tenant_id' => $this->tenant->id, 'squad_id' => $squad->id, 'training_period_id' => null]);
+    TrainingSession::factory()->create(['tenant_id' => $this->tenant->id, 'squad_id' => $otherSquad->id, 'training_period_id' => null]);
+    $token = $employeeUser->createToken('employee-sessions')->plainTextToken;
+
+    $response = $this->withToken($token)->getJson('/api/v1/pwa/employee/sessions?age_class_id=' . $ageClass->id . '&squad_id=' . $squad->id);
+
+    $response->assertOk();
+    expect(collect($response->json('data'))->pluck('id')->all())->toBe([(string) $session->id]);
+});
+
 test('admin can review an employee leave request', function (): void {
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->sync([Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id')]);
@@ -243,6 +265,44 @@ test('admin can review an employee leave request', function (): void {
     $leave = $this->withToken($employeeToken)->postJson('/api/v1/pwa/employee/leaves', ['start_date' => now()->addDay()->toDateString(), 'end_date' => now()->addDays(2)->toDateString(), 'reason' => 'Cuti'])->assertCreated()->json('data');
     $record = EmployeeLeaveRequest::query()->findOrFail($leave['id']);
     expect(app(ReviewEmployeeLeave::class)($record, $admin, true)->status)->toBe('approved');
+});
+
+test('employee with student leave review permissions can approve and reject student leaves', function (): void {
+    $employeeUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    Employee::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $employeeUser->id]);
+    $role = Role::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'student_leave_operator', 'is_system' => false]);
+    $role->permissions()->attach(Permission::query()->whereIn('code', [
+        'student_leave.view',
+        'student_leave.admin_approve',
+        'student_leave.admin_reject',
+    ])->pluck('id'));
+    $role->users()->attach($employeeUser->id);
+
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $approve = StudentLeaveRequest::factory()->coachApproved()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+    ]);
+    $reject = StudentLeaveRequest::factory()->coachApproved()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+    ]);
+    $token = $employeeUser->createToken('student-leave-review')->plainTextToken;
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/employee/student-leaves')
+        ->assertOk()
+        ->assertJsonFragment(['id' => $approve->id]);
+
+    $this->withToken($token)
+        ->postJson('/api/v1/pwa/employee/student-leaves/' . $approve->id . '/approve')
+        ->assertOk()
+        ->assertJsonPath('data.status', 'approved');
+
+    $this->withToken($token)
+        ->postJson('/api/v1/pwa/employee/student-leaves/' . $reject->id . '/reject')
+        ->assertOk()
+        ->assertJsonPath('data.status', 'rejected');
 });
 
 test('admin acceptance provisions the canonical student account and role', function (): void {

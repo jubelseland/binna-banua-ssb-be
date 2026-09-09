@@ -2,14 +2,22 @@
 
 namespace App\Http\Controllers\Api\V1\Concerns;
 
+use App\Actions\Leave\ReviewStudentLeaveByAdmin;
 use App\Exceptions\ApiException;
 use App\Http\Resources\EmployeeResource;
+use App\Models\AgeClass;
 use App\Models\EmployeeAttendanceEntry;
 use App\Models\EmployeeLeaveRequest;
+use App\Models\Squad;
+use App\Models\StudentLeaveRequest;
+use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\EmployeeLeaveService;
+use App\Services\TrainingSessionService;
 use App\Support\DocumentStorage;
 use App\Support\EmployeePhotoStorage;
+use App\Support\StudentValueLabel;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -152,6 +160,58 @@ trait EmployeePwaEndpoints
         return $this->success($entry->refresh()->toArray());
     }
 
+    public function employeeSessions(Request $request): JsonResponse
+    {
+        [$user] = $this->employeeSessionActor($request);
+        $filters = $request->validate([
+            'status' => ['sometimes', 'in:' . implode(',', [TrainingSession::STATUS_SCHEDULED, TrainingSession::STATUS_COMPLETED, TrainingSession::STATUS_CANCELLED])],
+            'age_class_id' => ['sometimes', 'uuid'],
+            'squad_id' => ['sometimes', 'uuid'],
+        ]);
+        $query = app(TrainingSessionService::class)->queryForWeb($user)
+            ->with(['squad.ageClass', 'tournamentTeam.squad.ageClass', 'coachProfile.employee']);
+
+        $this->applyEmployeeSessionFilters($query, $filters);
+
+        return $this->success($this->paginateOrGet($query, $request));
+    }
+
+    public function employeeSessionFilters(Request $request): JsonResponse
+    {
+        [$user] = $this->employeeSessionActor($request);
+        $data = $request->validate([
+            'age_class_id' => ['sometimes', 'uuid'],
+            'squad_id' => ['sometimes', 'uuid'],
+        ]);
+        $ageClasses = AgeClass::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('is_active', true)
+            ->orderBy('age')
+            ->orderBy('name')
+            ->get(['id', 'code', 'name', 'age']);
+        $squads = Squad::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('is_active', true)
+            ->when(filled($data['age_class_id'] ?? null), fn (Builder $query): Builder => $query->where('age_class_id', $data['age_class_id']))
+            ->when(filled($data['squad_id'] ?? null), fn (Builder $query): Builder => $query->whereKey($data['squad_id']))
+            ->orderBy('name')
+            ->get(['id', 'age_class_id', 'code', 'name']);
+
+        return $this->success([
+            'age_classes' => $ageClasses,
+            'squads' => $squads,
+        ]);
+    }
+
+    public function employeeSession(Request $request, string $session): JsonResponse
+    {
+        [$user] = $this->employeeSessionActor($request);
+        $record = app(TrainingSessionService::class)->findForWeb($user, $session);
+        $record->load(['squad.ageClass', 'tournamentTeam.squad.ageClass', 'coachProfile.employee']);
+
+        return $this->success($record->toArray());
+    }
+
     public function employeeLeaves(Request $request): JsonResponse
     {
         [$user, $employee] = $this->employeeActor($request);
@@ -186,5 +246,113 @@ trait EmployeePwaEndpoints
         }
 
         return $this->success($record->toArray());
+    }
+
+    public function employeeStudentLeaves(Request $request): JsonResponse
+    {
+        [$user] = $this->employeeStudentLeaveActor($request, 'student_leave.view');
+        $query = StudentLeaveRequest::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->with('student');
+
+        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
+    }
+
+    public function employeeStudentLeave(Request $request, string $leave): JsonResponse
+    {
+        [$user] = $this->employeeStudentLeaveActor($request, 'student_leave.view');
+        $record = StudentLeaveRequest::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->with('student')
+            ->whereKey($leave)
+            ->first();
+
+        if ($record === null) {
+            throw $this->notFound('Izin siswa tidak ditemukan');
+        }
+
+        return $this->success(StudentValueLabel::payload($record->toArray()));
+    }
+
+    public function approveEmployeeStudentLeave(Request $request, string $leave): JsonResponse
+    {
+        [$user] = $this->employeeStudentLeaveActor($request, 'student_leave.admin_approve');
+        $record = $this->findEmployeeStudentLeave($user, $leave);
+        $reviewed = app(ReviewStudentLeaveByAdmin::class)($record, $user, true);
+
+        return $this->success($reviewed->toArray(), 'Izin siswa disetujui');
+    }
+
+    public function rejectEmployeeStudentLeave(Request $request, string $leave): JsonResponse
+    {
+        [$user] = $this->employeeStudentLeaveActor($request, 'student_leave.admin_reject');
+        $record = $this->findEmployeeStudentLeave($user, $leave);
+        $reviewed = app(ReviewStudentLeaveByAdmin::class)($record, $user, false);
+
+        return $this->success($reviewed->toArray(), 'Izin siswa ditolak');
+    }
+
+    /** @return array{0: User, 1: Employee} */
+    private function employeeSessionActor(Request $request): array
+    {
+        [$user, $employee] = $this->employeeActor($request);
+
+        if (! $user->hasRole('admin') && ! $user->hasPermission('session.view')) {
+            throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin melihat sesi latihan', 403);
+        }
+
+        return [$user, $employee];
+    }
+
+    /** @param array<string, mixed> $filters */
+    private function applyEmployeeSessionFilters(Builder $query, array $filters): void
+    {
+        if (filled($filters['status'] ?? null)) {
+            $query->where('status', $filters['status']);
+        }
+
+        if (filled($filters['age_class_id'] ?? null)) {
+            $query->where(function (Builder $ownerQuery) use ($filters): void {
+                $ownerQuery
+                    ->whereHas('squad', fn (Builder $squadQuery): Builder => $squadQuery->where('age_class_id', $filters['age_class_id']))
+                    ->orWhereHas('tournamentTeam.squad', fn (Builder $squadQuery): Builder => $squadQuery->where('age_class_id', $filters['age_class_id']));
+            });
+        }
+
+        if (filled($filters['squad_id'] ?? null)) {
+            $query->where(function (Builder $ownerQuery) use ($filters): void {
+                $ownerQuery
+                    ->where('squad_id', $filters['squad_id'])
+                    ->orWhereHas('tournamentTeam', fn (Builder $teamQuery): Builder => $teamQuery->where('squad_id', $filters['squad_id']));
+            });
+        }
+    }
+
+    /**
+     * @return array{0: User, 1: Employee}
+     */
+    private function employeeStudentLeaveActor(Request $request, string $permission): array
+    {
+        [$user, $employee] = $this->employeeActor($request);
+
+        if (! $user->hasRole('admin') && ! $user->hasPermission($permission)) {
+            throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengelola izin siswa', 403);
+        }
+
+        return [$user, $employee];
+    }
+
+    private function findEmployeeStudentLeave(User $user, string $leave): StudentLeaveRequest
+    {
+        $record = StudentLeaveRequest::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereKey($leave)
+            ->first();
+
+        if ($record === null) {
+            throw $this->notFound('Izin siswa tidak ditemukan');
+        }
+
+        return $record;
     }
 }

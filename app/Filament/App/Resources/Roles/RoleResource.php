@@ -23,6 +23,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Unique;
 use UnitEnum;
 
 class RoleResource extends TenantResource
@@ -169,6 +170,13 @@ class RoleResource extends TenantResource
                             ->alphaDash()
                             ->maxLength(100)
                             ->readOnly()
+                            ->unique(
+                                Role::class,
+                                'code',
+                                ignoreRecord: true,
+                                modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('tenant_id', auth()->user()?->tenant_id),
+                            )
+                            ->validationMessages(['unique' => 'Role tersebut sudah tersedia. Gunakan nama role lain.'])
                             ->columnSpan(1),
                     ]),
                 ]),

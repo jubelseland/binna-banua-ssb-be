@@ -44,6 +44,13 @@ test('creating an employee creates an account and a custom role', function (): v
         ->and($employee->user->hasRole('operator_keuangan'))->toBeTrue()
         ->and($employee->employee_number)->toBe('OPERATOR_KEUANGAN-001')
         ->and(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'operator_keuangan')->value('is_system'))->toBeFalse();
+
+    $this->postJson('/api/v1/auth/login', [
+        'login' => 'sari@example.com',
+        'password' => 'password123',
+    ])->assertOk()
+        ->assertJsonPath('data.user.email', 'sari@example.com')
+        ->assertJsonPath('data.active_actor', 'employee');
 });
 
 test('employee numbers are generated per role from the highest role number', function (): void {
