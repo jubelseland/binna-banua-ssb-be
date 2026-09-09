@@ -208,8 +208,17 @@ class EmployeeResource extends TenantResource
                             ->label('Nomor Pegawai')
                             ->readOnly()
                             ->maxLength(50)
-                            ->helperText('Nomor dibuat otomatis berdasarkan peran dan tidak dapat diubah manual.'),
-                        TextInput::make('full_name')->label('Nama lengkap')->required()->maxLength(150),
+                            ->helperText('Nomor dibuat otomatis dari nama dengan suffix angka acak 6 digit dan tidak dapat diubah manual.'),
+                        TextInput::make('full_name')
+                            ->label('Nama lengkap')
+                            ->required()
+                            ->maxLength(150)
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(function (Set $set, Get $get, ?string $state): void {
+                                if (blank($get('employee_number'))) {
+                                    $set('employee_number', static::nextEmployeeNumber($state));
+                                }
+                            }),
                         TextInput::make('nik')->label('NIK')->maxLength(32)->nullable(),
                         TextInput::make('ktp_number')->label('No. KTP')->maxLength(32)->nullable(),
                         TextInput::make('kta_number')->label('No. KTA')->maxLength(32)->nullable(),
@@ -291,23 +300,19 @@ class EmployeeResource extends TenantResource
             ->preload()
             ->live()
             ->required()
-            ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $set('employee_number', static::nextEmployeeNumber($state)))
             ->validationMessages(['required' => 'Peran pegawai wajib dipilih.'])
             ->createOptionForm(static::roleCreateFormComponents())
             ->createOptionUsing(fn (array $data): string => static::createRoleOption($data))
             ->helperText('Gunakan role Pelatih untuk coach. Staff menggunakan role custom sesuai tugasnya; akses modul diatur kemudian di Peran & Izin.');
     }
 
-    public static function nextEmployeeNumber(?string $roleId = null): string
+    public static function nextEmployeeNumber(?string $employeeName = null): string
     {
         $tenantId = auth()->user()?->tenant_id;
-        $roleCode = $roleId === null
-            ? 'employee'
-            : (string) Role::query()->where('tenant_id', $tenantId)->whereKey($roleId)->value('code');
 
         return $tenantId === null
-            ? 'EMPLOYEE-001'
-            : app(EmployeeNumberService::class)->nextNumber((string) $tenantId, $roleCode ?: 'employee');
+            ? 'employee_' . str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT)
+            : app(EmployeeNumberService::class)->nextNumber((string) $tenantId, $employeeName);
     }
 
     private static function selectedRoleCode(?string $roleId): ?string

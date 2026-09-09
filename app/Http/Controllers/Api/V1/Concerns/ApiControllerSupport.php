@@ -103,6 +103,43 @@ trait ApiControllerSupport
         return [$user, $employee];
     }
 
+    /**
+     * Resolve an Employee PWA actor without allowing a Coach-only context.
+     *
+     * A user that has both contexts must send X-Active-Actor: employee.
+     *
+     * @return array{0: User, 1: Employee}
+     */
+    protected function employeeOnlyActor(Request $request): array
+    {
+        [$user, $employee] = $this->employeeActor($request);
+
+        if (! in_array('employee', $this->actorContexts($user), true)
+            || $this->requestedActiveActor($request) === 'coach') {
+            throw new ApiException('INVALID_ACTOR_CONTEXT', 'Endpoint ini hanya untuk active actor employee', 422);
+        }
+
+        return [$user, $employee];
+    }
+
+    protected function employeePermission(Request $request, string $permission): User
+    {
+        $user = $this->user($request);
+        $this->tenant($user);
+
+        if ($user->hasRole('admin')) {
+            return $user;
+        }
+
+        [$user] = $this->employeeOnlyActor($request);
+
+        if (! $user->hasPermission($permission)) {
+            throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin untuk aksi ini', 403);
+        }
+
+        return $user;
+    }
+
     protected function buyer(Request $request): User
     {
         $user = $this->pwaUser($request);

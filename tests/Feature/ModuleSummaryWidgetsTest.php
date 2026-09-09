@@ -1,10 +1,17 @@
 <?php
 
+use App\Filament\App\Resources\Squads\StudentAttendances\Pages\ManageStudentAttendances;
+use App\Filament\App\Resources\Squads\StudentAttendances\StudentAttendanceResource;
 use App\Filament\App\Widgets\StudentSummaryStats;
 use App\Models\Role;
+use App\Models\Squad;
 use App\Models\Student;
+use App\Models\StudentAttendanceEntry;
 use App\Models\Tenant;
+use App\Models\TrainingSession;
 use App\Models\User;
+use Filament\Facades\Filament;
+use Livewire\Livewire;
 use ReflectionMethod;
 
 beforeEach(function (): void {
@@ -101,4 +108,57 @@ test('student attendance page does not display manual record attendance action',
     $this->get('/app/student-attendances')
         ->assertOk()
         ->assertDontSee('Catat Absensi');
+});
+
+test('student attendance shows latest sessions first and hides correction for closed sessions', function (): void {
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $olderSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => $squad->id,
+        'training_period_id' => null,
+        'session_date' => now()->subDay()->toDateString(),
+    ]);
+    $latestSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => $squad->id,
+        'training_period_id' => null,
+        'session_date' => now()->toDateString(),
+        'attendance_opened_at' => now(),
+    ]);
+    $closedSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => $squad->id,
+        'training_period_id' => null,
+        'session_date' => now()->addDay()->toDateString(),
+        'attendance_opened_at' => now(),
+        'attendance_closed_at' => now(),
+    ]);
+    $olderEntry = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $olderSession->id,
+        'student_id' => $student->id,
+    ]);
+    $latestEntry = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $latestSession->id,
+        'student_id' => $student->id,
+    ]);
+    $closedEntry = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $closedSession->id,
+        'student_id' => $student->id,
+    ]);
+
+    expect(StudentAttendanceResource::getEloquentQuery()->pluck('id')->all())
+        ->toBe([$closedEntry->id, $latestEntry->id, $olderEntry->id]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageStudentAttendances::class)
+        ->assertSee('Status Sesi')
+        ->assertSee('Absensi ditutup')
+        ->assertTableActionVisible('editAttendance', $latestEntry)
+        ->assertTableActionHidden('editAttendance', $closedEntry);
 });

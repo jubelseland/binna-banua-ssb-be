@@ -28,7 +28,7 @@ trait EmployeePwaEndpoints
 {
     public function employeeMe(Request $request): JsonResponse
     {
-        [$user, $employee] = $this->employeeActor($request);
+        [$user, $employee] = $this->employeeOnlyActor($request);
 
         return $this->success(new EmployeeResource($employee));
     }
@@ -49,7 +49,7 @@ trait EmployeePwaEndpoints
 
     public function updateEmployeePassword(Request $request): JsonResponse
     {
-        [$user] = $this->employeeActor($request);
+        [$user] = $this->employeeOnlyActor($request);
 
         return $this->changePassword($request, $user);
     }
@@ -64,7 +64,7 @@ trait EmployeePwaEndpoints
 
     public function updateEmployeeMe(Request $request): JsonResponse
     {
-        [, $employee] = $this->employeeActor($request);
+        [, $employee] = $this->employeeOnlyActor($request);
         $data = $request->validate(['full_name' => ['sometimes', 'string', 'max:150'], 'phone' => ['sometimes', 'nullable', 'string', 'max:30'], 'address' => ['sometimes', 'nullable', 'string']]);
         $employee->update($data);
 
@@ -73,7 +73,7 @@ trait EmployeePwaEndpoints
 
     public function updateEmployeePhoto(Request $request): JsonResponse
     {
-        [, $employee] = $this->employeeActor($request);
+        [, $employee] = $this->employeeOnlyActor($request);
         $request->validate([
             'photo' => ['sometimes', 'nullable', 'file', 'max:5120', 'mimetypes:image/jpeg,image/png,image/gif,image/webp'],
         ]);
@@ -93,7 +93,7 @@ trait EmployeePwaEndpoints
 
     public function employeeAttendanceToday(Request $request): JsonResponse
     {
-        [$user, $employee] = $this->employeeActor($request);
+        [$user, $employee] = $this->employeeOnlyActor($request);
         $record = EmployeeAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id)->whereDate('attendance_date', $this->localNow($user)->toDateString())->first();
 
         return $this->success($record?->toArray());
@@ -101,7 +101,7 @@ trait EmployeePwaEndpoints
 
     public function employeeAttendance(Request $request): JsonResponse
     {
-        [$user, $employee] = $this->employeeActor($request);
+        [$user, $employee] = $this->employeeOnlyActor($request);
         $query = EmployeeAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id);
 
         return $this->success($this->paginateOrGet($query, $request));
@@ -109,7 +109,7 @@ trait EmployeePwaEndpoints
 
     public function employeeCheckIn(Request $request): JsonResponse
     {
-        [$user, $employee] = $this->employeeActor($request);
+        [$user, $employee] = $this->employeeOnlyActor($request);
         $this->ensureWeekday($user);
         $date = $this->localNow($user)->toDateString();
         $entry = EmployeeAttendanceEntry::query()
@@ -144,7 +144,7 @@ trait EmployeePwaEndpoints
 
     public function employeeCheckOut(Request $request): JsonResponse
     {
-        [$user, $employee] = $this->employeeActor($request);
+        [$user, $employee] = $this->employeeOnlyActor($request);
         $this->ensureWeekday($user);
         $date = $this->localNow($user)->toDateString();
         $entry = EmployeeAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id)->whereDate('attendance_date', $date)->first();
@@ -215,7 +215,7 @@ trait EmployeePwaEndpoints
 
     public function employeeLeaves(Request $request): JsonResponse
     {
-        [$user, $employee] = $this->employeeActor($request);
+        [$user, $employee] = $this->employeeOnlyActor($request);
         $query = EmployeeLeaveRequest::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id);
 
         return $this->success($this->paginateOrGet($query, $request));
@@ -223,7 +223,7 @@ trait EmployeePwaEndpoints
 
     public function storeEmployeeLeave(Request $request): JsonResponse
     {
-        [$user, $employee] = $this->employeeActor($request);
+        [$user, $employee] = $this->employeeOnlyActor($request);
         $data = $request->validate([
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
@@ -240,7 +240,7 @@ trait EmployeePwaEndpoints
 
     public function employeeLeave(Request $request, string $leave): JsonResponse
     {
-        [$user, $employee] = $this->employeeActor($request);
+        [$user, $employee] = $this->employeeOnlyActor($request);
         $record = EmployeeLeaveRequest::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id)->whereKey($leave)->first();
         if ($record === null) {
             throw $this->notFound('Izin Employee tidak ditemukan');
@@ -296,7 +296,7 @@ trait EmployeePwaEndpoints
     /** @return array{0: User, 1: Employee} */
     private function employeeSessionActor(Request $request): array
     {
-        [$user, $employee] = $this->employeeActor($request);
+        [$user, $employee] = $this->employeeOnlyActor($request);
 
         if (! $user->hasRole('admin') && ! $user->hasPermission('session.view')) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin melihat sesi latihan', 403);
@@ -341,7 +341,7 @@ trait EmployeePwaEndpoints
             return [$user, null];
         }
 
-        [$user, $employee] = $this->employeeActor($request);
+        [$user, $employee] = $this->employeeOnlyActor($request);
 
         if (! $user->hasPermission($permission)) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengelola izin siswa', 403);

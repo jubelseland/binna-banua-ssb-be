@@ -4,6 +4,7 @@ namespace App\Filament\App\Resources\AgeClasses;
 
 use App\Filament\App\Resources\TenantResource;
 use App\Models\AgeClass;
+use App\Services\NameCodeGenerator;
 use BackedEnum;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -49,24 +50,32 @@ class AgeClassResource extends TenantResource
                 ->schema([
                     TextInput::make('name')
                         ->label('Nama Kelompok Usia')
-                        ->placeholder('Contoh: Under 12')
+                        ->placeholder('Contoh: Usia 12')
                         ->required()
                         ->maxLength(100)
                         ->live(onBlur: true)
-                        ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $set('code', static::codeFromName($state))),
+                        ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $set('code', static::generateCode($state))),
                     TextInput::make('age')
                         ->label('Usia')
                         ->numeric()
                         ->integer()
                         ->minValue(1)
-                        ->required(),
+                        ->required()
+                        ->scopedUnique(
+                            AgeClass::class,
+                            'age',
+                            ignoreRecord: true,
+                            modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
+                        )
+                        ->validationMessages(['unique' => 'Kelompok usia dengan umur tersebut sudah digunakan.']),
                     Toggle::make('is_active')
                         ->label('Status aktif')
                         ->default(true),
                     TextInput::make('code')
                         ->label('Kode Kelompok Usia')
-                        ->placeholder('Contoh: u_12')
-                        ->helperText('Kode otomatis dari nama, lowercase dan spasi diganti underscore. Kode tetap bisa diedit.')
+                        ->placeholder('Contoh: usia_12_123456')
+                        ->helperText('Kode otomatis dari nama dengan suffix angka acak 6 digit dan tidak dapat diubah manual.')
+                        ->readOnly()
                         ->required()
                         ->alphaDash()
                         ->maxLength(20)
@@ -84,6 +93,17 @@ class AgeClassResource extends TenantResource
     public static function codeFromName(?string $name): string
     {
         return Str::slug($name ?? '', '_');
+    }
+
+    public static function generateCode(?string $name): string
+    {
+        return app(NameCodeGenerator::class)->generate(
+            AgeClass::class,
+            $name,
+            auth()->user()?->tenant_id,
+            'code',
+            20,
+        );
     }
 
     public static function table(Table $table): Table

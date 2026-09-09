@@ -46,7 +46,7 @@ test('creating an employee creates an account and a custom role', function (): v
 
     expect($employee->user)->not->toBeNull()
         ->and($employee->user->hasRole('operator_keuangan'))->toBeTrue()
-        ->and($employee->employee_number)->toBe('OPERATOR_KEUANGAN-001')
+        ->and($employee->employee_number)->toMatch('/^sari_keuangan_\d{6}$/')
         ->and(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'operator_keuangan')->value('is_system'))->toBeFalse();
 
     $this->postJson('/api/v1/auth/login', [
@@ -57,7 +57,7 @@ test('creating an employee creates an account and a custom role', function (): v
         ->assertJsonPath('data.active_actor', 'employee');
 });
 
-test('employee numbers are generated per role from the highest role number', function (): void {
+test('employee numbers are generated from the employee name with a random six-digit suffix', function (): void {
     Employee::factory()->create([
         'tenant_id' => $this->tenant->id,
         'employee_number' => 'ADMINISTRASI-007',
@@ -67,8 +67,9 @@ test('employee numbers are generated per role from the highest role number', fun
         'employee_number' => 'ADMINISTRASI-100',
     ]);
 
-    expect(app(EmployeeNumberService::class)->nextNumber((string) $this->tenant->id, 'administrasi'))
-        ->toBe('ADMINISTRASI-101');
+    $generatedNumber = app(EmployeeNumberService::class)->nextNumber((string) $this->tenant->id, 'Nomor Otomatis');
+
+    expect($generatedNumber)->toMatch('/^nomor_otomatis_\d{6}$/');
 
     $employee = app(CreateEmployeeWithAccount::class)($this->admin, [
         'full_name' => 'Nomor Otomatis',
@@ -79,7 +80,7 @@ test('employee numbers are generated per role from the highest role number', fun
         'account_password' => 'password123',
     ]);
 
-    expect($employee->employee_number)->toBe('ADMINISTRASI-101');
+    expect($employee->employee_number)->toMatch('/^nomor_otomatis_\d{6}$/');
 });
 
 test('creating an employee with the pelatih role supports coach profiles', function (): void {
@@ -224,7 +225,7 @@ test('employee import creates a custom role, account, and employee', function ()
 
     expect($import->importedRows())->toBe(1)
         ->and($employee->user->hasRole('admin_operasional'))->toBeTrue()
-        ->and($employee->employee_number)->toBe('ADMIN_OPERASIONAL-001');
+        ->and($employee->employee_number)->toMatch('/^dewi_import_\d{6}$/');
 });
 
 test('employee import reports duplicate and required fields with clear messages', function (): void {

@@ -5,12 +5,15 @@ namespace App\Filament\App\Resources\Squads;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\Squad;
 use App\Models\User;
+use App\Services\NameCodeGenerator;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Set;
@@ -70,14 +73,22 @@ class SquadResource extends TenantResource
                             ->required()
                             ->maxLength(100)
                             ->live(onBlur: true)
-                            ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $set('code', static::codeFromName($state))),
+                            ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $set('code', static::generateCode($state))),
                         TextInput::make('code')
                             ->label('Kode Tim')
-                            ->placeholder('Contoh: tim_utama')
-                            ->helperText('Kode otomatis dari nama, lowercase dan spasi diganti underscore. Kode tetap bisa diedit.')
+                            ->placeholder('Contoh: tim_utama_123456')
+                            ->helperText('Kode otomatis dari nama dengan suffix angka acak 6 digit dan tidak dapat diubah manual.')
+                            ->readOnly()
                             ->required()
                             ->alphaDash()
-                            ->maxLength(50),
+                            ->maxLength(50)
+                            ->scopedUnique(
+                                Squad::class,
+                                'code',
+                                ignoreRecord: true,
+                                modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
+                            )
+                            ->validationMessages(['unique' => 'Kode tim sudah digunakan.']),
                     ]),
                     Toggle::make('is_active')
                         ->label('Status aktif')
@@ -91,6 +102,17 @@ class SquadResource extends TenantResource
         return Str::slug($name ?? '', '_');
     }
 
+    public static function generateCode(?string $name): string
+    {
+        return app(NameCodeGenerator::class)->generate(
+            Squad::class,
+            $name,
+            auth()->user()?->tenant_id,
+            'code',
+            50,
+        );
+    }
+
     public static function table(Table $table): Table
     {
         return parent::table($table)->columns([
@@ -101,18 +123,74 @@ class SquadResource extends TenantResource
                 ->label('Status')
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
                 ->badge(),
+            TextColumn::make('deletion_status')
+                ->label('Keterangan')
+                ->state(fn (Squad $record): ?string => $record->hasRelatedRecords()
+                    ? ($record->hasScheduleRecords() ? 'Ada data jadwal' : 'Ada data terkait')
+                    : null)
+                ->badge()
+                ->color('warning')
+                ->tooltip(fn (Squad $record): ?string => $record->hasRelatedRecords()
+                    ? $record->deletionRestrictionMessage()
+                    : null),
         ])->recordActions([
             EditAction::make()
                 ->icon(Heroicon::OutlinedPencil)
                 ->iconButton()
                 ->tooltip('Ubah Tim')
                 ->visible(fn (Model $record): bool => static::canEdit($record)),
+            Action::make('deactivate')
+                ->label('Nonaktifkan Tim')
+                ->icon(Heroicon::OutlinedPauseCircle)
+                ->iconButton()
+                ->color('warning')
+                ->tooltip('Nonaktifkan Tim')
+                ->requiresConfirmation()
+                ->visible(fn (Squad $record): bool => $record->is_active && static::canEdit($record))
+                ->action(function (Squad $record): void {
+                    abort_unless(static::canEdit($record), 403);
+
+                    $record->update(['is_active' => false]);
+
+                    Notification::make()
+                        ->success()
+                        ->title('Tim berhasil dinonaktifkan')
+                        ->send();
+                }),
             DeleteAction::make()
                 ->icon(Heroicon::OutlinedTrash)
                 ->iconButton()
-                ->tooltip('Hapus Tim')
-                ->visible(fn (Model $record): bool => static::canDelete($record)),
+                ->tooltip(fn (Squad $record): string => $record->hasRelatedRecords()
+                    ? $record->deletionRestrictionMessage()
+                    : 'Hapus Tim')
+                ->visible(fn (Model $record): bool => static::canManageDelete($record))
+                ->disabled(fn (Model $record): bool => ! static::canDelete($record))
+                ->before(function (Squad $record, DeleteAction $action): void {
+                    if (static::canDelete($record)) {
+                        return;
+                    }
+
+                    Notification::make()
+                        ->warning()
+                        ->title('Tim tidak dapat dihapus')
+                        ->body($record->deletionRestrictionMessage())
+                        ->send();
+
+                    $action->halt();
+                }),
         ]);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return $record instanceof Squad
+            && static::canManageDelete($record)
+            && ! $record->hasRelatedRecords();
+    }
+
+    public static function canManageDelete(Model $record): bool
+    {
+        return $record instanceof Squad && parent::canDelete($record);
     }
 
     public static function getPages(): array

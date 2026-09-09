@@ -22,7 +22,7 @@ trait AdminPwaEndpoints
 {
     public function createAdminSession(Request $request): JsonResponse
     {
-        $user = $this->admin($request, 'session.create');
+        $user = $this->employeePermission($request, 'session.create');
         $data = $request->validate([
             'training_period_id' => ['sometimes', 'nullable', 'uuid'],
             'squad_id' => ['sometimes', 'nullable', 'uuid', 'required_without:tournament_team_id'],
@@ -43,7 +43,7 @@ trait AdminPwaEndpoints
 
     public function adminSessions(Request $request): JsonResponse
     {
-        $user = $this->admin($request, 'session.view');
+        $user = $this->employeePermission($request, 'session.view');
         $filters = $request->validate([
             'status' => ['sometimes', 'in:' . implode(',', [TrainingSession::STATUS_SCHEDULED, TrainingSession::STATUS_COMPLETED, TrainingSession::STATUS_CANCELLED])],
             'age_class_id' => ['sometimes', 'uuid'],
@@ -76,7 +76,7 @@ trait AdminPwaEndpoints
 
     public function adminSessionFilters(Request $request): JsonResponse
     {
-        $user = $this->admin($request, 'session.view');
+        $user = $this->employeePermission($request, 'session.view');
         $data = $request->validate(['age_class_id' => ['sometimes', 'uuid']]);
         $ageClasses = AgeClass::query()
             ->where('tenant_id', $user->tenant_id)
@@ -103,7 +103,7 @@ trait AdminPwaEndpoints
 
     public function adminSession(Request $request, string $session): JsonResponse
     {
-        $user = $this->admin($request, 'session.view');
+        $user = $this->employeePermission($request, 'session.view');
         $record = app(TrainingSessionService::class)->findForWeb($user, $session);
         $record->load(['squad.ageClass', 'tournamentTeam.squad.ageClass', 'coachProfile.employee']);
 
@@ -112,7 +112,7 @@ trait AdminPwaEndpoints
 
     public function updateAdminSession(Request $request, string $session): JsonResponse
     {
-        $user = $this->admin($request, 'session.update');
+        $user = $this->employeePermission($request, 'session.update');
         $record = app(TrainingSessionService::class)->findForWeb($user, $session);
 
         $data = $request->validate([
@@ -131,7 +131,7 @@ trait AdminPwaEndpoints
 
     public function rescheduleAdminSession(Request $request, string $session): JsonResponse
     {
-        $user = $this->admin($request, 'session.reschedule');
+        $user = $this->employeePermission($request, 'session.reschedule');
         $record = app(TrainingSessionService::class)->findForWeb($user, $session);
         $data = $request->validate([
             'session_date' => ['required', 'date'],
@@ -145,7 +145,7 @@ trait AdminPwaEndpoints
 
     public function openAdminAttendance(Request $request, string $session): JsonResponse
     {
-        $user = $this->admin($request, 'session.attendance.open');
+        $user = $this->employeePermission($request, 'session.attendance.open');
         $record = app(TrainingSessionService::class)->openAttendance(
             $user,
             app(TrainingSessionService::class)->findForWeb($user, $session),
@@ -156,7 +156,7 @@ trait AdminPwaEndpoints
 
     public function adminAttendanceQr(Request $request, string $session): JsonResponse
     {
-        $user = $this->admin($request, 'session.attendance.view');
+        $user = $this->employeePermission($request, 'session.attendance.view');
         $record = app(TrainingSessionService::class)->findForWeb($user, $session);
 
         if ($record->attendance_opened_at === null) {
@@ -177,7 +177,7 @@ trait AdminPwaEndpoints
 
     public function downloadAdminAttendanceQr(Request $request, string $session): Response
     {
-        $user = $this->admin($request, 'session.attendance.view');
+        $user = $this->employeePermission($request, 'session.attendance.view');
         $record = app(TrainingSessionService::class)->findForWeb($user, $session);
 
         if ($record->attendance_opened_at === null) {
@@ -198,7 +198,7 @@ trait AdminPwaEndpoints
 
     public function adminStudentAttendance(Request $request, string $session): JsonResponse
     {
-        $user = $this->admin($request, 'session.attendance.view');
+        $user = $this->employeePermission($request, 'session.attendance.view');
         $record = app(TrainingSessionService::class)->findForWeb($user, $session);
         $students = $this->sessionStudents($record);
         $entries = StudentAttendanceEntry::query()
@@ -215,7 +215,7 @@ trait AdminPwaEndpoints
 
     public function updateAdminStudentAttendance(Request $request, string $session, string $student): JsonResponse
     {
-        $user = $this->admin($request, 'student_attendance.update');
+        $user = $this->employeePermission($request, 'student_attendance.update');
         $record = app(TrainingSessionService::class)->findForWeb($user, $session);
         $studentRecord = $this->sessionStudents($record)->firstWhere('id', $student);
 
@@ -234,7 +234,7 @@ trait AdminPwaEndpoints
 
     public function closeAdminAttendance(Request $request, string $session): JsonResponse
     {
-        $user = $this->admin($request, 'session.attendance.close');
+        $user = $this->employeePermission($request, 'session.attendance.close');
         $record = app(TrainingSessionService::class)->closeAttendance(
             $user,
             app(TrainingSessionService::class)->findForWeb($user, $session),
@@ -245,7 +245,7 @@ trait AdminPwaEndpoints
 
     public function completeAdminSession(Request $request, string $session): JsonResponse
     {
-        $user = $this->admin($request, 'session.complete');
+        $user = $this->employeePermission($request, 'session.complete');
         $record = app(TrainingSessionService::class)->complete(
             $user,
             app(TrainingSessionService::class)->findForWeb($user, $session),
@@ -256,7 +256,7 @@ trait AdminPwaEndpoints
 
     public function cancelAdminSession(Request $request, string $session): JsonResponse
     {
-        $user = $this->admin($request, 'session.cancel');
+        $user = $this->employeePermission($request, 'session.cancel');
         $record = app(TrainingSessionService::class)->findForWeb($user, $session);
         $data = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
         $record = app(TrainingSessionService::class)->cancel($user, $record, $data['reason']);
@@ -266,7 +266,7 @@ trait AdminPwaEndpoints
 
     public function adminInjuries(Request $request): JsonResponse
     {
-        $user = $this->admin($request, 'injury.view');
+        $user = $this->employeePermission($request, 'injury.view');
         $query = Injury::query()->where('tenant_id', $user->tenant_id)->with(['student', 'reviewedBy']);
 
         return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
@@ -274,7 +274,7 @@ trait AdminPwaEndpoints
 
     public function adminInjury(Request $request, string $injury): JsonResponse
     {
-        $user = $this->admin($request, 'injury.view');
+        $user = $this->employeePermission($request, 'injury.view');
         $record = Injury::query()->where('tenant_id', $user->tenant_id)->whereKey($injury)->with(['student', 'reviewedBy'])->first();
         if ($record === null) {
             throw $this->notFound('Data cedera tidak ditemukan');
@@ -295,7 +295,7 @@ trait AdminPwaEndpoints
 
     private function reviewAdminInjury(Request $request, string $injury, string $status): JsonResponse
     {
-        $user = $this->admin($request, 'injury.update');
+        $user = $this->employeePermission($request, 'injury.update');
         $record = Injury::query()->where('tenant_id', $user->tenant_id)->whereKey($injury)->first();
         if ($record === null) {
             throw $this->notFound('Data cedera tidak ditemukan');
