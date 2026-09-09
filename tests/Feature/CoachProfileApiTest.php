@@ -2,8 +2,10 @@
 
 use App\Models\CoachSquadAssignment;
 use App\Models\Squad;
+use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function (): void {
     $this->seed();
@@ -39,4 +41,79 @@ test('coach profile returns the active teams instead of specialization', functio
         ->assertOk()
         ->assertJsonPath('data.profiles.coach.teams.0.name', 'Tim U-12')
         ->assertJsonMissingPath('data.profiles.coach.specialization');
+});
+
+test('coach can update employee identity fields through the coach profile endpoint', function (): void {
+    $coach = $this->coach->coachProfile;
+    $token = $this->coach->createToken('coach-profile-update')->plainTextToken;
+
+    $this->withToken($token)
+        ->patchJson('/api/v1/pwa/coach/me', [
+            'full_name' => 'Nama sdasd',
+            'phone' => '08123456789',
+            'address' => 'asdasd',
+            'birth_place' => 'Bandung',
+            'gender' => 'Perempuan',
+            'religion' => 'islam',
+            'coaching_notes' => 'Catatan asdas',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.employee.full_name', 'Nama sdasd')
+        ->assertJsonPath('data.employee.birth_place', 'Bandung')
+        ->assertJsonPath('data.employee.gender', 'Perempuan')
+        ->assertJsonPath('data.employee.religion', 'Islam')
+        ->assertJsonPath('data.employee.employment_status', 'Aktif')
+        ->assertJsonMissingPath('data.employee.gender_code')
+        ->assertJsonMissingPath('data.employee.religion_code')
+        ->assertJsonMissingPath('data.employee.employment_status_code')
+        ->assertJsonMissingPath('data.coaching_notes');
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/coach/me')
+        ->assertOk()
+        ->assertJsonPath('data.employee.gender', 'Perempuan')
+        ->assertJsonPath('data.employee.religion', 'Islam')
+        ->assertJsonMissingPath('data.employee.gender_code')
+        ->assertJsonMissingPath('data.employee.religion_code')
+        ->assertJsonMissingPath('data.employee.employment_status_code');
+
+    expect($coach->employee->refresh()->only(['full_name', 'phone', 'address', 'birth_place', 'gender', 'religion']))
+        ->toBe([
+            'full_name' => 'Nama sdasd',
+            'phone' => '08123456789',
+            'address' => 'asdasd',
+            'birth_place' => 'Bandung',
+            'gender' => 'perempuan',
+            'religion' => 'islam',
+        ]);
+});
+
+test('coach team students include usable profile photo URLs', function (): void {
+    Storage::fake('s3');
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    CoachSquadAssignment::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'coach_profile_id' => $this->coach->coachProfile->id,
+        'squad_id' => $squad->id,
+    ]);
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $photoPath = 'students/photos/team-student.webp';
+    Storage::disk('s3')->put($photoPath, 'photo');
+    $student->student->update(['photo_path' => $photoPath]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'squad_id' => $squad->id,
+    ]);
+    $token = $this->coach->createToken('coach-team-students')->plainTextToken;
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/coach/squads/' . $squad->id . '/students')
+        ->assertOk()
+        ->assertJsonStructure(['data' => [['name', 'photo_path']]])
+        ->assertJsonPath('data.0.photo_path', fn (mixed $photo): bool => is_string($photo)
+            && str_starts_with($photo, 'http')
+            && $photo !== $photoPath)
+        ->assertJsonMissingPath('data.0.id')
+        ->assertJsonMissingPath('data.0.email');
 });

@@ -11,9 +11,14 @@ use App\Models\User;
 use App\Support\StudentValueLabel;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
 use Filament\Notifications\Notification;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\FiltersLayout;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -55,6 +60,14 @@ class StudentLeaveResource extends TenantResource
                 TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
                 TextColumn::make('approval_source')->label('Sumber persetujuan')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge(),
             ])
+            ->filters([
+                SelectFilter::make('status')
+                    ->label('Status')
+                    ->options(static::$filters['status']),
+                static::dateRangeFilter(),
+            ], FiltersLayout::BeforeContentCollapsible)
+            ->filtersFormColumns(1)
+            ->filtersFormWidth(Width::Small)
             ->recordActions([
                 Action::make('coachApprove')
                     ->label('Setujui Coach')
@@ -105,7 +118,8 @@ class StudentLeaveResource extends TenantResource
 
                         Notification::make()->success()->title('Izin siswa ditolak Admin')->send();
                     }),
-            ]);
+            ])
+            ->poll('10s');
     }
 
     public static function getEloquentQuery(): Builder
@@ -130,6 +144,54 @@ class StudentLeaveResource extends TenantResource
         }
 
         return $query;
+    }
+
+    public static function dateRangeFilter(): Filter
+    {
+        return Filter::make('date_range')
+            ->label('Range tanggal')
+            ->schema([
+                DatePicker::make('date_from')->label('Dari tanggal')->native(false),
+                DatePicker::make('date_until')->label('Sampai tanggal')->native(false)->afterOrEqual('date_from'),
+            ])
+            ->columns(1)
+            ->query(fn (Builder $query, array $data): Builder => static::applyDateRangeFilter($query, $data))
+            ->indicateUsing(fn (array $data): array => static::dateRangeIndicators($data));
+    }
+
+    /** @param array<string, mixed>|string|null $dateFrom */
+    public static function applyDateRangeFilter(Builder $query, array | string | null $dateFrom, ?string $dateUntil = null): Builder
+    {
+        if (is_array($dateFrom)) {
+            $data = $dateFrom;
+            $dateFrom = $data['date_from'] ?? $data['from'] ?? null;
+            $dateUntil = $data['date_until'] ?? $data['until'] ?? null;
+        }
+
+        return $query->when(
+            filled($dateFrom) || filled($dateUntil),
+            fn (Builder $leaveQuery): Builder => $leaveQuery
+                ->when(filled($dateFrom), fn (Builder $query): Builder => $query->whereDate('end_date', '>=', $dateFrom))
+                ->when(filled($dateUntil), fn (Builder $query): Builder => $query->whereDate('start_date', '<=', $dateUntil)),
+        );
+    }
+
+    public static function applyStatusFilter(Builder $query, ?string $status): Builder
+    {
+        return $query->when(filled($status), fn (Builder $statusQuery): Builder => $statusQuery->where('status', $status));
+    }
+
+    /** @return array<int, string> */
+    private static function dateRangeIndicators(array $data): array
+    {
+        $from = $data['date_from'] ?? null;
+        $until = $data['date_until'] ?? null;
+
+        if (blank($from) && blank($until)) {
+            return [];
+        }
+
+        return ['Tanggal: ' . ($from ?: 'awal') . ' s/d ' . ($until ?: 'akhir')];
     }
 
     private static function canCoachReview(Model $record): bool

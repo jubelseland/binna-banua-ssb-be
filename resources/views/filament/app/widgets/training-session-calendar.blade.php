@@ -5,7 +5,7 @@
     use Filament\Support\View\Components\ButtonComponent;
 @endphp
 
-<x-filament-widgets::widget>
+<x-filament-widgets::widget wire:poll.10s="refreshRecords">
     <x-filament::section
         :after-header="$this->getCachedHeaderActionsComponent()"
         :footer="$this->getCachedFooterActionsComponent()"

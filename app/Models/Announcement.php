@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasTranslatedAttributes;
+use App\Support\DocumentStorage;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -18,6 +19,25 @@ class Announcement extends Model
     protected $fillable = ['tenant_id', 'created_by', 'title', 'title_id', 'content', 'content_id', 'attachment_path', 'status', 'published_at', 'expires_at'];
 
     protected $casts = ['title' => 'array', 'content' => 'array', 'published_at' => 'datetime', 'expires_at' => 'datetime'];
+
+    protected ?string $oldAttachmentPathPendingDeletion = null;
+
+    protected static function booted(): void
+    {
+        static::updating(function (Announcement $announcement): void {
+            if ($announcement->isDirty('attachment_path')) {
+                $announcement->oldAttachmentPathPendingDeletion = $announcement->getRawOriginal('attachment_path');
+            }
+        });
+
+        static::updated(function (Announcement $announcement): void {
+            DocumentStorage::delete($announcement->oldAttachmentPathPendingDeletion);
+        });
+
+        static::deleted(function (Announcement $announcement): void {
+            DocumentStorage::delete($announcement->getRawOriginal('attachment_path'));
+        });
+    }
 
     /** @param string|array{id?: string|null, en?: string|null}|null $value */
     public function setTitleAttribute(string | array | null $value): void

@@ -145,13 +145,19 @@ test('employee creation page is full page and shows account and role setup', fun
     $response = $this->get('/app/employees/create');
 
     $response->assertOk()
-        ->assertSee('Tambah Pegawai')
+        ->assertSee('Tambah Official')
         ->assertSee('Pilihan akun')
-        ->assertSee('Peran Pegawai')
+        ->assertSee('Peran Official')
         ->assertSee('Buat akun pengguna baru');
 });
 
 test('employee import template and export are downloadable', function (): void {
+    Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'birth_place' => 'Jakarta',
+        'gender' => 'perempuan',
+    ]);
+
     $this->get(route('employees.import-template'))
         ->assertOk()
         ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -161,16 +167,64 @@ test('employee import template and export are downloadable', function (): void {
         ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 
     $sheets = (new EmployeeImportTemplateExport)->sheets();
+    $exportedEmployee = (new EmployeeExport($this->admin))->collection()->first(
+        fn (array $row): bool => in_array('Jakarta', $row, true),
+    );
 
     expect($sheets)->toHaveCount(3)
-        ->and($sheets[0]->headings())->toContain('nama_lengkap *', 'kode_tim', 'peran *', 'email_akun *')
-        ->and((new EmployeeExport($this->admin))->headings())->toContain('Kode tim diajar')
+        ->and($sheets[0]->headings())->toContain('nama_lengkap *', 'kode_tim', 'peran *', 'tanggal_lahir', 'tempat_lahir', 'jenis_kelamin', 'email_akun *')
+        ->and((new EmployeeExport($this->admin))->headings())->toContain('Kode tim diajar', 'Tempat lahir')
+        ->and($exportedEmployee)->not->toBeNull()
+        ->and($exportedEmployee)->toContain('Jakarta', 'Perempuan')
         ->and($sheets[1]->array())->toHaveCount(5);
 
     $import = new EmployeeImport($this->admin);
 
     expect($import->sheets())->toHaveCount(1)
         ->and($import->sheets()[0])->not->toBe($import);
+});
+
+test('employee profile stores Indonesian gender values', function (): void {
+    $employeeUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $employee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $employeeUser->id,
+    ]);
+    $role = Role::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'code' => 'operator_lapangan_gender',
+        'is_system' => false,
+    ]);
+    $role->users()->attach($employeeUser->id);
+
+    $token = $employeeUser->createToken('employee-profile-gender')->plainTextToken;
+
+    $this->withToken($token)
+        ->withHeader('X-Active-Actor', 'employee')
+        ->patchJson('/api/v1/pwa/employee/me', [
+            'birth_place' => 'Surabaya',
+            'gender' => 'Laki-laki',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.birth_place', 'Surabaya')
+        ->assertJsonPath('data.gender', 'Laki-laki')
+        ->assertJsonPath('data.employment_status', 'Aktif')
+        ->assertJsonMissingPath('data.gender_code')
+        ->assertJsonMissingPath('data.religion_code')
+        ->assertJsonMissingPath('data.employment_status_code');
+
+    $this->withToken($token)
+        ->withHeader('X-Active-Actor', 'employee')
+        ->getJson('/api/v1/pwa/employee/me')
+        ->assertOk()
+        ->assertJsonPath('data.birth_place', 'Surabaya')
+        ->assertJsonPath('data.gender', 'Laki-laki')
+        ->assertJsonMissingPath('data.gender_code')
+        ->assertJsonMissingPath('data.religion_code')
+        ->assertJsonMissingPath('data.employment_status_code');
+
+    expect($employee->refresh()->birth_place)->toBe('Surabaya')
+        ->and($employee->gender)->toBe('laki-laki');
 });
 
 test('personnel exports bind formula-looking values as plain text', function (): void {
@@ -200,6 +254,9 @@ test('employee import creates a custom role, account, and employee', function ()
                 '081234567890',
                 'Jl. SSB',
                 '1990-04-15',
+                'Jakarta',
+                'Perempuan',
+                'Islam',
                 '2026-09-01',
                 'Aktif',
                 'dewi.import@example.com',
@@ -225,6 +282,9 @@ test('employee import creates a custom role, account, and employee', function ()
 
     expect($import->importedRows())->toBe(1)
         ->and($employee->user->hasRole('admin_operasional'))->toBeTrue()
+        ->and($employee->birth_place)->toBe('Jakarta')
+        ->and($employee->gender)->toBe('perempuan')
+        ->and($employee->religion)->toBe('islam')
         ->and($employee->employee_number)->toMatch('/^dewi_import_\d{6}$/');
 });
 
@@ -245,6 +305,9 @@ test('employee import reports duplicate and required fields with clear messages'
             return [[
                 null,
                 'EMP-999',
+                null,
+                null,
+                null,
                 null,
                 null,
                 null,

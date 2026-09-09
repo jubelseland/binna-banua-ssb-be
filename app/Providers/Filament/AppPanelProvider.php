@@ -43,6 +43,10 @@ class AppPanelProvider extends PanelProvider
             ->passwordReset()
             ->brandName('SIMS-SSB')
             ->viteTheme('resources/css/filament/ssb/theme.css')
+            ->renderHook(
+                PanelsRenderHook::HEAD_START,
+                fn (): string => '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" referrerpolicy="no-referrer">',
+            )
             ->darkMode(false)
             ->topbar(false)
             ->userMenu(position: UserMenuPosition::Sidebar)
@@ -90,7 +94,7 @@ class AppPanelProvider extends PanelProvider
                     ->icon(Heroicon::OutlinedTrophy),
                 NavigationGroup::make('Kesehatan')
                     ->icon(Heroicon::OutlinedHeart),
-                NavigationGroup::make('Raport & Prestasi')
+                NavigationGroup::make('Rapor & Prestasi')
                     ->icon(Heroicon::OutlinedAcademicCap),
                 NavigationGroup::make('Keuangan')
                     ->icon(Heroicon::OutlinedBanknotes),

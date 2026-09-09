@@ -13,6 +13,6 @@ class MarketplaceCategoryFactory extends Factory
 
     public function definition(): array
     {
-        return ['tenant_id' => Tenant::factory(), 'name' => ['id' => 'Perlengkapan', 'en' => 'Equipment'], 'sort_order' => 0, 'is_active' => true];
+        return ['tenant_id' => Tenant::factory(), 'name' => ['id' => 'Jersey', 'en' => 'Jersey'], 'sort_order' => 0, 'is_active' => true];
     }
 }

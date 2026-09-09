@@ -23,6 +23,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 trait EmployeePwaEndpoints
 {
@@ -65,7 +66,17 @@ trait EmployeePwaEndpoints
     public function updateEmployeeMe(Request $request): JsonResponse
     {
         [, $employee] = $this->employeeOnlyActor($request);
-        $data = $request->validate(['full_name' => ['sometimes', 'string', 'max:150'], 'phone' => ['sometimes', 'nullable', 'string', 'max:30'], 'address' => ['sometimes', 'nullable', 'string']]);
+        if ($request->has('gender')) {
+            $request->merge(['gender' => StudentValueLabel::normalizeGender($request->input('gender'))]);
+        }
+        $data = $request->validate([
+            'full_name' => ['sometimes', 'string', 'max:150'],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:30'],
+            'address' => ['sometimes', 'nullable', 'string'],
+            'birth_place' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'gender' => ['sometimes', 'nullable', Rule::in(array_keys(StudentValueLabel::genderOptions()))],
+            'religion' => ['sometimes', 'nullable', 'in:islam,kristen,katolik,hindu,buddha,konghucu,lainnya'],
+        ]);
         $employee->update($data);
 
         return $this->success(new EmployeeResource($employee->refresh()));

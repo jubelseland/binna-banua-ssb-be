@@ -15,6 +15,7 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Livewire\Component;
@@ -83,6 +84,7 @@ class StudentsTable
                     ->sortable(),
             ])
             ->filters([
+                StudentResource::dateRangeFilter(),
                 SelectFilter::make('registration_status')
                     ->label('Status pendaftaran')
                     ->options([
@@ -100,7 +102,8 @@ class StudentsTable
                         'inactive' => 'Tidak aktif',
                         'alumni' => 'Alumni',
                     ]),
-            ])
+            ], FiltersLayout::BeforeContentCollapsible)
+            ->filtersFormColumns(1)
             ->recordActions([
                 EditAction::make()
                     ->label('Edit')

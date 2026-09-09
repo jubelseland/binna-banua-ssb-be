@@ -330,6 +330,22 @@ abstract class TenantResource extends Resource
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => ImageStorage::storeWithVisibility($file, $directory, $visibility))
                 ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, $directory));
 
+            if (is_array($definition) && isset($definition['helperText'])) {
+                $image->helperText((string) $definition['helperText']);
+            }
+
+            if (is_array($definition) && isset($definition['imagePreviewHeight'])) {
+                $image->imagePreviewHeight((string) $definition['imagePreviewHeight']);
+            }
+
+            if (is_array($definition) && array_key_exists('previewable', $definition)) {
+                $image->previewable((bool) $definition['previewable']);
+            }
+
+            if (is_array($definition) && isset($definition['panelLayout'])) {
+                $image->panelLayout((string) $definition['panelLayout']);
+            }
+
             if (is_array($definition) && ($definition['required'] ?? false) === true) {
                 $image->required();
             }

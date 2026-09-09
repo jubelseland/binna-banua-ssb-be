@@ -14,6 +14,6 @@ class CoachProfileFactory extends Factory
 
     public function definition(): array
     {
-        return ['tenant_id' => Tenant::factory(), 'employee_id' => Employee::factory(), 'license_number' => fake()->bothify('LIC-####'), 'coaching_notes' => fake()->optional()->sentence()];
+        return ['tenant_id' => Tenant::factory(), 'employee_id' => Employee::factory(), 'license_number' => fake()->bothify('LIC-####')];
     }
 }

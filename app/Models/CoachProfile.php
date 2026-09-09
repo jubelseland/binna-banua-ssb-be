@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\CoachPhotoStorage;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,7 +15,26 @@ class CoachProfile extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'employee_id', 'license_number', 'coaching_notes', 'photo_path'];
+    protected $fillable = ['tenant_id', 'employee_id', 'license_number', 'photo_path'];
+
+    protected ?string $oldPhotoPathPendingDeletion = null;
+
+    protected static function booted(): void
+    {
+        static::updating(function (CoachProfile $profile): void {
+            if ($profile->isDirty('photo_path')) {
+                $profile->oldPhotoPathPendingDeletion = $profile->getRawOriginal('photo_path');
+            }
+        });
+
+        static::updated(function (CoachProfile $profile): void {
+            CoachPhotoStorage::delete($profile->oldPhotoPathPendingDeletion);
+        });
+
+        static::deleted(function (CoachProfile $profile): void {
+            CoachPhotoStorage::delete($profile->getRawOriginal('photo_path'));
+        });
+    }
 
     public function tenant(): BelongsTo
     {

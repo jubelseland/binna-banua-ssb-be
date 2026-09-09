@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\ImageStorage;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,6 +21,8 @@ class MarketplaceProductVariant extends Model
 
     protected $casts = ['is_active' => 'boolean'];
 
+    protected ?string $oldImagePathPendingDeletion = null;
+
     protected static function booted(): void
     {
         static::creating(function (MarketplaceProductVariant $variant): void {
@@ -30,6 +33,20 @@ class MarketplaceProductVariant extends Model
 
                 $variant->sku = static::generateUniqueSku($product?->name_id);
             }
+        });
+
+        static::updating(function (MarketplaceProductVariant $variant): void {
+            if ($variant->isDirty('image_path')) {
+                $variant->oldImagePathPendingDeletion = $variant->getRawOriginal('image_path');
+            }
+        });
+
+        static::updated(function (MarketplaceProductVariant $variant): void {
+            ImageStorage::delete($variant->oldImagePathPendingDeletion, 'marketplace-product-variants');
+        });
+
+        static::deleted(function (MarketplaceProductVariant $variant): void {
+            ImageStorage::delete($variant->getRawOriginal('image_path'), 'marketplace-product-variants');
         });
     }
 

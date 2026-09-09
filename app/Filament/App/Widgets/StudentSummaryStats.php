@@ -2,13 +2,18 @@
 
 namespace App\Filament\App\Widgets;
 
+use App\Filament\App\Resources\Students\Pages\ManageStudents;
 use App\Filament\App\Resources\Students\StudentResource;
+use Filament\Facades\Filament;
 use Filament\Support\Icons\Heroicon;
+use Filament\Widgets\Concerns\InteractsWithPageTable;
 use Filament\Widgets\Widget;
 use Livewire\Attributes\On;
 
 class StudentSummaryStats extends Widget
 {
+    use InteractsWithPageTable;
+
     protected static bool $isLazy = false;
 
     protected int | string | array $columnSpan = 'full';
@@ -21,7 +26,9 @@ class StudentSummaryStats extends Widget
     /** @return array{cards: list<array{label: string, value: string, description: string, tone: string, icon: Heroicon}>} */
     protected function getViewData(): array
     {
-        $query = StudentResource::getEloquentQuery();
+        $query = Filament::getCurrentPanel() === null
+            ? StudentResource::getEloquentQuery()
+            : $this->getPageTableQuery();
         $total = (clone $query)->count();
         $active = (clone $query)->where('player_status', 'active')->count();
         $pendingReview = (clone $query)->whereIn('registration_status', ['submitted', 'under_review'])->count();
@@ -62,6 +69,11 @@ class StudentSummaryStats extends Widget
                 ],
             ],
         ];
+    }
+
+    protected function getTablePage(): string
+    {
+        return ManageStudents::class;
     }
 
     private function formatCount(int $count): string

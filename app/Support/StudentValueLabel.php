@@ -5,7 +5,16 @@ namespace App\Support;
 final class StudentValueLabel
 {
     /** @var array<string, string> */
-    private const GENDERS = ['male' => 'Laki-laki', 'female' => 'Perempuan', 'l' => 'Laki-laki', 'p' => 'Perempuan'];
+    private const GENDERS = [
+        'laki-laki' => 'Laki-laki',
+        'perempuan' => 'Perempuan',
+        'male' => 'Laki-laki',
+        'female' => 'Perempuan',
+        'l' => 'Laki-laki',
+        'm' => 'Laki-laki',
+        'p' => 'Perempuan',
+        'f' => 'Perempuan',
+    ];
 
     /** @var array<string, string> */
     private const RELIGIONS = ['islam' => 'Islam', 'kristen' => 'Kristen', 'katolik' => 'Katolik', 'hindu' => 'Hindu', 'buddha' => 'Buddha', 'konghucu' => 'Konghucu', 'lainnya' => 'Lainnya'];
@@ -47,6 +56,26 @@ final class StudentValueLabel
     public static function gender(?string $value): ?string
     {
         return self::lookup($value, self::GENDERS);
+    }
+
+    /** @return array<string, string> */
+    public static function genderOptions(): array
+    {
+        return ['laki-laki' => 'Laki-laki', 'perempuan' => 'Perempuan'];
+    }
+
+    public static function normalizeGender(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        return match (strtolower(trim((string) $value))) {
+            'laki-laki', 'laki laki', 'male', 'm', 'l' => 'laki-laki',
+            'perempuan', 'female', 'f', 'p' => 'perempuan',
+            '' => null,
+            default => strtolower(trim((string) $value)),
+        };
     }
 
     public static function religion(?string $value): ?string

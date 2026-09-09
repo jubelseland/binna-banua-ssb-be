@@ -11,6 +11,7 @@ use App\Services\PlayerReportService;
 use App\Support\DocumentStorage;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
@@ -31,15 +32,15 @@ class PlayerReportResource extends TenantResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Raport & Prestasi';
+    protected static string | UnitEnum | null $navigationGroup = 'Rapor & Prestasi';
 
     protected static ?int $navigationSort = 3;
 
-    protected static ?string $navigationLabel = 'Data Raport';
+    protected static ?string $navigationLabel = 'Data Rapor';
 
-    protected static ?string $modelLabel = 'Raport';
+    protected static ?string $modelLabel = 'Rapor';
 
-    protected static ?string $pluralModelLabel = 'Raport';
+    protected static ?string $pluralModelLabel = 'Rapor';
 
     protected static string $viewPermission = 'report.view';
 
@@ -61,7 +62,7 @@ class PlayerReportResource extends TenantResource
             Select::make('student_id')->label('Siswa')->options(fn (): array => Student::query()->where('tenant_id', auth()->user()?->tenant_id)->orderBy('name')->pluck('name', 'id')->all())->searchable()->preload()->required(),
             Select::make('training_period_id')->label('Periode akademik')->options(fn (): array => TrainingPeriod::query()->where('tenant_id', auth()->user()?->tenant_id)->orderByDesc('start_date')->pluck('name', 'id')->all())->searchable()->preload()->required(),
             FileUpload::make('file_path')
-                ->label('File raport')
+                ->label('File rapor')
                 ->disk('s3')
                 ->visibility('private')
                 ->maxSize(DocumentStorage::MAX_SIZE_KB)
@@ -82,14 +83,14 @@ class PlayerReportResource extends TenantResource
                 TextColumn::make('original_name')->label('Nama file'),
             ])
             ->filters([
-                SelectFilter::make('training_period_id')->label('Periode')->options(fn (): array => TrainingPeriod::query()->where('tenant_id', auth()->user()?->tenant_id)->pluck('name', 'id')->all()),
+                static::periodFilter(),
             ])
             ->recordActions([
                 Action::make('viewReport')
-                    ->label('Lihat raport')
+                    ->label('Lihat Rapor')
                     ->icon(Heroicon::OutlinedEye)
                     ->iconButton()
-                    ->tooltip('Lihat raport')
+                    ->tooltip('Lihat Rapor')
                     ->url(fn (PlayerReport $record): ?string => DocumentStorage::temporaryUrl($record->file_path, $record->original_name, $record->mime_type))
                     ->openUrlInNewTab()
                     ->visible(fn (PlayerReport $record): bool => static::canView($record) && filled($record->file_path)),
@@ -97,7 +98,7 @@ class PlayerReportResource extends TenantResource
                     ->label('Edit')
                     ->icon(Heroicon::OutlinedPencilSquare)
                     ->iconButton()
-                    ->tooltip('Edit raport')
+                    ->tooltip('Edit Rapor')
                     ->schema(static::formComponents())
                     ->fillForm(fn (PlayerReport $record): array => $record->only(['student_id', 'training_period_id', 'file_path']))
                     ->visible(fn (PlayerReport $record): bool => static::canEdit($record))
@@ -105,9 +106,29 @@ class PlayerReportResource extends TenantResource
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
                         app(PlayerReportService::class)->update($user, $record, $data);
-                        Notification::make()->success()->title('Raport diperbarui')->send();
+                        Notification::make()->success()->title('Rapor diperbarui')->send();
                     }),
+                DeleteAction::make()
+                    ->label('Hapus')
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip('Hapus Rapor')
+                    ->visible(fn (PlayerReport $record): bool => static::canDelete($record)),
             ]);
+    }
+
+    public static function periodFilter(): SelectFilter
+    {
+        return SelectFilter::make('training_period_id')
+            ->label('Periode rapor')
+            ->options(fn (): array => TrainingPeriod::query()
+                ->where('tenant_id', auth()->user()?->tenant_id)
+                ->orderByDesc('start_date')
+                ->orderBy('name')
+                ->pluck('name', 'id')
+                ->all())
+            ->searchable()
+            ->preload();
     }
 
     protected static function recordIsAccessible(Model $record): bool

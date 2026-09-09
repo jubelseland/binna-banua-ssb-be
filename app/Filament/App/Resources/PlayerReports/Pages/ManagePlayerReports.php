@@ -17,14 +17,14 @@ class ManagePlayerReports extends ManageTenantRecords
     {
         return [
             Action::make('createReport')
-                ->label('Upload Raport')
+                ->label('Upload Rapor')
                 ->schema(PlayerReportResource::formComponents())
                 ->visible(fn (): bool => PlayerReportResource::canCreate())
                 ->action(function (array $data): void {
                     $user = auth()->user();
                     abort_unless($user instanceof User, 403);
                     app(PlayerReportService::class)->create($user, $data);
-                    Notification::make()->success()->title('Raport berhasil diunggah')->send();
+                    Notification::make()->success()->title('Rapor berhasil diunggah')->send();
                 }),
         ];
     }

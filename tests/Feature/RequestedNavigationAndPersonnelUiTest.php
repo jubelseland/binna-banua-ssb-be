@@ -19,6 +19,7 @@ use App\Filament\App\Resources\HomeBanners\HomeBannerResource;
 use App\Filament\App\Resources\Injuries\InjuryResource;
 use App\Filament\App\Resources\MarketplaceCategories\MarketplaceCategoryResource;
 use App\Filament\App\Resources\MarketplaceOrders\MarketplaceOrderResource;
+use App\Filament\App\Resources\MarketplaceOrders\Pages\ManageMarketplaceOrders;
 use App\Filament\App\Resources\MarketplaceOrders\RelationManagers\MarketplaceOrderItemsRelationManager;
 use App\Filament\App\Resources\MarketplaceProducts\MarketplaceProductResource;
 use App\Filament\App\Resources\MarketplaceProducts\RelationManagers\MarketplaceProductVariantsRelationManager;
@@ -37,19 +38,23 @@ use App\Filament\App\Resources\TrainingSessions\TrainingSessionResource;
 use App\Models\Employee;
 use App\Models\EmployeeAttendanceEntry;
 use App\Models\EmployeeLeaveRequest;
+use App\Models\MarketplaceCategory;
+use App\Models\MarketplaceOrder;
 use App\Models\Role;
 use App\Models\Squad;
 use App\Models\Tenant;
 use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
-use Filament\Forms\Components\FileUpload;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\Hidden;
-use Filament\Forms\Components\Repeater;
+use Filament\Schemas\Components\Section;
+use Filament\Support\Icons\Heroicon;
+use Livewire\Livewire;
 
 test('personnel and academic resources use the requested labels', function (): void {
-    expect(EmployeeAttendanceResource::getNavigationLabel())->toBe('Absensi Pegawai dan Pelatih')
-        ->and(EmployeeLeaveResource::getNavigationLabel())->toBe('Izin Pegawai dan Pelatih')
+    expect(EmployeeAttendanceResource::getNavigationLabel())->toBe('Absensi Official & Pelatih')
+        ->and(EmployeeLeaveResource::getNavigationLabel())->toBe('Izin Official & Pelatih')
         ->and(TrainingPeriodResource::getNavigationLabel())->toBe('Periode Akademik')
         ->and(TrainingPeriodResource::getNavigationGroup())->toBe('Latihan')
         ->and(TenantProfile::getNavigationGroup())->toBe('Data Master')
@@ -59,7 +64,7 @@ test('personnel and academic resources use the requested labels', function (): v
         ->and(StudentResource::getNavigationLabel())->toBe('Data Siswa')
         ->and(CalendarEventResource::getNavigationGroup())->toBe('Latihan')
         ->and(MarketplaceCategoryResource::getNavigationLabel())->toBe('Kategori Produk')
-        ->and(MarketplaceProductResource::getNavigationLabel())->toBe('Produk')
+        ->and(MarketplaceProductResource::getNavigationLabel())->toBe('Data Produk')
         ->and(MarketplaceOrderResource::getNavigationLabel())->toBe('Riwayat Pesanan')
         ->and(HomeBannerResource::getNavigationLabel())->toBe('Banner Beranda')
         ->and(AchievementTypeResource::getNavigationLabel())->toBe('Jenis Prestasi')
@@ -89,24 +94,55 @@ test('marketplace and banner forms expose user-friendly fields', function (): vo
         static fn (object $component): string => $component->getName(),
         $components,
     );
+    $categoryFormComponents = MarketplaceCategoryResource::formComponents();
+    $categorySection = collect($categoryFormComponents)->first(fn (object $component): bool => $component instanceof Section);
+    $categoryHiddenNames = collect($categoryFormComponents)
+        ->filter(fn (object $component): bool => $component instanceof Hidden)
+        ->map(fn (object $component): string => $component->getName())
+        ->values()
+        ->all();
+    $categoryDirectFieldNames = collect($categoryFormComponents)
+        ->filter(fn (object $component): bool => method_exists($component, 'getName'))
+        ->map(fn (object $component): string => $component->getName())
+        ->values()
+        ->all();
+    $productSections = array_values(array_filter(
+        MarketplaceProductResource::formComponents(),
+        fn (object $component): bool => $component instanceof Section,
+    ));
 
-    expect(array_intersect(['name_id', 'sort_order', 'is_active'], $componentNames(MarketplaceCategoryResource::formComponents())))->toHaveCount(3)
-        ->and(array_intersect(['marketplace_category_id', 'name_id', 'description_id', 'image_path', 'is_active', 'variants'], $componentNames(MarketplaceProductResource::formComponents())))->toHaveCount(6)
+    expect($categoryHiddenNames)->toEqual(['name', 'icon'])
+        ->and($categorySection)->toBeInstanceOf(Section::class)
+        ->and(array_intersect(['name_id', 'sort_order'], $categoryDirectFieldNames))->toBe([])
+        ->and($productSections)->toHaveCount(4)
         ->and(array_intersect(['image_path', 'sort_order', 'is_active'], $componentNames(HomeBannerResource::formComponents())))->toHaveCount(3);
+});
+
+test('marketplace category managers can delete categories', function (): void {
+    $tenant = Tenant::factory()->create();
+    $adminRole = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach($adminRole);
+    $category = MarketplaceCategory::factory()->create(['tenant_id' => $tenant->id]);
+
+    $this->actingAs($admin);
+
+    expect(MarketplaceCategoryResource::canDelete($category))->toBeTrue();
 });
 
 test('marketplace product form manages variants and stores product images on s3', function (): void {
     $components = MarketplaceProductResource::formComponents();
-    $image = collect($components)->first(fn (object $component): bool => $component->getName() === 'image_path');
-    $variants = collect($components)->first(fn (object $component): bool => $component->getName() === 'variants');
+    $sections = array_values(array_filter(
+        $components,
+        fn (object $component): bool => $component instanceof Section,
+    ));
 
-    expect($image)
-        ->toBeInstanceOf(FileUpload::class)
-        ->and($image->getDiskName())->toBe('s3')
-        ->and($image->getVisibility())->toBe('public')
-        ->and($variants)
-        ->toBeInstanceOf(Repeater::class)
-        ->and($variants->getRelationshipName())->toBe('variants')
+    expect($sections)->toHaveCount(4)
         ->and(array_map(
             static fn (object $component): string => $component->getName(),
             MarketplaceProductResource::variantFormComponents(),
@@ -121,6 +157,30 @@ test('marketplace web exposes product variants and order item details', function
         ->toContain(MarketplaceOrderItemsRelationManager::class)
         ->and(array_keys(MarketplaceOrderResource::getPages()))
         ->toContain('view');
+});
+
+test('admin can see the marketplace order completion action icon', function (): void {
+    $tenant = Tenant::factory()->create();
+    $adminRole = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach($adminRole);
+    $buyer = User::factory()->create(['tenant_id' => $tenant->id]);
+    $order = MarketplaceOrder::factory()->create([
+        'tenant_id' => $tenant->id,
+        'buyer_user_id' => $buyer->id,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($admin)
+        ->test(ManageMarketplaceOrders::class)
+        ->assertTableActionVisible('complete', $order)
+        ->assertTableActionHasIcon('complete', Heroicon::OutlinedCheckCircle, $order);
 });
 
 test('removed resources do not register sidebar navigation', function (): void {

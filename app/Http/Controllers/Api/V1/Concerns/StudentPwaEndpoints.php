@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Api\V1\Concerns;
 use App\Actions\Attendance\ScanStudentAttendanceQr;
 use App\Actions\Finance\CreateFinancePaymentAttempt;
 use App\Http\Resources\SquadResource;
-use App\Http\Resources\StudentResource;
+use App\Http\Resources\StudentTeamMemberResource;
 use App\Models\FinanceBill;
 use App\Models\Injury;
 use App\Models\PlayerAchievement;
@@ -18,6 +18,7 @@ use App\Models\TournamentMatch;
 use App\Models\TrainingSession;
 use App\Services\InjuryService;
 use App\Support\DocumentStorage;
+use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -70,7 +71,7 @@ trait StudentPwaEndpoints
 
         $students = Student::query()->where('tenant_id', $student->tenant_id)->whereHas('squadMemberships', fn (Builder $query): Builder => $query->where('squad_id', $membership->squad_id)->where('status', 'active'))->orderBy('name')->get();
 
-        return $this->success(StudentResource::collection($students)->resolve(), 'Daftar siswa dalam tim berhasil diambil');
+        return $this->success(StudentTeamMemberResource::collection($students)->resolve(), 'Daftar siswa dalam tim berhasil diambil');
     }
 
     public function studentSession(Request $request, string $session): JsonResponse
@@ -216,6 +217,35 @@ trait StudentPwaEndpoints
         return $this->success(StudentValueLabel::payload($record->toArray()));
     }
 
+    protected function studentAchievementPayload(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        if (array_key_exists('data', $payload) && is_array($payload['data'])) {
+            $payload['data'] = array_map(
+                fn (array $record): array => $this->studentAchievementRecordPayload($record),
+                $payload['data'],
+            );
+
+            return $payload;
+        }
+
+        return array_is_list($payload)
+            ? array_map(fn (array $record): array => $this->studentAchievementRecordPayload($record), $payload)
+            : $this->studentAchievementRecordPayload($payload);
+    }
+
+    /** @param array<string, mixed> $record */
+    protected function studentAchievementRecordPayload(array $record): array
+    {
+        $payload = StudentValueLabel::payload($record);
+        $payload['certificate_path'] = ImageStorage::temporaryUrl($record['certificate_path'] ?? null);
+
+        return $payload;
+    }
+
     public function studentReports(Request $request): JsonResponse
     {
         [, $student] = $this->studentActor($request);
@@ -230,7 +260,7 @@ trait StudentPwaEndpoints
         $record = PlayerReport::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->whereKey($report)->first();
 
         if ($record === null) {
-            throw $this->notFound('Raport tidak ditemukan');
+            throw $this->notFound('Rapor tidak ditemukan');
         }
 
         return $this->success(StudentValueLabel::payload($record->toArray()));
@@ -242,7 +272,7 @@ trait StudentPwaEndpoints
         $record = PlayerReport::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->whereKey($report)->first();
 
         if ($record === null || ! DocumentStorage::exists($record->file_path)) {
-            throw $this->notFound('File raport tidak ditemukan');
+            throw $this->notFound('File rapor tidak ditemukan');
         }
 
         return DocumentStorage::download($record->file_path, $record->original_name, $record->mime_type);
@@ -255,11 +285,20 @@ trait StudentPwaEndpoints
             $achievementQuery
                 ->where('student_id', $student->id)
                 ->orWhere(function (Builder $teamQuery) use ($student): void {
-                    $teamQuery->where('type', PlayerAchievement::TYPE_TEAM)->whereHas('squad.memberships', fn (Builder $membershipQuery): Builder => $membershipQuery->where('student_id', $student->id)->where('status', 'active'));
+                    $teamQuery->where('type', PlayerAchievement::TYPE_TEAM)->whereHas('squad.memberships', function (Builder $membershipQuery) use ($student): void {
+                        $membershipQuery
+                            ->where('student_id', $student->id)
+                            ->whereColumn('student_squad_memberships.starts_at', '<=', 'player_achievements.achievement_date')
+                            ->where(function (Builder $dateQuery): void {
+                                $dateQuery
+                                    ->whereNull('student_squad_memberships.ends_at')
+                                    ->orWhereColumn('student_squad_memberships.ends_at', '>=', 'player_achievements.achievement_date');
+                            });
+                    });
                 });
         })->with(['achievementType', 'squad']);
 
-        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
+        return $this->success($this->studentAchievementPayload($this->paginateOrGet($query, $request)));
     }
 
     public function studentAchievement(Request $request, string $achievement): JsonResponse
@@ -269,7 +308,16 @@ trait StudentPwaEndpoints
             $achievementQuery
                 ->where('student_id', $student->id)
                 ->orWhere(function (Builder $teamQuery) use ($student): void {
-                    $teamQuery->where('type', PlayerAchievement::TYPE_TEAM)->whereHas('squad.memberships', fn (Builder $membershipQuery): Builder => $membershipQuery->where('student_id', $student->id)->where('status', 'active'));
+                    $teamQuery->where('type', PlayerAchievement::TYPE_TEAM)->whereHas('squad.memberships', function (Builder $membershipQuery) use ($student): void {
+                        $membershipQuery
+                            ->where('student_id', $student->id)
+                            ->whereColumn('student_squad_memberships.starts_at', '<=', 'player_achievements.achievement_date')
+                            ->where(function (Builder $dateQuery): void {
+                                $dateQuery
+                                    ->whereNull('student_squad_memberships.ends_at')
+                                    ->orWhereColumn('student_squad_memberships.ends_at', '>=', 'player_achievements.achievement_date');
+                            });
+                    });
                 });
         })->with(['achievementType', 'squad'])->first();
 
@@ -277,7 +325,7 @@ trait StudentPwaEndpoints
             throw $this->notFound('Prestasi tidak ditemukan');
         }
 
-        return $this->success(StudentValueLabel::payload($record->toArray()));
+        return $this->success($this->studentAchievementPayload($record->toArray()));
     }
 
     public function studentTournaments(Request $request): JsonResponse

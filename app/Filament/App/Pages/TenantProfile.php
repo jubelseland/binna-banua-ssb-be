@@ -154,7 +154,7 @@ class TenantProfile extends EditTenantProfile
                                     ])
                                     ->columnSpanFull(),
                                 Section::make('Konfigurasi Absensi')
-                                    ->description('Pengaturan global check-in/check-out self attendance pegawai dan pelatih.')
+                                    ->description('Pengaturan global check-in/check-out self attendance Official dan pelatih.')
                                     ->icon(Heroicon::OutlinedClock)
                                     ->iconSize(IconSize::Small)
                                     ->schema([
@@ -173,7 +173,7 @@ class TenantProfile extends EditTenantProfile
                                             ->required(),
                                         TextInput::make('attendance_radius_meters')
                                             ->label('Radius Absensi')
-                                            ->helperText('Jarak maksimal pegawai dari salah satu titik lokasi SSB.')
+                                            ->helperText('Jarak maksimal Official dari salah satu titik lokasi SSB.')
                                             ->numeric()
                                             ->integer()
                                             ->minValue(1)

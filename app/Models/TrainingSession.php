@@ -75,14 +75,21 @@ class TrainingSession extends Model implements Eventable
     {
         $start = Carbon::parse($this->session_date->toDateString())->startOfDay();
         $end = $start->copy();
-        $color = match ($this->status) {
-            self::STATUS_COMPLETED => '#16805b',
-            self::STATUS_CANCELLED => '#c33d4f',
+        $color = match (true) {
+            $this->status === self::STATUS_CANCELLED => '#c33d4f',
+            $this->status === self::STATUS_COMPLETED => '#16805b',
+            $this->attendance_closed_at !== null => '#6b7280',
+            $this->attendance_opened_at !== null => '#d97706',
             default => '#2563eb',
         };
         $startTime = substr((string) $this->start_time, 0, 5);
         $endTime = substr((string) $this->end_time, 0, 5);
-        $title = sprintf('%s - %s', $startTime, $endTime);
+        $attendanceLabel = match ($this->attendanceStatus()) {
+            'open' => 'Absensi dibuka',
+            'closed' => 'Absensi ditutup',
+            default => null,
+        };
+        $title = sprintf('%s - %s%s', $startTime, $endTime, $attendanceLabel === null ? '' : ' · ' . $attendanceLabel);
 
         return CalendarEventValueObject::make($this)
             ->title($title)
@@ -92,11 +99,22 @@ class TrainingSession extends Model implements Eventable
             ->backgroundColor($color)
             ->textColor('#ffffff')
             ->extendedProp('trainingFocus', $this->training_focus)
+            ->extendedProp('attendanceStatus', $this->attendanceStatus())
             ->classNames([
                 'ssb-training-session-event',
                 'is-' . $this->status,
+                'is-attendance-' . $this->attendanceStatus(),
             ])
             ->action('edit')
             ->editable(false);
+    }
+
+    public function attendanceStatus(): string
+    {
+        return match (true) {
+            $this->attendance_closed_at !== null => 'closed',
+            $this->attendance_opened_at !== null => 'open',
+            default => 'not_open',
+        };
     }
 }

@@ -10,6 +10,7 @@ use App\Repositories\Contracts\CoachProfileRepositoryInterface;
 use App\Support\CoachPhotoStorage;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 
 class CoachProfileService
 {
@@ -46,8 +47,14 @@ class CoachProfileService
         $this->ensureCoach($user);
 
         $profile = $this->profile($user);
+        $employeeAttributes = Arr::only($attributes, ['full_name', 'phone', 'address', 'birth_place', 'gender', 'religion']);
+        $profileAttributes = Arr::except($attributes, array_keys($employeeAttributes));
 
-        return $this->profiles->update($profile, $attributes);
+        if ($employeeAttributes !== []) {
+            $profile->employee?->update($employeeAttributes);
+        }
+
+        return $this->profiles->update($profile, $profileAttributes);
     }
 
     public function updatePhoto(User $user, ?UploadedFile $photo): CoachProfile

@@ -1,9 +1,40 @@
 <?php
 
+use App\Models\CoachAttendanceEntry;
+use App\Models\CoachProfile;
+use App\Models\Employee;
+use App\Models\EmployeeAttendanceEntry;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\TenantLocation;
+use App\Models\TrainingSession;
 use App\Models\User;
+use App\Queries\TenantDashboardQuery;
+
+test('tenant dashboard builds official and coach attendance trends', function (): void {
+    $tenant = Tenant::factory()->create();
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    $employee = Employee::factory()->create(['tenant_id' => $tenant->id]);
+    EmployeeAttendanceEntry::factory()->create([
+        'tenant_id' => $tenant->id,
+        'employee_id' => $employee->id,
+        'attendance_date' => today(),
+        'status' => 'present',
+    ]);
+    $session = TrainingSession::factory()->create(['tenant_id' => $tenant->id, 'session_date' => today()]);
+    $coach = CoachProfile::factory()->create(['tenant_id' => $tenant->id]);
+    CoachAttendanceEntry::factory()->create([
+        'tenant_id' => $tenant->id,
+        'training_session_id' => $session->id,
+        'coach_profile_id' => $coach->id,
+        'status' => 'late',
+    ]);
+
+    $dashboard = app(TenantDashboardQuery::class)->for($user);
+
+    expect($dashboard['officialAttendance']['present'])->toBe(1)
+        ->and($dashboard['coachAttendance']['late'])->toBe(1);
+});
 
 test('tenant dashboard keeps the protected visual shell and renders canonical data', function (): void {
     $tenant = Tenant::factory()->create();
@@ -25,6 +56,8 @@ test('tenant dashboard keeps the protected visual shell and renders canonical da
         ->assertSee('Siswa aktif')
         ->assertSee('Shortcut cepat')
         ->assertSee('Tren kehadiran')
+        ->assertSee('Tren absensi official')
+        ->assertSee('Tren absensi pelatih')
         ->assertSee('Tren sesi latihan')
         ->assertSee('Status sesi latihan')
         ->assertSee('ssb-operations-snapshot__line-chart', false)

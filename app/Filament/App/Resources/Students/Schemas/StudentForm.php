@@ -159,6 +159,11 @@ class StudentForm
         return self::configure($schema, true);
     }
 
+    public static function configureForEdit(Schema $schema): Schema
+    {
+        return self::configure($schema, true);
+    }
+
     /** @return array<int, Component> */
     private static function accountSetupFields(): array
     {

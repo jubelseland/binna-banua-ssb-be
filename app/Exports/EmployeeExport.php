@@ -33,6 +33,9 @@ final class EmployeeExport extends SafeExcelValueBinder implements FromCollectio
                 $employee->phone,
                 $employee->address,
                 $employee->birth_date?->format('Y-m-d'),
+                $employee->birth_place,
+                StudentValueLabel::gender($employee->gender),
+                StudentValueLabel::religion($employee->religion),
                 $employee->join_date?->format('Y-m-d'),
                 StudentValueLabel::employmentStatus($employee->employment_status),
                 $employee->user?->email,
@@ -41,6 +44,6 @@ final class EmployeeExport extends SafeExcelValueBinder implements FromCollectio
 
     public function headings(): array
     {
-        return ['Nama lengkap', 'Nomor pegawai', 'NIK', 'No. KTP', 'No. KTA', 'Lisensi', 'Kode tim diajar', 'Peran', 'Telepon', 'Alamat', 'Tanggal lahir', 'Tanggal bergabung', 'Status kepegawaian', 'Email akun'];
+        return ['Nama lengkap', 'Nomor pegawai', 'NIK', 'No. KTP', 'No. KTA', 'Lisensi', 'Kode tim diajar', 'Peran', 'Telepon', 'Alamat', 'Tanggal lahir', 'Tempat lahir', 'Jenis kelamin', 'Agama', 'Tanggal bergabung', 'Status kepegawaian', 'Email akun'];
     }
 }
