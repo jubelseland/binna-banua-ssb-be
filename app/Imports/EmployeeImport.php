@@ -6,6 +6,7 @@ use App\Actions\Employee\CreateEmployeeWithAccount;
 use App\Models\User;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Concerns\SkipsEmptyRows;
@@ -26,26 +27,28 @@ final class EmployeeImport implements SkipsEmptyRows, ToCollection, WithHeadingR
     {
         $action = app(CreateEmployeeWithAccount::class);
 
-        foreach ($rows as $row) {
-            $action($this->actor, [
-                'full_name' => $row['nama_lengkap'],
-                'role_name' => $row['peran'],
-                'nik' => $row['nik'] ?? null,
-                'ktp_number' => $row['no_ktp'] ?? null,
-                'kta_number' => $row['no_kta'] ?? null,
-                'license_number' => $row['lisensi'] ?? null,
-                'squad_code' => $row['kode_tim'] ?? null,
-                'phone' => $row['telepon'] ?? null,
-                'address' => $row['alamat'] ?? null,
-                'birth_date' => $row['tanggal_lahir'] ?? null,
-                'join_date' => $row['tanggal_bergabung'] ?? null,
-                'employment_status' => $row['status_kepegawaian'] ?? 'active',
-                'account_mode' => 'create',
-                'account_email' => $row['email_akun'] ?? null,
-                'account_password' => $row['password_akun'] ?? null,
-            ]);
-            $this->importedRows++;
-        }
+        DB::transaction(function () use ($action, $rows): void {
+            foreach ($rows as $row) {
+                $action($this->actor, [
+                    'full_name' => $row['nama_lengkap'],
+                    'role_name' => $row['peran'],
+                    'nik' => $row['nik'] ?? null,
+                    'ktp_number' => $row['no_ktp'] ?? null,
+                    'kta_number' => $row['no_kta'] ?? null,
+                    'license_number' => $row['lisensi'] ?? null,
+                    'squad_code' => $row['kode_tim'] ?? null,
+                    'phone' => $row['telepon'] ?? null,
+                    'address' => $row['alamat'] ?? null,
+                    'birth_date' => $row['tanggal_lahir'] ?? null,
+                    'join_date' => $row['tanggal_bergabung'] ?? null,
+                    'employment_status' => $row['status_kepegawaian'] ?? 'active',
+                    'account_mode' => 'create',
+                    'account_email' => $row['email_akun'] ?? null,
+                    'account_password' => $row['password_akun'] ?? null,
+                ]);
+                $this->importedRows++;
+            }
+        });
     }
 
     /** @return array<int, object> */
