@@ -95,6 +95,84 @@ test('coach opens a session qr and student scans it once', function (): void {
     Carbon::setTestNow();
 });
 
+test('student sessions include the coach and squad and omit an empty tournament team', function (): void {
+    $tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
+    $coach = User::factory()->asCoach()->create(['tenant_id' => $tenant->id]);
+    $student = User::factory()->asStudent()->create(['tenant_id' => $tenant->id]);
+    $squad = Squad::factory()->create(['tenant_id' => $tenant->id]);
+    CoachSquadAssignment::factory()->create([
+        'tenant_id' => $tenant->id,
+        'coach_profile_id' => $coach->coachProfile->id,
+        'squad_id' => $squad->id,
+    ]);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $tenant->id,
+        'squad_id' => $squad->id,
+        'training_period_id' => null,
+        'coach_profile_id' => null,
+        'tournament_team_id' => null,
+    ]);
+    $squad->memberships()->create([
+        'tenant_id' => $tenant->id,
+        'student_id' => $student->student->id,
+        'starts_at' => now()->toDateString(),
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+
+    $response = $this->withToken($student->createToken('phase-9b-sessions')->plainTextToken)
+        ->getJson('/api/v1/pwa/student/sessions');
+
+    $response
+        ->assertOk()
+        ->assertJsonPath('data.0.id', $session->id)
+        ->assertJsonPath('data.0.coach_profile_id', $coach->coachProfile->id)
+        ->assertJsonPath('data.0.coach_profile.id', $coach->coachProfile->id)
+        ->assertJsonPath('data.0.squad.id', $squad->id)
+        ->assertJsonMissingPath('data.0.tournament_team_id')
+        ->assertJsonMissingPath('data.0.tournament_team');
+});
+
+test('student sessions omit empty coach fields', function (): void {
+    $tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
+    $student = User::factory()->asStudent()->create(['tenant_id' => $tenant->id]);
+    $squad = Squad::factory()->create(['tenant_id' => $tenant->id]);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $tenant->id,
+        'squad_id' => $squad->id,
+        'training_period_id' => null,
+        'coach_profile_id' => null,
+        'tournament_team_id' => null,
+    ]);
+    $squad->memberships()->create([
+        'tenant_id' => $tenant->id,
+        'student_id' => $student->student->id,
+        'starts_at' => now()->toDateString(),
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+
+    $token = $student->createToken('phase-9b-empty-session-fields')->plainTextToken;
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/student/sessions')
+        ->assertOk()
+        ->assertJsonPath('data.0.id', $session->id)
+        ->assertJsonMissingPath('data.0.coach_profile_id')
+        ->assertJsonMissingPath('data.0.coach_profile')
+        ->assertJsonMissingPath('data.0.tournament_team_id')
+        ->assertJsonMissingPath('data.0.tournament_team');
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/student/sessions/' . $session->id)
+        ->assertOk()
+        ->assertJsonPath('data.id', $session->id)
+        ->assertJsonMissingPath('data.coach_profile_id')
+        ->assertJsonMissingPath('data.coach_profile')
+        ->assertJsonMissingPath('data.tournament_team_id')
+        ->assertJsonMissingPath('data.tournament_team');
+});
+
 test('coach can update the training session content from pwa', function (): void {
     $tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
     $coach = User::factory()->asCoach()->create(['tenant_id' => $tenant->id]);

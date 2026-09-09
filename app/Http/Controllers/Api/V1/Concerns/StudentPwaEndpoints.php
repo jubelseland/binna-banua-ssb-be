@@ -37,9 +37,14 @@ trait StudentPwaEndpoints
     public function studentSessions(Request $request): JsonResponse
     {
         [$user, $student] = $this->studentActor($request);
-        $query = $this->studentSessionQuery($student);
+        $query = $this->studentSessionQuery($student)->with([
+            'coachProfile.employee',
+            'squad.ageClass',
+            'squad.coachAssignments.coachProfile.employee',
+            'tournamentTeam',
+        ]);
 
-        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
+        return $this->success($this->studentSessionPayload($this->paginateOrGet($query, $request)));
     }
 
     public function studentTeam(Request $request): JsonResponse
@@ -71,13 +76,76 @@ trait StudentPwaEndpoints
     public function studentSession(Request $request, string $session): JsonResponse
     {
         [$user, $student] = $this->studentActor($request);
-        $trainingSession = $this->studentSessionQuery($student)->whereKey($session)->with('squad', 'tournamentTeam')->first();
+        $trainingSession = $this->studentSessionQuery($student)->whereKey($session)->with([
+            'coachProfile.employee',
+            'squad.ageClass',
+            'squad.coachAssignments.coachProfile.employee',
+            'tournamentTeam',
+        ])->first();
 
         if ($trainingSession === null) {
             throw $this->notFound('Session tidak ditemukan');
         }
 
-        return $this->success(StudentValueLabel::payload($trainingSession->toArray()));
+        return $this->success($this->studentSessionPayload($trainingSession->toArray()));
+    }
+
+    private function studentSessionPayload(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return StudentValueLabel::payload($payload);
+        }
+
+        if (array_key_exists('data', $payload) && is_array($payload['data'])) {
+            $payload['data'] = array_map($this->normalizeStudentSession(...), $payload['data']);
+        } elseif (array_is_list($payload)) {
+            $payload = array_map($this->normalizeStudentSession(...), $payload);
+        } else {
+            $payload = $this->normalizeStudentSession($payload);
+        }
+
+        return StudentValueLabel::payload($payload);
+    }
+
+    /** @param array<string, mixed> $session */
+    private function normalizeStudentSession(array $session): array
+    {
+        if (($session['coach_profile_id'] ?? null) === null) {
+            $sessionDate = substr((string) ($session['session_date'] ?? ''), 0, 10);
+            $assignment = collect($session['squad']['coach_assignments'] ?? [])
+                ->filter(function (mixed $assignment) use ($sessionDate): bool {
+                    if (! is_array($assignment) || ($assignment['is_active'] ?? false) !== true) {
+                        return false;
+                    }
+
+                    $startsAt = substr((string) ($assignment['starts_at'] ?? ''), 0, 10);
+                    $endsAt = ($assignment['ends_at'] ?? null) === null ? null : substr((string) $assignment['ends_at'], 0, 10);
+
+                    return ($startsAt === '' || $startsAt <= $sessionDate)
+                        && ($endsAt === null || $endsAt >= $sessionDate);
+                })
+                ->sortBy(fn (array $assignment): int => ($assignment['assignment_type'] ?? null) === 'head' ? 0 : 1)
+                ->first();
+
+            if (is_array($assignment) && isset($assignment['coach_profile_id'], $assignment['coach_profile'])) {
+                $session['coach_profile_id'] = $assignment['coach_profile_id'];
+                $session['coach_profile'] = $assignment['coach_profile'];
+            }
+        }
+
+        if (($session['coach_profile_id'] ?? null) === null) {
+            unset($session['coach_profile_id'], $session['coach_profile']);
+        } elseif (($session['coach_profile'] ?? null) === null) {
+            unset($session['coach_profile']);
+        }
+
+        if (($session['tournament_team_id'] ?? null) === null) {
+            unset($session['tournament_team_id'], $session['tournament_team']);
+        } elseif (($session['tournament_team'] ?? null) === null) {
+            unset($session['tournament_team']);
+        }
+
+        return $session;
     }
 
     public function studentAttendanceScan(Request $request): JsonResponse

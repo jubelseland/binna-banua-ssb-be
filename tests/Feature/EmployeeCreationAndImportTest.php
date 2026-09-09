@@ -19,6 +19,8 @@ use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Excel as ExcelFormat;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Validators\ValidationException as ExcelValidationException;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
 
 beforeEach(function (): void {
     $this->seed();
@@ -168,6 +170,16 @@ test('employee import template and export are downloadable', function (): void {
 
     expect($import->sheets())->toHaveCount(1)
         ->and($import->sheets()[0])->not->toBe($import);
+});
+
+test('personnel exports bind formula-looking values as plain text', function (): void {
+    $spreadsheet = new Spreadsheet;
+    $cell = $spreadsheet->getActiveSheet()->getCell('A1');
+
+    (new EmployeeExport($this->admin))->bindValue($cell, '=HYPERLINK("https://example.com")');
+
+    expect($cell->getDataType())->toBe(DataType::TYPE_STRING)
+        ->and($cell->getValue())->toBe('=HYPERLINK("https://example.com")');
 });
 
 test('employee import creates a custom role, account, and employee', function (): void {

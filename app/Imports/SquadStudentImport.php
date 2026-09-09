@@ -7,6 +7,7 @@ use App\Models\Student;
 use App\Models\User;
 use App\Services\SquadMembershipService;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Concerns\SkipsEmptyRows;
 use Maatwebsite\Excel\Concerns\ToCollection;
@@ -72,9 +73,11 @@ final class SquadStudentImport implements SkipsEmptyRows, ToCollection, WithHead
 
         $service = app(SquadMembershipService::class);
 
-        foreach ($memberships as $membership) {
-            $service->assign($this->actor, $membership['student'], $this->squad, $membership['attributes']);
-        }
+        DB::transaction(function () use ($memberships, $service): void {
+            foreach ($memberships as $membership) {
+                $service->assign($this->actor, $membership['student'], $this->squad, $membership['attributes']);
+            }
+        });
 
         $this->importedRows = count($memberships);
     }

@@ -11,7 +11,7 @@ use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
-final class SquadStudentExport implements FromCollection, ShouldAutoSize, WithHeadings, WithTitle
+final class SquadStudentExport extends SafeExcelValueBinder implements FromCollection, ShouldAutoSize, WithHeadings, WithTitle
 {
     public function __construct(
         private readonly User $actor,

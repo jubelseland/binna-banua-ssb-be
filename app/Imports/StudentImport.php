@@ -6,6 +6,7 @@ use App\Actions\Student\CreateStudentWithAccount;
 use App\Models\User;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Concerns\SkipsEmptyRows;
@@ -28,28 +29,30 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
     {
         $action = app(CreateStudentWithAccount::class);
 
-        foreach ($rows as $row) {
-            $data = [
-                'name' => $row['nama_lengkap'],
-                'birth_date' => $row['tanggal_lahir'],
-                'birth_place' => $row['tempat_lahir'] ?? null,
-                'religion' => $this->normalizeReligion($row['agama'] ?? null),
-                'nik' => $row['nik'] ?? null,
-                'nisn' => $row['nisn'] ?? null,
-                'gender' => $row['jenis_kelamin'] ?? null,
-                'address' => $row['alamat'] ?? null,
-                'phone' => $row['no_telp'] ?? null,
-                'join_date' => $row['tanggal_bergabung'] ?? null,
-                'registration_status' => $row['status_pendaftaran'] ?? 'submitted',
-                'player_status' => $row['status_pemain'] ?? 'pending',
-                'account_mode' => 'create',
-                'account_email' => $row['email_akun'] ?? null,
-                'account_password' => $row['password_akun'] ?? null,
-            ];
+        DB::transaction(function () use ($action, $rows): void {
+            foreach ($rows as $row) {
+                $data = [
+                    'name' => $row['nama_lengkap'],
+                    'birth_date' => $row['tanggal_lahir'],
+                    'birth_place' => $row['tempat_lahir'] ?? null,
+                    'religion' => $this->normalizeReligion($row['agama'] ?? null),
+                    'nik' => $row['nik'] ?? null,
+                    'nisn' => $row['nisn'] ?? null,
+                    'gender' => $row['jenis_kelamin'] ?? null,
+                    'address' => $row['alamat'] ?? null,
+                    'phone' => $row['no_telp'] ?? null,
+                    'join_date' => $row['tanggal_bergabung'] ?? null,
+                    'registration_status' => $row['status_pendaftaran'] ?? 'submitted',
+                    'player_status' => $row['status_pemain'] ?? 'pending',
+                    'account_mode' => 'create',
+                    'account_email' => $row['email_akun'] ?? null,
+                    'account_password' => $row['password_akun'] ?? null,
+                ];
 
-            $action($this->actor, $data);
-            $this->importedRows++;
-        }
+                $action($this->actor, $data);
+                $this->importedRows++;
+            }
+        });
     }
 
     /** @return array<int, object> */

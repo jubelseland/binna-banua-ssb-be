@@ -10,7 +10,7 @@ use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 
-final class EmployeeExport implements FromCollection, ShouldAutoSize, WithHeadings
+final class EmployeeExport extends SafeExcelValueBinder implements FromCollection, ShouldAutoSize, WithHeadings
 {
     public function __construct(private readonly User $actor) {}
 
