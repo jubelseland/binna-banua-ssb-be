@@ -1,0 +1,17 @@
+meta {
+  name: Auth Me / Actor Contexts
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/auth/me
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}
+

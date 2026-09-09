@@ -18,10 +18,11 @@ class UserResource extends JsonResource
     {
         return [
             'id' => (string) $this->id,
-            'tenant_id' => $this->tenant_id,
-            'name' => $this->name,
+            'tenant_id' => $this->tenant_id === null ? null : (string) $this->tenant_id,
             'email' => $this->email,
-            'role' => $this->role?->value,
+            'roles' => $this->roleNames(),
+            'is_active' => $this->is_active,
+            'student' => StudentResource::make($this->whenLoaded('student')),
         ];
     }
 }

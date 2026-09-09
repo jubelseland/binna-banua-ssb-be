@@ -1,0 +1,342 @@
+<?php
+
+namespace App\Queries;
+
+use App\Models\Announcement;
+use App\Models\EmployeeLeaveRequest;
+use App\Models\FinanceBill;
+use App\Models\FinancePayment;
+use App\Models\MarketplaceOrder;
+use App\Models\Squad;
+use App\Models\Student;
+use App\Models\StudentAttendanceEntry;
+use App\Models\StudentLeaveRequest;
+use App\Models\TrainingPeriod;
+use App\Models\TrainingSession;
+use App\Models\User;
+use Illuminate\Support\Carbon;
+
+final class TenantDashboardQuery
+{
+    /**
+     * @return array{range: string, rangeLabel: string, periodLabel: string, metrics: list<array{label: string, value: string, description: string, color: string}>, attendance: array{rate: string, total: int, present: int, late: int, absent: int, trend: list<array{label: string, total: int, present: int, late: int, absent: int, rate: string}>}, sessionAnalytics: array{total: int, trend: list<array{label: string, total: int}>, statuses: list<array{label: string, value: int, color: string}>}, finance: array{outstanding: string, outstandingCount: string, overdueCount: string, payments: string}, schedule: list<array{date: string, time: string, group: string, coach: string, field: string, status: string}>, scheduleDate: string, attention: list<array{type: string, label: string, count: string, description: string, color: string}>, activities: list<array{title: string, detail: string, time: string, color: string}>}
+     */
+    public function for(User $user, string $range = 'month'): array
+    {
+        $range = $this->normalizeRange($range);
+        $tenantId = $user->tenant_id;
+
+        if ($tenantId === null) {
+            return $this->emptyState($range);
+        }
+
+        $today = today();
+        [$startDate, $endDate, $rangeLabel, $periodLabel] = $this->dateWindow($tenantId, $range, $today);
+        $upcomingSessions = TrainingSession::query()
+            ->where('tenant_id', $tenantId)
+            ->whereBetween('session_date', [$today->toDateString(), $today->copy()->addDays(6)->toDateString()])
+            ->where('status', '!=', TrainingSession::STATUS_CANCELLED)
+            ->with(['squad', 'coachProfile.employee'])
+            ->orderBy('session_date')
+            ->orderBy('start_time')
+            ->limit(10)
+            ->get();
+
+        $attendance = $this->attendanceSummary($tenantId, $startDate, $endDate, $range);
+        $sessionAnalytics = $this->sessionAnalytics($tenantId, $startDate, $endDate, $range);
+        $outstandingBills = FinanceBill::query()
+            ->where('tenant_id', $tenantId)
+            ->whereIn('status', ['issued', 'partially_paid', 'overdue'])
+            ->withSum('payments', 'amount_paid')
+            ->get();
+        $outstandingAmount = $outstandingBills->sum(fn (FinanceBill $bill): float => max((float) $bill->amount_due - (float) ($bill->payments_sum_amount_paid ?? 0), 0));
+        $outstandingCount = $outstandingBills->count();
+        $overdueCount = $outstandingBills->filter(fn (FinanceBill $bill): bool => $bill->due_date?->isBefore($today) ?? false)->count();
+        $payments = FinancePayment::query()
+            ->where('tenant_id', $tenantId)
+            ->whereBetween('paid_at', [$startDate->copy()->startOfDay(), $endDate->copy()->endOfDay()])
+            ->sum('amount_paid');
+        $activeStudents = Student::query()
+            ->where('tenant_id', $tenantId)
+            ->where('player_status', 'active')
+            ->count();
+        $activeSquads = Squad::query()
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->count();
+        $sessionCount = $sessionAnalytics['total'];
+        $pendingRegistrationCount = Student::query()
+            ->where('tenant_id', $tenantId)
+            ->whereIn('registration_status', ['submitted', 'under_review', 'waitlisted'])
+            ->count();
+        $pendingStudentLeaveCount = StudentLeaveRequest::query()
+            ->where('tenant_id', $tenantId)
+            ->whereIn('status', ['submitted', 'coach_approved'])
+            ->count();
+        $pendingEmployeeLeaveCount = EmployeeLeaveRequest::query()
+            ->where('tenant_id', $tenantId)
+            ->where('status', 'submitted')
+            ->count();
+        $pendingAttendanceCount = TrainingSession::query()
+            ->where('tenant_id', $tenantId)
+            ->whereBetween('session_date', [$today->copy()->subDays(7)->toDateString(), $today->copy()->subDay()->toDateString()])
+            ->where('status', TrainingSession::STATUS_COMPLETED)
+            ->whereDoesntHave('studentAttendanceEntries')
+            ->count();
+
+        return [
+            'range' => $range,
+            'rangeLabel' => $rangeLabel,
+            'periodLabel' => $periodLabel,
+            'metrics' => [
+                ['label' => 'Siswa aktif', 'value' => number_format($activeStudents, 0, ',', '.'), 'description' => 'Peserta yang aktif mengikuti program', 'color' => 'primary'],
+                ['label' => 'Tim aktif', 'value' => number_format($activeSquads, 0, ',', '.'), 'description' => 'Tim yang sedang berjalan', 'color' => 'info'],
+                ['label' => 'Tingkat kehadiran', 'value' => $attendance['rate'], 'description' => sprintf('%d catatan absensi pada %s', $attendance['total'], $rangeLabel), 'color' => $attendance['total'] === 0 ? 'info' : (($attendance['present'] + $attendance['late']) / $attendance['total'] >= 0.75 ? 'success' : 'warning')],
+                ['label' => 'Sesi latihan', 'value' => number_format($sessionCount, 0, ',', '.'), 'description' => sprintf('Sesi pada %s', $rangeLabel), 'color' => $sessionCount === 0 ? 'info' : 'success'],
+                ['label' => 'Tagihan belum lunas', 'value' => $this->formatRupiah($outstandingAmount), 'description' => number_format($outstandingCount, 0, ',', '.') . ' tagihan aktif', 'color' => $outstandingCount === 0 ? 'success' : 'warning'],
+                ['label' => 'Pembayaran masuk', 'value' => $this->formatRupiah((float) $payments), 'description' => sprintf('Tercatat pada %s', $rangeLabel), 'color' => $payments > 0 ? 'success' : 'info'],
+            ],
+            'attendance' => $attendance,
+            'sessionAnalytics' => $sessionAnalytics,
+            'finance' => [
+                'outstanding' => $this->formatRupiah($outstandingAmount),
+                'outstandingCount' => number_format($outstandingCount, 0, ',', '.'),
+                'overdueCount' => number_format($overdueCount, 0, ',', '.'),
+                'payments' => $this->formatRupiah((float) $payments),
+            ],
+            'schedule' => $upcomingSessions->map(fn (TrainingSession $session): array => [
+                'date' => $session->session_date?->isToday() ? 'Hari ini' : ($session->session_date?->translatedFormat('D, d M') ?? '-'),
+                'time' => $this->formatTimeRange($session),
+                'group' => $session->squad?->name ?? 'Tim belum ditentukan',
+                'coach' => $session->coachProfile?->employee?->full_name ?? 'Belum ditentukan',
+                'field' => $session->location ?: 'Belum ditentukan',
+                'status' => $session->status === TrainingSession::STATUS_COMPLETED ? 'Selesai' : 'Terjadwal',
+            ])->values()->all(),
+            'scheduleDate' => $today->translatedFormat('d M Y'),
+            'attention' => [
+                ['type' => 'registrations', 'label' => 'Pendaftaran siswa', 'count' => number_format($pendingRegistrationCount, 0, ',', '.'), 'description' => 'Menunggu review penerimaan', 'color' => $pendingRegistrationCount > 0 ? 'warning' : 'success'],
+                ['type' => 'student_leaves', 'label' => 'Izin siswa', 'count' => number_format($pendingStudentLeaveCount, 0, ',', '.'), 'description' => 'Menunggu persetujuan', 'color' => $pendingStudentLeaveCount > 0 ? 'warning' : 'success'],
+                ['type' => 'employee_leaves', 'label' => 'Izin pegawai/pelatih', 'count' => number_format($pendingEmployeeLeaveCount, 0, ',', '.'), 'description' => 'Menunggu review admin', 'color' => $pendingEmployeeLeaveCount > 0 ? 'warning' : 'success'],
+                ['type' => 'attendance', 'label' => 'Absensi sesi tertunda', 'count' => number_format($pendingAttendanceCount, 0, ',', '.'), 'description' => 'Sesi selesai tanpa catatan absensi siswa', 'color' => $pendingAttendanceCount > 0 ? 'warning' : 'success'],
+                ['type' => 'bills', 'label' => 'Tagihan melewati jatuh tempo', 'count' => number_format($overdueCount, 0, ',', '.'), 'description' => 'Perlu ditindaklanjuti oleh keuangan', 'color' => $overdueCount > 0 ? 'danger' : 'success'],
+            ],
+            'activities' => $this->recentActivities($tenantId),
+        ];
+    }
+
+    /** @return array{0: Carbon, 1: Carbon, 2: string, 3: string} */
+    private function dateWindow(string $tenantId, string $range, Carbon $today): array
+    {
+        if ($range === '7d') {
+            return [$today->copy()->subDays(6), $today->copy(), '7 hari terakhir', 'Rentang 7 hari'];
+        }
+
+        if ($range === 'period') {
+            $period = TrainingPeriod::query()
+                ->where('tenant_id', $tenantId)
+                ->whereDate('start_date', '<=', $today)
+                ->whereDate('end_date', '>=', $today)
+                ->orderByDesc('start_date')
+                ->first();
+
+            return [$period?->start_date?->copy() ?? $today->copy()->subMonths(3), $today->copy(), 'periode akademik', $period?->name ?? '4 bulan berjalan'];
+        }
+
+        return [$today->copy()->startOfMonth(), $today->copy(), 'bulan ini', 'Bulan berjalan'];
+    }
+
+    /** @return array{rate: string, total: int, present: int, late: int, absent: int, trend: list<array{label: string, total: int, present: int, late: int, absent: int, rate: string}>} */
+    private function attendanceSummary(string $tenantId, Carbon $startDate, Carbon $endDate, string $range): array
+    {
+        $entries = StudentAttendanceEntry::query()
+            ->where('tenant_id', $tenantId)
+            ->whereNotNull('checked_at')
+            ->whereBetween('checked_at', [$startDate->copy()->startOfDay(), $endDate->copy()->endOfDay()])
+            ->get(['checked_at', 'status']);
+        $total = $entries->count();
+        $present = $entries->where('status', 'hadir')->count();
+        $late = $entries->where('status', 'terlambat')->count();
+        $absent = $entries->whereIn('status', ['izin', 'sakit', 'alpa'])->count();
+        $rate = $total > 0 ? round((($present + $late) / $total) * 100, 1) : 0;
+        $stepDays = $range === 'period' ? 7 : 1;
+        $trend = [];
+        $cursor = $startDate->copy()->startOfDay();
+
+        while ($cursor->lte($endDate)) {
+            $bucketEnd = $cursor->copy()->addDays($stepDays - 1)->min($endDate->copy()->endOfDay());
+            $bucketEntries = $entries->filter(fn (StudentAttendanceEntry $entry): bool => $entry->checked_at !== null
+                && $entry->checked_at->greaterThanOrEqualTo($cursor)
+                && $entry->checked_at->lessThanOrEqualTo($bucketEnd));
+            $bucketTotal = $bucketEntries->count();
+            $bucketPresent = $bucketEntries->where('status', 'hadir')->count();
+            $bucketLate = $bucketEntries->where('status', 'terlambat')->count();
+            $bucketAbsent = $bucketEntries->whereIn('status', ['izin', 'sakit', 'alpa'])->count();
+            $bucketRate = $bucketTotal > 0 ? round((($bucketPresent + $bucketLate) / $bucketTotal) * 100, 1) : 0;
+
+            $trend[] = [
+                'label' => $stepDays === 1 ? $cursor->translatedFormat('d M') : $cursor->translatedFormat('d M') . '-' . $bucketEnd->translatedFormat('d M'),
+                'total' => $bucketTotal,
+                'present' => $bucketPresent,
+                'late' => $bucketLate,
+                'absent' => $bucketAbsent,
+                'rate' => $bucketTotal > 0 ? number_format($bucketRate, 1, ',', '.') . '%' : '—',
+            ];
+            $cursor = $bucketEnd->copy()->addDay()->startOfDay();
+        }
+
+        return [
+            'rate' => $total > 0 ? number_format($rate, 1, ',', '.') . '%' : '—',
+            'total' => $total,
+            'present' => $present,
+            'late' => $late,
+            'absent' => $absent,
+            'trend' => $trend,
+        ];
+    }
+
+    /** @return array{total: int, trend: list<array{label: string, total: int}>, statuses: list<array{label: string, value: int, color: string}>} */
+    private function sessionAnalytics(string $tenantId, Carbon $startDate, Carbon $endDate, string $range): array
+    {
+        $sessions = TrainingSession::query()
+            ->where('tenant_id', $tenantId)
+            ->whereBetween('session_date', [$startDate->toDateString(), $endDate->toDateString()])
+            ->get(['session_date', 'status']);
+        $stepDays = $range === 'period' ? 7 : 1;
+        $trend = [];
+        $cursor = $startDate->copy()->startOfDay();
+
+        while ($cursor->lte($endDate)) {
+            $bucketEnd = $cursor->copy()->addDays($stepDays - 1)->min($endDate->copy()->endOfDay());
+            $bucketSessions = $sessions->filter(fn (TrainingSession $session): bool => $session->session_date !== null
+                && $session->session_date->greaterThanOrEqualTo($cursor)
+                && $session->session_date->lessThanOrEqualTo($bucketEnd));
+
+            $trend[] = [
+                'label' => $stepDays === 1 ? $cursor->translatedFormat('d M') : $cursor->translatedFormat('d M') . '-' . $bucketEnd->translatedFormat('d M'),
+                'total' => $bucketSessions->where('status', '!=', TrainingSession::STATUS_CANCELLED)->count(),
+            ];
+            $cursor = $bucketEnd->copy()->addDay()->startOfDay();
+        }
+
+        $statusDefinitions = [
+            [TrainingSession::STATUS_COMPLETED, 'Selesai', '#22c55e'],
+            [TrainingSession::STATUS_SCHEDULED, 'Terjadwal', '#2563eb'],
+            [TrainingSession::STATUS_CANCELLED, 'Dibatalkan', '#cbd5e1'],
+        ];
+
+        return [
+            'total' => $sessions->where('status', '!=', TrainingSession::STATUS_CANCELLED)->count(),
+            'trend' => $trend,
+            'statuses' => collect($statusDefinitions)->map(fn (array $definition): array => [
+                'label' => $definition[1],
+                'value' => $sessions->where('status', $definition[0])->count(),
+                'color' => $definition[2],
+            ])->all(),
+        ];
+    }
+
+    private function formatRupiah(float $amount): string
+    {
+        return 'Rp' . number_format($amount, 0, ',', '.');
+    }
+
+    private function formatTimeRange(TrainingSession $session): string
+    {
+        return sprintf('%s-%s', Carbon::parse($session->start_time)->format('H:i'), Carbon::parse($session->end_time)->format('H:i'));
+    }
+
+    /** @return list<array{title: string, detail: string, time: string, color: string}> */
+    private function recentActivities(string $tenantId): array
+    {
+        $activities = collect();
+        $student = Student::query()->where('tenant_id', $tenantId)->latest('created_at')->first();
+        if ($student?->created_at !== null) {
+            $activities->push(['title' => 'Siswa baru terdaftar', 'detail' => sprintf('%s · %s', $student->name, $this->statusLabel((string) $student->registration_status)), 'color' => 'success', 'occurred_at' => $student->created_at]);
+        }
+
+        $leave = StudentLeaveRequest::query()->where('tenant_id', $tenantId)->with('student')->latest('created_at')->first();
+        if ($leave?->created_at !== null) {
+            $activities->push(['title' => 'Pengajuan izin siswa', 'detail' => sprintf('%s · %s', $leave->student?->name ?? 'Siswa', $this->statusLabel($leave->status)), 'color' => 'warning', 'occurred_at' => $leave->created_at]);
+        }
+
+        $bill = FinanceBill::query()->where('tenant_id', $tenantId)->with('student')->latest('created_at')->first();
+        if ($bill?->created_at !== null) {
+            $activities->push(['title' => 'Tagihan siswa dibuat', 'detail' => sprintf('%s · %s', $bill->student?->name ?? 'Siswa', $bill->title), 'color' => 'info', 'occurred_at' => $bill->created_at]);
+        }
+
+        $payment = FinancePayment::query()->where('tenant_id', $tenantId)->with('financeBill')->latest('paid_at')->first();
+        if ($payment?->created_at !== null) {
+            $activities->push(['title' => 'Pembayaran diterima', 'detail' => sprintf('%s · %s', $payment->financeBill?->title ?? 'Tagihan', $this->formatRupiah((float) $payment->amount_paid)), 'color' => 'success', 'occurred_at' => $payment->paid_at ?? $payment->created_at]);
+        }
+
+        $announcement = Announcement::query()->where('tenant_id', $tenantId)->latest('created_at')->first();
+        if ($announcement?->created_at !== null) {
+            $activities->push(['title' => 'Pengumuman diperbarui', 'detail' => $announcement->translated('title'), 'color' => 'primary', 'occurred_at' => $announcement->created_at]);
+        }
+
+        $order = MarketplaceOrder::query()->where('tenant_id', $tenantId)->latest('created_at')->first();
+        if ($order?->created_at !== null) {
+            $activities->push(['title' => 'Pesanan merchandise dibuat', 'detail' => sprintf('%s · %s', $order->order_number, $this->statusLabel($order->status)), 'color' => 'primary', 'occurred_at' => $order->created_at]);
+        }
+
+        return $activities
+            ->sortByDesc('occurred_at')
+            ->take(6)
+            ->map(fn (array $activity): array => [
+                'title' => $activity['title'],
+                'detail' => $activity['detail'],
+                'time' => $activity['occurred_at']->diffForHumans(),
+                'color' => $activity['color'],
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function statusLabel(string $status): string
+    {
+        return match ($status) {
+            'submitted' => 'Diajukan',
+            'under_review' => 'Sedang ditinjau',
+            'waitlisted' => 'Daftar tunggu',
+            'coach_approved' => 'Disetujui pelatih',
+            'pending' => 'Menunggu',
+            'completed' => 'Selesai',
+            'cancelled' => 'Dibatalkan',
+            default => str($status)->replace('_', ' ')->headline()->toString(),
+        };
+    }
+
+    private function normalizeRange(string $range): string
+    {
+        return in_array($range, ['7d', 'month', 'period'], true) ? $range : 'month';
+    }
+
+    /** @return array{range: string, rangeLabel: string, periodLabel: string, metrics: list<array{label: string, value: string, description: string, color: string}>, attendance: array{rate: string, total: int, present: int, late: int, absent: int, trend: list<array{label: string, total: int, present: int, late: int, absent: int, rate: string}>}, sessionAnalytics: array{total: int, trend: list<array{label: string, total: int}>, statuses: list<array{label: string, value: int, color: string}>}, finance: array{outstanding: string, outstandingCount: string, overdueCount: string, payments: string}, schedule: list<array{date: string, time: string, group: string, coach: string, field: string, status: string}>, scheduleDate: string, attention: list<array{type: string, label: string, count: string, description: string, color: string}>, activities: list<array{title: string, detail: string, time: string, color: string}>} */
+    private function emptyState(string $range): array
+    {
+        return [
+            'range' => $range,
+            'rangeLabel' => $range === '7d' ? '7 hari terakhir' : ($range === 'period' ? 'periode akademik' : 'bulan ini'),
+            'periodLabel' => 'Belum tersedia',
+            'metrics' => [
+                ['label' => 'Siswa aktif', 'value' => '0', 'description' => 'Belum ada data siswa', 'color' => 'info'],
+                ['label' => 'Tim aktif', 'value' => '0', 'description' => 'Belum ada data tim', 'color' => 'info'],
+                ['label' => 'Tingkat kehadiran', 'value' => '—', 'description' => 'Belum ada catatan absensi', 'color' => 'info'],
+                ['label' => 'Sesi latihan', 'value' => '0', 'description' => 'Belum ada sesi latihan', 'color' => 'info'],
+                ['label' => 'Tagihan belum lunas', 'value' => 'Rp0', 'description' => 'Tidak ada tagihan aktif', 'color' => 'success'],
+                ['label' => 'Pembayaran masuk', 'value' => 'Rp0', 'description' => 'Belum ada pembayaran', 'color' => 'info'],
+            ],
+            'attendance' => ['rate' => '—', 'total' => 0, 'present' => 0, 'late' => 0, 'absent' => 0, 'trend' => []],
+            'sessionAnalytics' => ['total' => 0, 'trend' => [], 'statuses' => [
+                ['label' => 'Selesai', 'value' => 0, 'color' => '#22c55e'],
+                ['label' => 'Terjadwal', 'value' => 0, 'color' => '#2563eb'],
+                ['label' => 'Dibatalkan', 'value' => 0, 'color' => '#cbd5e1'],
+            ]],
+            'finance' => ['outstanding' => 'Rp0', 'outstandingCount' => '0', 'overdueCount' => '0', 'payments' => 'Rp0'],
+            'schedule' => [],
+            'scheduleDate' => today()->translatedFormat('d M Y'),
+            'attention' => [],
+            'activities' => [],
+        ];
+    }
+}

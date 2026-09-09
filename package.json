@@ -17,5 +17,9 @@
         "tailwindcss": "^4.1.18",
         "tippy.js": "^6.3.7",
         "vite": "^8.0.16"
+    },
+    "dependencies": {
+        "driver.js": "^1.8.0",
+        "lenis": "^1.3.26"
     }
 }

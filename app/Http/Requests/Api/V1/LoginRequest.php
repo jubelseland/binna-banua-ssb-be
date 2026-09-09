@@ -17,7 +17,7 @@ class LoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'email'],
+            'login' => ['required', 'string', 'max:150'],
             'password' => ['required', 'string'],
         ];
     }
@@ -28,8 +28,8 @@ class LoginRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'email.required' => 'Email wajib diisi',
-            'email.email' => 'Format email tidak valid',
+            'login.required' => 'Email atau NISN wajib diisi',
+            'login.max' => 'Email atau NISN maksimal 150 karakter',
             'password.required' => 'Password wajib diisi',
         ];
     }

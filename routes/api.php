@@ -1,13 +1,11 @@
 <?php
 
-use App\Http\Controllers\Api\V1\AuthController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
-    Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:api-login');
-
-    Route::middleware('auth:sanctum')->group(function (): void {
-        Route::post('/auth/logout', [AuthController::class, 'logout']);
-        Route::get('/auth/me', [AuthController::class, 'me']);
-    });
+    require base_path('routes/api/auth.php');
+    require base_path('routes/api/pwa/shared.php');
+    require base_path('routes/api/pwa/student.php');
+    require base_path('routes/api/pwa/coach.php');
+    require base_path('routes/api/pwa/employee.php');
 });

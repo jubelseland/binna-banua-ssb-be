@@ -2,64 +2,66 @@
 
 namespace App\Models;
 
-use Database\Factories\TenantFactory;
-use Filament\Models\Contracts\HasCurrentTenantLabel;
-use Filament\Models\Contracts\HasName;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
-class Tenant extends Model implements HasCurrentTenantLabel, HasName
+class Tenant extends Model
 {
-    /** @use HasFactory<TenantFactory> */
     use HasFactory;
-
     use HasUuids;
 
-    /**
-     * @var array<string, mixed>
-     */
-    protected $attributes = [
-        'is_public' => false,
-        'status' => 'active',
-    ];
+    protected $fillable = ['name', 'slug', 'address', 'phone', 'email', 'logo_path', 'status'];
 
-    /**
-     * @return array<string, string>
-     */
-    protected function casts(): array
-    {
-        return [
-            'is_public' => 'boolean',
-        ];
-    }
-
-    /** @return HasMany<User, $this> */
     public function users(): HasMany
     {
         return $this->hasMany(User::class);
     }
 
-    /** @return HasMany<Batch, $this> */
-    public function batches(): HasMany
+    public function employees(): HasMany
     {
-        return $this->hasMany(Batch::class);
+        return $this->hasMany(Employee::class);
     }
 
-    /** @return HasMany<Coach, $this> */
-    public function coaches(): HasMany
+    public function students(): HasMany
     {
-        return $this->hasMany(Coach::class);
+        return $this->hasMany(Student::class);
     }
 
-    public function getCurrentTenantLabel(): string
+    public function studentGuardians(): HasMany
     {
-        return 'SSB aktif';
+        return $this->hasMany(StudentGuardian::class);
     }
 
-    public function getFilamentName(): string
+    public function settings(): HasOne
     {
-        return $this->name;
+        return $this->hasOne(TenantSetting::class);
+    }
+
+    public function location(): HasOne
+    {
+        return $this->hasOne(TenantLocation::class)->where('slot', 1);
+    }
+
+    public function locations(): HasMany
+    {
+        return $this->hasMany(TenantLocation::class)->orderBy('slot');
+    }
+
+    public function attendanceSettings(): HasOne
+    {
+        return $this->hasOne(AttendanceSetting::class);
+    }
+
+    public function homeBanners(): HasMany
+    {
+        return $this->hasMany(HomeBanner::class);
+    }
+
+    public function roles(): HasMany
+    {
+        return $this->hasMany(Role::class);
     }
 }

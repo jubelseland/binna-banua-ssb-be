@@ -1,0 +1,86 @@
+<?php
+
+use App\Models\Role;
+use App\Models\Tenant;
+use App\Models\TenantLocation;
+use App\Models\User;
+
+test('tenant dashboard keeps the protected visual shell and renders canonical data', function (): void {
+    $tenant = Tenant::factory()->create();
+    $role = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    $user->roles()->attach($role->id);
+
+    $response = $this->actingAs($user)->get('/app/dashboard');
+
+    $response->assertOk()
+        ->assertSee('wire:poll.visible.10s', false)
+        ->assertSee('Ringkasan Operasional')
+        ->assertSee('Dashboard Utama')
+        ->assertSee('Siswa aktif')
+        ->assertSee('Shortcut cepat')
+        ->assertSee('Tren kehadiran')
+        ->assertSee('Tren sesi latihan')
+        ->assertSee('Status sesi latihan')
+        ->assertSee('ssb-operations-snapshot__line-chart', false)
+        ->assertSee('ssb-operations-snapshot__pie-chart', false)
+        ->assertSee('Ringkasan keuangan')
+        ->assertSee('Agenda latihan hari ini');
+});
+
+test('student actor cannot enter the tenant web panel', function (): void {
+    $tenant = Tenant::factory()->create();
+    $student = User::factory()->asStudent()->create(['tenant_id' => $tenant->id]);
+
+    $response = $this->actingAs($student)->get('/app/dashboard');
+
+    $response->assertForbidden();
+});
+
+test('tenant profile navigation is marked active on the profile page', function (): void {
+    $tenant = Tenant::factory()->create();
+    TenantLocation::factory()->create(['tenant_id' => $tenant->id, 'slot' => 1]);
+    TenantLocation::factory()->create(['tenant_id' => $tenant->id, 'slot' => 2]);
+    $role = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    $user->roles()->attach($role->id);
+
+    $response = $this->actingAs($user)->get('/app/profile');
+
+    $response->assertOk()
+        ->assertSee('Profil SSB & Pengaturan')
+        ->assertSee('Kelola identitas SSB, absensi, dan pengaturan dasar.')
+        ->assertSee('Pengaturan SSB')
+        ->assertSee('ssb-tenant-profile-page', false)
+        ->assertSee('ssb-profile-tabs', false)
+        ->assertSee('ssb-profile-location-tabs', false)
+        ->assertSee('role="tablist"', false)
+        ->assertSee('aria-label="Pengaturan SSB"', false)
+        ->assertSee('role="tab"', false)
+        ->assertSee('aria-selected', false)
+        ->assertSeeInOrder(['Profil SSB', 'Pengaturan Absensi', 'Pengaturan Umum'])
+        ->assertSee('Informasi Kontak')
+        ->assertDontSee('Kontak & Lokasi')
+        ->assertSee('Informasi Lokasi SSB')
+        ->assertSee('Titik Lokasi 1')
+        ->assertSee('Tambah Titik Lokasi Absen')
+        ->assertSee('Hapus Titik Lokasi')
+        ->assertSee('Konfigurasi Umum')
+        ->assertSee('Konfigurasi Absensi')
+        ->assertSee('Jam Masuk Kerja')
+        ->assertSee('Toleransi Keterlambatan')
+        ->assertSee('Radius Absensi')
+        ->assertDontSee('Absensi aktif')
+        ->assertDontSee('Slug')
+        ->assertSee('aria-current="page"', false);
+});

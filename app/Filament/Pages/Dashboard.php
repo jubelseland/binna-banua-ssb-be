@@ -2,25 +2,32 @@
 
 namespace App\Filament\Pages;
 
-use App\Filament\Widgets\FeaturesOverview;
+use App\Filament\App\Widgets\SsbOperationsSnapshot;
+use App\Models\User;
 use Filament\Pages\Dashboard as BaseDashboard;
-use Filament\Widgets\AccountWidget;
-use Filament\Widgets\FilamentInfoWidget;
 
 class Dashboard extends BaseDashboard
 {
+    protected static string $routePath = '/dashboard';
+
     protected static ?int $navigationSort = -2;
 
-    protected static ?string $title = 'Welcome';
+    protected static ?string $title = 'Dashboard';
 
-    protected ?string $heading = 'Welcome to the Filament Demo!';
+    protected ?string $heading = 'Dashboard';
 
+    public static function canAccess(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission('dashboard.view'));
+    }
+
+    /** @return array<class-string> */
     public function getWidgets(): array
     {
         return [
-            AccountWidget::class,
-            FilamentInfoWidget::class,
-            FeaturesOverview::class,
+            SsbOperationsSnapshot::class,
         ];
     }
 }

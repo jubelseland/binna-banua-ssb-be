@@ -1,5 +1,9 @@
 <?php
 
+use App\Http\Middleware\EnsureApiAccess;
+use App\Http\Middleware\EnsurePermission;
+use App\Http\Middleware\EnsureRole;
+use App\Http\Middleware\EnsureTenant;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -16,7 +20,13 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->trustProxies(at: '172.16.9.0/24');
+        $middleware->alias([
+            'tenant' => EnsureTenant::class,
+            'api-access' => EnsureApiAccess::class,
+            'role' => EnsureRole::class,
+            'permission' => EnsurePermission::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         Flare::handles($exceptions);

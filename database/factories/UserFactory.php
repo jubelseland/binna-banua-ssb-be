@@ -2,59 +2,38 @@
 
 namespace Database\Factories;
 
-use App\Enums\UserRole;
+use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Hash;
 
-/**
- * @extends Factory<User>
- */
+/** @extends Factory<User> */
 class UserFactory extends Factory
 {
-    /**
-     * @return array<string, mixed>
-     */
+    protected $model = User::class;
+
     public function definition(): array
     {
-        return [
-            'tenant_id' => Tenant::factory(),
-            'name' => fake()->name(),
-            'email' => fake()->unique()->safeEmail(),
-            'email_verified_at' => now(),
-            'password' => '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
-            'remember_token' => Str::random(10),
-            'role' => UserRole::Admin,
-            'is_active' => true,
-        ];
+        return ['tenant_id' => Tenant::factory(), 'email' => fake()->unique()->safeEmail(), 'password' => Hash::make('password'), 'is_active' => true, 'last_login_at' => null];
     }
 
-    public function unverified(): Factory
+    public function asCoach(): static
     {
-        return $this->state(fn (array $attributes): array => [
-            'email_verified_at' => null,
-        ]);
+        return $this->afterCreating(function (User $user): void {
+            $employee = EmployeeFactory::new()->create(['tenant_id' => $user->tenant_id, 'user_id' => $user->id]);
+            CoachProfileFactory::new()->create(['tenant_id' => $user->tenant_id, 'employee_id' => $employee->id]);
+            $role = Role::query()->where('tenant_id', $user->tenant_id)->where('code', 'pelatih')->first();
+            $role?->users()->syncWithoutDetaching([$user->id]);
+        });
     }
 
-    public function inactive(): Factory
+    public function asStudent(): static
     {
-        return $this->state(fn (array $attributes): array => [
-            'is_active' => false,
-        ]);
-    }
-
-    public function pelatih(): Factory
-    {
-        return $this->state(fn (array $attributes): array => [
-            'role' => UserRole::Pelatih,
-        ]);
-    }
-
-    public function withoutTenant(): Factory
-    {
-        return $this->state(fn (array $attributes): array => [
-            'tenant_id' => null,
-        ]);
+        return $this->afterCreating(function (User $user): void {
+            $student = StudentFactory::new()->create(['tenant_id' => $user->tenant_id, 'user_id' => $user->id, 'registration_status' => 'accepted', 'player_status' => 'active']);
+            $role = Role::query()->where('tenant_id', $user->tenant_id)->where('code', 'siswa')->first();
+            $role?->users()->syncWithoutDetaching([$user->id]);
+        });
     }
 }

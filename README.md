@@ -19,7 +19,7 @@ Aturan untuk AI: [.cursor/rules/sims-ssb.mdc](.cursor/rules/sims-ssb.mdc) (selal
 | Lapisan | Fungsi | Pola |
 |---|---|---|
 | Filament `/admin` | Pengelola SaaS (platform) | Sekarang masih demo Shop/HR/Blog. **Bukan** operasional lapangan SSB. |
-| Filament `/app/{slug}` | Admin masing-masing SSB | Panel id `ssb`. Tenant = `Tenant`. CRUD native Filament; Service hanya untuk logic berat (tagihan, pelanggaran, pembayaran). |
+| Filament `/app/{slug}` | Admin masing-masing SSB | Panel id `ssb`. Tenant = `Tenant`. CRUD native Filament; Service hanya untuk logic berat (tagihan dan pembayaran). |
 | API (`/api/v1`) | Kontrak untuk PWA | Service-Repository. Template: `POST /api/v1/auth/login`. Controller tidak boleh query Eloquent. Skema hanya dari ERD. |
 
 Kode Shop / Blog / HR / `Team` adalah sisa demo Filament. Jangan dijadikan sumber nama kolom, role, tenant, atau response JSON.

@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Filament\App\Resources\Injuries;
+
+use App\Filament\App\Resources\TenantResource;
+use App\Models\Injury;
+use App\Models\Student;
+use App\Models\User;
+use App\Services\InjuryService;
+use App\Support\StudentValueLabel;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use UnitEnum;
+
+class InjuryResource extends TenantResource
+{
+    protected static ?string $model = Injury::class;
+
+    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
+
+    protected static string | UnitEnum | null $navigationGroup = 'Kesehatan';
+
+    protected static ?int $navigationSort = 1;
+
+    protected static ?string $navigationLabel = 'Siswa Cedera';
+
+    protected static ?string $modelLabel = 'Siswa Cedera';
+
+    protected static ?string $pluralModelLabel = 'Siswa Cedera';
+
+    protected static string $viewPermission = 'injury.view';
+
+    protected static ?string $createPermission = null;
+
+    protected static ?string $updatePermission = null;
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema->components(static::formComponents());
+    }
+
+    /** @return array<int, Component> */
+    public static function formComponents(): array
+    {
+        return [
+            Select::make('student_id')->label('Siswa')->options(fn (): array => Student::query()->where('tenant_id', auth()->user()?->tenant_id)->orderBy('name')->pluck('name', 'id')->all())->searchable()->preload()->required(),
+            TextInput::make('category')->label('Kategori cedera')->required()->maxLength(100),
+            Textarea::make('detail')->label('Keterangan detail')->required()->rows(5),
+            Textarea::make('review_note')->label('Catatan keputusan')->disabled()->rows(3),
+        ];
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
+                TextColumn::make('category')->label('Kategori cedera')->searchable(),
+                TextColumn::make('detail')->label('Keterangan')->limit(50),
+                TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
+            ])
+            ->filters([
+                SelectFilter::make('status')->options(['pending' => 'Menunggu persetujuan', 'approved' => 'Disetujui', 'rejected' => 'Ditolak']),
+            ])
+            ->recordActions([
+                Action::make('approve')
+                    ->label('Setujui')
+                    ->color('success')
+                    ->schema([Textarea::make('note')->label('Catatan')->rows(3)])
+                    ->visible(fn (Injury $record): bool => $record->status === Injury::STATUS_PENDING && static::allowsPermission('injury.update'))
+                    ->action(function (Injury $record, array $data): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User, 403);
+                        app(InjuryService::class)->review($user, $record, Injury::STATUS_APPROVED, $data['note'] ?? null);
+                        Notification::make()->success()->title('Cedera disetujui')->send();
+                    }),
+                Action::make('reject')
+                    ->label('Tolak')
+                    ->color('danger')
+                    ->schema([Textarea::make('note')->label('Catatan penolakan')->required()->rows(3)])
+                    ->visible(fn (Injury $record): bool => $record->status === Injury::STATUS_PENDING && static::allowsPermission('injury.update'))
+                    ->action(function (Injury $record, array $data): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User, 403);
+                        app(InjuryService::class)->review($user, $record, Injury::STATUS_REJECTED, $data['note']);
+                        Notification::make()->success()->title('Cedera ditolak')->send();
+                    }),
+            ]);
+    }
+
+    protected static function allowsPermission(string $permission): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission($permission));
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+        $user = auth()->user();
+
+        if ($user instanceof User && static::isCoachScoped($user)) {
+            $coachProfileId = $user->coachProfile?->getKey();
+
+            if ($coachProfileId === null) {
+                return $query->whereKey('__no_coach_scope__');
+            }
+
+            $query->whereHas('student.squadMemberships.squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active()->where('coach_profile_id', $coachProfileId));
+        }
+
+        return $query;
+    }
+
+    protected static function recordIsAccessible(Model $record): bool
+    {
+        return static::getEloquentQuery()->whereKey($record->getKey())->exists();
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => Pages\ManageInjuries::route('/'),
+        ];
+    }
+}

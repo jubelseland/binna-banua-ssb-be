@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\ForgotPasswordRequest;
 use App\Http\Requests\Api\V1\LoginRequest;
-use App\Http\Resources\UserResource;
+use App\Http\Requests\Api\V1\ResetPasswordRequest;
+use App\Http\Resources\AuthSessionResource;
 use App\Http\Traits\ApiResponse;
 use App\Models\User;
 use App\Services\AuthService;
@@ -21,17 +23,38 @@ class AuthController extends Controller
 
     public function login(LoginRequest $request): JsonResponse
     {
-        $result = $this->authService->login(
+        /** @var array{login: string, password: string} $credentials */
+        $credentials = $request->validated();
+        $result = $this->authService->login($credentials);
+
+        return $this->success(
+            data: (new AuthSessionResource(
+                $result['user'],
+                $result['token'],
+            ))->resolve(),
+            message: 'Login berhasil',
+        );
+    }
+
+    public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
+    {
+        $token = $this->authService->sendPasswordResetLink(
             $request->string('email')->toString(),
-            $request->string('password')->toString(),
         );
 
         return $this->success(
-            data: [
-                'token' => $result['token'],
-                'user' => (new UserResource($result['user']))->resolve(),
-            ],
-            message: 'Login berhasil',
+            data: $token === null ? null : ['token' => $token],
+            message: 'Token reset password dibuat untuk penggunaan lokal',
+        );
+    }
+
+    public function resetPassword(ResetPasswordRequest $request): JsonResponse
+    {
+        $this->authService->resetPassword($request->validated());
+
+        return $this->success(
+            data: null,
+            message: 'Password berhasil direset',
         );
     }
 
@@ -39,15 +62,19 @@ class AuthController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $this->authService->logout($user);
+        $this->authService->logout($user, $request->bearerToken());
 
         return $this->success(data: null, message: 'Logout berhasil');
     }
 
     public function me(Request $request): JsonResponse
     {
+        /** @var User $user */
+        $user = $request->user();
+        $result = $this->authService->me($user);
+
         return $this->success(
-            data: new UserResource($request->user()),
+            data: (new AuthSessionResource($result['user']))->resolve(),
             message: 'Profil berhasil diambil',
         );
     }

@@ -1,0 +1,179 @@
+<?php
+
+use App\Models\AchievementType;
+use App\Models\PlayerAchievement;
+use App\Models\Squad;
+use App\Models\StudentGuardian;
+use App\Models\StudentSquadMembership;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
+
+beforeEach(function (): void {
+    $this->seed();
+    $this->tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
+    $this->studentUser = User::factory()->asStudent()->create([
+        'tenant_id' => $this->tenant->id,
+        'email' => 'student-profile@example.com',
+    ]);
+    $this->token = $this->studentUser->createToken('student-profile-test')->plainTextToken;
+});
+
+test('student profile and auth me expose the complete student profile', function (): void {
+    $student = $this->studentUser->student;
+    $student->update([
+        'birth_date' => '2012-01-15',
+        'birth_place' => 'Jakarta',
+        'religion' => 'islam',
+        'gender' => 'male',
+        'phone' => '08123456789',
+    ]);
+
+    $expectedAge = Carbon::parse('2012-01-15')->age;
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/student/me')
+        ->assertOk()
+        ->assertJsonPath('data.birth_place', 'Jakarta')
+        ->assertJsonPath('data.gender', 'Laki-laki')
+        ->assertJsonPath('data.gender_code', 'male')
+        ->assertJsonPath('data.religion', 'Islam')
+        ->assertJsonPath('data.phone', '08123456789')
+        ->assertJsonPath('data.email', 'student-profile@example.com')
+        ->assertJsonPath('data.age', $expectedAge);
+
+    $this->app['auth']->forgetGuards();
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/auth/me')
+        ->assertOk()
+        ->assertJsonPath('data.profiles.student.age', $expectedAge)
+        ->assertJsonPath('data.profiles.student.email', 'student-profile@example.com')
+        ->assertJsonMissingPath('data.user.name');
+});
+
+test('student can see the active team and its students', function (): void {
+    $teammateUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Tim U-12']);
+    StudentSquadMembership::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $this->studentUser->student->id, 'squad_id' => $squad->id]);
+    StudentSquadMembership::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $teammateUser->student->id, 'squad_id' => $squad->id]);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/student/team')
+        ->assertOk()
+        ->assertJsonPath('data.id', $squad->id)
+        ->assertJsonPath('data.name', 'Tim U-12');
+
+    $this->app['auth']->forgetGuards();
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/student/team/students')
+        ->assertOk()
+        ->assertJsonCount(2, 'data');
+});
+
+test('student receives team achievements in the achievement API', function (): void {
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $this->studentUser->student->id, 'squad_id' => $squad->id]);
+    $type = AchievementType::factory()->create(['tenant_id' => $this->tenant->id]);
+    PlayerAchievement::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'type' => PlayerAchievement::TYPE_TEAM,
+        'student_id' => null,
+        'squad_id' => $squad->id,
+        'achievement_type_id' => $type->id,
+        'title' => 'Juara Tim U-12',
+    ]);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/student/achievements')
+        ->assertOk()
+        ->assertJsonPath('data.0.title', 'Juara Tim U-12')
+        ->assertJsonPath('data.0.type', 'Tim')
+        ->assertJsonPath('data.0.type_code', 'team');
+});
+
+test('student can update the newly supported profile fields', function (): void {
+    $this->withToken($this->token)
+        ->patchJson('/api/v1/pwa/student/me', [
+            'name' => 'Siswa Diperbarui',
+            'gender' => 'female',
+            'address' => 'Alamat baru',
+            'religion' => 'kristen',
+            'birth_date' => '2013-02-10',
+            'birth_place' => 'Bandung',
+            'phone' => '08987654321',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.name', 'Siswa Diperbarui')
+        ->assertJsonPath('data.religion', 'Kristen')
+        ->assertJsonPath('data.birth_place', 'Bandung')
+        ->assertJsonPath('data.phone', '08987654321');
+
+    expect($this->studentUser->student->refresh()->only([
+        'name', 'gender', 'address', 'religion', 'birth_date', 'birth_place', 'phone',
+    ]))->toMatchArray([
+        'name' => 'Siswa Diperbarui',
+        'gender' => 'female',
+        'address' => 'Alamat baru',
+        'religion' => 'kristen',
+        'birth_date' => Carbon::parse('2013-02-10')->toDate(),
+        'birth_place' => 'Bandung',
+        'phone' => '08987654321',
+    ]);
+});
+
+test('student can optionally upload and remove a profile photo', function (): void {
+    Storage::fake('s3');
+
+    $this->withToken($this->token)
+        ->post('/api/v1/pwa/student/me/photo', [
+            'photo' => UploadedFile::fake()->image('profile.png'),
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.photo_path', fn (mixed $photo): bool => is_string($photo) && filled($photo));
+
+    $path = $this->studentUser->student->refresh()->photo_path;
+
+    expect($path)->toStartWith('students/photos/');
+    Storage::disk('s3')->assertExists($path);
+
+    $this->withToken($this->token)
+        ->post('/api/v1/pwa/student/me/photo', ['photo' => null])
+        ->assertOk()
+        ->assertJsonPath('data.photo_path', null);
+
+    expect($this->studentUser->student->refresh()->photo_path)->toBeNull();
+    Storage::disk('s3')->assertMissing($path);
+});
+
+test('student guardians expose and update occupation and address', function (): void {
+    $guardian = StudentGuardian::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $this->studentUser->student->id,
+        'occupation' => 'Wiraswasta',
+        'address' => 'Alamat wali lama',
+    ]);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/student/guardians')
+        ->assertOk()
+        ->assertJsonPath('data.0.occupation', 'Wiraswasta')
+        ->assertJsonPath('data.0.address', 'Alamat wali lama');
+
+    $this->app['auth']->forgetGuards();
+
+    $this->withToken($this->token)
+        ->patchJson('/api/v1/pwa/student/guardians/' . $guardian->id, [
+            'occupation' => 'Guru',
+            'address' => 'Alamat wali baru',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.occupation', 'Guru')
+        ->assertJsonPath('data.address', 'Alamat wali baru');
+
+    expect($guardian->refresh()->occupation)->toBe('Guru')
+        ->and($guardian->address)->toBe('Alamat wali baru');
+});

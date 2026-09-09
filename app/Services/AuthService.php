@@ -3,10 +3,14 @@
 namespace App\Services;
 
 use App\Exceptions\ApiException;
+use App\Identity\ApiAccess;
 use App\Models\User;
 use App\Repositories\Contracts\UserRepositoryInterface;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthService
 {
@@ -15,15 +19,16 @@ class AuthService
     ) {}
 
     /**
+     * @param  array{login: string, password: string}  $credentials
      * @return array{token: string, user: User}
      */
-    public function login(string $email, string $password): array
+    public function login(array $credentials): array
     {
-        $user = $this->users->findByEmail($email);
+        $user = $this->users->findByLogin($credentials['login']);
 
-        if ($user === null || ! Hash::check($password, $user->password)) {
+        if ($user === null || ! Hash::check($credentials['password'], $user->password)) {
             throw ValidationException::withMessages([
-                'email' => ['Email atau password salah'],
+                'login' => ['Email, NISN, atau password salah'],
             ]);
         }
 
@@ -35,16 +40,107 @@ class AuthService
             );
         }
 
-        $token = $user->createToken('pwa')->plainTextToken;
+        if ($user->tenant_id === null) {
+            throw new ApiException(
+                errorCode: 'FORBIDDEN_ROLE',
+                message: 'Akun belum terhubung ke SSB',
+                status: 403,
+            );
+        }
+
+        ApiAccess::assert($user, true);
+
+        $newToken = $user->createToken('api-token');
+
+        $user = $this->users->update($user, ['last_login_at' => now()]);
+        $user = $this->users->loadAuthContext($user);
 
         return [
-            'token' => $token,
+            'token' => $newToken->plainTextToken,
             'user' => $user,
         ];
     }
 
-    public function logout(User $user): void
+    /** @return array{user: User} */
+    public function me(User $user): array
     {
-        $user->tokens()->delete();
+        $user = $this->users->loadAuthContext($user);
+
+        return [
+            'user' => $user,
+        ];
+    }
+
+    public function logout(User $user, ?string $bearerToken = null): void
+    {
+        $tokenId = $this->tokenIdFromBearer($user, $bearerToken);
+
+        if ($tokenId !== null) {
+            $user->tokens()->whereKey($tokenId)->delete();
+        }
+    }
+
+    public function sendPasswordResetLink(string $email): ?string
+    {
+        $resetToken = null;
+        $status = Password::broker()->sendResetLink(
+            ['email' => $email],
+            function (User $user, string $token) use (&$resetToken): string {
+                $resetToken = $token;
+
+                return Password::RESET_LINK_SENT;
+            },
+        );
+
+        if ($status === Password::RESET_THROTTLED) {
+            throw new ApiException(
+                errorCode: 'RATE_LIMITED',
+                message: 'Permintaan reset password terlalu sering',
+                status: 429,
+            );
+        }
+
+        return $resetToken;
+    }
+
+    /**
+     * @param  array<string, mixed>  $credentials
+     */
+    public function resetPassword(array $credentials): void
+    {
+        $status = Password::broker()->reset(
+            $credentials,
+            function (User $user, string $password): void {
+                $user->forceFill([
+                    'password' => Hash::make($password),
+                    'remember_token' => Str::random(60),
+                ])->save();
+
+                $user->tokens()->delete();
+            },
+        );
+
+        if ($status !== Password::PASSWORD_RESET) {
+            throw new ApiException(
+                errorCode: 'VALIDATION_ERROR',
+                message: 'Token reset password tidak valid atau sudah kedaluwarsa',
+                status: 422,
+            );
+        }
+    }
+
+    private function tokenIdFromBearer(User $user, ?string $bearerToken): ?string
+    {
+        if (! is_string($bearerToken) || $bearerToken === '') {
+            return null;
+        }
+
+        $accessToken = PersonalAccessToken::findToken($bearerToken);
+
+        if ($accessToken === null || (string) $accessToken->tokenable_id !== (string) $user->id) {
+            return null;
+        }
+
+        return (string) $accessToken->id;
     }
 }

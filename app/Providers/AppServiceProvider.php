@@ -26,6 +26,10 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by($request->ip());
         });
 
+        RateLimiter::for('ppdb-public', function (Request $request): Limit {
+            return Limit::perMinute(20)->by($request->ip());
+        });
+
         if (app()->environment('production')) {
             URL::forceScheme('https');
         }

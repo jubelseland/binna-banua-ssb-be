@@ -2,101 +2,149 @@
 
 namespace App\Models;
 
-use App\Enums\UserRole;
-use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
-use Filament\Models\Contracts\HasDefaultTenant;
+use Filament\Models\Contracts\HasName;
 use Filament\Models\Contracts\HasTenants;
 use Filament\Panel;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 
-class User extends Authenticatable implements FilamentUser, HasDefaultTenant, HasTenants, MustVerifyEmail
+class User extends Authenticatable implements FilamentUser, HasName, HasTenants
 {
     use HasApiTokens;
-
-    /** @use HasFactory<UserFactory> */
     use HasFactory;
-
+    use HasUuids;
     use Notifiable;
 
-    /**
-     * @var array<string, mixed>
-     */
-    protected $attributes = [
-        'is_active' => true,
-    ];
+    protected $fillable = ['tenant_id', 'email', 'password', 'is_active', 'last_login_at'];
 
-    /**
-     * @var list<string>
-     */
-    protected $hidden = [
-        'password',
-        'remember_token',
-    ];
+    protected $hidden = ['password', 'remember_token'];
 
-    /**
-     * @var array<string, string>
-     */
-    protected $casts = [
-        'email_verified_at' => 'datetime',
-        'is_active' => 'boolean',
-        'role' => UserRole::class,
-    ];
+    protected $casts = ['last_login_at' => 'datetime', 'is_active' => 'boolean', 'password' => 'hashed'];
+
+    /** @var list<string>|null */
+    protected ?array $permissionNamesCache = null;
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
+    }
+
+    public function student(): HasOne
+    {
+        return $this->hasOne(Student::class);
+    }
+
+    public function employee(): HasOne
+    {
+        return $this->hasOne(Employee::class);
+    }
+
+    public function coachProfile(): HasOneThrough
+    {
+        return $this->hasOneThrough(CoachProfile::class, Employee::class, 'user_id', 'employee_id');
+    }
+
+    public function roles(): BelongsToMany
+    {
+        return $this->belongsToMany(Role::class, 'user_roles')
+            ->using(UserRole::class)
+            ->where('roles.tenant_id', $this->tenant_id)
+            ->withTimestamps('created_at', false);
+    }
+
+    public function notifications(): HasMany
+    {
+        return $this->hasMany(Notification::class);
+    }
+
+    public function userPushTokens(): HasMany
+    {
+        return $this->hasMany(UserPushToken::class);
+    }
+
+    public function marketplaceFavorites(): HasMany
+    {
+        return $this->hasMany(MarketplaceFavorite::class);
+    }
+
+    public function marketplaceCarts(): HasMany
+    {
+        return $this->hasMany(MarketplaceCart::class);
+    }
+
+    public function roleNames(): array
+    {
+        return $this->roles()->pluck('code')->all();
+    }
+
+    public function hasRole(string $role): bool
+    {
+        return $this->roles()->where('roles.code', $role)->exists();
+    }
+
+    public function hasAnyRole(string ...$roles): bool
+    {
+        return $this->roles()->whereIn('roles.code', $roles)->exists();
+    }
+
+    public function hasPermission(string $permission): bool
+    {
+        return in_array($permission, $this->permissionNames(), true);
+    }
+
+    /** @return list<string> */
+    public function permissionNames(): array
+    {
+        return $this->permissionNamesCache ??= $this->roles()
+            ->with('permissions')
+            ->get()
+            ->flatMap(fn (Role $role): Collection => $role->permissions->pluck('code'))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    public function forgetPermissionCache(): void
+    {
+        $this->permissionNamesCache = null;
+    }
 
     public function canAccessPanel(Panel $panel): bool
     {
-        if (! $this->is_active) {
+        if (! $this->is_active || $this->tenant_id === null) {
             return false;
         }
 
-        if ($panel->getId() === 'ssb') {
-            return $this->role === UserRole::Admin && $this->tenant_id !== null;
-        }
+        return $this->hasAnyRole('admin', 'pelatih')
+            || $this->roles()->where('roles.is_system', false)->exists();
+    }
 
-        return true;
+    public function getTenants(Panel $panel): array
+    {
+        return $this->tenant ? [$this->tenant] : [];
     }
 
     public function canAccessTenant(Model $tenant): bool
     {
-        return $tenant instanceof Tenant
-            && $this->tenant_id !== null
-            && $this->tenant_id === $tenant->getKey();
+        return $this->tenant_id === $tenant->getKey() && $this->is_active;
     }
 
-    public function getDefaultTenant(Panel $panel): ?Model
+    public function getFilamentName(): string
     {
-        return $this->tenant;
-    }
-
-    /** @return Collection<int, Tenant> */
-    public function getTenants(Panel $panel): Collection
-    {
-        $this->loadMissing('tenant');
-
-        if ($this->tenant === null) {
-            return new Collection;
-        }
-
-        return new Collection([$this->tenant]);
-    }
-
-    /** @return BelongsToMany<Team, $this> */
-    public function teams(): BelongsToMany
-    {
-        return $this->belongsToMany(Team::class);
-    }
-
-    /** @return BelongsTo<Tenant, $this> */
-    public function tenant(): BelongsTo
-    {
-        return $this->belongsTo(Tenant::class);
+        return $this->student?->name
+            ?? $this->employee?->full_name
+            ?? $this->email
+            ?? 'Pengguna';
     }
 }
