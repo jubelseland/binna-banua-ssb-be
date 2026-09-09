@@ -12,6 +12,7 @@ Route::middleware(['auth:sanctum', 'tenant', 'api-access', 'role:admin'])->prefi
     Route::patch('/sessions/{session}/reschedule', [AdminController::class, 'rescheduleAdminSession']);
     Route::post('/sessions/{session}/attendance/open', [AdminController::class, 'openAdminAttendance']);
     Route::get('/sessions/{session}/attendance/qr', [AdminController::class, 'adminAttendanceQr']);
+    Route::get('/sessions/{session}/attendance/qr/download', [AdminController::class, 'downloadAdminAttendanceQr']);
     Route::get('/sessions/{session}/attendance', [AdminController::class, 'adminStudentAttendance']);
     Route::patch('/sessions/{session}/attendance/{student}', [AdminController::class, 'updateAdminStudentAttendance']);
     Route::post('/sessions/{session}/attendance/close', [AdminController::class, 'closeAdminAttendance']);

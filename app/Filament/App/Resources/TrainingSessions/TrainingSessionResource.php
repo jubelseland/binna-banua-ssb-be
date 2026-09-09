@@ -167,12 +167,14 @@ class TrainingSessionResource extends TenantResource
                         Placeholder::make('qr_preview')
                             ->label('QR Absensi')
                             ->content(fn (Get $get): Htmlable => new HtmlString(
-                                '<div class="flex justify-center"><img src="' . e((string) $get('qr_image')) . '" alt="QR Absensi" class="h-72 w-72 rounded-lg">',
+                                '<div class="flex flex-col items-center justify-center gap-4"><img src="' . e((string) $get('qr_image')) . '" alt="QR Absensi" class="h-72 w-72 rounded-lg"><a href="' . e((string) $get('qr_image')) . '" download="qr-absensi-' . e((string) $get('qr_code')) . '.svg" class="fi-btn fi-btn-size-md fi-color-primary inline-flex">Download QR</a></div>',
                             )),
-                        TextInput::make('qr_code')
+                        Placeholder::make('qr_code_display')
                             ->label('Kode QR')
-                            ->readOnly()
-                            ->extraInputAttributes(['class' => 'text-center text-2xl font-bold tracking-[0.5em]']),
+                            ->content(fn (Get $get): HtmlString => new HtmlString(
+                                '<div class="text-center text-4xl font-bold tracking-[0.5em]">' . e((string) $get('qr_code')) . '</div>',
+                            )),
+                        Hidden::make('qr_code'),
                         Hidden::make('qr_image'),
                     ])
                     ->fillForm(function (TrainingSession $record): array {

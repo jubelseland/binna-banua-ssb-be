@@ -19,6 +19,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/coach/attendance', [CoachController::class, 'coachAttendance']);
             Route::post('/coach/sessions/{session}/attendance/open', [CoachController::class, 'openStudentAttendance']);
             Route::get('/coach/sessions/{session}/attendance/qr', [CoachController::class, 'studentAttendanceQr']);
+            Route::get('/coach/sessions/{session}/attendance/qr/download', [CoachController::class, 'downloadStudentAttendanceQr']);
             Route::get('/coach/sessions/{session}/attendance', [CoachController::class, 'coachStudentAttendance']);
             Route::patch('/coach/sessions/{session}/attendance/{student}', [CoachController::class, 'updateCoachStudentAttendance']);
             Route::post('/coach/sessions/{session}/attendance/close', [CoachController::class, 'closeStudentAttendance']);

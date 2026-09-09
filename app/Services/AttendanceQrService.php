@@ -34,12 +34,15 @@ final class AttendanceQrService
 
     public function imageDataUri(string $code): string
     {
-        $svg = QrCode::format('svg')
+        return 'data:image/svg+xml;base64,' . base64_encode($this->imageSvg($code));
+    }
+
+    public function imageSvg(string $code): string
+    {
+        return QrCode::format('svg')
             ->size(320)
             ->margin(1)
             ->generate($code);
-
-        return 'data:image/svg+xml;base64,' . base64_encode($svg);
     }
 
     /**

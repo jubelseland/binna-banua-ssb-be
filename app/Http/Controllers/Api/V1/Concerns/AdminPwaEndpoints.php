@@ -16,6 +16,7 @@ use App\Support\StudentValueLabel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 trait AdminPwaEndpoints
 {
@@ -171,6 +172,27 @@ trait AdminPwaEndpoints
         return $this->success([
             'qr_code' => $code,
             'qr_image' => app(AttendanceQrService::class)->imageDataUri($code),
+        ]);
+    }
+
+    public function downloadAdminAttendanceQr(Request $request, string $session): Response
+    {
+        $user = $this->admin($request, 'session.attendance.view');
+        $record = app(TrainingSessionService::class)->findForWeb($user, $session);
+
+        if ($record->attendance_opened_at === null) {
+            throw new ApiException('SESSION_NOT_OPEN', 'Absensi session belum dibuka', 422);
+        }
+
+        if ($record->attendance_closed_at !== null) {
+            throw new ApiException('ATTENDANCE_ALREADY_CLOSED', 'Absensi session sudah ditutup', 422);
+        }
+
+        $code = app(AttendanceQrService::class)->issue($record);
+
+        return response(app(AttendanceQrService::class)->imageSvg($code), 200, [
+            'Content-Type' => 'image/svg+xml',
+            'Content-Disposition' => 'attachment; filename="qr-absensi-' . $record->id . '.svg"',
         ]);
     }
 

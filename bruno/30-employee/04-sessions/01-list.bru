@@ -1,11 +1,11 @@
 meta {
-  name: Daftar Jadwal Training Admin
+  name: Daftar Jadwal Training Employee
   type: http
   seq: 1
 }
 
 get {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/admin/sessions
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/sessions?age_class_id={{ageClassId}}&squad_id={{squadId}}
   body: none
   auth: none
 }

@@ -280,6 +280,9 @@ test('training session table shows a QR image for an open attendance session', f
         ->mountAction(TestAction::make('showQr')->table($session))
         ->assertActionMounted(TestAction::make('showQr')->table($session))
         ->assertMountedActionModalSee('QR Absensi')
+        ->assertMountedActionModalSee($session->refresh()->attendance_qr_code)
+        ->assertMountedActionModalSee('Download QR')
+        ->assertMountedActionModalSee('text-4xl')
         ->assertMountedActionModalSee('data:image/svg+xml;base64,');
 });
 

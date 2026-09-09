@@ -60,6 +60,13 @@ test('coach opens a session qr and student scans it once', function (): void {
     expect($qr)->toMatch('/^\d{5}$/');
     expect($qrResponse->json('data.qr_image'))->toStartWith('data:image/svg+xml;base64,');
     $this->app['auth']->forgetGuards();
+    $this->withToken($coachToken)
+        ->get('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/qr/download')
+        ->assertOk()
+        ->assertHeader('Content-Type', 'image/svg+xml')
+        ->assertHeader('Content-Disposition', 'attachment; filename="qr-absensi-' . $session->id . '.svg"')
+        ->assertSee('<svg', false);
+    $this->app['auth']->forgetGuards();
     $this->withToken($studentToken)->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])->assertCreated();
     $this->app['auth']->forgetGuards();
     $this->withToken($studentToken)->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])->assertStatus(409);
