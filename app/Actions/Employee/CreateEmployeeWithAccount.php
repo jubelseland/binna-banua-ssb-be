@@ -38,8 +38,6 @@ final class CreateEmployeeWithAccount
             $employee = app(EmployeeService::class)->create($actor, [
                 'tenant_id' => $tenantId,
                 'user_id' => $user->getKey(),
-                'employee_number' => $this->nullableString($data['employee_number'] ?? null),
-                'role_code' => $role->code,
                 'nik' => $this->nullableString($data['nik'] ?? null),
                 'ktp_number' => $this->nullableString($data['ktp_number'] ?? null),
                 'kta_number' => $this->nullableString($data['kta_number'] ?? null),

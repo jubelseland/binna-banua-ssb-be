@@ -318,15 +318,15 @@ test('employee pwa can manage session attendance', function (): void {
             'status' => 'izin',
         ])
         ->assertStatus(422)
-        ->assertJsonPath('error_code', 'ATTENDANCE_OVERRIDE_REASON_REQUIRED');
+        ->assertJsonPath('error_code', 'ATTENDANCE_ALREADY_CLOSED');
 
     $this->withToken($token)
         ->patchJson('/api/v1/pwa/employee/sessions/' . $session->id . '/attendance/' . $student->id, [
             'status' => 'izin',
             'notes' => 'Koreksi berdasarkan konfirmasi wali.',
         ])
-        ->assertOk()
-        ->assertJsonPath('data.status', 'izin');
+        ->assertStatus(422)
+        ->assertJsonPath('error_code', 'ATTENDANCE_ALREADY_CLOSED');
 
     $this->withToken($token)
         ->postJson('/api/v1/pwa/employee/sessions/' . $session->id . '/complete')

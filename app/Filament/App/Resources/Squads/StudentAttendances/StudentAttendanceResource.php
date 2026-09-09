@@ -125,7 +125,12 @@ class StudentAttendanceResource extends TenantResource
     {
         return $table
             ->columns([
-                TextColumn::make('trainingSession.session_date')->label('Tanggal')->date()->sortable(),
+                TextColumn::make('trainingSession.session_date')->label('Sesi')->date()->sortable(),
+                TextColumn::make('trainingSession.status')
+                    ->label('Status Sesi')
+                    ->state(fn (StudentAttendanceEntry $record): string => static::sessionStatusLabel($record->trainingSession))
+                    ->badge()
+                    ->color(fn (StudentAttendanceEntry $record): string => static::sessionStatusColor($record->trainingSession)),
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('status')->label('Status')->badge(),
                 TextColumn::make('source')->label('Sumber')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge(),
@@ -150,11 +155,10 @@ class StudentAttendanceResource extends TenantResource
                         Select::make('status')->label('Status')->options(static::statusOptions())->required(),
                         Textarea::make('notes')
                             ->label('Catatan')
-                            ->rows(3)
-                            ->required(fn (StudentAttendanceEntry $record): bool => $record->trainingSession?->attendance_closed_at !== null),
+                            ->rows(3),
                     ])
                     ->fillForm(fn (StudentAttendanceEntry $record): array => $record->only(['status', 'notes']))
-                    ->visible(fn (StudentAttendanceEntry $record): bool => static::canEdit($record) || static::allowsPermission('student_attendance.override'))
+                    ->visible(fn (StudentAttendanceEntry $record): bool => static::canCorrect($record))
                     ->action(function (StudentAttendanceEntry $record, array $data): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
@@ -193,7 +197,14 @@ class StudentAttendanceResource extends TenantResource
             });
         }
 
-        return $query;
+        return $query
+            ->with(['trainingSession', 'student'])
+            ->orderByDesc(
+                TrainingSession::select('session_date')
+                    ->whereColumn('training_sessions.id', 'student_attendance_entries.training_session_id'),
+            )
+            ->orderByDesc('student_attendance_entries.checked_at')
+            ->orderByDesc('student_attendance_entries.created_at');
     }
 
     protected static function allowsPermission(string $permission): bool
@@ -211,6 +222,50 @@ class StudentAttendanceResource extends TenantResource
     private static function sessionLabel(TrainingSession $session): string
     {
         return sprintf('%s %s-%s', $session->session_date?->format('d/m/Y'), $session->start_time, $session->end_time);
+    }
+
+    private static function canCorrect(StudentAttendanceEntry $record): bool
+    {
+        $session = $record->trainingSession;
+
+        return $session instanceof TrainingSession
+            && $session->status === TrainingSession::STATUS_SCHEDULED
+            && $session->attendance_closed_at === null
+            && (static::canEdit($record) || static::allowsPermission('student_attendance.override'));
+    }
+
+    private static function sessionStatusLabel(?TrainingSession $session): string
+    {
+        if (! $session instanceof TrainingSession) {
+            return 'Sesi tidak ditemukan';
+        }
+
+        if ($session->attendance_closed_at !== null) {
+            return 'Absensi ditutup';
+        }
+
+        return match ($session->status) {
+            TrainingSession::STATUS_COMPLETED => 'Selesai',
+            TrainingSession::STATUS_CANCELLED => 'Dibatalkan',
+            default => 'Terjadwal',
+        };
+    }
+
+    private static function sessionStatusColor(?TrainingSession $session): string
+    {
+        if (! $session instanceof TrainingSession) {
+            return 'gray';
+        }
+
+        if ($session->attendance_closed_at !== null) {
+            return 'warning';
+        }
+
+        return match ($session->status) {
+            TrainingSession::STATUS_COMPLETED => 'success',
+            TrainingSession::STATUS_CANCELLED => 'danger',
+            default => 'info',
+        };
     }
 
     public static function getPages(): array

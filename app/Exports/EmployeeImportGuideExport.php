@@ -13,13 +13,13 @@ final class EmployeeImportGuideExport implements FromArray, ShouldAutoSize, With
     {
         return [
             ['nama_lengkap *', 'Wajib (*)', 'Nama lengkap pegawai.'],
-            ['nomor_employee', 'Diabaikan', 'Nomor dibuat otomatis berdasarkan kolom peran dan nomor urut unik. Kolom ini dipertahankan untuk kompatibilitas template lama.'],
+            ['nomor_employee', 'Diabaikan', 'Nomor dibuat otomatis dari nama pegawai dengan suffix angka acak 6 digit. Kolom ini dipertahankan untuk kompatibilitas template lama.'],
             ['nik', 'Opsional', 'Nomor Induk Kependudukan pegawai.'],
             ['no_ktp', 'Opsional', 'Nomor KTP pegawai.'],
             ['no_kta', 'Opsional', 'Nomor KTA pegawai.'],
             ['lisensi', 'Opsional', 'Nomor lisensi pelatih; digunakan jika kolom peran berisi Pelatih.'],
             ['kode_tim', 'Opsional', 'Kode tim yang diajar pelatih. Kode tim harus sudah terdaftar dan satu pelatih hanya dapat memiliki satu tim aktif.'],
-            ['peran *', 'Wajib (*)', 'Gunakan Pelatih atau nama role custom. Nomor pegawai akan dibuat berdasarkan role ini. Role baru akan dibuat otomatis jika belum ada.'],
+            ['peran *', 'Wajib (*)', 'Gunakan Pelatih atau nama role custom. Role baru akan dibuat otomatis jika belum ada.'],
             ['telepon', 'Opsional', 'Nomor telepon pegawai.'],
             ['alamat', 'Opsional', 'Alamat pegawai.'],
             ['tanggal_lahir', 'Opsional', 'Format tanggal YYYY-MM-DD.'],

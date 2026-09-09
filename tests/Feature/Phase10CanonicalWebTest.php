@@ -68,7 +68,8 @@ test('role permission form follows current sidebar labels', function (): void {
     $rows = collect($method->invoke(null, $role));
 
     expect($rows->pluck('module')->all())
-        ->toContain('Personel', 'Siswa', 'Latihan', 'Keuangan', 'Akun & Akses');
+        ->toContain('Personel', 'Siswa', 'Latihan', 'Keuangan', 'Akun & Akses')
+        ->not->toContain('Turnamen');
 
     $trainingGroup = $rows->firstWhere('module', 'Latihan');
     $trainingFeatures = collect($trainingGroup['features'] ?? [])->pluck('feature')->all();

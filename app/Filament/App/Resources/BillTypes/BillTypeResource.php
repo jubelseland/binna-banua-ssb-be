@@ -4,16 +4,19 @@ namespace App\Filament\App\Resources\BillTypes;
 
 use App\Filament\App\Resources\TenantResource;
 use App\Models\BillType;
+use App\Services\NameCodeGenerator;
 use BackedEnum;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 class BillTypeResource extends TenantResource
@@ -56,11 +59,23 @@ class BillTypeResource extends TenantResource
             TextInput::make('name')
                 ->label('Nama jenis tagihan')
                 ->required()
-                ->maxLength(150),
+                ->maxLength(150)
+                ->live(onBlur: true)
+                ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $set('code', static::generateCode($state))),
             TextInput::make('code')
                 ->label('Kode tagihan')
+                ->helperText('Kode otomatis dari nama dengan suffix angka acak 6 digit dan tidak dapat diubah manual.')
+                ->readOnly()
                 ->required()
-                ->maxLength(100),
+                ->alphaDash()
+                ->maxLength(100)
+                ->scopedUnique(
+                    BillType::class,
+                    'code',
+                    ignoreRecord: true,
+                    modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
+                )
+                ->validationMessages(['unique' => 'Kode jenis tagihan sudah digunakan.']),
             TextInput::make('default_amount')
                 ->label('Nominal default')
                 ->prefix('Rp')
@@ -115,6 +130,17 @@ class BillTypeResource extends TenantResource
             'four_monthly' => 'Per 4 bulan',
             'yearly' => 'Tahunan',
         ];
+    }
+
+    public static function generateCode(?string $name): string
+    {
+        return app(NameCodeGenerator::class)->generate(
+            BillType::class,
+            $name,
+            auth()->user()?->tenant_id,
+            'code',
+            100,
+        );
     }
 
     public static function getPages(): array

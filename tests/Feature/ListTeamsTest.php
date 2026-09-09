@@ -5,17 +5,23 @@ use App\Exports\SquadsStudentExport;
 use App\Exports\SquadStudentExport;
 use App\Exports\SquadStudentImportTemplateExport;
 use App\Exports\SquadStudentImportTemplateSheet;
+use App\Filament\App\Resources\Squads\Pages\ManageSquads;
+use App\Filament\App\Resources\Squads\SquadResource;
 use App\Imports\SquadStudentImport;
 use App\Models\AgeClass;
 use App\Models\Role;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\Tenant;
+use App\Models\TrainingScheduleTemplate;
 use App\Models\User;
 use App\Services\SquadMembershipService;
+use Filament\Actions\Testing\TestAction;
+use Filament\Facades\Filament;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Livewire\Livewire;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Excel as ExcelFormat;
@@ -78,6 +84,49 @@ test('data tim and manajemen tim have separate detail pages', function (): void 
     $this->get('/app/squads/' . $squad->id . '/management')
         ->assertOk()
         ->assertSee('Detail Manajemen Tim');
+});
+
+test('team with schedule data cannot be deleted and can be deactivated instead', function (): void {
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    TrainingScheduleTemplate::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => null,
+        'squad_id' => $squad->id,
+    ]);
+
+    expect($squad->hasRelatedRecords())->toBeTrue()
+        ->and($squad->hasScheduleRecords())->toBeTrue()
+        ->and($squad->deletionRestrictionMessage())
+        ->toBe('Ada data jadwal, tim tidak dapat dihapus. Nonaktifkan tim.')
+        ->and(SquadResource::canDelete($squad))->toBeFalse()
+        ->and(fn (): ?bool => $squad->delete())
+        ->toThrow(LogicException::class);
+
+    $squad->update(['is_active' => false]);
+
+    expect($squad->fresh()->is_active)->toBeFalse();
+});
+
+test('team table shows why a related team cannot be deleted', function (): void {
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    TrainingScheduleTemplate::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => null,
+        'squad_id' => $squad->id,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageSquads::class)
+        ->assertTableColumnStateSet('deletion_status', 'Ada data jadwal', $squad)
+        ->assertTableActionVisible('delete', $squad)
+        ->assertTableActionDisabled('delete', $squad)
+        ->assertTableActionVisible('deactivate', $squad)
+        ->callAction(TestAction::make('deactivate')->table($squad))
+        ->assertNotified();
+
+    expect($squad->fresh()->is_active)->toBeFalse();
 });
 
 test('list tim assigns one or many students whose age matches the team', function (): void {

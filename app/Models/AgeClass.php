@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\NameCodeGenerator;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -16,6 +17,21 @@ class AgeClass extends Model
     protected $fillable = ['tenant_id', 'code', 'name', 'age', 'is_active'];
 
     protected $casts = ['age' => 'integer', 'is_active' => 'boolean'];
+
+    protected static function booted(): void
+    {
+        static::creating(function (AgeClass $ageClass): void {
+            if (! filled($ageClass->code)) {
+                $ageClass->code = app(NameCodeGenerator::class)->generate(
+                    static::class,
+                    $ageClass->name,
+                    $ageClass->tenant_id,
+                    'code',
+                    20,
+                );
+            }
+        });
+    }
 
     public function tenant(): BelongsTo
     {

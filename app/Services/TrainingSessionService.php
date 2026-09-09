@@ -217,15 +217,12 @@ final class TrainingSessionService
             $existing === null ? 'student_attendance.create' : 'student_attendance.update',
         );
 
-        if ($session->attendance_opened_at === null || $session->status !== TrainingSession::STATUS_SCHEDULED) {
-            throw new ApiException('SESSION_NOT_OPEN', 'Absensi session belum dibuka', 422);
-        }
-
-        if ($session->attendance_closed_at !== null && ! $isOverride) {
+        if ($session->attendance_closed_at !== null) {
             throw new ApiException('ATTENDANCE_ALREADY_CLOSED', 'Absensi session sudah ditutup', 422);
         }
-        if ($session->attendance_closed_at !== null && blank($data['notes'] ?? null)) {
-            throw new ApiException('ATTENDANCE_OVERRIDE_REASON_REQUIRED', 'Alasan koreksi wajib diisi untuk absensi yang sudah ditutup', 422);
+
+        if ($session->attendance_opened_at === null || $session->status !== TrainingSession::STATUS_SCHEDULED) {
+            throw new ApiException('SESSION_NOT_OPEN', 'Absensi session belum dibuka', 422);
         }
 
         if ($student->tenant_id !== $session->tenant_id || ! $this->studentBelongsToSession($student, $session)) {
