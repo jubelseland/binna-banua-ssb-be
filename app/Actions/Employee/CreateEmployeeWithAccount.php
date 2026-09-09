@@ -45,6 +45,7 @@ final class CreateEmployeeWithAccount
                 'phone' => $this->nullableString($data['phone'] ?? null),
                 'address' => $this->nullableString($data['address'] ?? null),
                 'birth_date' => $data['birth_date'] ?? null,
+                'birth_place' => $this->nullableString($data['birth_place'] ?? null),
                 'gender' => $data['gender'] ?? null,
                 'religion' => $data['religion'] ?? null,
                 'join_date' => $data['join_date'] ?? null,

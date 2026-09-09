@@ -52,22 +52,38 @@ test('coach can update employee identity fields through the coach profile endpoi
             'full_name' => 'Nama sdasd',
             'phone' => '08123456789',
             'address' => 'asdasd',
-            'gender' => 'female',
+            'birth_place' => 'Bandung',
+            'gender' => 'Perempuan',
             'religion' => 'islam',
             'coaching_notes' => 'Catatan asdas',
         ])
         ->assertOk()
         ->assertJsonPath('data.employee.full_name', 'Nama sdasd')
-        ->assertJsonPath('data.employee.gender_code', 'female')
-        ->assertJsonPath('data.employee.religion_code', 'islam')
+        ->assertJsonPath('data.employee.birth_place', 'Bandung')
+        ->assertJsonPath('data.employee.gender', 'Perempuan')
+        ->assertJsonPath('data.employee.religion', 'Islam')
+        ->assertJsonPath('data.employee.employment_status', 'Aktif')
+        ->assertJsonMissingPath('data.employee.gender_code')
+        ->assertJsonMissingPath('data.employee.religion_code')
+        ->assertJsonMissingPath('data.employee.employment_status_code')
         ->assertJsonMissingPath('data.coaching_notes');
 
-    expect($coach->employee->refresh()->only(['full_name', 'phone', 'address', 'gender', 'religion']))
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/coach/me')
+        ->assertOk()
+        ->assertJsonPath('data.employee.gender', 'Perempuan')
+        ->assertJsonPath('data.employee.religion', 'Islam')
+        ->assertJsonMissingPath('data.employee.gender_code')
+        ->assertJsonMissingPath('data.employee.religion_code')
+        ->assertJsonMissingPath('data.employee.employment_status_code');
+
+    expect($coach->employee->refresh()->only(['full_name', 'phone', 'address', 'birth_place', 'gender', 'religion']))
         ->toBe([
             'full_name' => 'Nama sdasd',
             'phone' => '08123456789',
             'address' => 'asdasd',
-            'gender' => 'female',
+            'birth_place' => 'Bandung',
+            'gender' => 'perempuan',
             'religion' => 'islam',
         ]);
 });

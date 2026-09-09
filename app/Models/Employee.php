@@ -16,7 +16,7 @@ class Employee extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'user_id', 'employee_number', 'nik', 'ktp_number', 'kta_number', 'full_name', 'phone', 'address', 'birth_date', 'gender', 'religion', 'join_date', 'employment_status', 'is_active', 'photo_path'];
+    protected $fillable = ['tenant_id', 'user_id', 'employee_number', 'nik', 'ktp_number', 'kta_number', 'full_name', 'phone', 'address', 'birth_date', 'birth_place', 'gender', 'religion', 'join_date', 'employment_status', 'is_active', 'photo_path'];
 
     protected $casts = ['birth_date' => 'date', 'join_date' => 'date', 'is_active' => 'boolean'];
 
