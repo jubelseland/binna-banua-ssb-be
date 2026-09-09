@@ -55,8 +55,15 @@ test('student profile and auth me expose the complete student profile', function
 });
 
 test('student can see the active team and its students', function (): void {
+    Storage::fake('s3');
     $teammateUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Tim U-12']);
+    $studentPhotoPath = 'students/photos/student.webp';
+    $teammatePhotoPath = 'students/photos/teammate.webp';
+    Storage::disk('s3')->put($studentPhotoPath, 'photo');
+    Storage::disk('s3')->put($teammatePhotoPath, 'photo');
+    $this->studentUser->student->update(['photo_path' => $studentPhotoPath]);
+    $teammateUser->student->update(['photo_path' => $teammatePhotoPath]);
     StudentSquadMembership::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $this->studentUser->student->id, 'squad_id' => $squad->id]);
     StudentSquadMembership::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $teammateUser->student->id, 'squad_id' => $squad->id]);
 
@@ -71,7 +78,12 @@ test('student can see the active team and its students', function (): void {
     $this->withToken($this->token)
         ->getJson('/api/v1/pwa/student/team/students')
         ->assertOk()
-        ->assertJsonCount(2, 'data');
+        ->assertJsonCount(2, 'data')
+        ->assertJsonStructure(['data' => [['name', 'photo_path']]])
+        ->assertJsonPath('data.0.photo_path', fn (mixed $photo): bool => is_string($photo) && str_starts_with($photo, 'http'))
+        ->assertJsonPath('data.1.photo_path', fn (mixed $photo): bool => is_string($photo) && str_starts_with($photo, 'http'))
+        ->assertJsonMissingPath('data.0.id')
+        ->assertJsonMissingPath('data.0.email');
 });
 
 test('student receives team achievements in the achievement API', function (): void {
@@ -92,7 +104,29 @@ test('student receives team achievements in the achievement API', function (): v
         ->assertOk()
         ->assertJsonPath('data.0.title', 'Juara Tim U-12')
         ->assertJsonPath('data.0.type', 'Tim')
-        ->assertJsonPath('data.0.type_code', 'team');
+        ->assertJsonPath('data.0.type_code', 'team')
+        ->assertJsonPath('data.0.certificate_path', null);
+});
+
+test('student achievement API returns a certificate URL instead of the S3 path', function (): void {
+    Storage::fake('s3');
+    $certificatePath = 'students/certificates/achievement.webp';
+    Storage::disk('s3')->put($certificatePath, 'certificate');
+    $type = AchievementType::factory()->create(['tenant_id' => $this->tenant->id]);
+
+    PlayerAchievement::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $this->studentUser->student->id,
+        'achievement_type_id' => $type->id,
+        'certificate_path' => $certificatePath,
+    ]);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/student/achievements')
+        ->assertOk()
+        ->assertJsonPath('data.0.certificate_path', fn (mixed $url): bool => is_string($url)
+            && str_starts_with($url, 'http')
+            && $url !== $certificatePath);
 });
 
 test('student retains historical team achievements after changing squads', function (): void {

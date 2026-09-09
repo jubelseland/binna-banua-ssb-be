@@ -6,16 +6,19 @@ use App\Filament\App\Resources\Employees\Pages\CreateEmployee;
 use App\Filament\App\Resources\Roles\RoleResource;
 use App\Filament\App\Resources\TenantResource;
 use App\Filament\App\Widgets\EmployeeSummaryStats;
-use App\Models\CoachProfile;
 use App\Models\Employee;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\EmployeeNumberService;
 use App\Services\EmployeeService;
+use App\Support\EmployeePhotoStorage;
+use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -31,10 +34,12 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component as LivewireComponent;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
 class EmployeeResource extends TenantResource
@@ -47,17 +52,19 @@ class EmployeeResource extends TenantResource
 
     protected static ?int $navigationSort = 1;
 
-    protected static ?string $navigationLabel = 'Data Pegawai & Pelatih';
+    protected static ?string $navigationLabel = 'Data Official & Pelatih';
 
-    protected static ?string $modelLabel = 'Pegawai & Pelatih';
+    protected static ?string $modelLabel = 'Official & Pelatih';
 
-    protected static ?string $pluralModelLabel = 'Pegawai & Pelatih';
+    protected static ?string $pluralModelLabel = 'Official & Pelatih';
 
     protected static string $viewPermission = 'employee.view';
 
     protected static ?string $createPermission = 'employee.create';
 
     protected static ?string $updatePermission = 'employee.update';
+
+    protected static ?string $deletePermission = 'employee.update';
 
     protected static array $formFields = [];
 
@@ -81,50 +88,40 @@ class EmployeeResource extends TenantResource
                 ->badge()
                 ->color(fn (string $state): string => $state === 'Belum ditetapkan' ? 'gray' : 'info'),
             TextColumn::make('employment_status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::employmentStatus($state))->badge(),
+            TextColumn::make('deletion_status')
+                ->label('Keterangan')
+                ->state(fn (Employee $record): ?string => $record->hasRelatedRecords() ? 'Ada data terkait' : null)
+                ->badge()
+                ->color('warning')
+                ->tooltip(fn (Employee $record): ?string => $record->hasRelatedRecords() ? $record->deletionRestrictionMessage() : null),
             IconColumn::make('is_active')->label('Aktif')->boolean(),
         ])->recordActions([
             Action::make('editEmployee')
                 ->label('Edit')
-                ->schema(static::employeeFormComponents())
-                ->fillForm(fn (Employee $record): array => [
-                    ...$record->only(['user_id', 'employee_number', 'full_name', 'phone', 'address', 'birth_date', 'join_date', 'employment_status']),
-                    'role_id' => $record->user?->roles()->whereNotIn('roles.code', ['admin', 'siswa'])->value('roles.id'),
-                    'nik' => $record->nik,
-                    'ktp_number' => $record->ktp_number,
-                    'kta_number' => $record->kta_number,
-                    'license_number' => $record->coachProfile?->license_number,
-                ])
-                ->visible(fn (Employee $record): bool => static::canEdit($record))
-                ->action(function (Employee $record, array $data, LivewireComponent $livewire): void {
-                    $user = auth()->user();
-                    abort_unless($user instanceof User && static::canEdit($record), 403);
-                    $roleId = (string) ($data['role_id'] ?? '');
-                    unset($data['role_id']);
-                    $employee = app(EmployeeService::class)->update($user, (string) $record->id, $data);
-                    app(EmployeeService::class)->setRole($user, $employee, $roleId);
-                    $roleCode = (string) Role::query()->where('tenant_id', $user->tenant_id)->whereKey($roleId)->value('code');
-                    if ($roleCode === 'pelatih') {
-                        CoachProfile::query()->updateOrCreate(
-                            ['tenant_id' => $user->tenant_id, 'employee_id' => $employee->getKey()],
-                            ['license_number' => filled($data['license_number'] ?? null) ? trim((string) $data['license_number']) : null],
-                        );
-                    }
-                    Notification::make()->success()->title('Pegawai diperbarui')->send();
-                    $livewire->dispatch('employee-summary-updated');
-                }),
+                ->icon(Heroicon::OutlinedPencilSquare)
+                ->iconButton()
+                ->tooltip('Edit Official')
+                ->url(fn (Employee $record): string => static::getUrl('edit', ['record' => $record]))
+                ->visible(fn (Employee $record): bool => static::canEdit($record)),
             Action::make('activate')
                 ->label('Aktifkan')
+                ->icon(Heroicon::OutlinedCheckCircle)
+                ->iconButton()
+                ->tooltip('Aktifkan Official')
                 ->color('success')
                 ->visible(fn (Employee $record): bool => ! $record->is_active && static::canStatus($record, 'employee.activate'))
                 ->action(function (Employee $record, LivewireComponent $livewire): void {
                     $user = auth()->user();
                     abort_unless($user instanceof User && static::canStatus($record, 'employee.activate'), 403);
                     app(EmployeeService::class)->setActive($user, (string) $record->id, true);
-                    Notification::make()->success()->title('Pegawai diaktifkan')->send();
+                    Notification::make()->success()->title('Official diaktifkan')->send();
                     $livewire->dispatch('employee-summary-updated');
                 }),
             Action::make('deactivate')
                 ->label('Nonaktifkan')
+                ->icon(Heroicon::OutlinedXCircle)
+                ->iconButton()
+                ->tooltip('Nonaktifkan Official')
                 ->color('warning')
                 ->requiresConfirmation()
                 ->visible(fn (Employee $record): bool => $record->is_active && static::canStatus($record, 'employee.deactivate'))
@@ -132,8 +129,27 @@ class EmployeeResource extends TenantResource
                     $user = auth()->user();
                     abort_unless($user instanceof User && static::canStatus($record, 'employee.deactivate'), 403);
                     app(EmployeeService::class)->setActive($user, (string) $record->id, false);
-                    Notification::make()->success()->title('Pegawai dinonaktifkan')->send();
+                    Notification::make()->success()->title('Official dinonaktifkan')->send();
                     $livewire->dispatch('employee-summary-updated');
+                }),
+            DeleteAction::make()
+                ->icon(Heroicon::OutlinedTrash)
+                ->iconButton()
+                ->tooltip(fn (Employee $record): string => $record->hasRelatedRecords() ? $record->deletionRestrictionMessage() : 'Hapus Official')
+                ->visible(fn (Employee $record): bool => static::canManageDelete($record))
+                ->disabled(fn (Employee $record): bool => ! static::canDelete($record))
+                ->before(function (Employee $record, DeleteAction $action): void {
+                    if (static::canDelete($record)) {
+                        return;
+                    }
+
+                    Notification::make()
+                        ->warning()
+                        ->title('Official tidak dapat dihapus')
+                        ->body($record->deletionRestrictionMessage())
+                        ->send();
+
+                    $action->halt();
                 }),
         ]);
     }
@@ -159,7 +175,7 @@ class EmployeeResource extends TenantResource
                     ->native(false)
                     ->live()
                     ->required()
-                    ->helperText('Akun akan menerima role yang dipilih pada bagian Peran Pegawai.'),
+                    ->helperText('Akun akan menerima role yang dipilih pada bagian Peran Official.'),
                 static::accountField()
                     ->visible(fn (Get $get): bool => $get('account_mode') === 'assign')
                     ->required(fn (Get $get): bool => $get('account_mode') === 'assign'),
@@ -194,18 +210,18 @@ class EmployeeResource extends TenantResource
 
         return [
             Section::make('Akun dan Peran')
-                ->description('Satu langkah untuk menghubungkan atau membuat akun, lalu menetapkan peran pegawai.')
+                ->description('Satu langkah untuk menghubungkan atau membuat akun, lalu menetapkan peran Official.')
                 ->columnSpanFull()
                 ->schema([
                     ...$accountFields,
                     static::roleField(),
                 ]),
-            Section::make('Data Pegawai')
+            Section::make('Data Official')
                 ->columnSpanFull()
                 ->schema([
                     Grid::make(['default' => 1, 'md' => 2])->schema([
                         TextInput::make('employee_number')
-                            ->label('Nomor Pegawai')
+                            ->label('Nomor Official')
                             ->readOnly()
                             ->maxLength(50)
                             ->helperText('Nomor dibuat otomatis dari nama dengan suffix angka acak 6 digit dan tidak dapat diubah manual.'),
@@ -231,6 +247,16 @@ class EmployeeResource extends TenantResource
                         DatePicker::make('birth_date')->label('Tanggal lahir')->nullable(),
                         DatePicker::make('join_date')->label('Tanggal bergabung')->nullable(),
                         static::employmentStatusField(),
+                        FileUpload::make('photo_path')
+                            ->label('Foto Profile')
+                            ->image()
+                            ->disk('s3')
+                            ->visibility('private')
+                            ->fetchFileInformation(false)
+                            ->maxSize(ImageStorage::MAX_SIZE_KB)
+                            ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                            ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => EmployeePhotoStorage::store($file))
+                            ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, 'employees/photos')),
                         Textarea::make('address')->label('Alamat')->rows(3)->columnSpanFull(),
                     ]),
                 ]),
@@ -269,13 +295,13 @@ class EmployeeResource extends TenantResource
             ->preload()
             ->native(false)
             ->nullable()
-            ->helperText('Role pegawai akan ditetapkan otomatis setelah akun dipilih.');
+            ->helperText('Role Official akan ditetapkan otomatis setelah akun dipilih.');
     }
 
     public static function employmentStatusField(): Select
     {
         return Select::make('employment_status')
-            ->label('Status kepegawaian')
+            ->label('Status Official')
             ->options([
                 'active' => 'Aktif',
                 'inactive' => 'Tidak aktif',
@@ -288,7 +314,7 @@ class EmployeeResource extends TenantResource
     public static function roleField(): Select
     {
         return Select::make('role_id')
-            ->label('Peran Pegawai')
+            ->label('Peran Official')
             ->options(fn (): array => Role::query()
                 ->where('tenant_id', auth()->user()?->tenant_id)
                 ->whereNotIn('code', ['admin', 'siswa'])
@@ -300,7 +326,7 @@ class EmployeeResource extends TenantResource
             ->preload()
             ->live()
             ->required()
-            ->validationMessages(['required' => 'Peran pegawai wajib dipilih.'])
+            ->validationMessages(['required' => 'Peran Official wajib dipilih.'])
             ->createOptionForm(static::roleCreateFormComponents())
             ->createOptionUsing(fn (array $data): string => static::createRoleOption($data))
             ->helperText('Gunakan role Pelatih untuk coach. Staff menggunakan role custom sesuai tugasnya; akses modul diatur kemudian di Peran & Izin.');
@@ -400,6 +426,19 @@ class EmployeeResource extends TenantResource
         return [
             'index' => Pages\ManageEmployees::route('/'),
             'create' => CreateEmployee::route('/create'),
+            'edit' => Pages\EditEmployee::route('/{record}/edit'),
         ];
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return $record instanceof Employee
+            && static::canManageDelete($record)
+            && ! $record->hasRelatedRecords();
+    }
+
+    public static function canManageDelete(Model $record): bool
+    {
+        return $record instanceof Employee && parent::canDelete($record);
     }
 }

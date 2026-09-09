@@ -74,6 +74,16 @@ final class ImageStorage
         ]);
     }
 
+    public static function delete(?string $path, string $directory): void
+    {
+        if (blank($path) || Str::startsWith($path, ['http://', 'https://', 'data:'])) {
+            return;
+        }
+
+        self::assertManagedPath($path, $directory);
+        Storage::disk('s3')->delete($path);
+    }
+
     public static function guardPath(mixed $state, string $directory): mixed
     {
         if (is_string($state) && filled($state)) {

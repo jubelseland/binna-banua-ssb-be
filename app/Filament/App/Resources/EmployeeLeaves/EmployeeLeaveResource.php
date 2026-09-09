@@ -37,11 +37,11 @@ class EmployeeLeaveResource extends TenantResource
 
     protected static ?int $navigationSort = 3;
 
-    protected static ?string $navigationLabel = 'Izin Pegawai & Pelatih';
+    protected static ?string $navigationLabel = 'Izin Official & Pelatih';
 
-    protected static ?string $modelLabel = 'Izin Pegawai & Pelatih';
+    protected static ?string $modelLabel = 'Izin Official & Pelatih';
 
-    protected static ?string $pluralModelLabel = 'Izin Pegawai & Pelatih';
+    protected static ?string $pluralModelLabel = 'Izin Official & Pelatih';
 
     protected static string $viewPermission = 'employee_leave.view';
 
@@ -59,7 +59,7 @@ class EmployeeLeaveResource extends TenantResource
     {
         return parent::table($table)
             ->columns([
-                TextColumn::make('employee.full_name')->label('Pegawai atau pelatih')->searchable()->sortable(),
+                TextColumn::make('employee.full_name')->label('Official atau pelatih')->searchable()->sortable(),
                 TextColumn::make('start_date')->label('Mulai')->date()->sortable(),
                 TextColumn::make('end_date')->label('Selesai')->date()->sortable(),
                 TextColumn::make('status')->label('Status')->badge(),
@@ -87,7 +87,7 @@ class EmployeeLeaveResource extends TenantResource
 
                         app(ReviewEmployeeLeave::class)($record, $user, true);
 
-                        Notification::make()->success()->title('Izin pegawai disetujui')->send();
+                        Notification::make()->success()->title('Izin Official disetujui')->send();
                     }),
                 Action::make('reject')
                     ->label('Tolak')
@@ -99,7 +99,7 @@ class EmployeeLeaveResource extends TenantResource
 
                         app(ReviewEmployeeLeave::class)($record, $user, false);
 
-                        Notification::make()->success()->title('Izin pegawai ditolak')->send();
+                        Notification::make()->success()->title('Izin Official ditolak')->send();
                     }),
             ]);
     }
@@ -114,7 +114,7 @@ class EmployeeLeaveResource extends TenantResource
     {
         return [
             Select::make('employee_id')
-                ->label('Pegawai')
+                ->label('Official')
                 ->options(fn (): array => Employee::query()
                     ->where('tenant_id', auth()->user()?->tenant_id)
                     ->orderBy('full_name')

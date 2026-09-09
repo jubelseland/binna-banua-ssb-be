@@ -12,8 +12,8 @@ use App\Services\MarketplaceProductService;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
-use Filament\Actions\ViewAction;
 use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -156,7 +156,11 @@ class MarketplaceProductResource extends TenantResource
                 TextColumn::make('variant_skus')
                     ->label('SKU')
                     ->state(fn (MarketplaceProduct $record): string => $record->variants->pluck('sku')->filter()->implode(', ') ?: '-'),
-                TextColumn::make('variants_sum_stock_quantity')
+                TextColumn::make('stock_quantity')
+                    ->label('Stok tanpa varian')
+                    ->numeric()
+                    ->sortable(),
+                TextColumn::make('variant_sizes_sum_stock_quantity')
                     ->label('Total stok varian')
                     ->numeric()
                     ->sortable(),
@@ -166,10 +170,6 @@ class MarketplaceProductResource extends TenantResource
                     ->badge(),
             ])
             ->recordActions([
-                ViewAction::make()
-                    ->icon(Heroicon::OutlinedEye)
-                    ->iconButton()
-                    ->tooltip('Lihat produk'),
                 Action::make('editProduct')
                     ->label('Edit Produk')
                     ->icon(Heroicon::OutlinedPencilSquare)
@@ -177,23 +177,51 @@ class MarketplaceProductResource extends TenantResource
                     ->tooltip('Edit produk')
                     ->url(fn (MarketplaceProduct $record): string => static::getUrl('edit', ['record' => $record]))
                     ->visible(fn (MarketplaceProduct $record): bool => static::canEdit($record)),
-                Action::make('updateVariantStock')
-                    ->label('Update Stok Varian')
+                Action::make('addProductStock')
+                    ->label('Tambah Stok Produk')
                     ->icon(Heroicon::OutlinedArchiveBox)
                     ->iconButton()
-                    ->tooltip('Update stok per varian')
+                    ->tooltip('Tambah stok produk tanpa varian')
+                    ->schema([
+                        Placeholder::make('current_stock')
+                            ->label('Stok saat ini')
+                            ->content(fn (MarketplaceProduct $record): string => number_format((int) $record->stock_quantity, 0, ',', '.') . ' pcs'),
+                        TextInput::make('stock_quantity')
+                            ->label('Jumlah stok tambahan')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(1)
+                            ->required(),
+                    ])
+                    ->action(function (MarketplaceProduct $record, array $data): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && static::canUpdateStock($record), 403);
+
+                        app(MarketplaceProductService::class)->addStock($user, $record, (int) $data['stock_quantity']);
+                        Notification::make()->success()->title('Stok produk berhasil ditambahkan')->send();
+                    })
+                    ->visible(fn (MarketplaceProduct $record): bool => static::canUpdateStock($record)),
+                Action::make('updateVariantStock')
+                    ->label('Tambah Stok Varian')
+                    ->icon(Heroicon::OutlinedArchiveBox)
+                    ->iconButton()
+                    ->tooltip('Tambah stok per varian')
                     ->schema(fn (MarketplaceProduct $record): array => [
                         Select::make('variant_size_id')
                             ->label('Varian dan ukuran')
                             ->options(static::variantSizeOptions($record))
+                            ->live()
                             ->searchable()
                             ->preload()
                             ->required(),
+                        Placeholder::make('current_stock')
+                            ->label('Stok saat ini')
+                            ->content(fn (Get $get): string => static::variantSizeStockLabel($record, $get('variant_size_id'))),
                         TextInput::make('stock_quantity')
-                            ->label('Stok')
+                            ->label('Jumlah stok tambahan')
                             ->numeric()
                             ->integer()
-                            ->minValue(0)
+                            ->minValue(1)
                             ->required(),
                     ])
                     ->action(function (MarketplaceProduct $record, array $data): void {
@@ -208,8 +236,8 @@ class MarketplaceProductResource extends TenantResource
 
                         abort_unless($variantSize instanceof MarketplaceProductVariantSize, 404);
 
-                        app(MarketplaceProductService::class)->updateVariantSizeStock($user, $variantSize, (int) $data['stock_quantity']);
-                        Notification::make()->success()->title('Stok varian berhasil diperbarui')->send();
+                        app(MarketplaceProductService::class)->addVariantSizeStock($user, $variantSize, (int) $data['stock_quantity']);
+                        Notification::make()->success()->title('Stok varian berhasil ditambahkan')->send();
                     })
                     ->visible(fn (MarketplaceProduct $record): bool => static::canUpdateStock($record)),
                 DeleteAction::make()
@@ -249,13 +277,17 @@ class MarketplaceProductResource extends TenantResource
                 ->columns(4)
                 ->live()
                 ->dehydrated(false)
-                ->afterStateHydrated(function (CheckboxList $component, Get $get): void {
+                ->afterStateHydrated(function (CheckboxList $component, Get $get, ?MarketplaceProductVariant $record): void {
                     $selectedSizes = [];
 
                     foreach ($get('sizes') ?? [] as $existingSize) {
                         if (is_array($existingSize) && is_string($existingSize['size'] ?? null)) {
                             $selectedSizes[] = $existingSize['size'];
                         }
+                    }
+
+                    if ($selectedSizes === [] && $record instanceof MarketplaceProductVariant) {
+                        $selectedSizes = $record->sizes()->pluck('size')->all();
                     }
 
                     $component->state($selectedSizes);
@@ -377,7 +409,6 @@ class MarketplaceProductResource extends TenantResource
             'index' => Pages\ManageMarketplaceProducts::route('/'),
             'create' => Pages\CreateMarketplaceProduct::route('/create'),
             'edit' => Pages\EditMarketplaceProduct::route('/{record}/edit'),
-            'view' => Pages\ViewMarketplaceProduct::route('/{record}'),
         ];
     }
 
@@ -393,11 +424,27 @@ class MarketplaceProductResource extends TenantResource
 
         foreach ($product->variants()->with('sizes')->get() as $variant) {
             foreach ($variant->sizes as $size) {
-                $options[(string) $size->getKey()] = $variant->name . ' - ' . $size->size;
+                $options[(string) $size->getKey()] = $variant->name . ' - ' . $size->size
+                    . ' (Stok: ' . number_format((int) $size->stock_quantity, 0, ',', '.') . ')';
             }
         }
 
         return $options;
+    }
+
+    private static function variantSizeStockLabel(MarketplaceProduct $product, mixed $variantSizeId): string
+    {
+        if (blank($variantSizeId)) {
+            return 'Pilih varian dan ukuran terlebih dahulu';
+        }
+
+        $stock = $product->variantSizes()
+            ->whereKey($variantSizeId)
+            ->value('stock_quantity');
+
+        return $stock === null
+            ? 'Stok tidak ditemukan'
+            : number_format((int) $stock, 0, ',', '.') . ' pcs';
     }
 
     private static function canUpdateStock(MarketplaceProduct $record): bool

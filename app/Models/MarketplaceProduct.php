@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasTranslatedAttributes;
+use App\Support\ImageStorage;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -21,6 +22,39 @@ class MarketplaceProduct extends Model
     protected $fillable = ['tenant_id', 'marketplace_category_id', 'name', 'name_id', 'description', 'description_id', 'image_path', 'price', 'stock_quantity', 'is_active'];
 
     protected $casts = ['name' => 'array', 'description' => 'array', 'price' => 'decimal:2', 'stock_quantity' => 'integer', 'is_active' => 'boolean', 'is_favorite' => 'boolean'];
+
+    /** @var array<int, string> */
+    protected array $variantImagePathsPendingDeletion = [];
+
+    protected ?string $oldImagePathPendingDeletion = null;
+
+    protected static function booted(): void
+    {
+        static::updating(function (MarketplaceProduct $product): void {
+            if ($product->isDirty('image_path')) {
+                $product->oldImagePathPendingDeletion = $product->getRawOriginal('image_path');
+            }
+        });
+
+        static::updated(function (MarketplaceProduct $product): void {
+            ImageStorage::delete($product->oldImagePathPendingDeletion, 'marketplace-products');
+        });
+
+        static::deleting(function (MarketplaceProduct $product): void {
+            $product->variantImagePathsPendingDeletion = $product->variants()
+                ->whereNotNull('image_path')
+                ->pluck('image_path')
+                ->all();
+        });
+
+        static::deleted(function (MarketplaceProduct $product): void {
+            ImageStorage::delete($product->getRawOriginal('image_path'), 'marketplace-products');
+
+            foreach ($product->variantImagePathsPendingDeletion as $path) {
+                ImageStorage::delete($path, 'marketplace-product-variants');
+            }
+        });
+    }
 
     /** @param string|array{id?: string|null, en?: string|null}|null $value */
     public function setNameAttribute(string | array | null $value): void

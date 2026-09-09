@@ -143,7 +143,7 @@ class UserResource extends TenantResource
                         abort_unless(! filled($roleId) || $role instanceof Role, 422, 'Peran tidak valid.');
 
                         if ($role instanceof Role && ! $role->is_system && $record->employee === null) {
-                            abort(422, 'User Custom Role wajib memiliki data pegawai.');
+                            abort(422, 'User Custom Role wajib memiliki data Official.');
                         }
 
                         $record->roles()->sync($role instanceof Role ? [$role->getKey()] : []);

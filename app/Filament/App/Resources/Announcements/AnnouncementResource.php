@@ -188,7 +188,7 @@ class AnnouncementResource extends TenantResource
                         'age_class' => 'Age Class',
                         'squad' => 'Squad',
                         'student' => 'Student',
-                        'employee' => 'Pegawai',
+                        'employee' => 'Official',
                     ])->required()->live(),
                     Select::make('target_id')->label('Pilih Target')
                         ->nullable()

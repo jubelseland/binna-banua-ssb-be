@@ -48,8 +48,8 @@ use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 
 test('personnel and academic resources use the requested labels', function (): void {
-    expect(EmployeeAttendanceResource::getNavigationLabel())->toBe('Absensi Pegawai dan Pelatih')
-        ->and(EmployeeLeaveResource::getNavigationLabel())->toBe('Izin Pegawai dan Pelatih')
+    expect(EmployeeAttendanceResource::getNavigationLabel())->toBe('Absensi Official & Pelatih')
+        ->and(EmployeeLeaveResource::getNavigationLabel())->toBe('Izin Official & Pelatih')
         ->and(TrainingPeriodResource::getNavigationLabel())->toBe('Periode Akademik')
         ->and(TrainingPeriodResource::getNavigationGroup())->toBe('Latihan')
         ->and(TenantProfile::getNavigationGroup())->toBe('Data Master')

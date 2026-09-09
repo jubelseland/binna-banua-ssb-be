@@ -145,9 +145,9 @@ test('employee creation page is full page and shows account and role setup', fun
     $response = $this->get('/app/employees/create');
 
     $response->assertOk()
-        ->assertSee('Tambah Pegawai')
+        ->assertSee('Tambah Official')
         ->assertSee('Pilihan akun')
-        ->assertSee('Peran Pegawai')
+        ->assertSee('Peran Official')
         ->assertSee('Buat akun pengguna baru');
 });
 
