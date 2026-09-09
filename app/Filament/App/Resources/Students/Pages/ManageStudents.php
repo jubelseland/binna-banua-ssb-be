@@ -9,6 +9,7 @@ use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Notifications\Notification;
+use Filament\Pages\Concerns\ExposesTableToWidgets;
 use Filament\Schemas\Components\Actions as SchemaActions;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
@@ -23,6 +24,8 @@ use Throwable;
 
 class ManageStudents extends ManageTenantRecords
 {
+    use ExposesTableToWidgets;
+
     protected static string $resource = StudentResource::class;
 
     /** @return array<class-string> */
@@ -48,7 +51,7 @@ class ManageStudents extends ManageTenantRecords
             Action::make('exportStudents')
                 ->label('Export Excel')
                 ->icon(Heroicon::OutlinedArrowDownTray)
-                ->url(route('students.export'), shouldOpenInNewTab: true)
+                ->url(fn (): string => route('students.export', ['filters' => $this->getExportFilters()]), shouldOpenInNewTab: true)
                 ->visible(fn (): bool => StudentResource::canViewAny()),
             Action::make('importStudents')
                 ->label('Import Siswa')
@@ -148,5 +151,28 @@ class ManageStudents extends ManageTenantRecords
                 })
                 ->visible(fn (): bool => StudentResource::canCreate()),
         ];
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    protected function getExportFilters(): array
+    {
+        $filters = [];
+
+        if (filled(data_get($this->tableFilters, 'date_range.from')) || filled(data_get($this->tableFilters, 'date_range.until'))) {
+            $filters['date_range'] = [
+                'from' => data_get($this->tableFilters, 'date_range.from'),
+                'until' => data_get($this->tableFilters, 'date_range.until'),
+            ];
+        }
+
+        foreach (['registration_status', 'player_status'] as $filter) {
+            if (filled(data_get($this->tableFilters, "{$filter}.value"))) {
+                $filters[$filter] = [
+                    'value' => data_get($this->tableFilters, "{$filter}.value"),
+                ];
+            }
+        }
+
+        return $filters;
     }
 }

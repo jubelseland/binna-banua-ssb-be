@@ -3,6 +3,7 @@
 use App\Filament\App\Resources\CalendarEvents\Pages\ManageCalendarEvents;
 use App\Filament\App\Resources\CalendarEvents\Widgets\CalendarEventCalendarWidget;
 use App\Filament\App\Resources\TrainingSessions\Pages\ManageTrainingSessions;
+use App\Filament\App\Resources\TrainingSessions\TrainingSessionResource;
 use App\Filament\App\Resources\TrainingSessions\Widgets\TrainingSessionCalendarWidget;
 use App\Models\AgeClass;
 use App\Models\CalendarEvent;
@@ -221,6 +222,7 @@ test('manajemen jadwal renders an age class and squad calendar', function (): vo
     expect($view)
         ->toContain('data-training-session-calendar')
         ->toContain('x-data="calendar({')
+        ->toContain('wire:poll.10s="refreshRecords"')
         ->toContain('hasEventClickContextMenu: false')
         ->not->toContain('x-on:click.capture')
         ->not->toContain('x-init=');
@@ -243,6 +245,26 @@ test('manajemen jadwal renders an age class and squad calendar', function (): vo
         ->and($calendarEvent->getEnd()->toDateString())->toBe('2026-09-10')
         ->and($calendarEvent->getStart()->toDateString())->toBe('2026-09-10')
         ->and($calendarEvent->getBackgroundColor())->toBe('#2563eb');
+});
+
+test('opening attendance through the API is visible in schedule status and calendar event', function (): void {
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => Squad::factory()->create(['tenant_id' => $this->tenant->id])->id,
+        'training_period_id' => null,
+        'status' => TrainingSession::STATUS_SCHEDULED,
+        'attendance_opened_at' => now(),
+        'attendance_closed_at' => null,
+    ]);
+
+    $calendarEvent = $session->toCalendarEvent();
+
+    expect(TrainingSessionResource::attendanceStatusLabel($session))->toBe('Dibuka')
+        ->and(TrainingSessionResource::attendanceStatusColor($session))->toBe('warning')
+        ->and($calendarEvent->getBackgroundColor())->toBe('#d97706')
+        ->and($calendarEvent->getTitle())->toContain('Absensi dibuka')
+        ->and($calendarEvent->getExtendedProps()['attendanceStatus'])->toBe('open')
+        ->and($calendarEvent->getClassNames())->toContain('is-attendance-open');
 });
 
 test('training session calendar provides labelled context menu actions', function (): void {

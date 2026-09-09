@@ -15,7 +15,7 @@ class CoachProfile extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'employee_id', 'license_number', 'coaching_notes', 'photo_path'];
+    protected $fillable = ['tenant_id', 'employee_id', 'license_number', 'photo_path'];
 
     protected ?string $oldPhotoPathPendingDeletion = null;
 

@@ -9,11 +9,11 @@ use App\Services\CoachProfileService;
 use App\Services\EmployeeService;
 use App\Support\CoachPhotoStorage;
 use App\Support\ImageStorage;
+use App\Support\StudentValueLabel;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
@@ -47,7 +47,7 @@ class CoachResource extends TenantResource
 
     protected static ?string $updatePermission = 'coach.update';
 
-    protected static array $formFields = ['employee_id' => ['type' => 'relation', 'model' => 'App\Models\Employee', 'display' => 'full_name'], 'license_number' => 'text', 'coaching_notes' => 'textarea'];
+    protected static array $formFields = ['employee_id' => ['type' => 'relation', 'model' => 'App\Models\Employee', 'display' => 'full_name'], 'license_number' => 'text'];
 
     protected static array $tableFields = ['employee.full_name' => 'text', 'squads.name' => 'text', 'license_number' => 'text'];
 
@@ -69,6 +69,8 @@ class CoachResource extends TenantResource
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('squads'))
             ->columns([
                 TextColumn::make('employee.full_name')->label('Nama')->searchable()->sortable(),
+                TextColumn::make('employee.gender')->label('Jenis kelamin')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::gender($state)),
+                TextColumn::make('employee.religion')->label('Agama')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::religion($state)),
                 TextColumn::make('teams')
                     ->label('Tim yang diajar')
                     ->state(fn (CoachProfile $record): string => $record->squads->pluck('name')->join(', ') ?: 'Belum ditentukan'),
@@ -79,14 +81,24 @@ class CoachResource extends TenantResource
                     ->label('Edit')
                     ->schema(static::coachFormComponents())
                     ->fillForm(fn (CoachProfile $record): array => [
-                        ...$record->only(['employee_id', 'license_number', 'coaching_notes']),
+                        ...$record->only(['employee_id', 'license_number']),
+                        'gender' => $record->employee?->gender,
+                        'religion' => $record->employee?->religion,
                         'photo_path' => $record->getRawOriginal('photo_path'),
                     ])
                     ->visible(fn (CoachProfile $record): bool => static::canEdit($record))
                     ->action(function (CoachProfile $record, array $data): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User && static::canEdit($record), 403);
-                        app(CoachProfileService::class)->update($user, (string) $record->id, $data);
+                        abort_unless($record->employee !== null, 404);
+                        $record->employee->update([
+                            'gender' => $data['gender'] ?? null,
+                            'religion' => $data['religion'] ?? null,
+                        ]);
+                        app(CoachProfileService::class)->update($user, (string) $record->id, [
+                            'license_number' => $data['license_number'] ?? null,
+                            'photo_path' => $data['photo_path'] ?? null,
+                        ]);
                         Notification::make()->success()->title('Profil coach diperbarui')->send();
                     }),
                 Action::make('activate')
@@ -151,7 +163,16 @@ class CoachResource extends TenantResource
                 ->required()
                 ->helperText('Hanya Official dengan role Pelatih yang dapat dibuatkan profil pelatih.'),
             TextInput::make('license_number')->label('Nomor lisensi')->maxLength(100),
-            Textarea::make('coaching_notes')->label('Catatan coaching')->rows(3),
+            Select::make('gender')
+                ->label('Jenis kelamin')
+                ->options(['male' => 'Laki-laki', 'female' => 'Perempuan'])
+                ->native(false)
+                ->nullable(),
+            Select::make('religion')
+                ->label('Agama')
+                ->options(['islam' => 'Islam', 'kristen' => 'Kristen', 'katolik' => 'Katolik', 'hindu' => 'Hindu', 'buddha' => 'Buddha', 'konghucu' => 'Konghucu', 'lainnya' => 'Lainnya'])
+                ->native(false)
+                ->nullable(),
             FileUpload::make('photo_path')
                 ->label('Foto pelatih')
                 ->image()

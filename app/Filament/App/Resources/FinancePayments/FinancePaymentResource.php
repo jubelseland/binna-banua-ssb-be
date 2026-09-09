@@ -5,9 +5,14 @@ namespace App\Filament\App\Resources\FinancePayments;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\FinancePayment;
 use BackedEnum;
+use Filament\Forms\Components\DatePicker;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\FiltersLayout;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 class FinancePaymentResource extends TenantResource
@@ -41,6 +46,10 @@ class FinancePaymentResource extends TenantResource
                 ->label('Tagihan')
                 ->searchable()
                 ->sortable(),
+            TextColumn::make('financeBill.student.name')
+                ->label('Siswa')
+                ->searchable()
+                ->sortable(),
             TextColumn::make('amount_paid')
                 ->label('Jumlah dibayar')
                 ->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.'))
@@ -54,7 +63,53 @@ class FinancePaymentResource extends TenantResource
                 ->dateTime('d M Y, H:i')
                 ->placeholder('-')
                 ->sortable(),
-        ]);
+        ])
+            ->filters([
+                static::dateRangeFilter(),
+            ], FiltersLayout::BeforeContentCollapsible)
+            ->filtersFormColumns(1)
+            ->filtersFormWidth(Width::Medium)
+            ->poll('10s');
+    }
+
+    public static function dateRangeFilter(): Filter
+    {
+        return Filter::make('date_range')
+            ->label('Range tanggal')
+            ->schema([
+                DatePicker::make('date_from')->label('Dari tanggal'),
+                DatePicker::make('date_until')->label('Sampai tanggal')->afterOrEqual('date_from'),
+            ])
+            ->columns(2)
+            ->query(fn (Builder $query, array $data): Builder => static::applyDateRangeFilter($query, $data))
+            ->indicateUsing(fn (array $data): array => static::dateRangeIndicators($data));
+    }
+
+    /** @param array<string, mixed>|string|null $dateFrom */
+    public static function applyDateRangeFilter(Builder $query, array | string | null $dateFrom, ?string $dateUntil = null): Builder
+    {
+        if (is_array($dateFrom)) {
+            $data = $dateFrom;
+            $dateFrom = $data['date_from'] ?? $data['from'] ?? null;
+            $dateUntil = $data['date_until'] ?? $data['until'] ?? null;
+        }
+
+        return $query
+            ->when(filled($dateFrom), fn (Builder $paymentQuery): Builder => $paymentQuery->whereDate('paid_at', '>=', $dateFrom))
+            ->when(filled($dateUntil), fn (Builder $paymentQuery): Builder => $paymentQuery->whereDate('paid_at', '<=', $dateUntil));
+    }
+
+    /** @return array<int, string> */
+    private static function dateRangeIndicators(array $data): array
+    {
+        $from = $data['date_from'] ?? null;
+        $until = $data['date_until'] ?? null;
+
+        if (blank($from) && blank($until)) {
+            return [];
+        }
+
+        return ['Tanggal: ' . ($from ?: 'awal') . ' s/d ' . ($until ?: 'akhir')];
     }
 
     public static function getPages(): array

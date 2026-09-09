@@ -18,8 +18,10 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -138,13 +140,10 @@ class StudentAttendanceResource extends TenantResource
             ])
             ->filters([
                 SelectFilter::make('status')->options(static::statusOptions()),
-                Filter::make('session_date')
-                    ->form([DatePicker::make('date')->label('Tanggal')])
-                    ->query(fn (Builder $query, array $data): Builder => $query->when(
-                        filled($data['date'] ?? null),
-                        fn (Builder $dateQuery): Builder => $dateQuery->whereHas('trainingSession', fn (Builder $sessionQuery): Builder => $sessionQuery->whereDate('session_date', $data['date'])),
-                    )),
-            ])
+                static::dateRangeFilter(),
+            ], FiltersLayout::BeforeContentCollapsible)
+            ->filtersFormColumns(1)
+            ->filtersFormWidth(Width::Medium)
             ->recordActions([
                 Action::make('editAttendance')
                     ->label('Koreksi')
@@ -168,7 +167,8 @@ class StudentAttendanceResource extends TenantResource
                         app(TrainingSessionService::class)->recordStudentAttendance($user, $session, $student, $data);
                         Notification::make()->success()->title('Absensi siswa diperbarui')->send();
                     }),
-            ]);
+            ])
+            ->poll('10s');
     }
 
     public static function getEloquentQuery(): Builder
@@ -205,6 +205,58 @@ class StudentAttendanceResource extends TenantResource
             )
             ->orderByDesc('student_attendance_entries.checked_at')
             ->orderByDesc('student_attendance_entries.created_at');
+    }
+
+    public static function dateRangeFilter(): Filter
+    {
+        return Filter::make('date_range')
+            ->label('Range tanggal')
+            ->schema([
+                DatePicker::make('date_from')->label('Dari tanggal')->native(false),
+                DatePicker::make('date_until')->label('Sampai tanggal')->native(false)->afterOrEqual('date_from'),
+            ])
+            ->columns(2)
+            ->indicateUsing(fn (array $data): array => static::dateRangeIndicators($data))
+            ->query(fn (Builder $query, array $data): Builder => static::applyDateRangeFilter($query, $data));
+    }
+
+    /** @param array<string, mixed>|string|null $dateFrom */
+    public static function applyDateRangeFilter(Builder $query, array | string | null $dateFrom, ?string $dateUntil = null): Builder
+    {
+        if (is_array($dateFrom)) {
+            $data = $dateFrom;
+            $dateFrom = $data['date_from'] ?? $data['from'] ?? null;
+            $dateUntil = $data['date_until'] ?? $data['until'] ?? null;
+        }
+
+        return $query->when(
+            filled($dateFrom) || filled($dateUntil),
+            function (Builder $attendanceQuery) use ($dateFrom, $dateUntil): void {
+                $attendanceQuery->whereHas('trainingSession', function (Builder $sessionQuery) use ($dateFrom, $dateUntil): void {
+                    $sessionQuery
+                        ->when(filled($dateFrom), fn (Builder $query): Builder => $query->whereDate('session_date', '>=', $dateFrom))
+                        ->when(filled($dateUntil), fn (Builder $query): Builder => $query->whereDate('session_date', '<=', $dateUntil));
+                });
+            },
+        );
+    }
+
+    public static function applyStatusFilter(Builder $query, ?string $status): Builder
+    {
+        return $query->when(filled($status), fn (Builder $statusQuery): Builder => $statusQuery->where('status', $status));
+    }
+
+    /** @return array<int, string> */
+    private static function dateRangeIndicators(array $data): array
+    {
+        $from = $data['date_from'] ?? null;
+        $until = $data['date_until'] ?? null;
+
+        if (blank($from) && blank($until)) {
+            return [];
+        }
+
+        return ['Tanggal: ' . ($from ?: 'awal') . ' s/d ' . ($until ?: 'akhir')];
     }
 
     protected static function allowsPermission(string $permission): bool

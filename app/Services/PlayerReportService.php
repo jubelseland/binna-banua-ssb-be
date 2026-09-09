@@ -21,7 +21,7 @@ final class PlayerReportService
 
         $file = $data['file'] ?? $data['file_path'] ?? null;
         if (! $file instanceof UploadedFile && ! is_string($file)) {
-            throw new ApiException('REPORT_FILE_REQUIRED', 'File raport wajib diunggah', 422);
+            throw new ApiException('REPORT_FILE_REQUIRED', 'File rapor wajib diunggah', 422);
         }
 
         return PlayerReport::query()->create([
@@ -40,7 +40,7 @@ final class PlayerReportService
         $this->ensureAccess($user, 'report.update');
 
         if ((string) $report->tenant_id !== (string) $user->tenant_id) {
-            throw new ApiException('RESOURCE_NOT_FOUND', 'Raport tidak ditemukan', 404);
+            throw new ApiException('RESOURCE_NOT_FOUND', 'Rapor tidak ditemukan', 404);
         }
 
         $file = $data['file'] ?? $data['file_path'] ?? null;
@@ -94,7 +94,7 @@ final class PlayerReportService
     private function ensureAccess(User $user, string $permission): void
     {
         if ($user->tenant_id === null || (! $user->hasRole('admin') && ! $user->hasPermission($permission))) {
-            throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengelola raport', 403);
+            throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengelola rapor', 403);
         }
     }
 }

@@ -2,11 +2,19 @@
 
 namespace App\Filament\App\Widgets;
 
-use App\Models\StudentLeaveRequest;
+use App\Filament\App\Resources\StudentLeaves\Pages\ManageStudentLeaves;
 use Filament\Support\Icons\Heroicon;
+use Filament\Widgets\Concerns\InteractsWithPageTable;
 
 class StudentLeaveSummaryStats extends ModuleSummaryStats
 {
+    use InteractsWithPageTable;
+
+    protected function getTablePage(): string
+    {
+        return ManageStudentLeaves::class;
+    }
+
     protected function getStats(): array
     {
         $tenantId = $this->tenantId();
@@ -15,16 +23,26 @@ class StudentLeaveSummaryStats extends ModuleSummaryStats
             return [];
         }
 
-        $query = StudentLeaveRequest::query()->where('tenant_id', $tenantId);
+        $query = $this->getPageTableQuery();
         $pending = (clone $query)->whereIn('status', ['submitted', 'coach_approved'])->count();
         $approved = (clone $query)->whereIn('status', ['approved', 'auto_approved'])->count();
         $today = today();
+        $hasDateRange = filled(data_get($this->tableFilters, 'date_range.date_from'))
+            || filled(data_get($this->tableFilters, 'date_range.date_until'));
+        $activeQuery = (clone $query)->whereIn('status', ['approved', 'auto_approved']);
+
+        if (! $hasDateRange) {
+            $activeQuery
+                ->whereDate('start_date', '<=', $today)
+                ->whereDate('end_date', '>=', $today);
+        }
+        $periodDescription = $hasDateRange ? 'Sesuai range tanggal' : 'Seluruh periode';
 
         return [
-            $this->stat('Total pengajuan', $this->countValue((clone $query)->count()), 'Seluruh periode', Heroicon::OutlinedDocumentText, 'primary'),
+            $this->stat('Total pengajuan', $this->countValue((clone $query)->count()), $periodDescription, Heroicon::OutlinedDocumentText, 'primary'),
             $this->stat('Menunggu proses', $this->countValue($pending), 'Persetujuan coach atau admin', Heroicon::OutlinedClock, $pending > 0 ? 'warning' : 'success'),
             $this->stat('Disetujui', $this->countValue($approved), 'Pengajuan diterima', Heroicon::OutlinedCheckCircle, 'success'),
-            $this->stat('Izin aktif hari ini', $this->countValue((clone $query)->whereIn('status', ['approved', 'auto_approved'])->whereDate('start_date', '<=', $today)->whereDate('end_date', '>=', $today)->count()), 'Sedang berlangsung', Heroicon::OutlinedCalendarDays, 'info'),
+            $this->stat($hasDateRange ? 'Izin dalam periode' : 'Izin aktif hari ini', $this->countValue($activeQuery->count()), $hasDateRange ? 'Pengajuan disetujui dalam range' : 'Sedang berlangsung', Heroicon::OutlinedCalendarDays, 'info'),
         ];
     }
 }

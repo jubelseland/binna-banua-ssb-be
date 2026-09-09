@@ -43,6 +43,35 @@ test('coach profile returns the active teams instead of specialization', functio
         ->assertJsonMissingPath('data.profiles.coach.specialization');
 });
 
+test('coach can update employee identity fields through the coach profile endpoint', function (): void {
+    $coach = $this->coach->coachProfile;
+    $token = $this->coach->createToken('coach-profile-update')->plainTextToken;
+
+    $this->withToken($token)
+        ->patchJson('/api/v1/pwa/coach/me', [
+            'full_name' => 'Nama sdasd',
+            'phone' => '08123456789',
+            'address' => 'asdasd',
+            'gender' => 'female',
+            'religion' => 'islam',
+            'coaching_notes' => 'Catatan asdas',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.employee.full_name', 'Nama sdasd')
+        ->assertJsonPath('data.employee.gender_code', 'female')
+        ->assertJsonPath('data.employee.religion_code', 'islam')
+        ->assertJsonMissingPath('data.coaching_notes');
+
+    expect($coach->employee->refresh()->only(['full_name', 'phone', 'address', 'gender', 'religion']))
+        ->toBe([
+            'full_name' => 'Nama sdasd',
+            'phone' => '08123456789',
+            'address' => 'asdasd',
+            'gender' => 'female',
+            'religion' => 'islam',
+        ]);
+});
+
 test('coach team students include usable profile photo URLs', function (): void {
     Storage::fake('s3');
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);

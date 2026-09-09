@@ -40,6 +40,8 @@ final class EmployeeImport implements SkipsEmptyRows, ToCollection, WithHeadingR
                     'phone' => $row['telepon'] ?? null,
                     'address' => $row['alamat'] ?? null,
                     'birth_date' => $row['tanggal_lahir'] ?? null,
+                    'gender' => $row['jenis_kelamin'] ?? null,
+                    'religion' => $row['agama'] ?? null,
                     'join_date' => $row['tanggal_bergabung'] ?? null,
                     'employment_status' => $row['status_kepegawaian'] ?? 'active',
                     'account_mode' => 'create',
@@ -101,6 +103,8 @@ final class EmployeeImport implements SkipsEmptyRows, ToCollection, WithHeadingR
             'telepon' => ['nullable', 'string', 'max:30'],
             'alamat' => ['nullable', 'string'],
             'tanggal_lahir' => ['nullable', 'date'],
+            'jenis_kelamin' => ['nullable', Rule::in(['male', 'female'])],
+            'agama' => ['nullable', Rule::in(['islam', 'kristen', 'katolik', 'hindu', 'buddha', 'konghucu', 'lainnya'])],
             'tanggal_bergabung' => ['nullable', 'date'],
             'status_kepegawaian' => [Rule::in(['active', 'inactive'])],
             'tindakan_akun' => ['required', Rule::in(['create'])],
@@ -144,6 +148,8 @@ final class EmployeeImport implements SkipsEmptyRows, ToCollection, WithHeadingR
         $data['email_akun'] = $this->normalizeString($data['email_akun'] ?? null);
         $data['password_akun'] = $this->normalizeString($data['password_akun'] ?? null);
         $data['tanggal_lahir'] = $this->normalizeDate($data['tanggal_lahir'] ?? null);
+        $data['jenis_kelamin'] = $this->normalizeGender($data['jenis_kelamin'] ?? null);
+        $data['agama'] = $this->normalizeReligion($data['agama'] ?? null);
         $data['tanggal_bergabung'] = $this->normalizeDate($data['tanggal_bergabung'] ?? null);
         $data['status_kepegawaian'] = $this->normalizeValue($data['status_kepegawaian'] ?? 'active', [
             'aktif' => 'active',
@@ -182,6 +188,31 @@ final class EmployeeImport implements SkipsEmptyRows, ToCollection, WithHeadingR
         $value = trim((string) $value);
 
         return $value !== '' ? $value : null;
+    }
+
+    private function normalizeGender(mixed $value): ?string
+    {
+        $normalized = Str::lower(trim((string) $value));
+
+        return match ($normalized) {
+            'laki-laki', 'laki laki', 'male', 'm' => 'male',
+            'perempuan', 'female', 'f' => 'female',
+            '' => null,
+            default => $normalized,
+        };
+    }
+
+    private function normalizeReligion(mixed $value): ?string
+    {
+        return $this->normalizeValue($value, [
+            'islam' => 'islam',
+            'kristen' => 'kristen',
+            'katolik' => 'katolik',
+            'hindu' => 'hindu',
+            'buddha' => 'buddha',
+            'konghucu' => 'konghucu',
+            'lainnya' => 'lainnya',
+        ]);
     }
 
     /** @param array<string, string> $values */

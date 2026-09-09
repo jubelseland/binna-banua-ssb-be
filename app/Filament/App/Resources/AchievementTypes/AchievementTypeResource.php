@@ -20,7 +20,7 @@ class AchievementTypeResource extends TenantResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Raport & Prestasi';
+    protected static string | UnitEnum | null $navigationGroup = 'Rapor & Prestasi';
 
     protected static ?int $navigationSort = 1;
 

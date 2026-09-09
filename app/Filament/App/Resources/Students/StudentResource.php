@@ -12,8 +12,11 @@ use App\Filament\App\Widgets\StudentSummaryStats;
 use App\Models\Student;
 use App\Models\User;
 use BackedEnum;
+use Carbon\Carbon;
+use Filament\Forms\Components\DatePicker;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -57,6 +60,47 @@ class StudentResource extends TenantResource
     public static function table(Table $table): Table
     {
         return StudentsTable::configure($table);
+    }
+
+    public static function dateRangeFilter(): Filter
+    {
+        return Filter::make('date_range')
+            ->label('Rentang tanggal siswa baru')
+            ->schema([
+                DatePicker::make('from')
+                    ->label('Dari tanggal')
+                    ->native(false),
+                DatePicker::make('until')
+                    ->label('Sampai tanggal')
+                    ->native(false)
+                    ->afterOrEqual('from'),
+            ])
+            ->columns(2)
+            ->query(fn (Builder $query, array $data): Builder => static::applyDateRangeFilter($query, $data))
+            ->indicateUsing(function (array $data): array {
+                $from = $data['from'] ?? null;
+                $until = $data['until'] ?? null;
+                $formatDate = fn (mixed $date): string => filled($date)
+                    ? Carbon::parse((string) $date)->format('d/m/Y')
+                    : '—';
+
+                if (blank($from) && blank($until)) {
+                    return [];
+                }
+
+                return ['Periode: ' . $formatDate($from) . ' s.d. ' . $formatDate($until)];
+            });
+    }
+
+    /** @param array<string, mixed> $data */
+    public static function applyDateRangeFilter(Builder $query, array $data): Builder
+    {
+        $from = $data['from'] ?? null;
+        $until = $data['until'] ?? null;
+
+        return $query
+            ->when(filled($from), fn (Builder $query): Builder => $query->whereDate('join_date', '>=', $from))
+            ->when(filled($until), fn (Builder $query): Builder => $query->whereDate('join_date', '<=', $until));
     }
 
     public static function getPages(): array

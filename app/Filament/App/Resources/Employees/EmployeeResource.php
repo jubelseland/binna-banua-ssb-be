@@ -82,6 +82,8 @@ class EmployeeResource extends TenantResource
         return $table->columns([
             TextColumn::make('employee_number')->label('Nomor')->searchable()->sortable(),
             TextColumn::make('full_name')->label('Nama')->searchable()->sortable(),
+            TextColumn::make('gender')->label('Jenis kelamin')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::gender($state)),
+            TextColumn::make('religion')->label('Agama')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::religion($state)),
             TextColumn::make('role_name')
                 ->label('Peran')
                 ->state(fn (Employee $record): string => $record->user?->roles()->pluck('name')->join(', ') ?: 'Belum ditetapkan')
@@ -238,6 +240,16 @@ class EmployeeResource extends TenantResource
                         TextInput::make('nik')->label('NIK')->maxLength(32)->nullable(),
                         TextInput::make('ktp_number')->label('No. KTP')->maxLength(32)->nullable(),
                         TextInput::make('kta_number')->label('No. KTA')->maxLength(32)->nullable(),
+                        Select::make('gender')
+                            ->label('Jenis kelamin')
+                            ->options(['male' => 'Laki-laki', 'female' => 'Perempuan'])
+                            ->native(false)
+                            ->nullable(),
+                        Select::make('religion')
+                            ->label('Agama')
+                            ->options(['islam' => 'Islam', 'kristen' => 'Kristen', 'katolik' => 'Katolik', 'hindu' => 'Hindu', 'buddha' => 'Buddha', 'konghucu' => 'Konghucu', 'lainnya' => 'Lainnya'])
+                            ->native(false)
+                            ->nullable(),
                         TextInput::make('license_number')
                             ->label('Lisensi Pelatih')
                             ->maxLength(100)

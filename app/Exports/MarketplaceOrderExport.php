@@ -1,0 +1,50 @@
+<?php
+
+namespace App\Exports;
+
+use App\Filament\App\Resources\MarketplaceOrders\MarketplaceOrderResource;
+use App\Models\MarketplaceOrder;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithHeadings;
+
+/** @implements FromCollection<int, array<int, mixed>> */
+final class MarketplaceOrderExport extends SafeExcelValueBinder implements FromCollection, ShouldAutoSize, WithHeadings
+{
+    /** @param Builder<MarketplaceOrder> $query */
+    public function __construct(private readonly Builder $query) {}
+
+    /** @return Collection<int, array<int, mixed>> */
+    public function collection(): Collection
+    {
+        return $this->query
+            ->with(['buyer', 'orderItems'])
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(fn (MarketplaceOrder $order): array => [
+                $order->order_number,
+                $this->formatDate($order->created_at),
+                $order->buyer?->email,
+                $order->orderItems->sum('quantity'),
+                $order->orderItems->sum(fn (mixed $item): float => (float) $item->unit_price_snapshot * $item->quantity),
+                MarketplaceOrderResource::statusLabels()[$order->status] ?? $order->status,
+                MarketplaceOrderResource::paymentMethodLabels()[$order->payment_method] ?? '-',
+                $this->formatDate($order->completed_at),
+                $this->formatDate($order->cancelled_at),
+                $order->sale_note,
+            ]);
+    }
+
+    public function headings(): array
+    {
+        return ['Nomor pesanan', 'Tanggal pesanan', 'Pembeli', 'Jumlah item', 'Total', 'Status pesanan', 'Metode pembayaran', 'Tanggal selesai', 'Tanggal dibatalkan', 'Catatan penjualan'];
+    }
+
+    private function formatDate(?CarbonInterface $date): ?string
+    {
+        return $date?->format('Y-m-d H:i:s');
+    }
+}

@@ -166,6 +166,37 @@ test('student creation is available as a full page with both account options', f
         ->assertSee('Buat akun pengguna baru');
 });
 
+test('student edit is available with the same account options as create', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+
+    $response = $this->get('/app/students/' . $student->getKey() . '/edit');
+
+    $response->assertOk()
+        ->assertSee('Pilihan akun')
+        ->assertSee('Simpan tanpa akun pengguna')
+        ->assertSee('Hubungkan akun siswa yang sudah ada')
+        ->assertSee('Buat akun pengguna baru');
+});
+
+test('editing a student can create a siswa account', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+
+    $updatedStudent = app(CreateStudentWithAccount::class)->update($this->admin, $student, [
+        'name' => 'Siswa Dengan Akun',
+        'birth_date' => '2012-05-20',
+        'nik' => $student->nik,
+        'nisn' => $student->nisn,
+        'account_mode' => 'create',
+        'account_email' => 'edited.student@example.com',
+        'account_password' => 'password123',
+    ]);
+
+    expect($updatedStudent->user_id)->not->toBeNull()
+        ->and($updatedStudent->user->email)->toBe('edited.student@example.com')
+        ->and($updatedStudent->user->hasRole('siswa'))->toBeTrue()
+        ->and(Hash::check('password123', $updatedStudent->user->password))->toBeTrue();
+});
+
 test('student import template is downloadable for an administrator', function (): void {
     $response = $this->get(route('students.import-template'));
 

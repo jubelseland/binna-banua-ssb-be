@@ -23,8 +23,12 @@ class UpdateCoachProfileRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'full_name' => ['sometimes', 'string', 'max:150'],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:30'],
+            'address' => ['sometimes', 'nullable', 'string'],
+            'gender' => ['sometimes', 'nullable', Rule::in(['male', 'female'])],
+            'religion' => ['sometimes', 'nullable', Rule::in(['islam', 'kristen', 'katolik', 'hindu', 'buddha', 'konghucu', 'lainnya'])],
             'license_number' => ['sometimes', 'nullable', 'string', 'max:100', Rule::unique('coach_profiles', 'license_number')->where('tenant_id', $this->user()?->tenant_id)->ignore($this->route('coachProfile'))],
-            'coaching_notes' => ['sometimes', 'nullable', 'string'],
         ];
     }
 }

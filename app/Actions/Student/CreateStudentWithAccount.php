@@ -5,6 +5,7 @@ namespace App\Actions\Student;
 use App\Models\Role;
 use App\Models\Student;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -62,12 +63,52 @@ final class CreateStudentWithAccount
     /**
      * @param  array<string, mixed>  $data
      */
-    private function findExistingAccount(string $tenantId, array $data): User
+    public function update(User $actor, Student $student, array $data): Student
+    {
+        $tenantId = $actor->tenant_id;
+
+        if ($tenantId === null || (string) $student->tenant_id !== (string) $tenantId) {
+            throw ValidationException::withMessages(['name' => 'Siswa tidak ditemukan pada SSB Anda.']);
+        }
+
+        return DB::transaction(function () use ($tenantId, $student, $data): Student {
+            $this->ensureUniqueIdentifiers($tenantId, $data, $student);
+
+            $accountMode = (string) ($data['account_mode'] ?? 'none');
+            $user = match ($accountMode) {
+                'assign' => $this->findExistingAccount($tenantId, $data, $student),
+                'create' => $this->createAccount($tenantId, $data),
+                'none' => null,
+                default => throw ValidationException::withMessages([
+                    'account_mode' => 'Pilihan akun tidak valid.',
+                ]),
+            };
+
+            unset($data['account_mode'], $data['account_email'], $data['account_password']);
+            $data['user_id'] = $user?->getKey();
+
+            $student->update($data);
+
+            return $student->refresh();
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function findExistingAccount(string $tenantId, array $data, ?Student $student = null): User
     {
         $query = User::query()
             ->where('tenant_id', $tenantId)
             ->whereDoesntHave('employee')
-            ->whereDoesntHave('student')
+            ->where(function (Builder $query) use ($student): void {
+                $query->whereDoesntHave('student');
+
+                if ($student !== null) {
+                    $query->orWhereHas('student', fn (Builder $studentQuery): Builder => $studentQuery
+                        ->whereKey($student->getKey()));
+                }
+            })
             ->whereNotExists(function (QueryBuilder $roleQuery) use ($tenantId): void {
                 $roleQuery
                     ->selectRaw('1')
@@ -155,7 +196,7 @@ final class CreateStudentWithAccount
     /**
      * @param  array<string, mixed>  $data
      */
-    private function ensureUniqueIdentifiers(string $tenantId, array $data): void
+    private function ensureUniqueIdentifiers(string $tenantId, array $data, ?Student $student = null): void
     {
         $nik = $this->nullableString($data['nik'] ?? null);
         $nisn = $this->nullableString($data['nisn'] ?? null);
@@ -165,6 +206,7 @@ final class CreateStudentWithAccount
         if ($nik !== null && Student::query()
             ->where('tenant_id', $tenantId)
             ->where('nik', $nik)
+            ->when($student !== null, fn (Builder $query): Builder => $query->where($student->getKeyName(), '!=', $student->getKey()))
             ->exists()) {
             $errors['nik'] = 'NIK sudah digunakan oleh siswa lain.';
         }
@@ -172,6 +214,7 @@ final class CreateStudentWithAccount
         if ($nisn !== null && Student::query()
             ->where('tenant_id', $tenantId)
             ->where('nisn', $nisn)
+            ->when($student !== null, fn (Builder $query): Builder => $query->where($student->getKeyName(), '!=', $student->getKey()))
             ->exists()) {
             $errors['nisn'] = 'NISN sudah digunakan oleh siswa lain.';
         }

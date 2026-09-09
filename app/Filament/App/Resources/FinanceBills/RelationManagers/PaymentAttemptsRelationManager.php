@@ -58,7 +58,8 @@ class PaymentAttemptsRelationManager extends RelationManager
 
                         app(SettleFinancePayment::class)($user, (string) $record->id);
                     }),
-            ]);
+            ])
+            ->poll('10s');
     }
 
     private static function canSettle(): bool
