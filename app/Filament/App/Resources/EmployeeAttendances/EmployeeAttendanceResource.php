@@ -6,6 +6,7 @@ use App\Filament\App\Resources\TenantResource;
 use App\Models\CoachAttendanceEntry;
 use App\Models\EmployeeAttendanceEntry;
 use App\Models\User;
+use App\Support\ImageStorage;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -76,7 +77,6 @@ class EmployeeAttendanceResource extends TenantResource
                 TextColumn::make('check_in_at')->label('Check-in')->dateTime(),
                 TextColumn::make('check_out_at')->label('Check-out')->dateTime(),
                 TextColumn::make('check_in_distance_meters')->label('Jarak masuk (m)'),
-                TextColumn::make('check_in_selfie_path')->label('Selfie masuk')->placeholder('Tidak ada'),
             ])
             ->filters([
                 static::dateRangeFilter(),
@@ -87,6 +87,9 @@ class EmployeeAttendanceResource extends TenantResource
             ->recordActions([
                 Action::make('override')
                     ->label('Koreksi')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Koreksi absensi')
                     ->schema([
                         Select::make('status')->label('Status')->options(static::statusOptions())->required(),
                         Textarea::make('notes')->label('Catatan')->rows(3),
@@ -112,6 +115,14 @@ class EmployeeAttendanceResource extends TenantResource
                         $entry->update($data);
                         Notification::make()->success()->title('Absensi berhasil dikoreksi')->send();
                     }),
+                Action::make('viewSelfie')
+                    ->label('Lihat selfie masuk')
+                    ->icon(Heroicon::OutlinedEye)
+                    ->iconButton()
+                    ->tooltip('Lihat selfie masuk')
+                    ->url(fn (EmployeeAttendanceEntry $record): ?string => ImageStorage::temporaryUrl($record->getAttribute('check_in_selfie_path')))
+                    ->openUrlInNewTab()
+                    ->visible(fn (EmployeeAttendanceEntry $record): bool => static::canView($record) && filled($record->getAttribute('check_in_selfie_path'))),
             ])
             ->poll('10s');
     }
