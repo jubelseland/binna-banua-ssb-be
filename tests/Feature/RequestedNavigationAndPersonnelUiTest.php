@@ -47,11 +47,13 @@ use App\Models\Tenant;
 use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Support\DocumentStorage;
 use CharrafiMed\GlobalSearchModal\SearchEngine;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Hidden;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 test('personnel and academic resources use the requested labels', function (): void {
@@ -101,10 +103,13 @@ test('employee leave table exposes review icons and placeholders for nullable da
         'tenant_id' => $tenant->id,
         'user_id' => $coach->id,
     ]);
+    Storage::fake('s3');
+    $photoPath = 'employees/leaves/leave-photo.webp';
+    Storage::disk('s3')->put($photoPath, 'fake photo');
     $leave = EmployeeLeaveRequest::factory()->create([
         'tenant_id' => $tenant->id,
         'employee_id' => $employee->id,
-        'attachment_path' => null,
+        'attachment_path' => $photoPath,
         'reviewed_by' => null,
         'reviewed_at' => null,
         'review_notes' => null,
@@ -125,7 +130,9 @@ test('employee leave table exposes review icons and placeholders for nullable da
         ->assertTableActionVisible('approve', $leave)
         ->assertTableActionHasIcon('approve', Heroicon::OutlinedCheckCircle, $leave)
         ->assertTableActionVisible('reject', $leave)
-        ->assertTableActionHasIcon('reject', Heroicon::OutlinedXCircle, $leave);
+        ->assertTableActionHasIcon('reject', Heroicon::OutlinedXCircle, $leave)
+        ->assertTableActionShouldOpenUrlInNewTab('viewAttachment', $leave)
+        ->assertTableActionHasUrl('viewAttachment', DocumentStorage::temporaryUrl($photoPath, basename($photoPath), 'image/webp'), $leave);
 
     expect($columns['attachment_path']->getPlaceholder())->toBe('-')
         ->and($columns['review_notes']->getPlaceholder())->toBe('-')
