@@ -209,52 +209,6 @@ class TenantProfile extends EditTenantProfile
                                         'default' => 1,
                                         'sm' => 2,
                                     ]),
-                                Section::make('Aturan Pengajuan Izin')
-                                    ->description('Atur jeda pengajuan ulang dan minimal waktu pengajuan untuk Student serta Official/Pelatih.')
-                                    ->icon(Heroicon::OutlinedCalendarDays)
-                                    ->iconSize(IconSize::Small)
-                                    ->schema([
-                                        TextInput::make('student_leave_cooldown_days')
-                                            ->label('Cooldown izin siswa')
-                                            ->helperText('Hari tunggu setelah pengajuan izin siswa ditolak. Isi 0 untuk tanpa jeda.')
-                                            ->numeric()
-                                            ->integer()
-                                            ->minValue(0)
-                                            ->maxValue(365)
-                                            ->suffix('hari')
-                                            ->required(),
-                                        TextInput::make('employee_leave_cooldown_days')
-                                            ->label('Cooldown izin Official/Pelatih')
-                                            ->helperText('Hari tunggu setelah pengajuan izin ditolak. Isi 0 untuk tanpa jeda.')
-                                            ->numeric()
-                                            ->integer()
-                                            ->minValue(0)
-                                            ->maxValue(365)
-                                            ->suffix('hari')
-                                            ->required(),
-                                        TextInput::make('student_leave_min_notice_days')
-                                            ->label('Minimal pengajuan izin siswa')
-                                            ->helperText('Jarak minimal tanggal mulai izin dari hari pengajuan.')
-                                            ->numeric()
-                                            ->integer()
-                                            ->minValue(0)
-                                            ->maxValue(365)
-                                            ->suffix('hari sebelumnya')
-                                            ->required(),
-                                        TextInput::make('employee_leave_min_notice_days')
-                                            ->label('Minimal pengajuan Official/Pelatih')
-                                            ->helperText('Jarak minimal tanggal mulai izin dari hari pengajuan.')
-                                            ->numeric()
-                                            ->integer()
-                                            ->minValue(0)
-                                            ->maxValue(365)
-                                            ->suffix('hari sebelumnya')
-                                            ->required(),
-                                    ])
-                                    ->columns([
-                                        'default' => 1,
-                                        'sm' => 2,
-                                    ]),
                             ]),
                     ]),
             ]);
@@ -512,12 +466,14 @@ class TenantProfile extends EditTenantProfile
         }
 
         if ($this->canUpdateSettings()) {
+            $settings = $tenant->settings;
+
             $tenant->settings()->updateOrCreate([], [
                 'timezone' => $data['timezone'],
-                'student_leave_cooldown_days' => (int) $data['student_leave_cooldown_days'],
-                'employee_leave_cooldown_days' => (int) $data['employee_leave_cooldown_days'],
-                'student_leave_min_notice_days' => (int) $data['student_leave_min_notice_days'],
-                'employee_leave_min_notice_days' => (int) $data['employee_leave_min_notice_days'],
+                'student_leave_cooldown_days' => (int) ($data['student_leave_cooldown_days'] ?? $settings?->student_leave_cooldown_days ?? 0),
+                'employee_leave_cooldown_days' => (int) ($data['employee_leave_cooldown_days'] ?? $settings?->employee_leave_cooldown_days ?? 0),
+                'student_leave_min_notice_days' => (int) ($data['student_leave_min_notice_days'] ?? $settings?->student_leave_min_notice_days ?? 0),
+                'employee_leave_min_notice_days' => (int) ($data['employee_leave_min_notice_days'] ?? $settings?->employee_leave_min_notice_days ?? 0),
             ]);
         }
 
