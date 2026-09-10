@@ -18,6 +18,19 @@ test('documents are stored on s3 with a generated safe filename', function (): v
     Storage::disk('s3')->assertExists($path);
 });
 
+test('document images are converted to private webp objects on s3', function (): void {
+    Storage::fake('s3');
+
+    $path = DocumentStorage::store(
+        UploadedFile::fake()->image('report.jpg'),
+        'students/reports',
+    );
+
+    expect($path)->toStartWith('students/reports/')->toEndWith('.webp');
+    Storage::disk('s3')->assertExists($path);
+    expect(Storage::disk('s3')->mimeType($path))->toBe('image/webp');
+});
+
 test('sensitive images are stored on s3 as private webp objects', function (): void {
     Storage::fake('s3');
 

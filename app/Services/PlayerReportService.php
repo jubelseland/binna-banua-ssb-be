@@ -52,21 +52,28 @@ final class PlayerReportService
         return $report->refresh();
     }
 
-    /** @param UploadedFile|string $file @param array<string, mixed> $data @return array<string, mixed> */
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
     private function fileAttributes(UploadedFile | string $file, array $data): array
     {
         if ($file instanceof UploadedFile) {
+            $path = DocumentStorage::store($file, 'students/reports');
+
             return [
-                'file_path' => DocumentStorage::store($file, 'students/reports'),
+                'file_path' => $path,
                 'original_name' => $file->getClientOriginalName(),
-                'mime_type' => $file->getClientMimeType(),
-                'file_size' => $file->getSize(),
+                ...DocumentStorage::storedFileMetadata($file, $path),
             ];
         }
 
-        $attributes = ['file_path' => $file];
-
         DocumentStorage::assertManagedPath($file, 'students/reports');
+
+        $attributes = [
+            'file_path' => $file,
+            ...DocumentStorage::metadata($file),
+        ];
 
         foreach (['original_name', 'mime_type', 'file_size'] as $attribute) {
             if (array_key_exists($attribute, $data)) {

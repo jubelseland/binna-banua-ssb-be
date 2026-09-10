@@ -46,6 +46,7 @@ use App\Models\Tenant;
 use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
+use CharrafiMed\GlobalSearchModal\SearchEngine;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Hidden;
 use Filament\Schemas\Components\Section;
@@ -191,6 +192,27 @@ test('removed resources do not register sidebar navigation', function (): void {
         ->and(StudentFeeOverrideResource::shouldRegisterNavigation())->toBeFalse()
         ->and(BillingRuleResource::shouldRegisterNavigation())->toBeFalse()
         ->and(InjuryResource::canCreate())->toBeFalse();
+});
+
+test('global search includes the current visible sidebar menus', function (): void {
+    $tenant = Tenant::factory()->create();
+    $adminRole = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach($adminRole);
+
+    $this->actingAs($admin);
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $results = app(SearchEngine::class)->search('Kelompok Usia');
+    $menuResults = $results?->getCategories()->get('Menu Sidebar', []);
+
+    expect(collect($menuResults)->contains(fn (object $result): bool => $result->title === 'Kelompok Usia'
+            && ($result->details['Modul'] ?? null) === 'Siswa'))->toBeTrue();
 });
 
 test('employee role filter limits attendance records to the selected role', function (): void {

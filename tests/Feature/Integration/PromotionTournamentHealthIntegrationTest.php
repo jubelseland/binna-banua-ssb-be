@@ -153,7 +153,10 @@ test('report achievement and health referral remain tenant and student scoped', 
     $studentAToken = $studentA->createToken('phase-12-health')->plainTextToken;
     $studentBToken = $studentB->createToken('phase-12-health')->plainTextToken;
 
-    $this->withToken($studentAToken)->getJson('/api/v1/pwa/student/reports/' . $report->id)->assertOk();
+    $this->withToken($studentAToken)
+        ->getJson('/api/v1/pwa/student/reports/' . $report->id)
+        ->assertOk()
+        ->assertJsonMissingPath('data.average_score');
     $this->app['auth']->forgetGuards();
     $this->withToken($studentAToken)->getJson('/api/v1/pwa/student/achievements/' . $achievement->id)->assertOk();
     $this->app['auth']->forgetGuards();

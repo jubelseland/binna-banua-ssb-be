@@ -41,7 +41,7 @@
                 :icon="\Filament\Support\Icons\Heroicon::OutlinedMagnifyingGlass"
                 class="ssb-navigation-search__icon"
             />
-            <span class="ssb-navigation-search__label">Cari menu atau data...</span>
+            <span class="ssb-navigation-search__label">Cari menu sidebar atau data...</span>
             <kbd class="ssb-navigation-search__shortcut">Ctrl K</kbd>
         </button>
     </div>
