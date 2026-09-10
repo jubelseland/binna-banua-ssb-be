@@ -18,7 +18,7 @@ class ManageAnnouncements extends ManageTenantRecords
         return [
             Action::make('createAnnouncement')
                 ->label('Tambah Pengumuman')
-                ->schema(AnnouncementResource::announcementFormComponents())
+                ->schema(AnnouncementResource::announcementFormComponents(isCreate: true))
                 ->visible(fn (): bool => AnnouncementResource::canCreate())
                 ->action(function (array $data): void {
                     $user = auth()->user();

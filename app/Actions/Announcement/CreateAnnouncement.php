@@ -34,8 +34,6 @@ final class CreateAnnouncement
                 DocumentStorage::assertManagedPath($attachmentPath, 'announcements/attachments');
             }
 
-            $status = $data['status'] ?? 'draft';
-
             $announcement = Announcement::query()->create([
                 'tenant_id' => $user->tenant_id,
                 'created_by' => $user->id,
@@ -43,8 +41,8 @@ final class CreateAnnouncement
                 'content_id' => $data['content_id'],
                 'attachment_path' => $attachmentPath,
                 'expires_at' => $data['expires_at'] ?? null,
-                'status' => $status,
-                'published_at' => $status === 'published' ? now() : null,
+                'status' => 'draft',
+                'published_at' => null,
             ]);
 
             foreach ($data['targets'] ?? [['target_type' => 'all', 'target_id' => null]] as $target) {

@@ -9,6 +9,10 @@ class PermissionSeeder extends Seeder
 {
     public function run(): void
     {
+        Permission::query()
+            ->whereIn('code', ['announcement.archive', 'announcement.delete_draft'])
+            ->delete();
+
         foreach (PermissionCatalog::all() as $permission) {
             Permission::updateOrCreate(
                 ['code' => $permission['code']],
