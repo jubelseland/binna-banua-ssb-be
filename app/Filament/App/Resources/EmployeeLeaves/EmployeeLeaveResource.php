@@ -28,6 +28,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
@@ -72,7 +73,7 @@ class EmployeeLeaveResource extends TenantResource
                     ->placeholder('-'),
                 TextColumn::make('role_name')
                     ->label('Peran')
-                    ->state(fn (EmployeeLeaveRequest $record): string => $record->employee?->user?->roles->pluck('name')->filter()->join(', ') ?: '-')
+                    ->state(fn (EmployeeLeaveRequest $record): string => static::employeeRoleLabel($record))
                     ->badge()
                     ->color(fn (string $state): string => $state === '-' ? 'gray' : 'info'),
                 TextColumn::make('start_date')
@@ -148,7 +149,7 @@ class EmployeeLeaveResource extends TenantResource
                     ->icon(Heroicon::OutlinedEye)
                     ->iconButton()
                     ->tooltip('Lihat lampiran')
-                    ->url(fn (EmployeeLeaveRequest $record): ?string => DocumentStorage::temporaryUrl($record->attachment_path))
+                    ->url(fn (EmployeeLeaveRequest $record): ?string => static::attachmentUrl($record))
                     ->openUrlInNewTab()
                     ->visible(fn (EmployeeLeaveRequest $record): bool => static::canView($record) && filled($record->attachment_path)),
                 Action::make('approve')
@@ -236,6 +237,58 @@ class EmployeeLeaveResource extends TenantResource
         return static::$filters['status'];
     }
 
+    private static function employeeRoleLabel(EmployeeLeaveRequest $record): string
+    {
+        $employee = $record->employee;
+
+        if (! $employee instanceof Employee) {
+            return '-';
+        }
+
+        $roleNames = $employee->user?->roles()
+            ->whereNotIn('roles.code', ['admin', 'siswa'])
+            ->pluck('roles.name')
+            ->filter()
+            ->values()
+            ->all() ?? [];
+
+        if ($roleNames !== []) {
+            return implode(', ', $roleNames);
+        }
+
+        return $employee->coachProfile !== null ? 'Pelatih' : 'Official';
+    }
+
+    private static function attachmentUrl(EmployeeLeaveRequest $record): ?string
+    {
+        $path = $record->attachment_path;
+
+        if (blank($path)) {
+            return null;
+        }
+
+        if (! static::isImageAttachment($path)) {
+            return DocumentStorage::temporaryUrl($path);
+        }
+
+        return DocumentStorage::temporaryUrl($path, basename($path), static::imageAttachmentMimeType($path));
+    }
+
+    private static function isImageAttachment(string $path): bool
+    {
+        return Str::endsWith(Str::lower($path), ['.jpg', '.jpeg', '.png', '.webp', '.gif']);
+    }
+
+    private static function imageAttachmentMimeType(string $path): string
+    {
+        return match (Str::lower(pathinfo($path, PATHINFO_EXTENSION))) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'gif' => 'image/gif',
+            default => 'image/webp',
+        };
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components(static::createFormComponents());
@@ -281,7 +334,7 @@ class EmployeeLeaveResource extends TenantResource
 
         return app(EmployeeLeaveService::class)
             ->queryForWeb($user)
-            ->with(['employee.user.roles', 'reviewedBy']);
+            ->with(['employee.user.roles', 'employee.coachProfile', 'reviewedBy']);
     }
 
     protected static function recordIsAccessible(Model $record): bool
