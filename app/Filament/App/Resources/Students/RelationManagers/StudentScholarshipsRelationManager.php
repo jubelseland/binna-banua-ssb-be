@@ -6,6 +6,7 @@ use App\Models\Scholarship;
 use App\Models\Student;
 use App\Models\StudentScholarship;
 use App\Models\User;
+use App\Support\TenantTimezone;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -107,7 +108,7 @@ class StudentScholarshipsRelationManager extends RelationManager
     {
         return [
             Select::make('scholarship_id')->label('Beasiswa')->options(fn (): array => Scholarship::query()->where('tenant_id', auth()->user()?->tenant_id)->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())->searchable()->preload()->required(),
-            DatePicker::make('starts_on')->label('Mulai')->default(now()->toDateString())->required(),
+            DatePicker::make('starts_on')->label('Mulai')->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())->required(),
             DatePicker::make('ends_on')->label('Selesai')->afterOrEqual('starts_on'),
             Toggle::make('is_active')->label('Aktif')->default(true),
             Textarea::make('notes')->label('Catatan')->rows(3),

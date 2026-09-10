@@ -8,6 +8,7 @@ use App\Models\StudentSquadMembership;
 use App\Models\User;
 use App\Services\SquadMembershipService;
 use App\Support\StudentValueLabel;
+use App\Support\TenantTimezone;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -80,7 +81,7 @@ class StudentSquadMembershipsRelationManager extends RelationManager
                     ->schema([
                         DatePicker::make('ends_at')
                             ->label('Tanggal selesai')
-                            ->default(now()->toDateString())
+                            ->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())
                             ->required(),
                     ])
                     ->visible(fn (StudentSquadMembership $record): bool => static::canEnd()
@@ -111,7 +112,7 @@ class StudentSquadMembershipsRelationManager extends RelationManager
                 ->required(),
             DatePicker::make('starts_at')
                 ->label('Tanggal mulai')
-                ->default(now()->toDateString())
+                ->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())
                 ->required(),
             Textarea::make('notes')
                 ->label('Catatan')

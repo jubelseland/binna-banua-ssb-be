@@ -65,8 +65,8 @@ class CoachAttendanceResource extends TenantResource
                 TextColumn::make('trainingSession.session_date')->label('Tanggal')->date()->sortable(),
                 TextColumn::make('coachProfile.employee.full_name')->label('Coach')->searchable()->sortable(),
                 TextColumn::make('status')->label('Status')->badge(),
-                TextColumn::make('check_in_at')->label('Check-in')->dateTime(),
-                TextColumn::make('check_out_at')->label('Check-out')->dateTime(),
+                TextColumn::make('check_in_at')->label('Check-in')->dateTime()->timezone(fn (): string => static::tenantTimezone()),
+                TextColumn::make('check_out_at')->label('Check-out')->dateTime()->timezone(fn (): string => static::tenantTimezone()),
                 TextColumn::make('check_in_distance_meters')->label('Jarak masuk (m)'),
             ])
             ->filters([

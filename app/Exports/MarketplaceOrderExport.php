@@ -4,6 +4,9 @@ namespace App\Exports;
 
 use App\Filament\App\Resources\MarketplaceOrders\MarketplaceOrderResource;
 use App\Models\MarketplaceOrder;
+use App\Models\User;
+use App\Support\TenantTimezone;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -15,7 +18,10 @@ use Maatwebsite\Excel\Concerns\WithHeadings;
 final class MarketplaceOrderExport extends SafeExcelValueBinder implements FromCollection, ShouldAutoSize, WithHeadings
 {
     /** @param Builder<MarketplaceOrder> $query */
-    public function __construct(private readonly Builder $query) {}
+    public function __construct(
+        private readonly Builder $query,
+        private readonly User $actor,
+    ) {}
 
     /** @return Collection<int, array<int, mixed>> */
     public function collection(): Collection
@@ -45,6 +51,8 @@ final class MarketplaceOrderExport extends SafeExcelValueBinder implements FromC
 
     private function formatDate(?CarbonInterface $date): ?string
     {
-        return $date?->format('Y-m-d H:i:s');
+        return $date === null
+            ? null
+            : CarbonImmutable::instance($date)->setTimezone(TenantTimezone::forUser($this->actor))->format('Y-m-d H:i:s');
     }
 }

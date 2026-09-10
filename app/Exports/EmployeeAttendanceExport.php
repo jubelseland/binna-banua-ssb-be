@@ -6,6 +6,8 @@ use App\Models\CoachAttendanceEntry;
 use App\Models\EmployeeAttendanceEntry;
 use App\Models\User;
 use App\Support\StudentValueLabel;
+use App\Support\TenantTimezone;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -57,8 +59,8 @@ final class EmployeeAttendanceExport extends SafeExcelValueBinder implements Fro
             $entry->employee?->getAttribute('full_name'),
             $this->formatValue($entry->getAttribute('attendance_date'), 'Y-m-d'),
             StudentValueLabel::status($entry->getAttribute('status')),
-            $this->formatValue($entry->getAttribute('check_in_at'), 'Y-m-d H:i:s'),
-            $this->formatValue($entry->getAttribute('check_out_at'), 'Y-m-d H:i:s'),
+            $this->formatTimestamp($entry->getAttribute('check_in_at'), 'Y-m-d H:i:s'),
+            $this->formatTimestamp($entry->getAttribute('check_out_at'), 'Y-m-d H:i:s'),
             $entry->getAttribute('check_in_distance_meters'),
             $entry->getAttribute('check_out_distance_meters'),
             $entry->getAttribute('notes'),
@@ -73,8 +75,8 @@ final class EmployeeAttendanceExport extends SafeExcelValueBinder implements Fro
             data_get($entry->getRelation('coachProfile'), 'employee.full_name'),
             $this->formatValue($entry->trainingSession?->getAttribute('session_date'), 'Y-m-d'),
             StudentValueLabel::status($entry->getAttribute('status')),
-            $this->formatValue($entry->getAttribute('check_in_at'), 'Y-m-d H:i:s'),
-            $this->formatValue($entry->getAttribute('check_out_at'), 'Y-m-d H:i:s'),
+            $this->formatTimestamp($entry->getAttribute('check_in_at'), 'Y-m-d H:i:s'),
+            $this->formatTimestamp($entry->getAttribute('check_out_at'), 'Y-m-d H:i:s'),
             $entry->getAttribute('check_in_distance_meters'),
             $entry->getAttribute('check_out_distance_meters'),
             $entry->getAttribute('notes'),
@@ -88,6 +90,13 @@ final class EmployeeAttendanceExport extends SafeExcelValueBinder implements Fro
             $value === null => null,
             default => (string) $value,
         };
+    }
+
+    private function formatTimestamp(mixed $value, string $format): ?string
+    {
+        return $value instanceof CarbonInterface
+            ? CarbonImmutable::instance($value)->setTimezone(TenantTimezone::forUser($this->actor))->format($format)
+            : ($value === null ? null : (string) $value);
     }
 
     /**

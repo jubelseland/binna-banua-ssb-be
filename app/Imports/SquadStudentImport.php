@@ -6,6 +6,7 @@ use App\Models\Squad;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\SquadMembershipService;
+use App\Support\TenantTimezone;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -61,7 +62,7 @@ final class SquadStudentImport implements SkipsEmptyRows, ToCollection, WithHead
             $memberships[$student->getKey()] = [
                 'student' => $student,
                 'attributes' => [
-                    'starts_at' => $row['tanggal_mulai'] ?? now()->toDateString(),
+                    'starts_at' => $row['tanggal_mulai'] ?? TenantTimezone::todayForUser($this->actor)->toDateString(),
                     'notes' => $row['catatan'] ?? null,
                 ],
             ];

@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Repositories\Contracts\CoachSquadAssignmentRepositoryInterface;
 use App\Repositories\Contracts\SquadMembershipRepositoryInterface;
 use App\Repositories\Contracts\SquadRepositoryInterface;
+use App\Support\TenantTimezone;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -60,7 +61,7 @@ class SquadMembershipService
     public function assign(User $user, Student $student, Squad $squad, array $attributes): StudentSquadMembership
     {
         $this->ensureManage($user, 'squad.student.assign');
-        $startsAt = Carbon::parse($attributes['starts_at'] ?? now()->toDateString());
+        $startsAt = Carbon::parse($attributes['starts_at'] ?? TenantTimezone::todayForUser($user)->toDateString());
 
         if ((string) $student->tenant_id !== (string) $user->tenant_id
             || (string) $squad->tenant_id !== (string) $user->tenant_id) {
@@ -214,7 +215,7 @@ class SquadMembershipService
                 'squad_id' => $squad->getKey(),
                 'coach_profile_id' => $coachProfile->getKey(),
                 'assignment_type' => CoachSquadAssignment::TYPE_HEAD,
-                'starts_at' => $attributes['starts_at'] ?? now()->toDateString(),
+                'starts_at' => $attributes['starts_at'] ?? TenantTimezone::todayForUser($user)->toDateString(),
                 'ends_at' => $attributes['ends_at'] ?? null,
             ]);
         });
@@ -248,7 +249,7 @@ class SquadMembershipService
             throw new ApiException('COACH_ALREADY_ASSIGNED', 'Pelatih ini sudah aktif pada tim tersebut', 409);
         }
 
-        $startsAt = Carbon::parse($attributes['starts_at'] ?? now()->toDateString());
+        $startsAt = Carbon::parse($attributes['starts_at'] ?? TenantTimezone::todayForUser($user)->toDateString());
 
         if ($startsAt->lt($currentAssignment->starts_at)) {
             throw new ApiException('COACH_ASSIGNMENT_INVALID_RANGE', 'Tanggal mulai pengganti tidak boleh mendahului tanggal mulai pelatih sebelumnya', 422);
@@ -296,7 +297,7 @@ class SquadMembershipService
             throw new ApiException('RESOURCE_NOT_FOUND', 'Assignment coach tidak ditemukan', 404);
         }
 
-        $assignment->update(['is_active' => false, 'ends_at' => now()->toDateString()]);
+        $assignment->update(['is_active' => false, 'ends_at' => TenantTimezone::todayForUser($user)->toDateString()]);
 
         return $assignment->refresh();
     }

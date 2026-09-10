@@ -6,6 +6,7 @@ use App\Models\Squad;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\SquadMembershipService;
+use App\Support\TenantTimezone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -81,7 +82,7 @@ final class GlobalSquadStudentImport implements SkipsEmptyRows, ToCollection, Wi
                 'student' => $student,
                 'squad' => $squad,
                 'attributes' => [
-                    'starts_at' => $row['tanggal_mulai'] ?? now()->toDateString(),
+                    'starts_at' => $row['tanggal_mulai'] ?? TenantTimezone::todayForUser($this->actor)->toDateString(),
                     'notes' => $row['catatan'] ?? null,
                 ],
             ];

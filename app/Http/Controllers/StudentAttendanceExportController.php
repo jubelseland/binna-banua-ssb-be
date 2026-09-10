@@ -35,6 +35,6 @@ final class StudentAttendanceExportController extends Controller
         StudentAttendanceResource::applyDateRangeFilter($query, $dateRange);
         StudentAttendanceResource::applyStatusFilter($query, data_get($filters, 'filters.status.value', $filters['status'] ?? null));
 
-        return Excel::download(new StudentAttendanceExport($query), 'absensi-siswa.xlsx');
+        return Excel::download(new StudentAttendanceExport($query, $user), 'absensi-siswa.xlsx');
     }
 }

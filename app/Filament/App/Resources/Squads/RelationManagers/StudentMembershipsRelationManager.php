@@ -8,6 +8,7 @@ use App\Models\StudentSquadMembership;
 use App\Models\User;
 use App\Services\SquadMembershipService;
 use App\Support\StudentValueLabel;
+use App\Support\TenantTimezone;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
@@ -81,7 +82,7 @@ class StudentMembershipsRelationManager extends RelationManager
                     ->iconButton()
                     ->tooltip('Akhiri keanggotaan')
                     ->schema([
-                        DatePicker::make('ends_at')->label('Tanggal selesai')->default(now()->toDateString())->required(),
+                        DatePicker::make('ends_at')->label('Tanggal selesai')->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())->required(),
                     ])
                     ->visible(fn (StudentSquadMembership $record): bool => static::canEnd() && $record->status === StudentSquadMembership::STATUS_ACTIVE)
                     ->action(function (StudentSquadMembership $record, array $data): void {
@@ -111,7 +112,7 @@ class StudentMembershipsRelationManager extends RelationManager
                 ->bulkToggleable()
                 ->columns(2)
                 ->required(),
-            DatePicker::make('starts_at')->label('Mulai')->default(now()->toDateString())->required(),
+            DatePicker::make('starts_at')->label('Mulai')->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())->required(),
             Textarea::make('notes')->label('Catatan')->rows(3),
         ];
     }
@@ -140,7 +141,7 @@ class StudentMembershipsRelationManager extends RelationManager
             return [];
         }
 
-        $today = now()->startOfDay();
+        $today = TenantTimezone::todayForUser($user);
         $latestBirthDate = $today->copy()->subYears($age);
         $earliestBirthDate = $today->copy()->subYears($age + 1)->addDay();
 

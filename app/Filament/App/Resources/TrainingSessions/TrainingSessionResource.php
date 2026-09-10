@@ -93,7 +93,7 @@ class TrainingSessionResource extends TenantResource
                     ->state(fn (TrainingSession $record): string => static::attendanceStatusLabel($record))
                     ->badge()
                     ->color(fn (TrainingSession $record): string => static::attendanceStatusColor($record)),
-                TextColumn::make('attendance_opened_at')->label('Absensi dibuka')->dateTime(),
+                TextColumn::make('attendance_opened_at')->label('Absensi dibuka')->dateTime()->timezone(fn (): string => static::tenantTimezone()),
             ])
             ->filters([
                 SelectFilter::make('status')->options([

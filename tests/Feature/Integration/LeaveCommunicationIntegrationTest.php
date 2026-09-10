@@ -62,6 +62,7 @@ test('employee leave remains a separate lifecycle from student leave', function 
     $employeeToken = $employeeUser->createToken('phase-12-leave')->plainTextToken;
 
     $leave = $this->withToken($employeeToken)
+        ->withHeaders(['Idempotency-Key' => 'phase-12-employee-leave'])
         ->postJson('/api/v1/pwa/employee/leaves', ['start_date' => now()->addDay()->toDateString(), 'end_date' => now()->addDays(2)->toDateString(), 'reason' => 'Phase 12'])
         ->assertCreated()
         ->json('data');
