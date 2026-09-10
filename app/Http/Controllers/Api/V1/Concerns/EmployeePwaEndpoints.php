@@ -14,6 +14,7 @@ use App\Models\StudentLeaveRequest;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\EmployeeLeaveService;
+use App\Services\NotificationService;
 use App\Services\TrainingSessionService;
 use App\Support\DocumentStorage;
 use App\Support\EmployeePhotoStorage;
@@ -149,6 +150,14 @@ trait EmployeePwaEndpoints
             'check_in_radius_snapshot' => $this->radius($user),
             'check_in_selfie_path' => $this->selfiePath($request),
         ])->save();
+        app(NotificationService::class)->createForUsers(
+            app(NotificationService::class)->admins((string) $user->tenant_id),
+            'employee_check_in',
+            ['id' => 'Employee check-in', 'en' => 'Employee check-in'],
+            ['id' => $employee->full_name . ' berhasil check-in.', 'en' => $employee->full_name . ' checked in successfully.'],
+            ['employee_attendance_id' => (string) $entry->id, 'employee_id' => (string) $employee->id],
+            $entry,
+        );
 
         return $this->success($entry->toArray());
     }
@@ -168,6 +177,14 @@ trait EmployeePwaEndpoints
         $data = $this->attendanceInput($request);
         $distance = $this->validateLocation($user, $data);
         $entry->update(['check_out_at' => now(), 'check_out_latitude' => $data['latitude'], 'check_out_longitude' => $data['longitude'], 'check_out_distance_meters' => $distance, 'check_out_radius_snapshot' => $this->radius($user), 'check_out_selfie_path' => $this->selfiePath($request)]);
+        app(NotificationService::class)->createForUsers(
+            app(NotificationService::class)->admins((string) $user->tenant_id),
+            'employee_check_out',
+            ['id' => 'Employee check-out', 'en' => 'Employee check-out'],
+            ['id' => $employee->full_name . ' berhasil check-out.', 'en' => $employee->full_name . ' checked out successfully.'],
+            ['employee_attendance_id' => (string) $entry->id, 'employee_id' => (string) $employee->id],
+            $entry,
+        );
 
         return $this->success($entry->refresh()->toArray());
     }

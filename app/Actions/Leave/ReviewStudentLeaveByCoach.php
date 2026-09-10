@@ -5,10 +5,15 @@ namespace App\Actions\Leave;
 use App\Exceptions\ApiException;
 use App\Models\StudentLeaveRequest;
 use App\Models\User;
+use App\Services\NotificationService;
 use Illuminate\Support\Facades\DB;
 
 final class ReviewStudentLeaveByCoach
 {
+    public function __construct(
+        private readonly NotificationService $notifications,
+    ) {}
+
     public function __invoke(StudentLeaveRequest $leave, User $coach, bool $approve): StudentLeaveRequest
     {
         $coachProfileId = $coach->coachProfile?->getKey();
@@ -22,7 +27,7 @@ final class ReviewStudentLeaveByCoach
             throw new ApiException('RESOURCE_NOT_FOUND', 'Izin siswa tidak ditemukan', 404);
         }
 
-        return DB::transaction(function () use ($leave, $coach, $approve): StudentLeaveRequest {
+        $record = DB::transaction(function () use ($leave, $coach, $approve): StudentLeaveRequest {
             $record = StudentLeaveRequest::query()
                 ->where('tenant_id', $coach->tenant_id)
                 ->whereKey($leave->id)
@@ -42,5 +47,20 @@ final class ReviewStudentLeaveByCoach
 
             return $record->refresh();
         });
+
+        $student = $record->load('student.user')->student;
+        if ($student?->user instanceof User) {
+            $status = $approve ? 'disetujui Coach' : 'ditolak Coach';
+            $this->notifications->create(
+                $student->user,
+                'student_leave_coach_reviewed',
+                ['id' => 'Status izin siswa diperbarui', 'en' => 'Student leave status updated'],
+                ['id' => 'Pengajuan izin Anda ' . $status . '.', 'en' => 'Your leave request was ' . ($approve ? 'approved' : 'rejected') . ' by the coach.'],
+                ['student_leave_id' => (string) $record->id, 'status' => $record->status],
+                $record,
+            );
+        }
+
+        return $record;
     }
 }

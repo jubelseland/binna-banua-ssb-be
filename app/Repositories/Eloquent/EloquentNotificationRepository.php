@@ -24,6 +24,11 @@ class EloquentNotificationRepository implements NotificationRepositoryInterface
                     ? $query->whereNotNull('read_at')
                     : $query->whereNull('read_at');
             })
+            ->when(isset($filters['status']), function (Builder $query) use ($filters): Builder {
+                return $filters['status'] === 'read'
+                    ? $query->whereNotNull('read_at')
+                    : $query->whereNull('read_at');
+            })
             ->orderBy('created_at', $direction)
             ->paginate($perPage)
             ->withQueryString();
@@ -51,6 +56,16 @@ class EloquentNotificationRepository implements NotificationRepositoryInterface
         return $this->accessibleQuery($user)
             ->whereNull('read_at')
             ->update(['read_at' => now()]);
+    }
+
+    public function delete(Notification $notification): void
+    {
+        $notification->delete();
+    }
+
+    public function deleteAllForUser(User $user): int
+    {
+        return $this->accessibleQuery($user)->delete();
     }
 
     /** @return Builder<Notification> */

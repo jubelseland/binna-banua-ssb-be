@@ -12,6 +12,10 @@ use Illuminate\Http\UploadedFile;
 
 final class EmployeeLeaveService
 {
+    public function __construct(
+        private readonly NotificationService $notifications,
+    ) {}
+
     /** @param array<string, mixed> $data */
     public function createForWeb(User $user, array $data): EmployeeLeaveRequest
     {
@@ -44,7 +48,7 @@ final class EmployeeLeaveService
             DocumentStorage::assertManagedPath($attachment, 'employees/leaves');
         }
 
-        return EmployeeLeaveRequest::query()->create([
+        $leave = EmployeeLeaveRequest::query()->create([
             'tenant_id' => $user->tenant_id,
             'employee_id' => $employee->id,
             'start_date' => $data['start_date'],
@@ -55,6 +59,17 @@ final class EmployeeLeaveService
                 : $attachment,
             'status' => 'submitted',
         ]);
+
+        $this->notifications->createForUsers(
+            $this->notifications->admins((string) $user->tenant_id),
+            'employee_leave_submitted',
+            ['id' => 'Pengajuan izin Official baru', 'en' => 'New employee leave request'],
+            ['id' => $employee->full_name . ' mengajukan izin.', 'en' => $employee->full_name . ' submitted a leave request.'],
+            ['employee_leave_id' => (string) $leave->id, 'employee_id' => (string) $employee->id, 'status' => $leave->status],
+            $leave,
+        );
+
+        return $leave;
     }
 
     /** @return Builder<EmployeeLeaveRequest> */

@@ -4,17 +4,13 @@ namespace App\Services;
 
 use App\Events\TrainingScheduleChanged;
 use App\Models\CoachSquadAssignment;
-use App\Models\StudentSquadMembership;
 use App\Models\TenantSetting;
 use App\Models\TrainingScheduleTemplate;
 use App\Models\TrainingSession;
-use App\Models\User;
-use App\Notifications\TrainingScheduleChangedNotification;
 use App\Repositories\Contracts\CalendarEventRepositoryInterface;
 use App\Repositories\Contracts\TrainingScheduleTemplateRepositoryInterface;
 use App\Repositories\Contracts\TrainingSessionRepositoryInterface;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Collection;
 
 class TrainingSessionGenerator
 {
@@ -22,6 +18,7 @@ class TrainingSessionGenerator
         private TrainingScheduleTemplateRepositoryInterface $templates,
         private TrainingSessionRepositoryInterface $sessions,
         private CalendarEventRepositoryInterface $calendar,
+        private NotificationService $notifications,
     ) {}
 
     public function generateForTenant(string $tenantId): int
@@ -69,9 +66,7 @@ class TrainingSessionGenerator
     {
         event(new TrainingScheduleChanged($session, $action));
 
-        $this->recipients($session)->each(function (User $user) use ($session, $action): void {
-            $user->notify(new TrainingScheduleChangedNotification($session, $action));
-        });
+        $this->notifications->notifyTrainingSessionChange($session, $action);
     }
 
     private function generateSlot(TrainingScheduleTemplate $template, string $date): bool
@@ -107,35 +102,6 @@ class TrainingSessionGenerator
         ]);
 
         return true;
-    }
-
-    /** @return Collection<int, User> */
-    private function recipients(TrainingSession $session): Collection
-    {
-        $users = collect();
-        $session->loadMissing(['coachProfile.employee.user', 'squad']);
-
-        $coachUser = $session->coachProfile?->employee?->user;
-
-        if ($coachUser instanceof User) {
-            $users->push($coachUser);
-        }
-
-        StudentSquadMembership::query()
-            ->withoutGlobalScopes()
-            ->where('squad_id', $session->squad_id)
-            ->active()
-            ->with('student.user')
-            ->get()
-            ->each(function (StudentSquadMembership $membership) use ($users): void {
-                $studentUser = $membership->student?->user;
-
-                if ($studentUser instanceof User) {
-                    $users->push($studentUser);
-                }
-            });
-
-        return $users->unique('id')->values();
     }
 
     /** @return list<string> */
