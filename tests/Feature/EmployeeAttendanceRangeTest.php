@@ -11,9 +11,12 @@ use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Support\ImageStorage;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Support\Enums\Width;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -127,6 +130,25 @@ test('admin correction updates the source record for a coach entry', function ()
 
     expect($coachEntry->refresh()->only(['status', 'notes']))
         ->toBe(['status' => 'late', 'notes' => 'Koreksi admin']);
+});
+
+test('attendance correction and selfie actions use icons and open the s3 image in a new tab', function (): void {
+    Storage::fake('s3');
+    $selfiePath = 'attendance/selfies/check-in.webp';
+    Storage::disk('s3')->put($selfiePath, 'fake selfie');
+    $employee = Employee::factory()->create(['tenant_id' => $this->tenant->id]);
+    $entry = EmployeeAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'check_in_selfie_path' => $selfiePath,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageEmployeeAttendances::class)
+        ->assertTableActionHasIcon('override', Heroicon::OutlinedPencilSquare, $entry)
+        ->assertTableActionHasIcon('viewSelfie', Heroicon::OutlinedEye, $entry)
+        ->assertTableActionShouldOpenUrlInNewTab('viewSelfie', $entry)
+        ->assertTableActionHasUrl('viewSelfie', ImageStorage::temporaryUrl($selfiePath), $entry);
 });
 
 test('employee attendance summary follows the selected date range for official and coach entries', function (): void {
