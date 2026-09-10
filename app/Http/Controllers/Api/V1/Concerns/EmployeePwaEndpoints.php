@@ -13,7 +13,7 @@ use App\Models\Squad;
 use App\Models\StudentLeaveRequest;
 use App\Models\TrainingSession;
 use App\Models\User;
-use App\Services\EmployeeLeaveService;
+use App\Services\LeaveSubmissionService;
 use App\Services\NotificationService;
 use App\Services\TrainingSessionService;
 use App\Support\DocumentStorage;
@@ -108,7 +108,7 @@ trait EmployeePwaEndpoints
         [$user, $employee] = $this->employeeOnlyActor($request);
         $record = EmployeeAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id)->whereDate('attendance_date', $this->localNow($user)->toDateString())->first();
 
-        return $this->success($record?->toArray());
+        return $this->success($record === null ? null : $this->localizeAttendanceTimestamps($record->toArray(), $user));
     }
 
     public function employeeAttendance(Request $request): JsonResponse
@@ -116,7 +116,7 @@ trait EmployeePwaEndpoints
         [$user, $employee] = $this->employeeOnlyActor($request);
         $query = EmployeeAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id);
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success($this->localizeAttendanceTimestamps($this->paginateOrGet($query, $request), $user));
     }
 
     public function employeeCheckIn(Request $request): JsonResponse
@@ -159,7 +159,7 @@ trait EmployeePwaEndpoints
             $entry,
         );
 
-        return $this->success($entry->toArray());
+        return $this->success($this->localizeAttendanceTimestamps($entry->toArray(), $user));
     }
 
     public function employeeCheckOut(Request $request): JsonResponse
@@ -186,7 +186,7 @@ trait EmployeePwaEndpoints
             $entry,
         );
 
-        return $this->success($entry->refresh()->toArray());
+        return $this->success($this->localizeAttendanceTimestamps($entry->refresh()->toArray(), $user));
     }
 
     public function employeeSessions(Request $request): JsonResponse
@@ -243,7 +243,7 @@ trait EmployeePwaEndpoints
 
     public function employeeLeaves(Request $request): JsonResponse
     {
-        [$user, $employee] = $this->employeeOnlyActor($request);
+        [$user, $employee] = $this->employeeLeaveActor($request);
         $query = EmployeeLeaveRequest::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id);
 
         return $this->success($this->paginateOrGet($query, $request));
@@ -251,24 +251,26 @@ trait EmployeePwaEndpoints
 
     public function storeEmployeeLeave(Request $request): JsonResponse
     {
-        [$user, $employee] = $this->employeeOnlyActor($request);
+        [$user, $employee] = $this->employeeLeaveActor($request);
+        $idempotencyKey = $this->requiredIdempotencyKey($request);
         $data = $request->validate([
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'reason' => ['required', 'string'],
             'attachment' => ['nullable', 'file', 'max:' . DocumentStorage::MAX_SIZE_KB, 'mimetypes:' . implode(',', DocumentStorage::acceptedMimeTypes())],
         ]);
-        $leave = app(EmployeeLeaveService::class)->createForPwa($user, [
+        $result = app(LeaveSubmissionService::class)->submitEmployee($user, $employee, [
             ...$data,
             'employee_id' => $employee->id,
-        ]);
+        ], $idempotencyKey);
+        $leave = $result['leave'];
 
-        return $this->success($leave->toArray(), 'Izin Employee berhasil diajukan', 201);
+        return $this->success($leave->toArray(), 'Izin Employee berhasil diajukan', $result['replayed'] ? 200 : 201);
     }
 
     public function employeeLeave(Request $request, string $leave): JsonResponse
     {
-        [$user, $employee] = $this->employeeOnlyActor($request);
+        [$user, $employee] = $this->employeeLeaveActor($request);
         $record = EmployeeLeaveRequest::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id)->whereKey($leave)->first();
         if ($record === null) {
             throw $this->notFound('Izin Employee tidak ditemukan');

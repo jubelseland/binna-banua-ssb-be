@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\TrainingSession;
+use App\Support\TenantTimezone;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -26,7 +27,7 @@ class AutoCompleteOpenedTrainingSessions implements ShouldQueue
             ->whereNotNull('attendance_opened_at')
             ->get()
             ->each(function (TrainingSession $session) use ($now): void {
-                $timezone = $session->tenant?->settings?->timezone ?: config('app.timezone', 'UTC');
+                $timezone = TenantTimezone::forTenant($session->tenant);
                 $localNow = $now->copy()->setTimezone($timezone);
                 $openedAt = $session->attendance_opened_at?->copy()->setTimezone($timezone);
 

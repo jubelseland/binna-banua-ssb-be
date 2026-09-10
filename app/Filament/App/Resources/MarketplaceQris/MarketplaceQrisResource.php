@@ -69,8 +69,8 @@ class MarketplaceQrisResource extends TenantResource
     {
         return parent::table($table)->columns([
             ImageColumn::make('photo_qris')->label('Foto QRIS')->disk('s3')->visibility('public')->square()->imageSize(80),
-            TextColumn::make('created_at')->label('Dibuat')->dateTime(),
-            TextColumn::make('updated_at')->label('Diperbarui')->dateTime(),
+            TextColumn::make('created_at')->label('Dibuat')->dateTime()->timezone(fn (): string => static::tenantTimezone()),
+            TextColumn::make('updated_at')->label('Diperbarui')->dateTime()->timezone(fn (): string => static::tenantTimezone()),
         ]);
     }
 

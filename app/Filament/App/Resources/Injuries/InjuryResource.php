@@ -156,9 +156,11 @@ class InjuryResource extends TenantResource
             $dateUntil = $data['date_until'] ?? $data['until'] ?? null;
         }
 
+        $bounds = static::tenantUtcDateBounds($dateFrom, $dateUntil);
+
         return $query
-            ->when(filled($dateFrom), fn (Builder $injuryQuery): Builder => $injuryQuery->whereDate('created_at', '>=', $dateFrom))
-            ->when(filled($dateUntil), fn (Builder $injuryQuery): Builder => $injuryQuery->whereDate('created_at', '<=', $dateUntil));
+            ->when($bounds['from'] !== null, fn (Builder $injuryQuery): Builder => $injuryQuery->where('created_at', '>=', $bounds['from']))
+            ->when($bounds['until'] !== null, fn (Builder $injuryQuery): Builder => $injuryQuery->where('created_at', '<=', $bounds['until']));
     }
 
     public static function applyStatusFilter(Builder $query, ?string $status): Builder

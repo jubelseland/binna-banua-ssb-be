@@ -136,7 +136,7 @@ class StudentAttendanceResource extends TenantResource
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('status')->label('Status')->badge(),
                 TextColumn::make('source')->label('Sumber')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge(),
-                TextColumn::make('checked_at')->label('Dicatat')->dateTime(),
+                TextColumn::make('checked_at')->label('Dicatat')->dateTime()->timezone(fn (): string => static::tenantTimezone()),
             ])
             ->filters([
                 SelectFilter::make('status')->options(static::statusOptions()),

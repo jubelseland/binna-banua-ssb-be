@@ -41,7 +41,7 @@ class EmployeeLeaveResource extends TenantResource
 
     protected static ?int $navigationSort = 3;
 
-    protected static ?string $navigationLabel = 'Izin Official & Pelatih';
+    protected static ?string $navigationLabel = 'Daftar Izin Official & Pelatih';
 
     protected static ?string $modelLabel = 'Izin Official & Pelatih';
 
@@ -55,7 +55,7 @@ class EmployeeLeaveResource extends TenantResource
 
     protected static array $formFields = ['employee_id' => ['type' => 'relation', 'model' => 'App\Models\Employee', 'display' => 'full_name'], 'start_date' => 'date', 'end_date' => 'date', 'reason' => 'textarea', 'status' => 'badge', 'review_notes' => 'textarea'];
 
-    protected static array $tableFields = ['employee.full_name' => 'text', 'start_date' => 'date', 'end_date' => 'date', 'status' => 'badge'];
+    protected static array $tableFields = ['employee.full_name' => 'text', 'start_date' => 'date', 'end_date' => 'date', 'status' => 'badge', 'review_notes' => 'text'];
 
     protected static array $filters = ['status' => ['submitted' => 'Diajukan', 'approved' => 'Disetujui', 'rejected' => 'Ditolak']];
 
@@ -67,6 +67,7 @@ class EmployeeLeaveResource extends TenantResource
                 TextColumn::make('start_date')->label('Mulai')->date()->sortable(),
                 TextColumn::make('end_date')->label('Selesai')->date()->sortable(),
                 TextColumn::make('status')->label('Status')->badge(),
+                TextColumn::make('review_notes')->label('Catatan review')->limit(40)->toggleable(),
             ])
             ->filters([
                 SelectFilter::make('status')
@@ -86,24 +87,28 @@ class EmployeeLeaveResource extends TenantResource
                 Action::make('approve')
                     ->label('Setujui')
                     ->color('success')
+                    ->requiresConfirmation()
+                    ->schema([Textarea::make('review_notes')->label('Catatan review')->rows(3)->nullable()])
                     ->visible(fn (EmployeeLeaveRequest $record): bool => static::canReview($record, true))
-                    ->action(function (EmployeeLeaveRequest $record): void {
+                    ->action(function (EmployeeLeaveRequest $record, array $data): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User && static::canReview($record, true), 403);
 
-                        app(ReviewEmployeeLeave::class)($record, $user, true);
+                        app(ReviewEmployeeLeave::class)($record, $user, true, $data['review_notes'] ?? null);
 
                         Notification::make()->success()->title('Izin Official disetujui')->send();
                     }),
                 Action::make('reject')
                     ->label('Tolak')
                     ->color('danger')
+                    ->requiresConfirmation()
+                    ->schema([Textarea::make('review_notes')->label('Alasan penolakan')->required()->rows(3)])
                     ->visible(fn (EmployeeLeaveRequest $record): bool => static::canReview($record, false))
-                    ->action(function (EmployeeLeaveRequest $record): void {
+                    ->action(function (EmployeeLeaveRequest $record, array $data): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User && static::canReview($record, false), 403);
 
-                        app(ReviewEmployeeLeave::class)($record, $user, false);
+                        app(ReviewEmployeeLeave::class)($record, $user, false, $data['review_notes'] ?? null);
 
                         Notification::make()->success()->title('Izin Official ditolak')->send();
                     }),

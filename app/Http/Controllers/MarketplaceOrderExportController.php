@@ -37,6 +37,6 @@ final class MarketplaceOrderExportController extends Controller
         MarketplaceOrderResource::applyStatusFilter($query, data_get($filters, 'filters.status.value'));
         MarketplaceOrderResource::applyPaymentMethodFilter($query, data_get($filters, 'filters.payment_method.value'));
 
-        return Excel::download(new MarketplaceOrderExport($query), 'riwayat-pesanan.xlsx');
+        return Excel::download(new MarketplaceOrderExport($query, $user), 'riwayat-pesanan.xlsx');
     }
 }

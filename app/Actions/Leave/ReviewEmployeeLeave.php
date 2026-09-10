@@ -14,7 +14,7 @@ final class ReviewEmployeeLeave
         private readonly NotificationService $notifications,
     ) {}
 
-    public function __invoke(EmployeeLeaveRequest $leave, User $admin, bool $approve): EmployeeLeaveRequest
+    public function __invoke(EmployeeLeaveRequest $leave, User $admin, bool $approve, ?string $reviewNotes = null): EmployeeLeaveRequest
     {
         if ($admin->tenant_id === null || (string) $leave->tenant_id !== (string) $admin->tenant_id) {
             throw new ApiException('RESOURCE_NOT_FOUND', 'Izin Employee tidak ditemukan', 404);
@@ -24,7 +24,7 @@ final class ReviewEmployeeLeave
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mereview izin Employee', 403);
         }
 
-        $record = DB::transaction(function () use ($leave, $admin, $approve): EmployeeLeaveRequest {
+        $record = DB::transaction(function () use ($leave, $admin, $approve, $reviewNotes): EmployeeLeaveRequest {
             $record = EmployeeLeaveRequest::query()
                 ->where('tenant_id', $admin->tenant_id)
                 ->whereKey($leave->getKey())
@@ -43,6 +43,7 @@ final class ReviewEmployeeLeave
                 'status' => $approve ? 'approved' : 'rejected',
                 'reviewed_by' => $admin->id,
                 'reviewed_at' => now(),
+                'review_notes' => $reviewNotes,
             ]);
 
             return $record->refresh();

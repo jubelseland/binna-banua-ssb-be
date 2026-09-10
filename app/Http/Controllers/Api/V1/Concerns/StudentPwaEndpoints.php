@@ -17,7 +17,7 @@ use App\Models\Tournament;
 use App\Models\TournamentMatch;
 use App\Models\TrainingSession;
 use App\Services\InjuryService;
-use App\Services\NotificationService;
+use App\Services\LeaveSubmissionService;
 use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
@@ -156,15 +156,15 @@ trait StudentPwaEndpoints
         $data = $request->validate(['qr_code' => ['required', 'digits:5']]);
         $entry = app(ScanStudentAttendanceQr::class)($user, $student, $data['qr_code']);
 
-        return $this->success(StudentValueLabel::payload($entry->toArray()), 'Absensi berhasil dicatat', 201);
+        return $this->success(StudentValueLabel::payload($this->localizeAttendanceTimestamps($entry->toArray(), $user)), 'Absensi berhasil dicatat', 201);
     }
 
     public function studentAttendance(Request $request): JsonResponse
     {
-        [, $student] = $this->studentActor($request);
+        [$user, $student] = $this->studentActor($request);
         $query = StudentAttendanceEntry::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->with('trainingSession');
 
-        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
+        return $this->success(StudentValueLabel::payload($this->localizeAttendanceTimestamps($this->paginateOrGet($query, $request), $user)));
     }
 
     public function studentAttendanceSummary(Request $request): JsonResponse
@@ -186,33 +186,18 @@ trait StudentPwaEndpoints
 
     public function storeStudentLeave(Request $request): JsonResponse
     {
-        [, $student] = $this->studentActor($request);
+        [$user, $student] = $this->studentActor($request);
+        $idempotencyKey = $this->requiredIdempotencyKey($request);
         $data = $request->validate([
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'reason' => ['required', 'string'],
             'attachment' => ['nullable', 'file', 'max:' . DocumentStorage::MAX_SIZE_KB, 'mimetypes:' . implode(',', DocumentStorage::acceptedMimeTypes())],
         ]);
-        $leave = StudentLeaveRequest::query()->create([
-            'tenant_id' => $student->tenant_id,
-            'student_id' => $student->id,
-            'start_date' => $data['start_date'],
-            'end_date' => $data['end_date'],
-            'reason' => $data['reason'],
-            'attachment_path' => isset($data['attachment']) ? DocumentStorage::store($data['attachment'], 'students/leaves') : null,
-            'status' => 'submitted',
-        ]);
-        $notificationService = app(NotificationService::class);
-        $notificationService->createForUsers(
-            $notificationService->studentReviewers($student),
-            'student_leave_submitted',
-            ['id' => 'Pengajuan izin siswa baru', 'en' => 'New student leave request'],
-            ['id' => $student->name . ' mengajukan izin dari ' . $leave->start_date->toDateString() . ' sampai ' . $leave->end_date->toDateString() . '.', 'en' => $student->name . ' submitted a leave request from ' . $leave->start_date->toDateString() . ' to ' . $leave->end_date->toDateString() . '.'],
-            ['student_leave_id' => (string) $leave->id, 'student_id' => (string) $student->id, 'status' => $leave->status],
-            $leave,
-        );
+        $result = app(LeaveSubmissionService::class)->submitStudent($user, $student, $data, $idempotencyKey);
+        $leave = $result['leave'];
 
-        return $this->success(StudentValueLabel::payload($leave->toArray()), 'Izin siswa berhasil diajukan', 201);
+        return $this->success(StudentValueLabel::payload($leave->toArray()), 'Izin siswa berhasil diajukan', $result['replayed'] ? 200 : 201);
     }
 
     public function studentLeave(Request $request, string $leave): JsonResponse

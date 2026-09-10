@@ -10,6 +10,7 @@ use App\Models\TrainingSession;
 use App\Repositories\Contracts\CalendarEventRepositoryInterface;
 use App\Repositories\Contracts\TrainingScheduleTemplateRepositoryInterface;
 use App\Repositories\Contracts\TrainingSessionRepositoryInterface;
+use App\Support\TenantTimezone;
 use Carbon\CarbonImmutable;
 
 class TrainingSessionGenerator
@@ -57,7 +58,7 @@ class TrainingSessionGenerator
     {
         $timezone = TenantSetting::query()
             ->where('tenant_id', $tenantId)
-            ->value('timezone') ?: 'Asia/Makassar';
+            ->value('timezone') ?: TenantTimezone::DEFAULT;
 
         return CarbonImmutable::now($timezone)->toDateString();
     }

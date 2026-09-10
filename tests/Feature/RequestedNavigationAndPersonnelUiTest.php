@@ -55,7 +55,7 @@ use Livewire\Livewire;
 
 test('personnel and academic resources use the requested labels', function (): void {
     expect(EmployeeAttendanceResource::getNavigationLabel())->toBe('Absensi Official & Pelatih')
-        ->and(EmployeeLeaveResource::getNavigationLabel())->toBe('Izin Official & Pelatih')
+        ->and(EmployeeLeaveResource::getNavigationLabel())->toBe('Daftar Izin Official & Pelatih')
         ->and(TrainingPeriodResource::getNavigationLabel())->toBe('Periode Akademik')
         ->and(TrainingPeriodResource::getNavigationGroup())->toBe('Latihan')
         ->and(TenantProfile::getNavigationGroup())->toBe('Data Master')
