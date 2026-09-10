@@ -64,7 +64,7 @@ final class PermissionCatalog
         'marketplace.product' => ['marketplace.product.view', 'marketplace.product.manage', 'marketplace.product.stock_update'],
         'marketplace.order' => ['marketplace.order.view', 'marketplace.order.complete'],
         'marketplace.qris' => ['marketplace.qris.view', 'marketplace.qris.manage'],
-        'announcement' => ['announcement.view', 'announcement.create', 'announcement.update', 'announcement.delete_draft', 'announcement.publish', 'announcement.archive'],
+        'announcement' => ['announcement.view', 'announcement.create', 'announcement.update', 'announcement.delete', 'announcement.publish'],
         'home_banner' => ['home_banner.view', 'home_banner.create', 'home_banner.update', 'home_banner.delete', 'home_banner.reorder'],
         'notification' => ['notification.view'],
     ];
