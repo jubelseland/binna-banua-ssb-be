@@ -18,18 +18,23 @@ class CoachProfileResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $this->resource->loadMissing('squads');
+        $this->resource->loadMissing('squads.ageClass');
 
         return [
-            'id' => (string) $this->id,
+            // 'id' => (string) $this->id,
             'tenant_id' => (string) $this->tenant_id,
             'employee_id' => (string) $this->employee_id,
             'license_number' => $this->license_number,
             'photo_path' => CoachPhotoStorage::url($this->photo_path),
             'teams' => $this->squads->map(fn (Squad $squad): array => [
-                'id' => (string) $squad->id,
+                // 'id' => (string) $squad->id,
                 'name' => $squad->name,
-                'code' => $squad->code,
+                // 'age_class_id' => $squad->age_class_id === null ? null : (string) $squad->age_class_id,
+                'age_class' => $squad->ageClass === null ? null : [
+                    // 'id' => (string) $squad->ageClass->id,
+                    'name' => $squad->ageClass->name,
+                    // 'age' => $squad->ageClass->age,
+                ],
             ])->values()->all(),
             'employee' => EmployeeResource::make($this->whenLoaded('employee')),
         ];

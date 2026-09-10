@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AgeClass;
 use App\Models\CoachSquadAssignment;
 use App\Models\Squad;
 use App\Models\StudentSquadMembership;
@@ -14,8 +15,15 @@ beforeEach(function (): void {
 });
 
 test('coach profile returns the active teams instead of specialization', function (): void {
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'code' => 'U12',
+        'name' => 'Under 12',
+        'age' => 12,
+    ]);
     $squad = Squad::factory()->create([
         'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
         'name' => 'Tim U-12',
         'code' => 'U12',
     ]);
@@ -32,6 +40,11 @@ test('coach profile returns the active teams instead of specialization', functio
         ->assertJsonPath('data.teams.0.id', $squad->id)
         ->assertJsonPath('data.teams.0.name', 'Tim U-12')
         ->assertJsonPath('data.teams.0.code', 'U12')
+        ->assertJsonPath('data.teams.0.age_class_id', $ageClass->id)
+        ->assertJsonPath('data.teams.0.age_class.id', $ageClass->id)
+        ->assertJsonPath('data.teams.0.age_class.code', 'U12')
+        ->assertJsonPath('data.teams.0.age_class.name', 'Under 12')
+        ->assertJsonPath('data.teams.0.age_class.age', 12)
         ->assertJsonMissingPath('data.specialization');
 
     $this->app['auth']->forgetGuards();
@@ -40,6 +53,7 @@ test('coach profile returns the active teams instead of specialization', functio
         ->getJson('/api/v1/auth/me')
         ->assertOk()
         ->assertJsonPath('data.profiles.coach.teams.0.name', 'Tim U-12')
+        ->assertJsonPath('data.profiles.coach.teams.0.age_class.name', 'Under 12')
         ->assertJsonMissingPath('data.profiles.coach.specialization');
 });
 

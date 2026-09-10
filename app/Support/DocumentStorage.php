@@ -42,15 +42,20 @@ final class DocumentStorage
             throw new RuntimeException('Dokumen tidak dapat dibaca.');
         }
 
-        $contents = file_get_contents($realPath);
+        $isImage = ImageStorage::isImage($file);
+        $contents = $isImage
+            ? ImageOptimizer::optimizeToWebp($realPath)
+            : file_get_contents($realPath);
 
         if ($contents === false) {
             throw new RuntimeException('Dokumen tidak dapat dibaca.');
         }
 
-        $extension = $file->guessExtension() ?: 'bin';
+        $extension = $isImage ? 'webp' : ($file->guessExtension() ?: 'bin');
         $path = trim($directory, '/') . '/' . (string) Str::uuid() . '.' . $extension;
-        $mimeType = $file->getMimeType() ?: $file->getClientMimeType() ?: 'application/octet-stream';
+        $mimeType = $isImage
+            ? 'image/webp'
+            : ($file->getMimeType() ?: $file->getClientMimeType() ?: 'application/octet-stream');
 
         $stored = Storage::disk('s3')->put($path, $contents, [
             'visibility' => 'private',
@@ -63,6 +68,33 @@ final class DocumentStorage
         }
 
         return $path;
+    }
+
+    /** @return array{mime_type: string, file_size: int|null} */
+    public static function storedFileMetadata(UploadedFile $file, string $path): array
+    {
+        return [
+            'mime_type' => ImageStorage::isImage($file)
+                ? 'image/webp'
+                : ($file->getMimeType() ?: $file->getClientMimeType() ?: 'application/octet-stream'),
+            'file_size' => Storage::disk('s3')->size($path),
+        ];
+    }
+
+    /** @return array{mime_type: string|null, file_size: int|null} */
+    public static function metadata(string $path): array
+    {
+        if (! self::exists($path)) {
+            return [
+                'mime_type' => null,
+                'file_size' => null,
+            ];
+        }
+
+        return [
+            'mime_type' => Storage::disk('s3')->mimeType($path),
+            'file_size' => Storage::disk('s3')->size($path),
+        ];
     }
 
     public static function isValid(UploadedFile $file): bool

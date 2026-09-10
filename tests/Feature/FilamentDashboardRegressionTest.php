@@ -60,6 +60,7 @@ test('tenant dashboard keeps the protected visual shell and renders canonical da
         ->assertSee('Tren absensi pelatih')
         ->assertSee('Tren sesi latihan')
         ->assertSee('Status sesi latihan')
+        ->assertSee('Cari menu sidebar atau data...')
         ->assertSee('ssb-operations-snapshot__line-chart', false)
         ->assertSee('ssb-operations-snapshot__pie-chart', false)
         ->assertSee('Ringkasan keuangan')

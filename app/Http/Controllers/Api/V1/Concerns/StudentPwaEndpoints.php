@@ -251,7 +251,7 @@ trait StudentPwaEndpoints
         [, $student] = $this->studentActor($request);
         $query = PlayerReport::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->with('trainingPeriod');
 
-        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
+        return $this->success($this->studentReportPayload($this->paginateOrGet($query, $request)));
     }
 
     public function studentReport(Request $request, string $report): JsonResponse
@@ -263,7 +263,41 @@ trait StudentPwaEndpoints
             throw $this->notFound('Rapor tidak ditemukan');
         }
 
-        return $this->success(StudentValueLabel::payload($record->toArray()));
+        return $this->success($this->studentReportRecordPayload($record->toArray()));
+    }
+
+    protected function studentReportPayload(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        if (array_key_exists('data', $payload) && is_array($payload['data'])) {
+            $payload['data'] = array_map(
+                fn (array $record): array => $this->studentReportRecordPayload($record),
+                $payload['data'],
+            );
+
+            return $payload;
+        }
+
+        return array_map(
+            fn (array $record): array => $this->studentReportRecordPayload($record),
+            $payload,
+        );
+    }
+
+    /** @param array<string, mixed> $record */
+    protected function studentReportRecordPayload(array $record): array
+    {
+        unset($record['average_score']);
+        $record['file_path'] = DocumentStorage::temporaryUrl(
+            $record['file_path'] ?? null,
+            $record['original_name'] ?? null,
+            $record['mime_type'] ?? null,
+        );
+
+        return StudentValueLabel::payload($record);
     }
 
     public function downloadStudentReport(Request $request, string $report): mixed

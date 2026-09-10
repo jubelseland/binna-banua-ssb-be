@@ -11,6 +11,8 @@ use App\Http\Middleware\SetSingleTenant;
 use App\Models\User;
 use App\Support\SidebarMascot;
 use CharrafiMed\GlobalSearchModal\GlobalSearchModalPlugin;
+use CharrafiMed\GlobalSearchModal\GlobalSearchResult;
+use CharrafiMed\GlobalSearchModal\GlobalSearchResults;
 use Filament\Enums\DatabaseNotificationsPosition;
 use Filament\Enums\GlobalSearchPosition;
 use Filament\Enums\UserMenuPosition;
@@ -18,10 +20,12 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\NavigationGroup;
+use Filament\Navigation\NavigationItem;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Icons\Heroicon;
 use Filament\View\PanelsRenderHook;
+use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -58,7 +62,16 @@ class AppPanelProvider extends PanelProvider
             ->globalSearch(position: GlobalSearchPosition::Sidebar)
             ->databaseNotifications(isLazy: false, position: DatabaseNotificationsPosition::Topbar)
             ->plugins([
-                GlobalSearchModalPlugin::make(),
+                GlobalSearchModalPlugin::make()
+                    ->searchUsing(function (string $query, GlobalSearchResults $results): GlobalSearchResults {
+                        $navigationResults = $this->navigationSearchResults($query);
+
+                        if ($navigationResults !== []) {
+                            $results->category('Menu Sidebar', $navigationResults);
+                        }
+
+                        return $results;
+                    }),
             ])
             ->renderHook(
                 PanelsRenderHook::PAGE_START,
@@ -148,6 +161,49 @@ class AppPanelProvider extends PanelProvider
                     950 => '#000510',
                 ],
             ]);
+    }
+
+    /** @return array<GlobalSearchResult> */
+    private function navigationSearchResults(string $query): array
+    {
+        $results = [];
+        $search = mb_strtolower(trim($query));
+
+        foreach (filament()->getNavigation() as $group) {
+            $this->appendNavigationSearchResults($group->getItems(), $group->getLabel() ?? 'Menu', $search, $results);
+        }
+
+        return $results;
+    }
+
+    /**
+     * @param  array<NavigationItem> | Arrayable<int|string, NavigationItem>  $items
+     * @param  array<GlobalSearchResult>  $results
+     */
+    private function appendNavigationSearchResults(array | Arrayable $items, string $groupName, string $search, array &$results): void
+    {
+        foreach (is_array($items) ? $items : $items->toArray() as $item) {
+            if (! $item instanceof NavigationItem) {
+                continue;
+            }
+
+            $label = $item->getLabel();
+            $url = $item->getUrl();
+            $searchableText = mb_strtolower($label . ' ' . $groupName);
+
+            if ($url !== null && $url !== '' && str_contains($searchableText, $search)) {
+                $results[] = new GlobalSearchResult(
+                    title: $label,
+                    url: $url,
+                    details: ['Modul' => $groupName],
+                );
+            }
+
+            $childItems = $item->getChildItems();
+            if (filled($childItems)) {
+                $this->appendNavigationSearchResults($childItems, $groupName, $search, $results);
+            }
+        }
     }
 
     private function sidebarAccountFooterView(): string
