@@ -19,6 +19,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Enums\FiltersLayout;
@@ -35,7 +36,7 @@ class EmployeeLeaveResource extends TenantResource
 {
     protected static ?string $model = EmployeeLeaveRequest::class;
 
-    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
+    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedCalendarDays;
 
     protected static string | UnitEnum | null $navigationGroup = 'Personel';
 
@@ -63,11 +64,74 @@ class EmployeeLeaveResource extends TenantResource
     {
         return parent::table($table)
             ->columns([
-                TextColumn::make('employee.full_name')->label('Official atau pelatih')->searchable()->sortable(),
-                TextColumn::make('start_date')->label('Mulai')->date()->sortable(),
-                TextColumn::make('end_date')->label('Selesai')->date()->sortable(),
-                TextColumn::make('status')->label('Status')->badge(),
-                TextColumn::make('review_notes')->label('Catatan review')->limit(40)->toggleable(),
+                TextColumn::make('employee.full_name')
+                    ->label('Nama')
+                    ->description(fn (EmployeeLeaveRequest $record): string => $record->employee?->employee_number ?? '-')
+                    ->searchable()
+                    ->sortable()
+                    ->placeholder('-'),
+                TextColumn::make('role_name')
+                    ->label('Peran')
+                    ->state(fn (EmployeeLeaveRequest $record): string => $record->employee?->user?->roles->pluck('name')->filter()->join(', ') ?: '-')
+                    ->badge()
+                    ->color(fn (string $state): string => $state === '-' ? 'gray' : 'info'),
+                TextColumn::make('start_date')
+                    ->label('Mulai')
+                    ->date('d M Y')
+                    ->sortable()
+                    ->placeholder('-'),
+                TextColumn::make('end_date')
+                    ->label('Selesai')
+                    ->date('d M Y')
+                    ->sortable()
+                    ->placeholder('-'),
+                TextColumn::make('reason')
+                    ->label('Alasan')
+                    ->limit(45)
+                    ->wrap()
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('attachment_path')
+                    ->label('Lampiran')
+                    ->formatStateUsing(fn (?string $state): string => filled($state) ? 'Tersedia' : '-')
+                    ->icon(fn (?string $state): ?Heroicon => filled($state) ? Heroicon::OutlinedPaperClip : null)
+                    ->color(fn (?string $state): string => filled($state) ? 'info' : 'gray')
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->formatStateUsing(fn (?string $state): string => static::statusLabels()[$state] ?? '-')
+                    ->badge()
+                    ->color(fn (?string $state): string => match ($state) {
+                        'approved' => 'success',
+                        'rejected' => 'danger',
+                        'submitted' => 'warning',
+                        default => 'gray',
+                    })
+                    ->icon(fn (?string $state): ?Heroicon => match ($state) {
+                        'approved' => Heroicon::OutlinedCheckCircle,
+                        'rejected' => Heroicon::OutlinedXCircle,
+                        'submitted' => Heroicon::OutlinedClock,
+                        default => null,
+                    }),
+                TextColumn::make('review_notes')
+                    ->label('Catatan review')
+                    ->limit(40)
+                    ->wrap()
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('reviewer_name')
+                    ->label('Direview oleh')
+                    ->state(fn (EmployeeLeaveRequest $record): string => $record->reviewedBy?->email ?? '-')
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('reviewed_at')
+                    ->label('Waktu review')
+                    ->dateTime('d M Y, H:i')
+                    ->timezone(fn (): string => static::tenantTimezone())
+                    ->placeholder('-')
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('status')
@@ -77,16 +141,22 @@ class EmployeeLeaveResource extends TenantResource
                 static::dateRangeFilter(),
             ], FiltersLayout::BeforeContentCollapsible)
             ->filtersFormColumns(1)
+            ->filtersFormWidth(Width::Medium)
             ->recordActions([
                 Action::make('viewAttachment')
                     ->label('Lihat lampiran')
                     ->icon(Heroicon::OutlinedEye)
+                    ->iconButton()
+                    ->tooltip('Lihat lampiran')
                     ->url(fn (EmployeeLeaveRequest $record): ?string => DocumentStorage::temporaryUrl($record->attachment_path))
                     ->openUrlInNewTab()
                     ->visible(fn (EmployeeLeaveRequest $record): bool => static::canView($record) && filled($record->attachment_path)),
                 Action::make('approve')
                     ->label('Setujui')
                     ->color('success')
+                    ->icon(Heroicon::OutlinedCheckCircle)
+                    ->iconButton()
+                    ->tooltip('Setujui izin')
                     ->requiresConfirmation()
                     ->schema([Textarea::make('review_notes')->label('Catatan review')->rows(3)->nullable()])
                     ->visible(fn (EmployeeLeaveRequest $record): bool => static::canReview($record, true))
@@ -101,6 +171,9 @@ class EmployeeLeaveResource extends TenantResource
                 Action::make('reject')
                     ->label('Tolak')
                     ->color('danger')
+                    ->icon(Heroicon::OutlinedXCircle)
+                    ->iconButton()
+                    ->tooltip('Tolak izin')
                     ->requiresConfirmation()
                     ->schema([Textarea::make('review_notes')->label('Alasan penolakan')->required()->rows(3)])
                     ->visible(fn (EmployeeLeaveRequest $record): bool => static::canReview($record, false))
@@ -157,6 +230,12 @@ class EmployeeLeaveResource extends TenantResource
             ->when(filled($until), fn (Builder $query): Builder => $query->whereDate('start_date', '<=', $until));
     }
 
+    /** @return array<string, string> */
+    public static function statusLabels(): array
+    {
+        return static::$filters['status'];
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components(static::createFormComponents());
@@ -200,7 +279,9 @@ class EmployeeLeaveResource extends TenantResource
             return EmployeeLeaveRequest::query()->whereKey('__no_leave_access__');
         }
 
-        return app(EmployeeLeaveService::class)->queryForWeb($user);
+        return app(EmployeeLeaveService::class)
+            ->queryForWeb($user)
+            ->with(['employee.user.roles', 'reviewedBy']);
     }
 
     protected static function recordIsAccessible(Model $record): bool
