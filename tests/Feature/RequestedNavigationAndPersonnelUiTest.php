@@ -13,6 +13,7 @@ use App\Filament\App\Resources\CoachAttendances\CoachAttendanceResource;
 use App\Filament\App\Resources\Coaches\CoachResource;
 use App\Filament\App\Resources\EmployeeAttendances\EmployeeAttendanceResource;
 use App\Filament\App\Resources\EmployeeLeaves\EmployeeLeaveResource;
+use App\Filament\App\Resources\EmployeeLeaves\Pages\ManageEmployeeLeaves;
 use App\Filament\App\Resources\FinanceBills\FinanceBillResource;
 use App\Filament\App\Resources\HealthPartners\HealthPartnerResource;
 use App\Filament\App\Resources\HomeBanners\HomeBannerResource;
@@ -76,6 +77,65 @@ test('personnel and academic resources use the requested labels', function (): v
         ->and(TournamentResource::isDiscovered())->toBeFalse()
         ->and(TournamentMatchResource::isDiscovered())->toBeFalse()
         ->and(TournamentTeamResource::isDiscovered())->toBeFalse();
+});
+
+test('employee leave table exposes review icons and placeholders for nullable data', function (): void {
+    $tenant = Tenant::factory()->create();
+    $adminRole = Role::factory()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $coachRole = Role::factory()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'pelatih',
+        'name' => 'Pelatih',
+        'is_system' => true,
+    ]);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach($adminRole);
+    $coach = User::factory()->create(['tenant_id' => $tenant->id]);
+    $coach->roles()->attach($coachRole);
+    $employee = Employee::factory()->create([
+        'tenant_id' => $tenant->id,
+        'user_id' => $coach->id,
+    ]);
+    $leave = EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $tenant->id,
+        'employee_id' => $employee->id,
+        'attachment_path' => null,
+        'reviewed_by' => null,
+        'reviewed_at' => null,
+        'review_notes' => null,
+        'status' => 'submitted',
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $component = Livewire::actingAs($admin)->test(ManageEmployeeLeaves::class);
+    $columns = collect($component->instance()->getTable()->getColumns())->keyBy(
+        static fn (object $column): string => $column->getName(),
+    );
+
+    $component
+        ->assertCanSeeTableRecords([$leave])
+        ->assertSee('Pelatih')
+        ->assertSee('Diajukan')
+        ->assertTableActionVisible('approve', $leave)
+        ->assertTableActionHasIcon('approve', Heroicon::OutlinedCheckCircle, $leave)
+        ->assertTableActionVisible('reject', $leave)
+        ->assertTableActionHasIcon('reject', Heroicon::OutlinedXCircle, $leave);
+
+    expect($columns['attachment_path']->getPlaceholder())->toBe('-')
+        ->and($columns['review_notes']->getPlaceholder())->toBe('-')
+        ->and($columns['reviewer_name']->getPlaceholder())->toBe('-')
+        ->and($columns['reviewed_at']->getPlaceholder())->toBe('-')
+        ->and(EmployeeLeaveResource::statusLabels())->toMatchArray([
+            'submitted' => 'Diajukan',
+            'approved' => 'Disetujui',
+            'rejected' => 'Ditolak',
+        ]);
 });
 
 test('achievement, report, and billing forms expose only the required fields', function (): void {
