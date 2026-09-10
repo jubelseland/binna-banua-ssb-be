@@ -17,11 +17,13 @@ use App\Services\AttendanceLocationService;
 use App\Services\AttendanceQrService;
 use App\Services\AttendanceStatusService;
 use App\Support\ImageStorage;
+use App\Support\TenantTimezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Throwable;
 
 trait ApiControllerSupport
 {
@@ -122,6 +124,22 @@ trait ApiControllerSupport
         return [$user, $employee];
     }
 
+    /**
+     * Resolve the shared Employee identity used by Employee and Coach leave flows.
+     *
+     * @return array{0: User, 1: Employee}
+     */
+    protected function employeeLeaveActor(Request $request): array
+    {
+        [$user, $employee] = $this->employeeActor($request);
+
+        if (! in_array($this->requestedActiveActor($request), ['coach', 'employee', null], true)) {
+            throw new ApiException('INVALID_ACTOR_CONTEXT', 'Endpoint izin tidak sesuai active actor', 422);
+        }
+
+        return [$user, $employee];
+    }
+
     protected function employeePermission(Request $request, string $permission): User
     {
         $user = $this->user($request);
@@ -174,6 +192,22 @@ trait ApiControllerSupport
     protected function requestedActiveActor(Request $request): ?string
     {
         return $this->actorContextResolver()->requestedActiveActor($request);
+    }
+
+    protected function requiredIdempotencyKey(Request $request): string
+    {
+        $value = $request->header('Idempotency-Key') ?? $request->input('idempotency_key');
+        $key = is_string($value) ? trim($value) : '';
+
+        if ($key === '') {
+            throw new ApiException('IDEMPOTENCY_KEY_REQUIRED', 'Header Idempotency-Key wajib diisi.', 422);
+        }
+
+        if (mb_strlen($key) > 120) {
+            throw new ApiException('IDEMPOTENCY_KEY_INVALID', 'Header Idempotency-Key maksimal 120 karakter.', 422);
+        }
+
+        return $key;
     }
 
     protected function assertActiveActor(Request $request, User $user, string $actor): void
@@ -382,7 +416,51 @@ trait ApiControllerSupport
 
     protected function localNow(User $user): CarbonImmutable
     {
-        return CarbonImmutable::now($user->tenant?->settings?->timezone ?: 'Asia/Makassar');
+        return CarbonImmutable::now(TenantTimezone::forUser($user));
+    }
+
+    /**
+     * Convert attendance timestamps from the UTC API representation to the tenant timezone.
+     *
+     * @param  array<string, mixed>|list<array<string, mixed>>  $payload
+     * @param  list<string>  $keys
+     * @return array<string, mixed>|list<array<string, mixed>>
+     */
+    protected function localizeAttendanceTimestamps(array $payload, User $user, array $keys = ['checked_at', 'check_in_at', 'check_out_at']): array
+    {
+        $timezone = TenantTimezone::forUser($user);
+
+        if (array_key_exists('data', $payload) && is_array($payload['data'])) {
+            $payload['data'] = array_map(
+                fn (mixed $row): mixed => is_array($row) ? $this->localizeAttendanceTimestamps($row, $user, $keys) : $row,
+                $payload['data'],
+            );
+
+            return $payload;
+        }
+
+        if (array_is_list($payload)) {
+            return array_map(
+                fn (mixed $row): mixed => is_array($row) ? $this->localizeAttendanceTimestamps($row, $user, $keys) : $row,
+                $payload,
+            );
+        }
+
+        foreach ($keys as $key) {
+            if (! array_key_exists($key, $payload) || $payload[$key] === null) {
+                continue;
+            }
+
+            try {
+                $payload[$key] = CarbonImmutable::parse((string) $payload[$key], 'UTC')
+                    ->setTimezone($timezone)
+                    ->toIso8601String();
+            } catch (Throwable) {
+                // Keep malformed or non-date values unchanged for backwards compatibility.
+            }
+        }
+
+        return $payload;
     }
 
     protected function distance(float $lat1, float $lon1, float $lat2, float $lon2): float

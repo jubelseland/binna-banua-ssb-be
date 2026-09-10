@@ -262,7 +262,7 @@ test('admin can review an employee leave request', function (): void {
     $customRole = Role::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'finance_staff', 'is_system' => false]);
     $customRole->users()->attach($employeeUser->id);
     $employeeToken = $employeeUser->createToken('phase-9b-workflow')->plainTextToken;
-    $leave = $this->withToken($employeeToken)->postJson('/api/v1/pwa/employee/leaves', ['start_date' => now()->addDay()->toDateString(), 'end_date' => now()->addDays(2)->toDateString(), 'reason' => 'Cuti'])->assertCreated()->json('data');
+    $leave = $this->withToken($employeeToken)->withHeaders(['Idempotency-Key' => 'phase-9b-employee-leave'])->postJson('/api/v1/pwa/employee/leaves', ['start_date' => now()->addDay()->toDateString(), 'end_date' => now()->addDays(2)->toDateString(), 'reason' => 'Cuti'])->assertCreated()->json('data');
     $record = EmployeeLeaveRequest::query()->findOrFail($leave['id']);
     expect(app(ReviewEmployeeLeave::class)($record, $admin, true)->status)->toBe('approved');
 });

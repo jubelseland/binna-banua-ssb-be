@@ -10,6 +10,7 @@ use App\Models\TrainingPeriod;
 use App\Models\TrainingScheduleTemplate;
 use App\Models\User;
 use App\Repositories\Contracts\TrainingScheduleTemplateRepositoryInterface;
+use App\Support\TenantTimezone;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -56,7 +57,7 @@ class ScheduleTemplateService
 
         $attributes = $this->applyPeriodDates($user, $attributes);
         if ($squad !== null && ! isset($attributes['coach_profile_id'])) {
-            $attributes['coach_profile_id'] = $this->activeCoach($squad, (string) ($attributes['starts_on'] ?? now()->toDateString()))?->getKey();
+            $attributes['coach_profile_id'] = $this->activeCoach($squad, (string) ($attributes['starts_on'] ?? TenantTimezone::todayForUser($user)->toDateString()))?->getKey();
         }
         $attributes['tenant_id'] = $user->tenant_id;
         $attributes['is_active'] = $attributes['is_active'] ?? true;
@@ -103,7 +104,7 @@ class ScheduleTemplateService
         $candidate = $this->applyPeriodDates($user, array_merge($template->toArray(), $attributes));
         if (($candidate['squad_id'] ?? null) !== null) {
             $squad = Squad::query()->where('tenant_id', $user->tenant_id)->whereKey($candidate['squad_id'])->first();
-            $attributes['coach_profile_id'] = $this->activeCoach($squad, (string) ($candidate['starts_on'] ?? now()->toDateString()))?->getKey();
+            $attributes['coach_profile_id'] = $this->activeCoach($squad, (string) ($candidate['starts_on'] ?? TenantTimezone::todayForUser($user)->toDateString()))?->getKey();
             $attributes['starts_on'] = $candidate['starts_on'];
             $attributes['ends_on'] = $candidate['ends_on'];
         }

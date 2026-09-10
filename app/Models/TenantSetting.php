@@ -14,7 +14,21 @@ class TenantSetting extends Model
 
     protected $table = 'tenant_settings';
 
-    protected $fillable = ['tenant_id', 'timezone'];
+    protected $fillable = [
+        'tenant_id',
+        'timezone',
+        'student_leave_cooldown_days',
+        'employee_leave_cooldown_days',
+        'student_leave_min_notice_days',
+        'employee_leave_min_notice_days',
+    ];
+
+    protected $casts = [
+        'student_leave_cooldown_days' => 'integer',
+        'employee_leave_cooldown_days' => 'integer',
+        'student_leave_min_notice_days' => 'integer',
+        'employee_leave_min_notice_days' => 'integer',
+    ];
 
     public function tenant(): BelongsTo
     {

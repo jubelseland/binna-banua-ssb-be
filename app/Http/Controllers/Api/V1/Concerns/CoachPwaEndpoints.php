@@ -145,7 +145,7 @@ trait CoachPwaEndpoints
             $entry,
         );
 
-        return $this->success($entry->toArray(), 'Check-in Coach berhasil');
+        return $this->success($this->localizeAttendanceTimestamps($entry->toArray(), $user), 'Check-in Coach berhasil');
     }
 
     public function coachCheckOut(Request $request, string $session): JsonResponse
@@ -172,7 +172,7 @@ trait CoachPwaEndpoints
             $entry,
         );
 
-        return $this->success($entry->refresh()->toArray(), 'Check-out Coach berhasil');
+        return $this->success($this->localizeAttendanceTimestamps($entry->refresh()->toArray(), $user), 'Check-out Coach berhasil');
     }
 
     public function coachAttendance(Request $request): JsonResponse
@@ -180,7 +180,7 @@ trait CoachPwaEndpoints
         [$user, $coach] = $this->coachActor($request);
         $query = CoachAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('coach_profile_id', $coach->id)->with('trainingSession');
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success($this->localizeAttendanceTimestamps($this->paginateOrGet($query, $request), $user));
     }
 
     public function openStudentAttendance(Request $request, string $session): JsonResponse

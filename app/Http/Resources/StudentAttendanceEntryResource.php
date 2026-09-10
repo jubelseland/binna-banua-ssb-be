@@ -22,7 +22,7 @@ class StudentAttendanceEntryResource extends JsonResource
             'status' => $this->status,
             'source' => StudentValueLabel::source($this->source),
             'source_code' => $this->source,
-            'checked_at' => $this->checked_at?->toIso8601String(),
+            'checked_at' => $this->formatDateTime($this->checked_at, $request),
             'recorded_by' => (string) $this->recorded_by,
             'notes' => $this->notes,
             'student' => $this->when($this->relationLoaded('student'), function (): ?array {

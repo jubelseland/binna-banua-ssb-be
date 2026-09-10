@@ -6,6 +6,7 @@ use App\Filament\App\Resources\TenantResource;
 use App\Models\PromotionRun;
 use App\Models\Squad;
 use App\Models\Student;
+use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
@@ -65,7 +66,7 @@ class PromotionRunResource extends TenantResource
     {
         return DatePicker::make('effective_date')
             ->label('Tanggal efektif kenaikan')
-            ->default(now()->startOfYear()->toDateString())
+            ->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->startOfYear()->toDateString())
             ->required()
             ->helperText('Kenaikan tahunan normal menggunakan tanggal 1 Januari.');
     }

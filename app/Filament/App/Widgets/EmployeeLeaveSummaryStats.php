@@ -3,6 +3,8 @@
 namespace App\Filament\App\Widgets;
 
 use App\Filament\App\Resources\EmployeeLeaves\Pages\ManageEmployeeLeaves;
+use App\Models\User;
+use App\Support\TenantTimezone;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\Concerns\InteractsWithPageTable;
 
@@ -25,7 +27,8 @@ class EmployeeLeaveSummaryStats extends ModuleSummaryStats
 
         $query = $this->getPageTableQuery()
             ->where('employee_leave_requests.tenant_id', $tenantId);
-        $today = today();
+        $user = auth()->user();
+        $today = TenantTimezone::todayForUser($user instanceof User ? $user : null);
         $periodDescription = filled(data_get($this->tableFilters, 'date_range.date_from'))
             || filled(data_get($this->tableFilters, 'date_range.date_until'))
             ? 'Sesuai rentang tanggal'

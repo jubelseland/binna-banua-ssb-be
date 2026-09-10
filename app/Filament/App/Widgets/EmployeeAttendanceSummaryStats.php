@@ -3,6 +3,8 @@
 namespace App\Filament\App\Widgets;
 
 use App\Filament\App\Resources\EmployeeAttendances\Pages\ManageEmployeeAttendances;
+use App\Models\User;
+use App\Support\TenantTimezone;
 use Carbon\Carbon;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\Concerns\InteractsWithPageTable;
@@ -24,6 +26,9 @@ class EmployeeAttendanceSummaryStats extends ModuleSummaryStats
             return [];
         }
 
+        $user = auth()->user();
+        $today = TenantTimezone::todayForUser($user instanceof User ? $user : null);
+
         $attendanceEntries = $this->getPageTableQuery()
             ->where('employee_attendance_entries.tenant_id', $tenantId)
             ->whereNotNull('employee_attendance_entries.check_in_at');
@@ -32,7 +37,7 @@ class EmployeeAttendanceSummaryStats extends ModuleSummaryStats
         $hasDateRange = filled($dateFrom) || filled($dateUntil);
 
         if (! $hasDateRange) {
-            $attendanceEntries->whereDate('employee_attendance_entries.attendance_date', today());
+            $attendanceEntries->whereDate('employee_attendance_entries.attendance_date', $today);
         }
 
         $total = (clone $attendanceEntries)->count();
@@ -44,7 +49,7 @@ class EmployeeAttendanceSummaryStats extends ModuleSummaryStats
             : '-';
         $rangeLabel = $hasDateRange
             ? $formatDate($dateFrom) . ' - ' . $formatDate($dateUntil)
-            : today()->format('d/m/Y');
+            : $today->format('d/m/Y');
 
         return [
             $this->stat('Check-in hari ini', $this->countValue($total), "Official dan pelatih • {$rangeLabel}", Heroicon::OutlinedIdentification, 'primary'),

@@ -3,6 +3,8 @@
 namespace App\Filament\App\Widgets;
 
 use App\Filament\App\Resources\StudentLeaves\Pages\ManageStudentLeaves;
+use App\Models\User;
+use App\Support\TenantTimezone;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\Concerns\InteractsWithPageTable;
 
@@ -26,7 +28,8 @@ class StudentLeaveSummaryStats extends ModuleSummaryStats
         $query = $this->getPageTableQuery();
         $pending = (clone $query)->whereIn('status', ['submitted', 'coach_approved'])->count();
         $approved = (clone $query)->whereIn('status', ['approved', 'auto_approved'])->count();
-        $today = today();
+        $user = auth()->user();
+        $today = TenantTimezone::todayForUser($user instanceof User ? $user : null);
         $hasDateRange = filled(data_get($this->tableFilters, 'date_range.date_from'))
             || filled(data_get($this->tableFilters, 'date_range.date_until'));
         $activeQuery = (clone $query)->whereIn('status', ['approved', 'auto_approved']);

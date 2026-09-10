@@ -32,6 +32,6 @@ final class FinancePaymentExportController extends Controller
         ];
         FinancePaymentResource::applyDateRangeFilter($query, $dateRange);
 
-        return Excel::download(new FinancePaymentExport($query), 'riwayat-pembayaran.xlsx');
+        return Excel::download(new FinancePaymentExport($query, $user), 'riwayat-pembayaran.xlsx');
     }
 }
