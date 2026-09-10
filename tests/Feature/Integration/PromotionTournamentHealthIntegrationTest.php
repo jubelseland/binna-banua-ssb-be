@@ -156,7 +156,8 @@ test('report achievement and health referral remain tenant and student scoped', 
     $this->withToken($studentAToken)
         ->getJson('/api/v1/pwa/student/reports/' . $report->id)
         ->assertOk()
-        ->assertJsonMissingPath('data.average_score');
+        ->assertJsonMissingPath('data.average_score')
+        ->assertJsonPath('data.file_path', fn (mixed $filePath): bool => is_string($filePath) && str_starts_with($filePath, 'http'));
     $this->app['auth']->forgetGuards();
     $this->withToken($studentAToken)->getJson('/api/v1/pwa/student/achievements/' . $achievement->id)->assertOk();
     $this->app['auth']->forgetGuards();

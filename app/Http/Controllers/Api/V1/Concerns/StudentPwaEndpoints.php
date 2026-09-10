@@ -291,6 +291,11 @@ trait StudentPwaEndpoints
     protected function studentReportRecordPayload(array $record): array
     {
         unset($record['average_score']);
+        $record['file_path'] = DocumentStorage::temporaryUrl(
+            $record['file_path'] ?? null,
+            $record['original_name'] ?? null,
+            $record['mime_type'] ?? null,
+        );
 
         return StudentValueLabel::payload($record);
     }
