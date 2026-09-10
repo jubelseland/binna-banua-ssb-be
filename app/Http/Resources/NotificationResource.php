@@ -19,6 +19,7 @@ class NotificationResource extends JsonResource
             'title' => $this->title,
             'message' => $this->message,
             'data' => $this->data,
+            'status' => $this->status,
             'read_at' => $this->read_at instanceof DateTimeInterface ? $this->read_at->toISOString() : null,
             'created_at' => $this->created_at instanceof DateTimeInterface ? $this->created_at->toISOString() : null,
         ];

@@ -17,6 +17,7 @@ use App\Models\Tournament;
 use App\Models\TournamentMatch;
 use App\Models\TrainingSession;
 use App\Services\InjuryService;
+use App\Services\NotificationService;
 use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
@@ -201,6 +202,15 @@ trait StudentPwaEndpoints
             'attachment_path' => isset($data['attachment']) ? DocumentStorage::store($data['attachment'], 'students/leaves') : null,
             'status' => 'submitted',
         ]);
+        $notificationService = app(NotificationService::class);
+        $notificationService->createForUsers(
+            $notificationService->studentReviewers($student),
+            'student_leave_submitted',
+            ['id' => 'Pengajuan izin siswa baru', 'en' => 'New student leave request'],
+            ['id' => $student->name . ' mengajukan izin dari ' . $leave->start_date->toDateString() . ' sampai ' . $leave->end_date->toDateString() . '.', 'en' => $student->name . ' submitted a leave request from ' . $leave->start_date->toDateString() . ' to ' . $leave->end_date->toDateString() . '.'],
+            ['student_leave_id' => (string) $leave->id, 'student_id' => (string) $student->id, 'status' => $leave->status],
+            $leave,
+        );
 
         return $this->success(StudentValueLabel::payload($leave->toArray()), 'Izin siswa berhasil diajukan', 201);
     }

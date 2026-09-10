@@ -74,4 +74,25 @@ class NotificationController extends Controller
             message: 'Semua notifikasi ditandai sudah dibaca',
         );
     }
+
+    public function delete(Request $request, string $id): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $this->notifications->delete($user, $id);
+
+        return $this->success(message: 'Notifikasi berhasil dihapus');
+    }
+
+    public function deleteAll(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $deleted = $this->notifications->deleteAll($user);
+
+        return $this->success(
+            data: ['deleted_count' => $deleted],
+            message: 'Semua notifikasi berhasil dihapus',
+        );
+    }
 }

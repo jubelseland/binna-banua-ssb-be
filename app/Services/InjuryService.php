@@ -12,6 +12,10 @@ use Illuminate\Support\Facades\DB;
 
 final class InjuryService
 {
+    public function __construct(
+        private readonly NotificationService $notifications,
+    ) {}
+
     /** @param array{category: string, detail: string} $data */
     public function submit(User $user, Student $student, array $data): Injury
     {
@@ -19,13 +23,24 @@ final class InjuryService
             throw new ApiException('RESOURCE_NOT_FOUND', 'Data siswa tidak ditemukan', 404);
         }
 
-        return Injury::query()->create([
+        $injury = Injury::query()->create([
             'tenant_id' => $user->tenant_id,
             'student_id' => $student->id,
             'category' => $data['category'],
             'detail' => $data['detail'],
             'status' => Injury::STATUS_PENDING,
         ]);
+
+        $this->notifications->createForUsers(
+            $this->notifications->admins((string) $user->tenant_id),
+            'student_injury_submitted',
+            ['id' => 'Laporan cedera baru', 'en' => 'New injury report'],
+            ['id' => $student->name . ' mengirim laporan cedera.', 'en' => $student->name . ' submitted an injury report.'],
+            ['injury_id' => (string) $injury->id, 'student_id' => (string) $student->id, 'status' => $injury->status],
+            $injury,
+        );
+
+        return $injury;
     }
 
     public function review(User $user, Injury $injury, string $status, ?string $note = null): Injury
@@ -44,11 +59,25 @@ final class InjuryService
             throw new ApiException('INJURY_ALREADY_REVIEWED', 'Cedera sudah diproses sebelumnya', 422);
         }
 
-        return DB::transaction(function () use ($user, $injury, $status, $note): Injury {
+        $record = DB::transaction(function () use ($user, $injury, $status, $note): Injury {
             $injury->update(['status' => $status, 'reviewed_by' => $user->id, 'reviewed_at' => now(), 'review_note' => $note]);
 
             return $injury->refresh()->load(['student', 'reviewedBy']);
         });
+
+        $student = $record->load('student.user')->student;
+        if ($student?->user instanceof User) {
+            $this->notifications->create(
+                $student->user,
+                'student_injury_reviewed',
+                ['id' => 'Status laporan cedera', 'en' => 'Injury report status'],
+                ['id' => 'Laporan cedera Anda ' . ($status === Injury::STATUS_APPROVED ? 'disetujui' : 'ditolak') . '.', 'en' => 'Your injury report was ' . ($status === Injury::STATUS_APPROVED ? 'approved' : 'rejected') . '.'],
+                ['injury_id' => (string) $record->id, 'status' => $record->status, 'review_note' => $record->review_note],
+                $record,
+            );
+        }
+
+        return $record;
     }
 
     public function ensureCoachCanAccess(User $user, Injury $injury, CoachProfile $coach): void
