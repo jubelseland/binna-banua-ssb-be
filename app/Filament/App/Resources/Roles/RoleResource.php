@@ -122,9 +122,6 @@ class RoleResource extends TenantResource
         'role.role' => 'Peran & Izin',
     ];
 
-    /** @var list<string> */
-    private const HIDDEN_PERMISSION_MODULES = ['tournament'];
-
     protected static ?string $model = Role::class;
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
@@ -263,7 +260,7 @@ class RoleResource extends TenantResource
                     ->iconButton()
                     ->tooltip('Atur izin peran')
                     ->modalHeading('Atur Akses Fitur Dashboard')
-                    ->modalDescription('Modul yang tersedia mengikuti dashboard Pelatih. Setiap modul menampilkan seluruh jenis akses seperti pada Administrator.')
+                    ->modalDescription('Semua modul dan jenis akses tersedia untuk dipilih. Permission bawaan role tetap tercentang dan dapat ditambah atau disesuaikan.')
                     ->modalWidth('7xl')
                     ->modalSubmitActionLabel('Simpan Akses')
                     ->schema([
@@ -311,8 +308,6 @@ class RoleResource extends TenantResource
             ->all();
 
         return Permission::query()
-            ->whereNotIn('module', self::HIDDEN_PERMISSION_MODULES)
-            ->whereIn('module', PermissionCatalog::coachDashboardModules())
             ->orderBy('module')
             ->orderBy('action')
             ->get()
