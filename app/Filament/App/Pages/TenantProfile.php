@@ -4,9 +4,12 @@ namespace App\Filament\App\Pages;
 
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\ImageStorage;
+use App\Support\TenantLogoStorage;
 use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -27,6 +30,7 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Route;
 use InvalidArgumentException;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
 class TenantProfile extends EditTenantProfile
@@ -109,6 +113,17 @@ class TenantProfile extends EditTenantProfile
                                             ->placeholder('Contoh: SSB Bina Banua')
                                             ->helperText('Nama ini tampil pada identitas panel admin.')
                                             ->required(),
+                                        FileUpload::make('logo_path')
+                                            ->label('Logo SSB')
+                                            ->image()
+                                            ->disk('s3')
+                                            ->visibility('public')
+                                            ->fetchFileInformation(false)
+                                            ->maxSize(ImageStorage::MAX_SIZE_KB)
+                                            ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                                            ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => TenantLogoStorage::store($file))
+                                            ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, TenantLogoStorage::DIRECTORY))
+                                            ->disabled(fn (): bool => ! $this->canUpdateProfile()),
                                     ])
                                     ->columns(1),
                                 Section::make('Informasi Kontak')
@@ -425,7 +440,7 @@ class TenantProfile extends EditTenantProfile
         }
 
         if ($this->canUpdateProfile()) {
-            $tenant->update(array_intersect_key($data, array_flip(['name', 'email', 'phone'])));
+            $tenant->update(array_intersect_key($data, array_flip(['name', 'email', 'phone', 'logo_path'])));
         }
 
         $locationCount = max(1, min(self::MAX_ATTENDANCE_LOCATIONS, (int) ($data['attendance_location_count'] ?? 1)));

@@ -97,6 +97,7 @@ test('tenant profile navigation is marked active on the profile page', function 
         ->assertSee('Pengaturan SSB')
         ->assertSee('ssb-tenant-profile-page', false)
         ->assertSee('ssb-profile-tabs', false)
+        ->assertSee('Logo SSB')
         ->assertSee('ssb-profile-location-tabs', false)
         ->assertSee('role="tablist"', false)
         ->assertSee('aria-label="Pengaturan SSB"', false)

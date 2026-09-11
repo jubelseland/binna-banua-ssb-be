@@ -1,6 +1,7 @@
 <?php
 
 use App\Filament\App\Resources\Students\RelationManagers\StudentDocumentsRelationManager;
+use App\Models\StudentDocument;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Component;
@@ -23,8 +24,8 @@ test('student document upload form only asks for type and file', function (): vo
 
     expect($documentType)
         ->toBeInstanceOf(Select::class)
-        ->and($documentType->getCreateOptionUsing())
-        ->not->toBeNull()
+        ->and($documentType->getOptions())
+        ->toBe(StudentDocument::documentTypeOptions())
         ->and($file)
         ->toBeInstanceOf(FileUpload::class);
 });

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::middleware(['tenant', 'api-access'])->prefix('pwa')->group(function (): void {
         Route::get('/me', [AuthController::class, 'me']);
+        Route::get('/ssb-profile', [SharedController::class, 'ssbProfile']);
         Route::get('/home', [SharedController::class, 'home']);
         Route::get('/home/banners', [SharedController::class, 'banners']);
         Route::post('/push-tokens', [SharedController::class, 'markPushToken']);

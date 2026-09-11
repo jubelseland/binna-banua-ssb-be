@@ -424,12 +424,15 @@ class EmployeeResource extends TenantResource
             throw ValidationException::withMessages(['name' => 'Role tersebut sudah ada. Silakan pilih role yang sudah tersedia.']);
         }
 
-        return (string) Role::query()->create([
+        $role = Role::query()->create([
             'tenant_id' => $user->tenant_id,
             'name' => $name,
             'code' => $code,
             'is_system' => false,
-        ])->getKey();
+        ]);
+        $role->permissions()->sync(RoleResource::defaultPermissionIds());
+
+        return (string) $role->getKey();
     }
 
     private static function canStatus(Employee $record, string $permission): bool

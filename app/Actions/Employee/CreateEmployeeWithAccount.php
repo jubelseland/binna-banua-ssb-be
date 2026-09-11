@@ -2,6 +2,7 @@
 
 namespace App\Actions\Employee;
 
+use App\Filament\App\Resources\Roles\RoleResource;
 use App\Models\CoachProfile;
 use App\Models\Employee;
 use App\Models\Role;
@@ -111,6 +112,7 @@ final class CreateEmployeeWithAccount
                     'name' => $roleName,
                     'is_system' => false,
                 ]);
+                $role->permissions()->sync(RoleResource::defaultPermissionIds());
             }
         }
 
