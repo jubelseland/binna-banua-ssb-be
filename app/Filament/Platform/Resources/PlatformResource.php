@@ -33,6 +33,9 @@ abstract class PlatformResource extends Resource
     /** @var array<string, string> */
     protected static array $tableFields = [];
 
+    /** @var array<int, string> */
+    protected static array $mobileHiddenTableFields = [];
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components(array_map(
@@ -58,6 +61,10 @@ abstract class PlatformResource extends Resource
 
             if ($type === 'badge') {
                 $column->badge();
+            }
+
+            if (in_array($name, static::$mobileHiddenTableFields, true)) {
+                $column->toggleable(isToggledHiddenByDefault: true);
             }
 
             $columns[] = $column;

@@ -110,7 +110,7 @@ class AgeClassResource extends TenantResource
     {
         return parent::table($table)->columns([
             TextColumn::make('name')->label('Nama')->searchable()->sortable(),
-            TextColumn::make('code')->label('Kode')->searchable()->sortable(),
+            TextColumn::make('code')->label('Kode')->searchable()->sortable()->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('age')->label('Usia')->formatStateUsing(fn (int $state): string => $state . ' tahun')->sortable(),
             TextColumn::make('is_active')
                 ->label('Status')

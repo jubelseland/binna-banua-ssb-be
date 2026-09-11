@@ -104,7 +104,7 @@ class BillTypeResource extends TenantResource
     public static function table(Table $table): Table
     {
         return parent::table($table)->columns([
-            TextColumn::make('code')->label('Kode')->searchable()->sortable(),
+            TextColumn::make('code')->label('Kode')->searchable()->sortable()->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('name')->label('Nama jenis tagihan')->searchable()->sortable(),
             TextColumn::make('default_amount')
                 ->label('Nominal default')

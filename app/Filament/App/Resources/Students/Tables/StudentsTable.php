@@ -46,7 +46,8 @@ class StudentsTable
                 TextColumn::make('birth_date')
                     ->label('Tanggal lahir')
                     ->date()
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('birth_place')
                     ->label('Tempat lahir')
                     ->searchable()
@@ -63,7 +64,8 @@ class StudentsTable
                 TextColumn::make('gender')
                     ->label('Jenis kelamin')
                     ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::gender($state))
-                    ->badge(),
+                    ->badge()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('phone')
                     ->label('No. telepon')
                     ->searchable()

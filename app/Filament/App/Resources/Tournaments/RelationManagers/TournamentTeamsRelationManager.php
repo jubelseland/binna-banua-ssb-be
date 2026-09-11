@@ -52,7 +52,7 @@ class TournamentTeamsRelationManager extends RelationManager
             })
             ->columns([
                 TextColumn::make('name')->label('Nama Team')->searchable()->sortable(),
-                TextColumn::make('squad.name')->label('Squad asal')->searchable(),
+                TextColumn::make('squad.name')->label('Squad asal')->searchable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('rosters_count')->counts('rosters')->label('Roster'),
             ])
             ->headerActions([

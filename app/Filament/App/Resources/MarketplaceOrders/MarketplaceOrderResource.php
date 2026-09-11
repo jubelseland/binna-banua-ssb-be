@@ -82,7 +82,8 @@ class MarketplaceOrderResource extends TenantResource
                 TextColumn::make('payment_method')
                     ->label('Metode pembayaran')
                     ->formatStateUsing(fn (?string $state): string => static::paymentMethodLabels()[$state] ?? '-')
-                    ->badge(),
+                    ->badge()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')
                     ->label('Tanggal pesanan')
                     ->dateTime('d M Y, H:i')
@@ -93,7 +94,8 @@ class MarketplaceOrderResource extends TenantResource
                     ->dateTime('d M Y, H:i')
                     ->timezone(fn (): string => static::tenantTimezone())
                     ->placeholder('-')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('status')

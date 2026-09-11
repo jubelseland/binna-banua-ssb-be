@@ -486,6 +486,39 @@ trait ApiControllerSupport
         return $request->filled('per_page') || $request->filled('page') ? $query->paginate(min((int) $request->input('per_page', 15), 100))->toArray() : $query->get()->toArray();
     }
 
+    /**
+     * Add the employee's display name to training-session payloads without exposing the coach profile.
+     *
+     * @param  array<string|int, mixed>  $payload
+     * @return array<string|int, mixed>
+     */
+    protected function addSessionCoachName(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        if (array_key_exists('data', $payload) && is_array($payload['data'])) {
+            $payload['data'] = array_map($this->addSessionCoachName(...), $payload['data']);
+
+            return $payload;
+        }
+
+        if (array_is_list($payload)) {
+            return array_map($this->addSessionCoachName(...), $payload);
+        }
+
+        $coachName = data_get($payload, 'coach_profile.employee.full_name');
+
+        if (filled($coachName)) {
+            $payload['coach_name'] = $coachName;
+        } else {
+            unset($payload['coach_name']);
+        }
+
+        return $payload;
+    }
+
     protected function notFound(string $message): ApiException
     {
         return new ApiException('RESOURCE_NOT_FOUND', $message, 404);

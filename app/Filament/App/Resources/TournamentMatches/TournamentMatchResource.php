@@ -39,6 +39,8 @@ class TournamentMatchResource extends TenantResource
 
     protected static array $tableFields = ['tournament.name' => 'text', 'tournamentTeam.name' => 'text', 'opponent' => 'text', 'match_date' => 'date', 'result' => 'badge'];
 
+    protected static array $mobileHiddenTableFields = ['tournament.name', 'tournamentTeam.name'];
+
     protected static array $filters = [];
 
     public static function shouldRegisterNavigation(): bool

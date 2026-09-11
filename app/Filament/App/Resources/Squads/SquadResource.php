@@ -117,8 +117,8 @@ class SquadResource extends TenantResource
     {
         return parent::table($table)->columns([
             TextColumn::make('name')->label('Nama')->searchable()->sortable(),
-            TextColumn::make('code')->label('Kode')->searchable()->sortable(),
-            TextColumn::make('ageClass.name')->label('Kelompok Usia')->searchable()->sortable(),
+            TextColumn::make('code')->label('Kode')->searchable()->sortable()->toggleable(isToggledHiddenByDefault: true),
+            TextColumn::make('ageClass.name')->label('Kelompok Usia')->searchable()->sortable()->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('is_active')
                 ->label('Status')
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
@@ -129,6 +129,7 @@ class SquadResource extends TenantResource
                     ? ($record->hasScheduleRecords() ? 'Ada data jadwal' : 'Ada data terkait')
                     : null)
                 ->badge()
+                ->toggleable(isToggledHiddenByDefault: true)
                 ->color('warning')
                 ->tooltip(fn (Squad $record): ?string => $record->hasRelatedRecords()
                     ? $record->deletionRestrictionMessage()
