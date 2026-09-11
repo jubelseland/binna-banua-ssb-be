@@ -34,6 +34,7 @@ use App\Filament\App\Resources\TenantResource;
 use App\Filament\App\Resources\TournamentMatches\TournamentMatchResource;
 use App\Filament\App\Resources\Tournaments\TournamentResource;
 use App\Filament\App\Resources\TournamentTeams\TournamentTeamResource;
+use App\Filament\App\Resources\TrainingPeriods\Pages\ManageTrainingPeriods;
 use App\Filament\App\Resources\TrainingPeriods\TrainingPeriodResource;
 use App\Filament\App\Resources\TrainingSessions\TrainingSessionResource;
 use App\Models\Employee;
@@ -404,6 +405,39 @@ test('academic period validation rejects invalid values before saving', function
             'start_date' => '2026-01-01',
             'is_active' => 'maybe',
         ]))->toThrow(ApiException::class, 'Status aktif periode tidak valid');
+});
+
+test('academic period form shows an inline error for an overlapping start date', function (): void {
+    $tenant = Tenant::factory()->create();
+    $adminRole = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach($adminRole);
+    TrainingPeriod::factory()->create([
+        'tenant_id' => $tenant->id,
+        'name' => 'Akademik 2026 A',
+        'start_date' => '2026-01-01',
+        'end_date' => '2026-04-30',
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($admin)
+        ->test(ManageTrainingPeriods::class)
+        ->mountAction('createPeriod')
+        ->fillForm([
+            'name' => 'Akademik 2026 B',
+            'start_date' => '2026-01-01',
+            'is_active' => false,
+        ])
+        ->callMountedAction()
+        ->assertHasFormErrors([
+            'start_date' => 'Tanggal mulai 01/01/2026 masih masuk ke periode "Akademik 2026 A" (01/01/2026 sampai 30/04/2026). Pilih tanggal mulai setelah 01/05/2026.',
+        ]);
 });
 
 test('schedule and session forms use team and academic period ownership', function (): void {

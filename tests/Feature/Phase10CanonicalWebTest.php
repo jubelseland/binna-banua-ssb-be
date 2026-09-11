@@ -90,12 +90,15 @@ test('role permission form follows current sidebar labels', function (): void {
     $trainingFeatures = collect($trainingGroup['features'] ?? [])->pluck('feature')->all();
 
     expect($trainingFeatures)
-        ->toContain('Manajemen Jadwal', 'Buat Jadwal', 'Periode Akademik');
+        ->toContain('Manajemen Jadwal', 'Buat Jadwal', 'Periode Akademik')
+        ->not->toContain('Kenaikan Tahunan');
 
     $healthGroup = $rows->firstWhere('module', 'Kesehatan');
     $healthFeatures = collect($healthGroup['features'] ?? [])->pluck('feature')->all();
 
-    expect($healthFeatures)->toContain('Cedera');
+    expect($healthFeatures)
+        ->toContain('Cedera')
+        ->not->toContain('Mitra Kesehatan', 'Rujukan Cedera');
 });
 
 test('student resource exposes identifiers and keeps scholarships on the student detail', function (): void {

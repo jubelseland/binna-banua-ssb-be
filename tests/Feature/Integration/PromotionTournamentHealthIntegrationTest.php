@@ -216,10 +216,10 @@ test('head coach and active training period invariants remain deterministic on r
         ->and(TrainingPeriod::query()->where('tenant_id', $this->tenant->id)->where('is_active', true)->count())->toBe(1)
         ->and(fn (): mixed => $savePeriod($this->admin, [
             'name' => 'Overlapping Period',
-            'start_date' => '2027-03-01',
+            'start_date' => '2027-01-01',
             'end_date' => '2027-08-31',
             'is_active' => false,
-        ]))->toThrow(ApiException::class);
+        ]))->toThrow(ApiException::class, 'Tanggal mulai 01/01/2027 masih masuk ke periode "Period 2027" (01/01/2027 sampai 30/04/2027). Pilih tanggal mulai setelah 01/05/2027.');
 });
 
 test('a coach can only be assigned to one active squad', function (): void {

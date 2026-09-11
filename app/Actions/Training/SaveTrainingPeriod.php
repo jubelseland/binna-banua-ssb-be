@@ -74,10 +74,21 @@ final class SaveTrainingPeriod
                 ->where('start_date', '<=', $end->toDateString())
                 ->where('end_date', '>=', $start->toDateString())
                 ->when($period !== null, fn ($query) => $query->where('id', '!=', $period->getKey()))
-                ->exists();
+                ->first();
 
-            if ($overlap) {
-                throw new ApiException('TRAINING_PERIOD_OVERLAP', 'Periode akademik bertabrakan dengan periode yang sudah ada', 422);
+            if ($overlap instanceof TrainingPeriod) {
+                throw new ApiException(
+                    'TRAINING_PERIOD_OVERLAP',
+                    sprintf(
+                        'Tanggal mulai %s masih masuk ke periode "%s" (%s sampai %s). Pilih tanggal mulai setelah %s.',
+                        $start->format('d/m/Y'),
+                        $overlap->name,
+                        $overlap->start_date->format('d/m/Y'),
+                        $overlap->end_date->format('d/m/Y'),
+                        $overlap->end_date->copy()->addDay()->format('d/m/Y'),
+                    ),
+                    422,
+                );
             }
 
             $attributes = [

@@ -122,6 +122,9 @@ class RoleResource extends TenantResource
         'role.role' => 'Peran & Izin',
     ];
 
+    /** @var list<string> */
+    private const HIDDEN_PERMISSION_MODULES = ['health_partner', 'referral', 'promotion'];
+
     protected static ?string $model = Role::class;
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
@@ -308,6 +311,7 @@ class RoleResource extends TenantResource
             ->all();
 
         return Permission::query()
+            ->whereNotIn('module', self::HIDDEN_PERMISSION_MODULES)
             ->orderBy('module')
             ->orderBy('action')
             ->get()
