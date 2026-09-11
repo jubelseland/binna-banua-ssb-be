@@ -100,15 +100,45 @@ class Employee extends Model
 
     public function hasRelatedRecords(): bool
     {
+        return $this->relatedRecordCounts() !== [];
+    }
+
+    /** @return array<string, int> */
+    public function relatedRecordCounts(): array
+    {
+        $counts = [
+            'data kehadiran official' => $this->attendanceEntries()->count(),
+            'pengajuan izin official' => $this->leaveRequests()->count(),
+        ];
         $coachProfile = $this->coachProfile;
 
-        return $this->attendanceEntries()->exists()
-            || $this->leaveRequests()->exists()
-            || ($coachProfile?->hasRelatedRecords() ?? false);
+        if ($coachProfile instanceof CoachProfile) {
+            $counts += [
+                'penugasan tim pelatih' => $coachProfile->squadAssignments()->count(),
+                'template jadwal pelatih' => $coachProfile->scheduleTemplates()->count(),
+                'sesi latihan pelatih' => $coachProfile->trainingSessions()->count(),
+                'data kehadiran pelatih' => $coachProfile->attendanceEntries()->count(),
+            ];
+        }
+
+        return array_filter($counts, static fn (int $count): bool => $count > 0);
     }
 
     public function deletionRestrictionMessage(): string
     {
-        return 'Ada data terkait Official atau Pelatih. Data tidak dapat dihapus; nonaktifkan Official/Pelatih.';
+        $relatedRecords = $this->relatedRecordSummary();
+
+        return "Ada data terkait Official atau Pelatih: {$relatedRecords}. Data tidak dapat dihapus; nonaktifkan Official/Pelatih.";
+    }
+
+    public function relatedRecordSummary(): string
+    {
+        $parts = [];
+
+        foreach ($this->relatedRecordCounts() as $label => $count) {
+            $parts[] = "{$label} ({$count})";
+        }
+
+        return implode(', ', $parts);
     }
 }

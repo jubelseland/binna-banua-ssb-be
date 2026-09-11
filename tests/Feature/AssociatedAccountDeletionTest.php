@@ -3,7 +3,9 @@
 use App\Models\CoachProfile;
 use App\Models\Employee;
 use App\Models\Notification;
+use App\Models\Squad;
 use App\Models\Student;
+use App\Models\StudentSquadMembership;
 use App\Models\User;
 
 test('deleting a student also deletes its associated user account', function (): void {
@@ -45,4 +47,22 @@ test('deleting an employee also deletes its associated user account', function (
     $this->assertModelMissing($coachProfile);
     $this->assertModelMissing($user);
     $this->assertModelMissing($notification);
+});
+
+test('student with squad history cannot be deleted', function (): void {
+    $student = Student::factory()->create();
+    $squad = Squad::factory()->create(['tenant_id' => $student->tenant_id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $student->tenant_id,
+        'student_id' => $student->getKey(),
+        'squad_id' => $squad->getKey(),
+    ]);
+
+    expect($student->hasRelatedRecords())->toBeTrue()
+        ->and($student->relatedRecordSummary())->toBe('keanggotaan tim (1)')
+        ->and($student->deletionRestrictionMessage())->toContain('keanggotaan tim (1)')
+        ->and(fn (): ?bool => $student->delete())
+        ->toThrow(LogicException::class);
+
+    $this->assertModelExists($student);
 });

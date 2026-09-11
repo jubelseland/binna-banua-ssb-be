@@ -69,7 +69,8 @@ test('employee with coach history reports that it should be deactivated', functi
     ]);
 
     expect($employee->hasRelatedRecords())->toBeTrue()
-        ->and($employee->deletionRestrictionMessage())->toContain('nonaktifkan')
+        ->and($employee->relatedRecordSummary())->toContain('penugasan tim pelatih (1)')
+        ->and($employee->deletionRestrictionMessage())->toContain('penugasan tim pelatih (1)')
         ->and(fn (): ?bool => $employee->delete())
         ->toThrow(LogicException::class);
 });

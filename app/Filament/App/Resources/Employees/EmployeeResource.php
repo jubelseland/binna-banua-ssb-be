@@ -452,9 +452,7 @@ class EmployeeResource extends TenantResource
 
     public static function canDelete(Model $record): bool
     {
-        return $record instanceof Employee
-            && static::canManageDelete($record)
-            && ! $record->hasRelatedRecords();
+        return $record instanceof Employee && static::canManageDelete($record) && ! $record->hasRelatedRecords();
     }
 
     public static function canManageDelete(Model $record): bool
