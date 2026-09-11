@@ -20,6 +20,7 @@ use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
     $this->seed();
@@ -53,6 +54,36 @@ test('student leave lifecycle is idempotent and rejection wins over a later auto
     (new AutoApproveStudentLeave($auto->id))->handle();
 
     expect($auto->refresh()->status)->toBe('rejected');
+});
+
+test('admin can approve a submitted student leave directly with review notes', function (): void {
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $leave = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'status' => 'submitted',
+    ]);
+
+    $reviewed = app(ReviewStudentLeaveByAdmin::class)($leave, $this->admin, true, 'Disetujui admin.');
+
+    expect($reviewed->status)->toBe('approved')
+        ->and($reviewed->approval_source)->toBe('admin')
+        ->and($reviewed->admin_review_notes)->toBe('Disetujui admin.')
+        ->and($reviewed->admin_reviewed_by)->toBe($this->admin->id);
+});
+
+test('student on a leave request cannot be changed', function (): void {
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $anotherStudent = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $leave = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+    ]);
+
+    expect(fn (): bool => $leave->update(['student_id' => $anotherStudent->student->id]))
+        ->toThrow(ValidationException::class);
+
+    expect($leave->refresh()->student_id)->toBe($student->student->id);
 });
 
 test('employee leave remains a separate lifecycle from student leave', function (): void {
