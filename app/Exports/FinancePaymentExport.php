@@ -3,6 +3,9 @@
 namespace App\Exports;
 
 use App\Models\FinancePayment;
+use App\Models\User;
+use App\Support\TenantTimezone;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -13,7 +16,10 @@ use Maatwebsite\Excel\Concerns\WithHeadings;
 /** @implements FromCollection<int, array<int, mixed>> */
 final class FinancePaymentExport extends SafeExcelValueBinder implements FromCollection, ShouldAutoSize, WithHeadings
 {
-    public function __construct(private readonly Builder $query) {}
+    public function __construct(
+        private readonly Builder $query,
+        private readonly User $actor,
+    ) {}
 
     /** @return Collection<int, array<int, mixed>> */
     public function collection(): Collection
@@ -42,6 +48,8 @@ final class FinancePaymentExport extends SafeExcelValueBinder implements FromCol
 
     private function formatDate(?CarbonInterface $date): ?string
     {
-        return $date?->format('Y-m-d H:i:s');
+        return $date === null
+            ? null
+            : CarbonImmutable::instance($date)->setTimezone(TenantTimezone::forUser($this->actor))->format('Y-m-d H:i:s');
     }
 }

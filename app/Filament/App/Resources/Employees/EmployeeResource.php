@@ -227,15 +227,15 @@ class EmployeeResource extends TenantResource
                             ->label('Nomor Official')
                             ->readOnly()
                             ->maxLength(50)
-                            ->helperText('Nomor dibuat otomatis dari nama dengan suffix angka acak 6 digit dan tidak dapat diubah manual.'),
+                            ->helperText('Nomor dibuat otomatis dari role dengan suffix angka acak 6 digit dan tidak dapat diubah manual.'),
                         TextInput::make('full_name')
                             ->label('Nama lengkap')
                             ->required()
                             ->maxLength(150)
                             ->live(onBlur: true)
-                            ->afterStateUpdated(function (Set $set, Get $get, ?string $state): void {
-                                if (blank($get('employee_number'))) {
-                                    $set('employee_number', static::nextEmployeeNumber($state));
+                            ->afterStateUpdated(function (Set $set, Get $get): void {
+                                if (blank($get('employee_number')) && filled($get('role_id'))) {
+                                    $set('employee_number', static::nextEmployeeNumber($get('role_id')));
                                 }
                             }),
                         TextInput::make('nik')->label('NIK')->maxLength(32)->nullable(),
@@ -341,18 +341,24 @@ class EmployeeResource extends TenantResource
             ->live()
             ->required()
             ->validationMessages(['required' => 'Peran Official wajib dipilih.'])
+            ->afterStateUpdated(function (Set $set, Get $get, ?string $state): void {
+                if (blank($get('employee_number')) && filled($state)) {
+                    $set('employee_number', static::nextEmployeeNumber($state));
+                }
+            })
             ->createOptionForm(static::roleCreateFormComponents())
             ->createOptionUsing(fn (array $data): string => static::createRoleOption($data))
             ->helperText('Gunakan role Pelatih untuk coach. Staff menggunakan role custom sesuai tugasnya; akses modul diatur kemudian di Peran & Izin.');
     }
 
-    public static function nextEmployeeNumber(?string $employeeName = null): string
+    public static function nextEmployeeNumber(?string $roleId = null): string
     {
         $tenantId = auth()->user()?->tenant_id;
+        $roleCode = static::selectedRoleCode($roleId) ?? 'official';
 
         return $tenantId === null
-            ? 'employee_' . str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT)
-            : app(EmployeeNumberService::class)->nextNumber((string) $tenantId, $employeeName);
+            ? $roleCode . '_' . str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT)
+            : app(EmployeeNumberService::class)->nextNumber((string) $tenantId, $roleCode);
     }
 
     private static function selectedRoleCode(?string $roleId): ?string
@@ -446,9 +452,7 @@ class EmployeeResource extends TenantResource
 
     public static function canDelete(Model $record): bool
     {
-        return $record instanceof Employee
-            && static::canManageDelete($record)
-            && ! $record->hasRelatedRecords();
+        return $record instanceof Employee && static::canManageDelete($record) && ! $record->hasRelatedRecords();
     }
 
     public static function canManageDelete(Model $record): bool

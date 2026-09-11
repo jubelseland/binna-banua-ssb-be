@@ -16,6 +16,7 @@ use App\Models\StudentLeaveRequest;
 use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Support\TenantTimezone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -34,7 +35,7 @@ final class TenantDashboardQuery
             return $this->emptyState($range);
         }
 
-        $today = today();
+        $today = TenantTimezone::todayForUser($user);
         [$startDate, $endDate, $rangeLabel, $periodLabel] = $this->dateWindow($tenantId, $range, $today);
         $upcomingSessions = TrainingSession::query()
             ->where('tenant_id', $tenantId)
@@ -57,10 +58,13 @@ final class TenantDashboardQuery
             ->get();
         $outstandingAmount = $outstandingBills->sum(fn (FinanceBill $bill): float => max((float) $bill->amount_due - (float) ($bill->payments_sum_amount_paid ?? 0), 0));
         $outstandingCount = $outstandingBills->count();
-        $overdueCount = $outstandingBills->filter(fn (FinanceBill $bill): bool => $bill->due_date?->isBefore($today) ?? false)->count();
+        $overdueCount = $outstandingBills->filter(fn (FinanceBill $bill): bool => $bill->due_date?->toDateString() < $today->toDateString())->count();
         $payments = FinancePayment::query()
             ->where('tenant_id', $tenantId)
-            ->whereBetween('paid_at', [$startDate->copy()->startOfDay(), $endDate->copy()->endOfDay()])
+            ->whereBetween('paid_at', [
+                $startDate->copy()->startOfDay()->utc(),
+                $endDate->copy()->endOfDay()->utc(),
+            ])
             ->sum('amount_paid');
         $activeStudents = Student::query()
             ->where('tenant_id', $tenantId)
@@ -113,7 +117,7 @@ final class TenantDashboardQuery
                 'payments' => $this->formatRupiah((float) $payments),
             ],
             'schedule' => $upcomingSessions->map(fn (TrainingSession $session): array => [
-                'date' => $session->session_date?->isToday() ? 'Hari ini' : ($session->session_date?->translatedFormat('D, d M') ?? '-'),
+                'date' => $session->session_date?->toDateString() === $today->toDateString() ? 'Hari ini' : ($session->session_date?->translatedFormat('D, d M') ?? '-'),
                 'time' => $this->formatTimeRange($session),
                 'group' => $session->squad?->name ?? 'Tim belum ditentukan',
                 'coach' => $session->coachProfile?->employee?->full_name ?? 'Belum ditentukan',
@@ -159,7 +163,10 @@ final class TenantDashboardQuery
         $entries = StudentAttendanceEntry::query()
             ->where('tenant_id', $tenantId)
             ->whereNotNull('checked_at')
-            ->whereBetween('checked_at', [$startDate->copy()->startOfDay(), $endDate->copy()->endOfDay()])
+            ->whereBetween('checked_at', [
+                $startDate->copy()->startOfDay()->utc(),
+                $endDate->copy()->endOfDay()->utc(),
+            ])
             ->get(['checked_at', 'status']);
         $total = $entries->count();
         $present = $entries->where('status', 'hadir')->count();
@@ -422,7 +429,7 @@ final class TenantDashboardQuery
             ]],
             'finance' => ['outstanding' => 'Rp0', 'outstandingCount' => '0', 'overdueCount' => '0', 'payments' => 'Rp0'],
             'schedule' => [],
-            'scheduleDate' => today()->translatedFormat('d M Y'),
+            'scheduleDate' => Carbon::today(TenantTimezone::DEFAULT)->translatedFormat('d M Y'),
             'attention' => [],
             'activities' => [],
         ];

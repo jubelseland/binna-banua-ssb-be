@@ -3,13 +3,14 @@
 namespace App\Http\Resources;
 
 use App\Models\Notification;
-use DateTimeInterface;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /** @mixin Notification */
 class NotificationResource extends JsonResource
 {
+    use FormatsResourceDate;
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -19,8 +20,9 @@ class NotificationResource extends JsonResource
             'title' => $this->title,
             'message' => $this->message,
             'data' => $this->data,
-            'read_at' => $this->read_at instanceof DateTimeInterface ? $this->read_at->toISOString() : null,
-            'created_at' => $this->created_at instanceof DateTimeInterface ? $this->created_at->toISOString() : null,
+            'status' => $this->status,
+            'read_at' => $this->formatDateTime($this->read_at, $request),
+            'created_at' => $this->formatDateTime($this->created_at, $request),
         ];
     }
 }

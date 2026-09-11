@@ -7,6 +7,7 @@ use App\Models\CoachSquadAssignment;
 use App\Models\Squad;
 use App\Models\User;
 use App\Services\SquadMembershipService;
+use App\Support\TenantTimezone;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -133,7 +134,7 @@ class CoachAssignmentsRelationManager extends RelationManager
                 ->searchable()
                 ->preload()
                 ->required(),
-            DatePicker::make('starts_at')->label('Mulai')->default(now()->toDateString())->required(),
+            DatePicker::make('starts_at')->label('Mulai')->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())->required(),
         ];
     }
 

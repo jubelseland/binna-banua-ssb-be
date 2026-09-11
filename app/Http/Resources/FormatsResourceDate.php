@@ -2,7 +2,11 @@
 
 namespace App\Http\Resources;
 
+use App\Models\User;
+use App\Support\TenantTimezone;
 use DateTimeInterface;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 trait FormatsResourceDate
 {
@@ -32,5 +36,18 @@ trait FormatsResourceDate
         $value = substr((string) $time, 0, 5);
 
         return $value !== '' ? $value : null;
+    }
+
+    protected function formatDateTime(mixed $date, Request $request): ?string
+    {
+        if (! $date instanceof DateTimeInterface) {
+            return $date === null ? null : (string) $date;
+        }
+
+        $user = $request->user();
+
+        return Carbon::instance($date)
+            ->setTimezone(TenantTimezone::forUser($user instanceof User ? $user : null))
+            ->toIso8601String();
     }
 }

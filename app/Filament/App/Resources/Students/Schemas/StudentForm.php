@@ -6,6 +6,7 @@ use App\Models\Student;
 use App\Models\User;
 use App\Support\ImageStorage;
 use App\Support\StudentPhotoStorage;
+use App\Support\TenantTimezone;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
@@ -36,7 +37,7 @@ class StudentForm
                                 ->maxLength(150),
                             DatePicker::make('birth_date')
                                 ->label('Tanggal lahir')
-                                ->maxDate(now())
+                                ->maxDate(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())
                                 ->required(),
                             TextInput::make('birth_place')
                                 ->label('Tempat lahir')

@@ -8,6 +8,7 @@ use App\Filament\App\Resources\Students\StudentResource;
 use App\Models\Student;
 use App\Models\User;
 use Filament\Actions\DeleteAction;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -53,7 +54,24 @@ class EditStudent extends EditRecord
             DeleteAction::make()
                 ->icon(Heroicon::OutlinedTrash)
                 ->iconButton()
-                ->tooltip('Hapus siswa'),
+                ->tooltip(fn (Student $record): string => $record->hasRelatedRecords()
+                    ? $record->deletionRestrictionMessage()
+                    : 'Hapus siswa')
+                ->disabled(fn (Student $record): bool => ! StudentResource::canDelete($record))
+                ->visible(fn (Student $record): bool => StudentResource::canManageDelete($record))
+                ->before(function (Student $record, DeleteAction $action): void {
+                    if (StudentResource::canDelete($record)) {
+                        return;
+                    }
+
+                    Notification::make()
+                        ->warning()
+                        ->title('Siswa tidak dapat dihapus')
+                        ->body($record->deletionRestrictionMessage())
+                        ->send();
+
+                    $action->halt();
+                }),
         ];
     }
 }

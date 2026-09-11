@@ -12,7 +12,7 @@ class EmployeeLeaveRequest extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'employee_id', 'start_date', 'end_date', 'reason', 'attachment_path', 'status', 'reviewed_by', 'reviewed_at', 'review_notes'];
+    protected $fillable = ['tenant_id', 'employee_id', 'start_date', 'end_date', 'reason', 'attachment_path', 'idempotency_key', 'idempotency_hash', 'status', 'reviewed_by', 'reviewed_at', 'review_notes'];
 
     protected $casts = ['start_date' => 'date', 'end_date' => 'date', 'reviewed_at' => 'datetime'];
 

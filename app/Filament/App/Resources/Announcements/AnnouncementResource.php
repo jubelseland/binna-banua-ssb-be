@@ -2,8 +2,8 @@
 
 namespace App\Filament\App\Resources\Announcements;
 
-use App\Actions\Announcement\ArchiveAnnouncement;
 use App\Actions\Announcement\PublishAnnouncement;
+use App\Actions\Announcement\SaveAnnouncementTarget;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\AgeClass;
 use App\Models\Announcement;
@@ -14,22 +14,28 @@ use App\Models\Student;
 use App\Models\User;
 use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
+use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Get;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
@@ -56,11 +62,18 @@ class AnnouncementResource extends TenantResource
 
     protected static ?string $updatePermission = 'announcement.update';
 
-    protected static array $formFields = ['title_id' => 'text', 'content_id' => 'textarea', 'attachment_path' => ['type' => 'document', 'directory' => 'announcements/attachments'], 'status' => 'badge', 'published_at' => 'datetime', 'expires_at' => 'datetime'];
+    protected static ?string $deletePermission = 'announcement.delete';
+
+    protected static array $formFields = ['title_id' => 'text', 'content_id' => 'textarea', 'attachment_path' => ['type' => 'document', 'directory' => 'announcements/attachments'], 'status' => 'badge', 'expires_at' => 'datetime'];
 
     protected static array $tableFields = ['title_id' => 'text', 'status' => 'badge', 'published_at' => 'datetime', 'expires_at' => 'datetime'];
 
-    protected static array $filters = ['status' => ['draft' => 'Draf', 'published' => 'Terbit', 'archived' => 'Diarsipkan']];
+    protected static array $filters = ['status' => ['draft' => 'Draf', 'published' => 'Terbit']];
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema->components(static::announcementFormComponents());
+    }
 
     public static function table(Table $table): Table
     {
@@ -72,44 +85,35 @@ class AnnouncementResource extends TenantResource
                     ->imageSize(64)
                     ->square(),
                 TextColumn::make('title_id')->label('Judul')->state(fn (Announcement $record): ?string => $record->translated('title'))->searchable(false)->sortable(false),
-                TextColumn::make('status')->label('Status')->badge(),
-                TextColumn::make('published_at')->label('Dipublikasikan')->dateTime(),
-                TextColumn::make('expires_at')->label('Berakhir')->dateTime(),
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => match ($state) {
+                        'draft' => 'Draf',
+                        'published' => 'Terbit',
+                        default => (string) $state,
+                    })
+                    ->color(fn (?string $state): string => match ($state) {
+                        'draft' => 'gray',
+                        'published' => 'success',
+                        default => 'gray',
+                    }),
+                TextColumn::make('published_at')->label('Dipublikasikan')->dateTime()->timezone(fn (): string => static::tenantTimezone()),
+                TextColumn::make('expires_at')->label('Berakhir')->dateTime()->timezone(fn (): string => static::tenantTimezone()),
             ])
             ->filters([
                 SelectFilter::make('status')->options(static::$filters['status']),
             ])
+            ->recordUrl(null)
+            ->recordAction(null)
             ->recordActions([
-                Action::make('viewAttachment')
-                    ->label('Lihat lampiran')
+                Action::make('viewAnnouncement')
+                    ->label('Lihat')
                     ->icon(Heroicon::OutlinedEye)
                     ->iconButton()
-                    ->tooltip('Lihat lampiran')
-                    ->url(fn (Announcement $record): ?string => DocumentStorage::temporaryUrl($record->attachment_path))
-                    ->openUrlInNewTab()
-                    ->visible(fn (Announcement $record): bool => static::canView($record) && filled($record->attachment_path)),
-                Action::make('editAnnouncement')
-                    ->label('Edit')
-                    ->icon(Heroicon::OutlinedPencilSquare)
-                    ->iconButton()
-                    ->tooltip('Edit pengumuman')
-                    ->schema(static::announcementFormComponents())
-                    ->fillForm(fn (Announcement $record): array => [
-                        'status' => $record->status,
-                        'title_id' => $record->translated('title'),
-                        'content_id' => $record->translated('content'),
-                        'attachment_path' => $record->attachment_path,
-                        'expires_at' => $record->expires_at,
-                    ])
-                    ->visible(fn (Announcement $record): bool => $record->status === 'draft' && static::canEdit($record))
-                    ->action(function (Announcement $record, array $data): void {
-                        abort_unless(static::canEdit($record), 403);
-                        unset($data['targets']);
-                        if (($data['status'] ?? '') === 'published' && $record->status !== 'published') {
-                            $data['published_at'] = now();
-                        }
-                        $record->update($data);
-                    }),
+                    ->tooltip('Lihat pengumuman')
+                    ->url(fn (Announcement $record): string => static::getUrl('view', ['record' => $record]))
+                    ->visible(fn (Announcement $record): bool => static::canView($record)),
                 Action::make('publish')
                     ->label('Publikasikan')
                     ->color('success')
@@ -125,51 +129,28 @@ class AnnouncementResource extends TenantResource
                         app(PublishAnnouncement::class)($record, $user);
                         Notification::make()->success()->title('Pengumuman dipublikasikan')->send();
                     }),
-                Action::make('archive')
-                    ->label('Arsipkan')
-                    ->color('warning')
-                    ->icon(Heroicon::OutlinedArchiveBox)
-                    ->iconButton()
-                    ->tooltip('Arsipkan pengumuman')
-                    ->requiresConfirmation()
-                    ->visible(fn (Announcement $record): bool => $record->status === 'published' && static::canArchive())
-                    ->action(function (Announcement $record): void {
-                        $user = auth()->user();
-                        abort_unless($user instanceof User && static::canArchive() && static::belongsToCurrentTenant($record), 403);
-
-                        app(ArchiveAnnouncement::class)($record, $user);
-                        Notification::make()->success()->title('Pengumuman diarsipkan')->send();
-                    }),
-                Action::make('deleteDraft')
-                    ->label('Hapus draft')
-                    ->color('danger')
-                    ->icon(Heroicon::OutlinedTrash)
-                    ->iconButton()
-                    ->tooltip('Hapus draft')
-                    ->requiresConfirmation()
-                    ->visible(fn (Announcement $record): bool => $record->status === 'draft' && static::canDeleteDraft())
-                    ->action(function (Announcement $record): void {
-                        abort_unless(static::canDeleteDraft() && $record->status === 'draft', 403);
-                        $record->delete();
-                    }),
+                static::deleteAnnouncementAction(),
             ]);
     }
 
     /** @return array<int, Component> */
-    public static function announcementFormComponents(): array
+    public static function announcementFormComponents(bool $isCreate = false): array
     {
+        $statusComponent = Select::make('status')
+            ->label('Status')
+            ->options([
+                'draft' => 'Draf',
+                'published' => 'Terbit',
+            ])
+            ->default('draft')
+            ->disabled()
+            ->required()
+            ->hidden(fn (?Model $record): bool => $record === null);
+
         return [
-            Select::make('status')
-                ->label('Status')
-                ->options([
-                    'draft' => 'Draf',
-                    'published' => 'Terbit',
-                    'archived' => 'Diarsipkan',
-                ])
-                ->default('draft')
-                ->required(),
+            ...($isCreate ? [] : [$statusComponent]),
             TextInput::make('title_id')->label('Judul')->required()->maxLength(200),
-            Textarea::make('content_id')->label('Konten')->required()->rows(4),
+            RichEditor::make('content_id')->label('Konten')->required()->columnSpanFull(),
             FileUpload::make('attachment_path')
                 ->label('Lampiran')
                 ->disk('s3')
@@ -178,7 +159,12 @@ class AnnouncementResource extends TenantResource
                 ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => static::storeAttachment($file))
                 ->dehydrateStateUsing(fn (mixed $state): mixed => DocumentStorage::guardPath($state, 'announcements/attachments')),
-            DateTimePicker::make('expires_at')->label('Berakhir')->nullable(),
+            DateTimePicker::make('expires_at')
+                ->label('Berakhir')
+                ->timezone(fn (): string => static::announcementTimezone())
+                ->minDate(fn (): string => now(static::announcementTimezone())->addDay()->startOfDay()->format('Y-m-d H:i'))
+                ->helperText('Masa berlaku paling cepat satu hari setelah hari ini.')
+                ->nullable(),
             Repeater::make('targets')
                 ->label('Target Pengumuman')
                 ->schema([
@@ -212,6 +198,82 @@ class AnnouncementResource extends TenantResource
         ];
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    public static function announcementFormData(Announcement $record): array
+    {
+        $record->loadMissing('targets');
+
+        return [
+            'status' => $record->status,
+            'title_id' => $record->translated('title'),
+            'content_id' => $record->translated('content'),
+            'attachment_path' => $record->attachment_path,
+            'expires_at' => $record->expires_at,
+            'targets' => $record->targets
+                ->map(fn (Model $target): array => [
+                    'target_type' => (string) $target->getAttribute('target_type'),
+                    'target_id' => $target->getAttribute('target_id') === null
+                        ? null
+                        : (string) $target->getAttribute('target_id'),
+                ])
+                ->values()
+                ->all(),
+        ];
+    }
+
+    public static function deleteAnnouncementAction(bool $iconButton = true): DeleteAction
+    {
+        $action = DeleteAction::make('deleteAnnouncement')
+            ->label('Hapus Pengumuman')
+            ->icon(Heroicon::OutlinedTrash)
+            ->tooltip('Hapus pengumuman')
+            ->visible(fn (Announcement $record): bool => static::canDelete($record));
+
+        if ($iconButton) {
+            $action->iconButton();
+        }
+
+        return $action;
+    }
+
+    /** @param array<string, mixed> $data */
+    public static function updateAnnouncement(Announcement $record, array $data): void
+    {
+        $user = auth()->user();
+        abort_unless($user instanceof User && static::canEdit($record), 403);
+
+        $shouldSyncTargets = array_key_exists('targets', $data);
+        $targets = $data['targets'] ?? [];
+        $announcementData = Arr::except($data, ['status', 'targets', 'published_at']);
+
+        if (array_key_exists('attachment_path', $announcementData) && blank($announcementData['attachment_path'])) {
+            $announcementData['attachment_path'] = null;
+        }
+
+        DB::transaction(function () use ($announcementData, $record, $shouldSyncTargets, $targets, $user): void {
+            $record->update($announcementData);
+
+            if (! $shouldSyncTargets) {
+                return;
+            }
+
+            $record->targets()->delete();
+
+            foreach ($targets as $target) {
+                if (! is_array($target) || blank($target['target_type'] ?? null)) {
+                    continue;
+                }
+
+                app(SaveAnnouncementTarget::class)($user, $record, [
+                    'target_type' => (string) $target['target_type'],
+                    'target_id' => filled($target['target_id'] ?? null) ? (string) $target['target_id'] : null,
+                ]);
+            }
+        });
+    }
+
     private static function imageAttachmentUrl(Announcement $record): ?string
     {
         $path = $record->attachment_path;
@@ -239,9 +301,11 @@ class AnnouncementResource extends TenantResource
             : DocumentStorage::store($file, 'announcements/attachments');
     }
 
-    public static function getRelations(): array
+    private static function announcementTimezone(): string
     {
-        return [RelationManagers\AnnouncementTargetsRelationManager::class];
+        $user = auth()->user();
+
+        return TenantTimezone::forUser($user instanceof User ? $user : null);
     }
 
     private static function canPublish(): bool
@@ -249,20 +313,6 @@ class AnnouncementResource extends TenantResource
         $user = auth()->user();
 
         return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission('announcement.publish'));
-    }
-
-    private static function canArchive(): bool
-    {
-        $user = auth()->user();
-
-        return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission('announcement.archive'));
-    }
-
-    private static function canDeleteDraft(): bool
-    {
-        $user = auth()->user();
-
-        return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission('announcement.delete_draft'));
     }
 
     public static function getPages(): array

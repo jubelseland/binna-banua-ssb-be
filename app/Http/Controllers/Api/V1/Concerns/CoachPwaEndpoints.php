@@ -18,6 +18,7 @@ use App\Models\TournamentTeam;
 use App\Models\TrainingSession;
 use App\Services\AttendanceQrService;
 use App\Services\InjuryService;
+use App\Services\NotificationService;
 use App\Services\TrainingSessionService;
 use App\Support\StudentValueLabel;
 use Illuminate\Database\Eloquent\Builder;
@@ -135,8 +136,16 @@ trait CoachPwaEndpoints
             'check_in_selfie_path' => $this->selfiePath($request),
             'status' => $this->attendanceStatus($user),
         ])->save();
+        app(NotificationService::class)->createForUsers(
+            app(NotificationService::class)->admins((string) $user->tenant_id),
+            'coach_check_in',
+            ['id' => 'Coach check-in', 'en' => 'Coach check-in'],
+            ['id' => 'Coach berhasil check-in untuk sesi latihan.', 'en' => 'The coach checked in for the training session.'],
+            ['training_session_id' => (string) $record->id, 'coach_attendance_id' => (string) $entry->id],
+            $entry,
+        );
 
-        return $this->success($entry->toArray(), 'Check-in Coach berhasil');
+        return $this->success($this->localizeAttendanceTimestamps($entry->toArray(), $user), 'Check-in Coach berhasil');
     }
 
     public function coachCheckOut(Request $request, string $session): JsonResponse
@@ -154,8 +163,16 @@ trait CoachPwaEndpoints
         $data = $this->attendanceInput($request);
         $distance = $this->validateLocation($user, $data);
         $entry->update(['check_out_at' => now(), 'check_out_latitude' => $data['latitude'], 'check_out_longitude' => $data['longitude'], 'check_out_distance_meters' => $distance, 'check_out_radius_snapshot' => $this->radius($user), 'check_out_selfie_path' => $this->selfiePath($request)]);
+        app(NotificationService::class)->createForUsers(
+            app(NotificationService::class)->admins((string) $user->tenant_id),
+            'coach_check_out',
+            ['id' => 'Coach check-out', 'en' => 'Coach check-out'],
+            ['id' => 'Coach berhasil check-out dari sesi latihan.', 'en' => 'The coach checked out from the training session.'],
+            ['training_session_id' => (string) $record->id, 'coach_attendance_id' => (string) $entry->id],
+            $entry,
+        );
 
-        return $this->success($entry->refresh()->toArray(), 'Check-out Coach berhasil');
+        return $this->success($this->localizeAttendanceTimestamps($entry->refresh()->toArray(), $user), 'Check-out Coach berhasil');
     }
 
     public function coachAttendance(Request $request): JsonResponse
@@ -163,7 +180,7 @@ trait CoachPwaEndpoints
         [$user, $coach] = $this->coachActor($request);
         $query = CoachAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('coach_profile_id', $coach->id)->with('trainingSession');
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success($this->localizeAttendanceTimestamps($this->paginateOrGet($query, $request), $user));
     }
 
     public function openStudentAttendance(Request $request, string $session): JsonResponse

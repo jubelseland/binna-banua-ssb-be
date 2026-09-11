@@ -12,6 +12,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class AuthSessionResource extends JsonResource
 {
+    use FormatsResourceDate;
+
     public function __construct(
         User $resource,
         private readonly ?string $token = null,
@@ -50,7 +52,7 @@ class AuthSessionResource extends JsonResource
                 'tenant_id' => $this->tenant_id === null ? null : (string) $this->tenant_id,
                 'email' => $this->email,
                 'is_active' => $this->is_active,
-                'last_login_at' => $this->last_login_at?->toIso8601String(),
+                'last_login_at' => $this->formatDateTime($this->last_login_at, $request),
             ],
             'roles' => $this->resource->roleNames(),
             'permissions' => $permissions,

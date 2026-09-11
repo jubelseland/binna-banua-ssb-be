@@ -6,55 +6,33 @@ use App\Exceptions\ApiException;
 use App\Models\Employee;
 use App\Models\EmployeeLeaveRequest;
 use App\Models\User;
-use App\Support\DocumentStorage;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 
 final class EmployeeLeaveService
 {
+    public function __construct(
+        private readonly LeaveSubmissionService $submissions,
+    ) {}
+
     /** @param array<string, mixed> $data */
     public function createForWeb(User $user, array $data): EmployeeLeaveRequest
     {
         $this->ensureAccess($user, 'employee_leave.create');
+        $employee = $this->employeeForRequest($user, $data['employee_id'] ?? null);
+        $data['attachment'] = $data['attachment'] ?? $data['attachment_path'] ?? null;
 
-        return $this->createRecord($user, $data);
+        return $this->submissions->submitEmployee($user, $employee, $data, 'web:' . Str::uuid())['leave'];
     }
 
     /** @param array<string, mixed> $data */
-    public function createForPwa(User $user, array $data): EmployeeLeaveRequest
+    public function createForPwa(User $user, array $data, string $idempotencyKey): EmployeeLeaveRequest
     {
         if ($user->tenant_id === null || $user->employee === null) {
             throw new ApiException('FORBIDDEN_ROLE', 'Akun ini bukan Employee', 403);
         }
 
-        return $this->createRecord($user, $data);
-    }
-
-    /** @param array<string, mixed> $data */
-    private function createRecord(User $user, array $data): EmployeeLeaveRequest
-    {
-        $employee = $this->employeeForRequest($user, $data['employee_id'] ?? null);
-        $attachment = $data['attachment'] ?? null;
-
-        if ($attachment !== null && ! $attachment instanceof UploadedFile && ! is_string($attachment)) {
-            throw new ApiException('LEAVE_ATTACHMENT_INVALID', 'Lampiran izin tidak valid', 422);
-        }
-
-        if (is_string($attachment) && filled($attachment)) {
-            DocumentStorage::assertManagedPath($attachment, 'employees/leaves');
-        }
-
-        return EmployeeLeaveRequest::query()->create([
-            'tenant_id' => $user->tenant_id,
-            'employee_id' => $employee->id,
-            'start_date' => $data['start_date'],
-            'end_date' => $data['end_date'],
-            'reason' => $data['reason'],
-            'attachment_path' => $attachment instanceof UploadedFile
-                ? DocumentStorage::store($attachment, 'employees/leaves')
-                : $attachment,
-            'status' => 'submitted',
-        ]);
+        return $this->submissions->submitEmployee($user, $user->employee, $data, $idempotencyKey)['leave'];
     }
 
     /** @return Builder<EmployeeLeaveRequest> */

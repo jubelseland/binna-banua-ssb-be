@@ -8,12 +8,14 @@ use App\Models\StudentAttendanceEntry;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\AttendanceQrService;
+use App\Services\NotificationService;
 use Illuminate\Support\Facades\DB;
 
 final class ScanStudentAttendanceQr
 {
     public function __construct(
         private readonly AttendanceQrService $qrService,
+        private readonly NotificationService $notifications,
     ) {}
 
     public function __invoke(User $studentUser, Student $student, string $token): StudentAttendanceEntry
@@ -24,7 +26,7 @@ final class ScanStudentAttendanceQr
             throw new ApiException('QR_TOKEN_INVALID', 'QR attendance bukan untuk tenant ini', 422);
         }
 
-        return DB::transaction(function () use ($studentUser, $student, $payload): StudentAttendanceEntry {
+        $entry = DB::transaction(function () use ($studentUser, $student, $payload): StudentAttendanceEntry {
             $session = TrainingSession::query()
                 ->where('tenant_id', $studentUser->tenant_id)
                 ->whereKey($payload['training_session_id'])
@@ -66,5 +68,16 @@ final class ScanStudentAttendanceQr
 
             return $entry;
         });
+
+        $this->notifications->create(
+            $studentUser,
+            'student_attendance_recorded',
+            ['id' => 'Absensi siswa tercatat', 'en' => 'Student attendance recorded'],
+            ['id' => 'Absensi Anda berhasil tercatat.', 'en' => 'Your attendance was recorded successfully.'],
+            ['student_attendance_id' => (string) $entry->id, 'training_session_id' => (string) $entry->training_session_id, 'status' => $entry->status],
+            $entry,
+        );
+
+        return $entry;
     }
 }

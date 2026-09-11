@@ -5,9 +5,14 @@ namespace App\Actions\Finance;
 use App\Exceptions\ApiException;
 use App\Models\FinanceBill;
 use App\Models\User;
+use App\Services\NotificationService;
 
 final class CancelFinanceBill
 {
+    public function __construct(
+        private readonly NotificationService $notifications,
+    ) {}
+
     public function __invoke(User $user, FinanceBill $bill): FinanceBill
     {
         if ($user->tenant_id === null
@@ -21,6 +26,18 @@ final class CancelFinanceBill
         }
 
         $bill->update(['status' => 'cancelled']);
+
+        $student = $bill->load('student.user')->student;
+        if ($student?->user instanceof User) {
+            $this->notifications->create(
+                $student->user,
+                'finance_bill_cancelled',
+                ['id' => 'Tagihan dibatalkan', 'en' => 'Bill cancelled'],
+                ['id' => 'Tagihan ' . $bill->title . ' telah dibatalkan.', 'en' => 'Bill ' . $bill->title . ' has been cancelled.'],
+                ['finance_bill_id' => (string) $bill->id, 'status' => $bill->status],
+                $bill,
+            );
+        }
 
         return $bill->refresh();
     }

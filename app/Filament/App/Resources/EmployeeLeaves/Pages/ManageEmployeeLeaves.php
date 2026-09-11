@@ -33,6 +33,7 @@ class ManageEmployeeLeaves extends ManageTenantRecords
                 ->url(fn (): string => route('employee-leaves.export', ['filters' => $this->getExportFilters()]), shouldOpenInNewTab: true),
             Action::make('createLeave')
                 ->label('Ajukan Izin')
+                ->icon(Heroicon::OutlinedPlus)
                 ->schema(EmployeeLeaveResource::createFormComponents())
                 ->visible(fn (): bool => EmployeeLeaveResource::canCreate())
                 ->action(function (array $data): void {
