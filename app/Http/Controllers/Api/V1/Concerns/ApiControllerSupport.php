@@ -263,6 +263,11 @@ trait ApiControllerSupport
     protected function coachSquadRecord(Request $request, string $id): Squad
     {
         [$user, $coach] = $this->coachActor($request);
+
+        if (! Str::isUuid($id)) {
+            throw $this->notFound('Squad tidak ditemukan');
+        }
+
         $squad = Squad::query()->where('tenant_id', $user->tenant_id)->whereKey($id)->whereHas('coachAssignments', fn (Builder $q): Builder => $q->where('coach_profile_id', $coach->id)->where('is_active', true))->first();
         if ($squad === null) {
             throw $this->notFound('Squad tidak ditemukan');

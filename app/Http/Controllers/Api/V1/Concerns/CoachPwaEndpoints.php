@@ -295,20 +295,20 @@ trait CoachPwaEndpoints
     public function coachSquads(Request $request): JsonResponse
     {
         [$user, $coach] = $this->coachActor($request);
-        $query = Squad::query()->where('tenant_id', $user->tenant_id)->whereHas('coachAssignments', fn (Builder $q): Builder => $q->where('coach_profile_id', $coach->id)->where('is_active', true));
+        $query = Squad::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereHas('coachAssignments', fn (Builder $q): Builder => $q->where('coach_profile_id', $coach->id)->where('is_active', true))
+            ->with('ageClass:id,name');
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success($this->formatCoachSquads($this->paginateOrGet($query, $request)));
     }
 
     public function coachSquad(Request $request, string $squad): JsonResponse
     {
-        [$user, $coach] = $this->coachActor($request);
-        $record = Squad::query()->where('tenant_id', $user->tenant_id)->whereKey($squad)->whereHas('coachAssignments', fn (Builder $q): Builder => $q->where('coach_profile_id', $coach->id)->where('is_active', true))->first();
-        if ($record === null) {
-            throw $this->notFound('Squad tidak ditemukan');
-        }
+        $record = $this->coachSquadRecord($request, $squad);
+        $record->load('ageClass:id,name');
 
-        return $this->success($record->toArray());
+        return $this->success($this->formatCoachSquad($record->toArray()));
     }
 
     public function coachSquadStudents(Request $request, string $squad): JsonResponse
@@ -390,5 +390,38 @@ trait CoachPwaEndpoints
         $query = TournamentMatch::query()->where('tenant_id', $user->tenant_id)->where('tournament_id', $tournament)->whereHas('tournamentTeam.squad.coachAssignments', fn (Builder $q): Builder => $q->where('coach_profile_id', $coach->id)->where('is_active', true));
 
         return $this->success($this->paginateOrGet($query, $request));
+    }
+
+    /**
+     * @param  array<int|string, mixed>|array<string, mixed>  $squads
+     * @return array<int|string, mixed>|array<string, mixed>
+     */
+    private function formatCoachSquads(array $squads): array
+    {
+        if (array_key_exists('data', $squads) && is_array($squads['data'])) {
+            $squads['data'] = array_map(
+                fn (array $squad): array => $this->formatCoachSquad($squad),
+                $squads['data'],
+            );
+
+            return $squads;
+        }
+
+        return array_map(
+            fn (array $squad): array => $this->formatCoachSquad($squad),
+            $squads,
+        );
+    }
+
+    /** @param array<string, mixed> $squad */
+    private function formatCoachSquad(array $squad): array
+    {
+        $ageClass = $squad['age_class'] ?? null;
+
+        $squad['age_class'] = is_array($ageClass) && array_key_exists('name', $ageClass)
+            ? ['name' => $ageClass['name']]
+            : null;
+
+        return $squad;
     }
 }
