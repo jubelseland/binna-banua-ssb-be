@@ -25,7 +25,7 @@ final class StudentImportGuideExport implements FromArray, ShouldAutoSize, WithH
             ['status_pendaftaran', 'Opsional', 'Pilihan: Draf, Diajukan, Sedang ditinjau, Diterima, Ditolak, atau Daftar tunggu. Kode lama tetap diterima.'],
             ['status_pemain', 'Opsional', 'Pilihan: Menunggu, Aktif, Tidak aktif, atau Alumni. Kode lama tetap diterima.'],
             ['Catatan akun', 'Otomatis', 'Import Excel selalu membuat akun pengguna baru dan menetapkan role siswa. Tidak ada opsi menghubungkan akun pada import.'],
-            ['email_akun *', 'Wajib (*)', 'Email akun siswa baru.'],
+            ['email_akun *', 'Wajib (*)', 'Email akun siswa baru. Sistem akan otomatis mengubah email menjadi lowercase.'],
             ['password_akun *', 'Wajib (*)', 'Minimal 8 karakter untuk akun siswa baru.'],
         ];
     }

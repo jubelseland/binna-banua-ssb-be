@@ -29,7 +29,7 @@ final class EmployeeImportGuideExport implements FromArray, ShouldAutoSize, With
             ['tanggal_bergabung', 'Opsional', 'Format tanggal YYYY-MM-DD.'],
             ['status_kepegawaian', 'Opsional', 'Pilihan: Aktif atau Tidak aktif. Lihat kedua contoh pada sheet Contoh Data.'],
             ['Catatan akun', 'Otomatis', 'Import Excel selalu membuat akun pengguna baru dan menetapkan role pada kolom peran. Tidak ada opsi menghubungkan akun pada import.'],
-            ['email_akun *', 'Wajib (*)', 'Email akun employee baru.'],
+            ['email_akun *', 'Wajib (*)', 'Email akun employee baru. Sistem akan otomatis mengubah email menjadi lowercase.'],
             ['password_akun *', 'Wajib (*)', 'Minimal 8 karakter untuk akun employee baru.'],
         ];
     }

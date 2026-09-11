@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Support\EmailNormalizer;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ForgotPasswordRequest extends FormRequest
@@ -19,6 +20,11 @@ class ForgotPasswordRequest extends FormRequest
         return [
             'email' => ['required', 'email'],
         ];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $this->merge(['email' => EmailNormalizer::normalize($this->input('email'))]);
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Support\EmailNormalizer;
 use Illuminate\Foundation\Http\FormRequest;
 
 class LoginRequest extends FormRequest
@@ -20,6 +21,15 @@ class LoginRequest extends FormRequest
             'login' => ['required', 'string', 'max:150'],
             'password' => ['required', 'string'],
         ];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $login = trim((string) $this->input('login'));
+
+        $this->merge([
+            'login' => str_contains($login, '@') ? EmailNormalizer::normalize($login) : $login,
+        ]);
     }
 
     /**

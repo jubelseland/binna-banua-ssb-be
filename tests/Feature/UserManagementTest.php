@@ -63,3 +63,25 @@ test('user management normalizes email before saving and validates password leng
     expect($user)->toBeInstanceOf(User::class)
         ->and(Hash::check('password123', $user->password))->toBeTrue();
 });
+
+test('password recovery accepts uppercase account email', function (): void {
+    $user = User::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'email' => 'recovery@example.com',
+    ]);
+
+    $token = $this->postJson('/api/v1/auth/forgot-password', [
+        'email' => 'RECOVERY@EXAMPLE.COM',
+    ])->assertOk()->json('data.token');
+
+    expect($token)->toBeString()->not->toBeEmpty();
+
+    $this->postJson('/api/v1/auth/reset-password', [
+        'token' => $token,
+        'email' => 'RECOVERY@EXAMPLE.COM',
+        'password' => 'newpassword123',
+        'password_confirmation' => 'newpassword123',
+    ])->assertOk();
+
+    expect(Hash::check('newpassword123', $user->refresh()->password))->toBeTrue();
+});

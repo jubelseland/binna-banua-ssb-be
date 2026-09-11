@@ -11,6 +11,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\EmployeeNumberService;
 use App\Services\EmployeeService;
+use App\Support\EmailNormalizer;
 use App\Support\EmployeePhotoStorage;
 use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
@@ -188,6 +189,8 @@ class EmployeeResource extends TenantResource
                             ->label('Email akun')
                             ->placeholder('nama@contoh.com')
                             ->email()
+                            ->mutateStateForValidationUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
+                            ->dehydrateStateUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
                             ->required(fn (Get $get): bool => $get('account_mode') === 'create')
                             ->visible(fn (Get $get): bool => $get('account_mode') === 'create')
                             ->maxLength(150)

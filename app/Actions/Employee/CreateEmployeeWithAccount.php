@@ -10,6 +10,7 @@ use App\Models\Squad;
 use App\Models\User;
 use App\Services\EmployeeService;
 use App\Services\SquadMembershipService;
+use App\Support\EmailNormalizer;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -140,10 +141,12 @@ final class CreateEmployeeWithAccount
             })
             ->whereDoesntHave('employee');
 
+        $email = EmailNormalizer::normalize($data['account_email'] ?? null);
+
         if (filled($data['user_id'] ?? null)) {
             $query->whereKey($data['user_id']);
-        } elseif (filled($data['account_email'] ?? null)) {
-            $query->where('email', $data['account_email']);
+        } elseif (filled($email)) {
+            $query->where('email', $email);
         } else {
             throw ValidationException::withMessages(['user_id' => 'Pilih akun pengguna yang sudah ada.']);
         }
@@ -160,7 +163,7 @@ final class CreateEmployeeWithAccount
     /** @param array<string, mixed> $data */
     private function createAccount(string $tenantId, array $data): User
     {
-        $email = trim((string) ($data['account_email'] ?? ''));
+        $email = EmailNormalizer::normalize($data['account_email'] ?? null) ?? '';
         $password = (string) ($data['account_password'] ?? '');
 
         if ($email === '') {

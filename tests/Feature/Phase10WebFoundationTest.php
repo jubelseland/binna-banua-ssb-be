@@ -79,7 +79,9 @@ test('admin can open marketplace order details', function (): void {
 });
 
 test('platform panel uses a separate PlatformUser guard', function (): void {
-    $platformUser = PlatformUser::factory()->create();
+    $platformUser = PlatformUser::factory()->create(['email' => ' Platform.Admin@Example.COM ']);
+
+    expect($platformUser->email)->toBe('platform.admin@example.com');
 
     $this->actingAs($platformUser, 'platform')
         ->get('/platform')

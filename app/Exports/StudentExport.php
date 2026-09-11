@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Filament\App\Resources\Students\StudentResource;
 use App\Models\Student;
 use App\Models\User;
+use App\Support\EmailNormalizer;
 use App\Support\StudentValueLabel;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -54,7 +55,7 @@ final class StudentExport extends SafeExcelValueBinder implements FromCollection
                 $student->join_date?->format('Y-m-d'),
                 StudentValueLabel::registrationStatus($student->registration_status),
                 StudentValueLabel::playerStatus($student->player_status),
-                $student->user?->email,
+                EmailNormalizer::normalize($student->user?->email),
             ]);
     }
 

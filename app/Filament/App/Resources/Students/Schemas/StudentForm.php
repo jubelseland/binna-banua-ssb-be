@@ -4,6 +4,7 @@ namespace App\Filament\App\Resources\Students\Schemas;
 
 use App\Models\Student;
 use App\Models\User;
+use App\Support\EmailNormalizer;
 use App\Support\ImageStorage;
 use App\Support\StudentPhotoStorage;
 use App\Support\TenantTimezone;
@@ -190,6 +191,8 @@ class StudentForm
                         ->label('Email akun')
                         ->placeholder('nama@contoh.com')
                         ->email()
+                        ->mutateStateForValidationUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
+                        ->dehydrateStateUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
                         ->required(fn (Get $get): bool => $get('account_mode') === 'create')
                         ->visible(fn (Get $get): bool => $get('account_mode') === 'create')
                         ->maxLength(150)
