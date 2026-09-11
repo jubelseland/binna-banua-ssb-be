@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 return new class extends Migration
 {
@@ -43,6 +44,7 @@ return new class extends Migration
 
         foreach ($roleIds as $roleId) {
             DB::table('role_permissions')->insertOrIgnore([
+                'id' => (string) Str::uuid(),
                 'role_id' => $roleId,
                 'permission_id' => $permissionId,
                 'created_at' => now(),
