@@ -127,12 +127,18 @@ test('employee leave table exposes review icons and placeholders for nullable da
         ->assertCanSeeTableRecords([$leave])
         ->assertSee('Pelatih')
         ->assertSee('Diajukan')
+        ->assertTableActionVisible('view', $leave)
+        ->assertTableActionHasIcon('view', Heroicon::OutlinedEye, $leave)
         ->assertTableActionVisible('approve', $leave)
         ->assertTableActionHasIcon('approve', Heroicon::OutlinedCheckCircle, $leave)
         ->assertTableActionVisible('reject', $leave)
         ->assertTableActionHasIcon('reject', Heroicon::OutlinedXCircle, $leave)
         ->assertTableActionShouldOpenUrlInNewTab('viewAttachment', $leave)
         ->assertTableActionHasUrl('viewAttachment', DocumentStorage::temporaryUrl($photoPath, basename($photoPath), 'image/webp'), $leave);
+
+    $component
+        ->mountTableAction('view', $leave)
+        ->assertMountedActionModalSee(['Lampiran', 'Alasan']);
 
     expect($columns['attachment_path']->getPlaceholder())->toBe('-')
         ->and($columns['review_notes']->getPlaceholder())->toBe('-')
@@ -143,6 +149,12 @@ test('employee leave table exposes review icons and placeholders for nullable da
             'approved' => 'Disetujui',
             'rejected' => 'Ditolak',
         ]);
+
+    $attachment = collect(EmployeeLeaveResource::createFormComponents())
+        ->first(fn (object $component): bool => $component->getName() === 'attachment_path');
+
+    expect($attachment->getImagePreviewHeight())->toBe('320px')
+        ->and($attachment->isOpenable())->toBeTrue();
 });
 
 test('achievement, report, and billing forms expose only the required fields', function (): void {

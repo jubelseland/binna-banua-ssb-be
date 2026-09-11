@@ -102,7 +102,7 @@ class RoleResource extends TenantResource
         'tournament.team' => 'Tournament Team',
         'tournament.roster' => 'Roster Tournament',
         'tournament.match' => 'Pertandingan',
-        'injury.injury' => 'Siswa Cedera',
+        'injury.injury' => 'Cedera',
         'health_partner.health_partner' => 'Mitra Kesehatan',
         'referral.referral' => 'Rujukan Cedera',
         'bill_type.bill_type' => 'Jenis Tagihan',
@@ -263,7 +263,7 @@ class RoleResource extends TenantResource
                     ->iconButton()
                     ->tooltip('Atur izin peran')
                     ->modalHeading('Atur Akses Fitur Dashboard')
-                    ->modalDescription('Pilih akses yang dapat digunakan oleh pengguna dengan role ini.')
+                    ->modalDescription('Modul yang tersedia mengikuti dashboard Pelatih. Setiap modul menampilkan seluruh jenis akses seperti pada Administrator.')
                     ->modalWidth('7xl')
                     ->modalSubmitActionLabel('Simpan Akses')
                     ->schema([
@@ -312,6 +312,7 @@ class RoleResource extends TenantResource
 
         return Permission::query()
             ->whereNotIn('module', self::HIDDEN_PERMISSION_MODULES)
+            ->whereIn('module', PermissionCatalog::coachDashboardModules())
             ->orderBy('module')
             ->orderBy('action')
             ->get()

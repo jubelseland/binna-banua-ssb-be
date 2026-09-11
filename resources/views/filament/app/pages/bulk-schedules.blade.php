@@ -7,11 +7,11 @@
                     <select
                         id="bulk-schedule-squad"
                         wire:model.live="squadId"
-                        class="fi-select-input mt-2 block w-full rounded-lg border-gray-300 bg-white"
+                        class="fi-select-input mt-2 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
                     >
                         <option value="">Pilih tim latihan</option>
                         @foreach ($this->squads() as $squad)
-                            <option value="{{ $squad->getKey() }}">{{ $squad->name }}</option>
+                            <option value="{{ $squad->getKey() }}">{{ \App\Filament\App\Resources\Schedules\ScheduleResource::squadOptionLabel($squad) }}</option>
                         @endforeach
                     </select>
                 </div>

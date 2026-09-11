@@ -90,7 +90,7 @@ test('pelatih can access the requested web dashboard modules without content man
         ->and(TrainingSessionResource::shouldRegisterNavigation())->toBeTrue()
         ->and(CalendarEventResource::shouldRegisterNavigation())->toBeTrue()
         ->and(InjuryResource::shouldRegisterNavigation())->toBeTrue()
-        ->and(InjuryResource::getNavigationLabel())->toBe('Persetujuan & Riwayat Cedera')
+        ->and(InjuryResource::getNavigationLabel())->toBe('Cedera')
         ->and(AchievementTypeResource::shouldRegisterNavigation())->toBeTrue()
         ->and(PlayerAchievementResource::shouldRegisterNavigation())->toBeTrue()
         ->and(PlayerReportResource::shouldRegisterNavigation())->toBeTrue()

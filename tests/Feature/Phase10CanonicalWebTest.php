@@ -71,14 +71,19 @@ test('role permission form follows current sidebar labels', function (): void {
     $rows = collect($method->invoke(null, $role));
 
     expect($rows->pluck('module')->all())
-        ->toContain('Personel', 'Siswa', 'Latihan', 'Keuangan', 'Akun & Akses')
-        ->not->toContain('Turnamen');
+        ->toContain('Dashboard', 'Siswa', 'Latihan', 'Kesehatan', 'Rapor & Prestasi')
+        ->not->toContain('Personel', 'Keuangan', 'Manajemen Konten', 'Turnamen');
 
     $trainingGroup = $rows->firstWhere('module', 'Latihan');
     $trainingFeatures = collect($trainingGroup['features'] ?? [])->pluck('feature')->all();
 
     expect($trainingFeatures)
         ->toContain('Manajemen Jadwal', 'Buat Jadwal', 'Periode Akademik');
+
+    $healthGroup = $rows->firstWhere('module', 'Kesehatan');
+    $healthFeatures = collect($healthGroup['features'] ?? [])->pluck('feature')->all();
+
+    expect($healthFeatures)->toContain('Cedera');
 });
 
 test('student resource exposes identifiers and keeps scholarships on the student detail', function (): void {
