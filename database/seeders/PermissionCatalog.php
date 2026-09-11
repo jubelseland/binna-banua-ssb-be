@@ -4,6 +4,9 @@ namespace Database\Seeders;
 
 final class PermissionCatalog
 {
+    /** @var list<string> */
+    private const CONTENT_MANAGEMENT_MODULES = ['announcement', 'home_banner', 'notification'];
+
     /** @var array<string, list<string>> */
     private const GROUPS = [
         'dashboard' => ['dashboard.view'],
@@ -110,7 +113,7 @@ final class PermissionCatalog
         foreach (self::coachBaseline() as $permissionCode) {
             [$module] = explode('.', $permissionCode, 2);
 
-            if (in_array($module, ['tournament', 'notification'], true)) {
+            if (in_array($module, ['tournament', ...self::CONTENT_MANAGEMENT_MODULES], true)) {
                 continue;
             }
 

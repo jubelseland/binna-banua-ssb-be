@@ -46,6 +46,7 @@ test('seeded roles match the canonical Web permission boundaries', function (): 
         ->and(Permission::query()->count())->toBe(count(PermissionCatalog::all()))
         ->and($roles['admin']->permissions()->count())->toBe(count(PermissionCatalog::all()))
         ->and($roles['pelatih']->permissions()->pluck('code')->sort()->values()->all())->toBe(collect(PermissionCatalog::coachBaseline())->sort()->values()->all())
+        ->and($roles['pelatih']->permissions()->whereIn('permissions.module', ['announcement', 'home_banner'])->exists())->toBeFalse()
         ->and($roles['siswa']->permissions()->count())->toBe(0);
 
     $this->actingAs($this->admin);
@@ -169,6 +170,7 @@ test('new custom roles receive complete permissions for coach dashboard modules'
         ->and($role->permissions()->where('code', 'schedule.create')->exists())->toBeTrue()
         ->and($role->permissions()->where('code', 'injury.update')->exists())->toBeTrue()
         ->and($role->permissions()->where('code', 'announcement.view')->exists())->toBeFalse()
+        ->and($role->permissions()->whereIn('permissions.module', ['announcement', 'home_banner'])->exists())->toBeFalse()
         ->and($role->permissions()->where('code', 'employee.view')->exists())->toBeFalse()
         ->and($role->permissions()->where('code', 'tournament.view')->exists())->toBeFalse();
 });

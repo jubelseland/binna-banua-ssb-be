@@ -78,7 +78,7 @@ test('pelatih can access the requested web dashboard modules without content man
 
     expect($coach->permissionNames())
         ->toEqualCanonicalizing(PermissionCatalog::coachBaseline())
-        ->not->toContain('announcement.view')
+        ->not->toContain('announcement.view', 'home_banner.view')
         ->toContain('injury.view', 'injury.update')
         ->and(AgeClassResource::shouldRegisterNavigation())->toBeTrue()
         ->and(StudentResource::shouldRegisterNavigation())->toBeTrue()
