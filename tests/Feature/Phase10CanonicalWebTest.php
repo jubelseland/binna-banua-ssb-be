@@ -5,6 +5,7 @@ use App\Filament\App\Pages\TenantProfile;
 use App\Filament\App\Resources\AgeClasses\AgeClassResource;
 use App\Filament\App\Resources\EmployeeLeaves\EmployeeLeaveResource;
 use App\Filament\App\Resources\Injuries\InjuryResource;
+use App\Filament\App\Resources\Roles\Pages\ManageRoles;
 use App\Filament\App\Resources\Roles\RoleResource;
 use App\Filament\App\Resources\Squads\SquadResource;
 use App\Filament\App\Resources\Students\Pages\EditStudent;
@@ -28,6 +29,8 @@ use App\Models\User;
 use App\Services\EmployeeLeaveService;
 use App\Services\TrainingSessionService;
 use Database\Seeders\PermissionCatalog;
+use Filament\Actions\CreateAction;
+use Filament\Facades\Filament;
 
 beforeEach(function (): void {
     $this->seed();
@@ -117,6 +120,37 @@ test('role management uses user-friendly labels and shows role user counts', fun
 test('role code is generated in lowercase with underscores from the role name', function (): void {
     expect(RoleResource::codeFromName('Admin Finance'))->toBe('admin_finance')
         ->and(RoleResource::codeFromName('Operator  Lapangan'))->toBe('operator_lapangan');
+});
+
+test('new custom roles receive complete permissions for coach dashboard modules', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageRoles::class)
+        ->callAction(CreateAction::class, [
+            'name' => 'Operator Siswa',
+        ])
+        ->assertHasNoFormErrors();
+
+    $role = Role::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('code', 'operator_siswa')
+        ->firstOrFail();
+    $defaultModulePermissions = Permission::query()
+        ->whereIn('module', PermissionCatalog::coachDashboardModules())
+        ->pluck('code')
+        ->sort()
+        ->values()
+        ->all();
+
+    expect($role->permissions()->pluck('code')->sort()->values()->all())
+        ->toBe($defaultModulePermissions)
+        ->and($role->permissions()->where('code', 'student.create')->exists())->toBeTrue()
+        ->and($role->permissions()->where('code', 'schedule.create')->exists())->toBeTrue()
+        ->and($role->permissions()->where('code', 'injury.update')->exists())->toBeTrue()
+        ->and($role->permissions()->where('code', 'announcement.view')->exists())->toBeFalse()
+        ->and($role->permissions()->where('code', 'employee.view')->exists())->toBeFalse()
+        ->and($role->permissions()->where('code', 'tournament.view')->exists())->toBeFalse();
 });
 
 test('age and team codes are generated in lowercase with underscores', function (): void {

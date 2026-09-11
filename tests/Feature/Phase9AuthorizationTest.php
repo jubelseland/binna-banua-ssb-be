@@ -1,9 +1,24 @@
 <?php
 
+use App\Filament\App\Pages\ListTeams;
+use App\Filament\App\Resources\AchievementTypes\AchievementTypeResource;
+use App\Filament\App\Resources\AgeClasses\AgeClassResource;
+use App\Filament\App\Resources\Announcements\AnnouncementResource;
+use App\Filament\App\Resources\CalendarEvents\CalendarEventResource;
+use App\Filament\App\Resources\Injuries\InjuryResource;
+use App\Filament\App\Resources\PlayerAchievements\PlayerAchievementResource;
+use App\Filament\App\Resources\PlayerReports\PlayerReportResource;
+use App\Filament\App\Resources\Schedules\ScheduleResource;
+use App\Filament\App\Resources\Squads\StudentAttendances\StudentAttendanceResource;
+use App\Filament\App\Resources\StudentLeaves\StudentLeaveResource;
+use App\Filament\App\Resources\Students\StudentResource;
+use App\Filament\App\Resources\TrainingPeriods\TrainingPeriodResource;
+use App\Filament\App\Resources\TrainingSessions\TrainingSessionResource;
 use App\Models\Employee;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
+use Database\Seeders\PermissionCatalog;
 use Database\Seeders\SystemRoleSeeder;
 
 beforeEach(function (): void {
@@ -54,6 +69,32 @@ test('coach cannot access removed tenant admin routes', function (): void {
     $this->withToken($coach->createToken('test')->plainTextToken)
         ->getJson('/api/v1/admin/employees')
         ->assertNotFound();
+});
+
+test('pelatih can access the requested web dashboard modules without content management', function (): void {
+    $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
+
+    $this->actingAs($coach);
+
+    expect($coach->permissionNames())
+        ->toEqualCanonicalizing(PermissionCatalog::coachBaseline())
+        ->not->toContain('announcement.view')
+        ->toContain('injury.view', 'injury.update')
+        ->and(AgeClassResource::shouldRegisterNavigation())->toBeTrue()
+        ->and(StudentResource::shouldRegisterNavigation())->toBeTrue()
+        ->and(StudentAttendanceResource::shouldRegisterNavigation())->toBeTrue()
+        ->and(StudentLeaveResource::shouldRegisterNavigation())->toBeTrue()
+        ->and(ListTeams::canAccess())->toBeTrue()
+        ->and(TrainingPeriodResource::shouldRegisterNavigation())->toBeTrue()
+        ->and(ScheduleResource::shouldRegisterNavigation())->toBeTrue()
+        ->and(TrainingSessionResource::shouldRegisterNavigation())->toBeTrue()
+        ->and(CalendarEventResource::shouldRegisterNavigation())->toBeTrue()
+        ->and(InjuryResource::shouldRegisterNavigation())->toBeTrue()
+        ->and(InjuryResource::getNavigationLabel())->toBe('Persetujuan & Riwayat Cedera')
+        ->and(AchievementTypeResource::shouldRegisterNavigation())->toBeTrue()
+        ->and(PlayerAchievementResource::shouldRegisterNavigation())->toBeTrue()
+        ->and(PlayerReportResource::shouldRegisterNavigation())->toBeTrue()
+        ->and(AnnouncementResource::shouldRegisterNavigation())->toBeFalse();
 });
 
 test('custom employee role can access the shared pwa shell', function (): void {
