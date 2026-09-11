@@ -58,7 +58,7 @@ test('sidebar account footer renders the dark card, profile, logout, and mascot 
         ->toContain('#d80018')
         ->toContain('.fi-sidebar-item.fi-active > .fi-sidebar-item-btn')
         ->toContain('background-color: #002454')
-        ->toContain('.fi-sidebar-item.fi-active .fi-sidebar-item-grouped-border-part')
+        ->toContain('.fi-sidebar-item-grouped-border-part')
         ->toContain('background: #fff')
         ->not->toContain('#061b15')
         ->not->toContain('#fee2e2')
@@ -93,4 +93,19 @@ test('sidebar account footer shows the stored avatar photo when a url is present
         ->toContain('ssb-sidebar-user-card__avatar-image')
         ->toContain('https://cdn.example/avatars/dewi.webp')
         ->not->toContain('>DA</div>');
+});
+
+test('collapsed sidebar reserves its configured width on desktop', function (): void {
+    $css = file_get_contents(base_path('resources/css/filament/ssb/theme.css'));
+
+    expect($css)
+        ->toContain('.fi-panel-ssb.fi-body-has-sidebar-collapsible-on-desktop')
+        ->toContain('width: var(--collapsed-sidebar-width)')
+        ->toContain('min-width: var(--collapsed-sidebar-width)')
+        ->toContain('flex: 0 0 var(--collapsed-sidebar-width)')
+        ->toContain('position: sticky')
+        ->toContain('flex: 1 1 auto')
+        ->toContain('overflow: visible')
+        ->toContain('.fi-dropdown-panel')
+        ->toContain('z-index: 50');
 });

@@ -28,7 +28,7 @@ final class LeaveSubmissionService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $this->policy->assertStudentCanSubmit($user, $student, (string) $data['start_date'], (string) $data['end_date']);
+            $this->policy->assertStudentCanSubmit($user, $student);
             $attachment = $data['attachment'] ?? null;
             $leave = StudentLeaveRequest::query()->create([
                 'tenant_id' => $student->tenant_id,
@@ -67,7 +67,7 @@ final class LeaveSubmissionService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $this->policy->assertEmployeeCanSubmit($user, $employee, (string) $data['start_date'], (string) $data['end_date']);
+            $this->policy->assertEmployeeCanSubmit($user, $employee);
             $attachment = $data['attachment'] ?? null;
             if (is_string($attachment) && filled($attachment)) {
                 DocumentStorage::assertManagedPath($attachment, 'employees/leaves');

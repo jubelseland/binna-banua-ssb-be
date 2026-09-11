@@ -395,10 +395,6 @@ class TenantProfile extends EditTenantProfile
         $defaults = [
             'attendance_location_count' => $locationCount,
             'timezone' => $settings?->timezone ?: TenantTimezone::DEFAULT,
-            'student_leave_cooldown_days' => $settings?->student_leave_cooldown_days ?? 0,
-            'employee_leave_cooldown_days' => $settings?->employee_leave_cooldown_days ?? 0,
-            'student_leave_min_notice_days' => $settings?->student_leave_min_notice_days ?? 0,
-            'employee_leave_min_notice_days' => $settings?->employee_leave_min_notice_days ?? 0,
             'location_address' => $primaryLocation?->address ?? $this->tenant->address,
             'location_name' => $primaryLocation?->name ?? 'Lokasi 1',
             'location_province' => $primaryLocation?->province,
@@ -485,10 +481,6 @@ class TenantProfile extends EditTenantProfile
 
             $tenant->settings()->updateOrCreate([], [
                 'timezone' => $data['timezone'],
-                'student_leave_cooldown_days' => (int) ($data['student_leave_cooldown_days'] ?? $settings?->student_leave_cooldown_days ?? 0),
-                'employee_leave_cooldown_days' => (int) ($data['employee_leave_cooldown_days'] ?? $settings?->employee_leave_cooldown_days ?? 0),
-                'student_leave_min_notice_days' => (int) ($data['student_leave_min_notice_days'] ?? $settings?->student_leave_min_notice_days ?? 0),
-                'employee_leave_min_notice_days' => (int) ($data['employee_leave_min_notice_days'] ?? $settings?->employee_leave_min_notice_days ?? 0),
             ]);
         }
 
