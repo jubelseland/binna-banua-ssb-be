@@ -1,0 +1,22 @@
+meta {
+  name: Employee Attendance Summary Untuk Bulan Ini
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/attendance/summary?from=2026-09-01&until=2026-09-30
+  body: none
+  auth: none
+}
+
+params:query {
+  from: 2026-09-01
+  until: 2026-09-30
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}

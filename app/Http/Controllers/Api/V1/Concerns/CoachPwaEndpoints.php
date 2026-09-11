@@ -17,6 +17,7 @@ use App\Models\TournamentMatch;
 use App\Models\TournamentTeam;
 use App\Models\TrainingSession;
 use App\Services\AttendanceQrService;
+use App\Services\AttendanceSummaryService;
 use App\Services\InjuryService;
 use App\Services\NotificationService;
 use App\Services\TrainingSessionService;
@@ -181,6 +182,17 @@ trait CoachPwaEndpoints
         $query = CoachAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('coach_profile_id', $coach->id)->with('trainingSession');
 
         return $this->success($this->localizeAttendanceTimestamps($this->paginateOrGet($query, $request), $user));
+    }
+
+    public function coachAttendanceSummary(Request $request): JsonResponse
+    {
+        [$user, $coach] = $this->coachActor($request);
+        $filters = $request->validate([
+            'from' => ['sometimes', 'date'],
+            'until' => ['sometimes', 'date', 'after_or_equal:from'],
+        ]);
+
+        return $this->success(app(AttendanceSummaryService::class)->coach($user, $coach, $filters['from'] ?? null, $filters['until'] ?? null));
     }
 
     public function openStudentAttendance(Request $request, string $session): JsonResponse

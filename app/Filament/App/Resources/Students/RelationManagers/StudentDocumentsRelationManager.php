@@ -12,6 +12,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -107,10 +108,22 @@ class StudentDocumentsRelationManager extends RelationManager
     /** @return array<int, Component> */
     private function formComponents(): array
     {
+        $student = isset($this->ownerRecord) ? $this->getOwnerRecord() : null;
+        $uploadedTypes = $student instanceof Student
+            ? $student->documents()->pluck('document_type')->all()
+            : [];
+        $options = collect(StudentDocument::documentTypeOptions())
+            ->map(fn (string $label, string $type): string => in_array($type, $uploadedTypes, true)
+                ? $label . ' (File sudah ter-upload)'
+                : $label)
+            ->all();
+
         return [
             Select::make('document_type')
                 ->label('Jenis dokumen')
-                ->options(StudentDocument::documentTypeOptions())
+                ->options($options)
+                ->disableOptionWhen(fn (string $value, Get $get): bool => in_array($value, $uploadedTypes, true) && $value !== $get('document_type'))
+                ->disabled(fn (string $operation): bool => $operation === 'edit')
                 ->required(),
             FileUpload::make('file_path')
                 ->label('File')

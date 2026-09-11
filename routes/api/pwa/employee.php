@@ -12,6 +12,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::patch('/me/password', [EmployeeController::class, 'updateEmployeePassword']);
             Route::get('/attendance/today', [EmployeeController::class, 'employeeAttendanceToday']);
             Route::get('/attendance', [EmployeeController::class, 'employeeAttendance']);
+            Route::get('/attendance/summary', [EmployeeController::class, 'employeeAttendanceSummary']);
             Route::post('/attendance/check-in', [EmployeeController::class, 'employeeCheckIn']);
             Route::post('/attendance/check-out', [EmployeeController::class, 'employeeCheckOut']);
             Route::post('/sessions', [EmployeeController::class, 'createAdminSession']);

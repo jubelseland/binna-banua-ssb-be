@@ -1,11 +1,11 @@
 meta {
-  name: Student SSB Profile
+  name: Student Attendance Summary - Current Month
   type: http
-  seq: 25
+  seq: 31
 }
 
 get {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/student/ssb-profile
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/attendance/summary
   body: none
   auth: none
 }
@@ -15,4 +15,3 @@ headers {
   Authorization: Bearer {{token}}
   X-Active-Actor: student
 }
-

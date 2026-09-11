@@ -24,7 +24,9 @@ test('student can upload, list, update, view, and download own documents', funct
     $response
         ->assertCreated()
         ->assertJsonPath('data.document_type_code', StudentDocument::TYPE_FAMILY_CARD)
-        ->assertJsonPath('data.document_type', 'Kartu Keluarga (KK) - WNI')
+        ->assertJsonPath('data.document_type', 'Kartu Keluarga')
+        ->assertJsonPath('data.document_type_labels.id', 'Kartu Keluarga')
+        ->assertJsonPath('data.document_type_labels.en', 'Family Card')
         ->assertJsonPath('data.original_name', 'kk.pdf')
         ->assertJsonPath('data.file_path', fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'http'));
 
@@ -38,11 +40,11 @@ test('student can upload, list, update, view, and download own documents', funct
 
     $this->withToken($this->token)
         ->patchJson('/api/v1/pwa/student/documents/' . $document->id, [
-            'document_type' => StudentDocument::TYPE_BIRTH_CERTIFICATE,
+            'document_type' => StudentDocument::TYPE_FAMILY_CARD,
         ])
         ->assertOk()
-        ->assertJsonPath('data.document_type_code', StudentDocument::TYPE_BIRTH_CERTIFICATE)
-        ->assertJsonPath('data.document_type', 'Akta Kelahiran - WNI');
+        ->assertJsonPath('data.document_type_code', StudentDocument::TYPE_FAMILY_CARD)
+        ->assertJsonPath('data.document_type', 'Kartu Keluarga');
 
     $oldPath = $document->refresh()->file_path;
     $this->withToken($this->token)
@@ -61,7 +63,7 @@ test('student can upload, list, update, view, and download own documents', funct
     $this->withToken($this->token)
         ->getJson('/api/v1/pwa/student/documents/' . $document->id)
         ->assertOk()
-        ->assertJsonPath('data.document_type_code', StudentDocument::TYPE_BIRTH_CERTIFICATE);
+        ->assertJsonPath('data.document_type_code', StudentDocument::TYPE_FAMILY_CARD);
 
     $this->withToken($this->token)
         ->get('/api/v1/pwa/student/documents/' . $document->id . '/download')
@@ -73,10 +75,10 @@ test('student documents accept only the two WNI and two WNA document types', fun
     Storage::fake('s3');
 
     expect(StudentDocument::documentTypeOptions())->toEqual([
-        StudentDocument::TYPE_FAMILY_CARD => 'Kartu Keluarga (KK) - WNI',
-        StudentDocument::TYPE_BIRTH_CERTIFICATE => 'Akta Kelahiran - WNI',
-        StudentDocument::TYPE_PASSPORT => 'Passport - WNA',
-        StudentDocument::TYPE_FOREIGN_BIRTH_CERTIFICATE => 'Birth Certificate - WNA',
+        StudentDocument::TYPE_FAMILY_CARD => 'Kartu Keluarga',
+        StudentDocument::TYPE_BIRTH_CERTIFICATE => 'Akta Kelahiran',
+        StudentDocument::TYPE_PASSPORT => 'Passport',
+        StudentDocument::TYPE_FOREIGN_BIRTH_CERTIFICATE => 'Birth Certificate',
     ]);
 
     $this->withToken($this->token)
@@ -101,4 +103,38 @@ test('student documents accept only the two WNI and two WNA document types', fun
         ])
         ->assertStatus(422)
         ->assertJsonPath('error_code', 'DOCUMENT_TYPE_EXISTS');
+});
+
+test('student can get document type options with upload state and document id', function (): void {
+    $uploadedDocument = StudentDocument::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $this->studentUser->student->id,
+        'document_type' => StudentDocument::TYPE_PASSPORT,
+    ]);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/student/documents/types')
+        ->assertOk()
+        ->assertJsonPath('data.0.document_type_code', StudentDocument::TYPE_FAMILY_CARD)
+        ->assertJsonPath('data.0.is_uploaded', false)
+        ->assertJsonPath('data.2.document_type_code', StudentDocument::TYPE_PASSPORT)
+        ->assertJsonPath('data.2.document_type', 'Passport')
+        ->assertJsonPath('data.2.document_type_labels.en', 'Passport')
+        ->assertJsonPath('data.2.is_uploaded', true)
+        ->assertJsonPath('data.2.document_id', $uploadedDocument->id);
+});
+
+test('student cannot change the document type when updating a document', function (): void {
+    $document = StudentDocument::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $this->studentUser->student->id,
+        'document_type' => StudentDocument::TYPE_FAMILY_CARD,
+    ]);
+
+    $this->withToken($this->token)
+        ->patchJson('/api/v1/pwa/student/documents/' . $document->id, [
+            'document_type' => StudentDocument::TYPE_BIRTH_CERTIFICATE,
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('error_code', 'DOCUMENT_TYPE_IMMUTABLE');
 });

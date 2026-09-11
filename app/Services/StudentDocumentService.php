@@ -28,7 +28,7 @@ final class StudentDocumentService
     public function updateForAdmin(User $user, StudentDocument $document, array $attributes): StudentDocument
     {
         $this->ensureAccess($user, $document->student);
-        $this->ensureDocumentTypeAvailable($document->student, $attributes['document_type'] ?? $document->document_type, $document);
+        $this->ensureDocumentTypeUnchanged($document, $attributes['document_type'] ?? $document->document_type);
         $attributes = $this->normalizeFile($attributes);
         $previousPath = $document->file_path;
 
@@ -58,7 +58,7 @@ final class StudentDocumentService
     public function updateForStudent(User $user, StudentDocument $document, array $attributes): StudentDocument
     {
         $this->ensureStudentAccess($user, $document->student);
-        $this->ensureDocumentTypeAvailable($document->student, $attributes['document_type'] ?? $document->document_type, $document);
+        $this->ensureDocumentTypeUnchanged($document, $attributes['document_type'] ?? $document->document_type);
         $attributes = $this->normalizeFile($attributes);
         $previousPath = $document->file_path;
 
@@ -111,7 +111,18 @@ final class StudentDocumentService
         }
 
         if ($query->exists()) {
-            throw new ApiException('DOCUMENT_TYPE_EXISTS', 'Dokumen dengan jenis tersebut sudah tersedia', 422);
+            throw new ApiException('DOCUMENT_TYPE_EXISTS', 'File untuk jenis dokumen ini sudah ter-upload. Gunakan fitur ubah dokumen.', 422);
+        }
+    }
+
+    private function ensureDocumentTypeUnchanged(StudentDocument $document, mixed $documentType): void
+    {
+        if (! is_string($documentType) || ! array_key_exists($documentType, StudentDocument::documentTypeOptions())) {
+            throw new ApiException('DOCUMENT_TYPE_INVALID', 'Jenis dokumen tidak tersedia', 422);
+        }
+
+        if ($documentType !== $document->document_type) {
+            throw new ApiException('DOCUMENT_TYPE_IMMUTABLE', 'Jenis dokumen tidak dapat diubah. Silakan ubah file pada baris dokumen yang sesuai.', 422);
         }
     }
 

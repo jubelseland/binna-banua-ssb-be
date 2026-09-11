@@ -13,6 +13,7 @@ use App\Models\Squad;
 use App\Models\StudentLeaveRequest;
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Services\AttendanceSummaryService;
 use App\Services\LeaveSubmissionService;
 use App\Services\NotificationService;
 use App\Services\TrainingSessionService;
@@ -117,6 +118,17 @@ trait EmployeePwaEndpoints
         $query = EmployeeAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id);
 
         return $this->success($this->localizeAttendanceTimestamps($this->paginateOrGet($query, $request), $user));
+    }
+
+    public function employeeAttendanceSummary(Request $request): JsonResponse
+    {
+        [$user, $employee] = $this->employeeOnlyActor($request);
+        $filters = $request->validate([
+            'from' => ['sometimes', 'date'],
+            'until' => ['sometimes', 'date', 'after_or_equal:from'],
+        ]);
+
+        return $this->success(app(AttendanceSummaryService::class)->employee($user, $employee, $filters['from'] ?? null, $filters['until'] ?? null));
     }
 
     public function employeeCheckIn(Request $request): JsonResponse
