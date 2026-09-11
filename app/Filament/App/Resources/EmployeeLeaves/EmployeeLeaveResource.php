@@ -12,6 +12,7 @@ use App\Support\DocumentStorage;
 use BackedEnum;
 use Carbon\Carbon;
 use Filament\Actions\Action;
+use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
@@ -144,6 +145,11 @@ class EmployeeLeaveResource extends TenantResource
             ->filtersFormColumns(1)
             ->filtersFormWidth(Width::Medium)
             ->recordActions([
+                ViewAction::make()
+                    ->icon(Heroicon::OutlinedEye)
+                    ->iconButton()
+                    ->tooltip('Lihat detail izin')
+                    ->visible(fn (EmployeeLeaveRequest $record): bool => static::canView($record)),
                 Action::make('viewAttachment')
                     ->label('Lihat lampiran')
                     ->icon(Heroicon::OutlinedEye)
@@ -316,6 +322,8 @@ class EmployeeLeaveResource extends TenantResource
                 ->label('Lampiran')
                 ->disk('s3')
                 ->visibility('private')
+                ->imagePreviewHeight('320px')
+                ->openable()
                 ->maxSize(DocumentStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, 'employees/leaves'))

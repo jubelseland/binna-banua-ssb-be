@@ -127,6 +127,7 @@ class TrainingPeriodResource extends TenantResource
             DatePicker::make('start_date')
                 ->label('Mulai')
                 ->required()
+                ->rules(fn (DatePicker $component): Closure => static::periodOverlapRule($component))
                 ->live(onBlur: true)
                 ->afterStateUpdated(function (Set $set, ?string $state): void {
                     if (blank($state)) {
@@ -188,6 +189,50 @@ class TrainingPeriodResource extends TenantResource
                 ->body('Terjadi kesalahan saat menyimpan data. Silakan coba lagi.')
                 ->send();
         }
+    }
+
+    private static function periodOverlapRule(DatePicker $component): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($component): void {
+            $user = auth()->user();
+
+            if (! $user instanceof User || blank($value)) {
+                return;
+            }
+
+            try {
+                $start = Carbon::parse($value);
+            } catch (Throwable) {
+                return;
+            }
+
+            $end = $start->copy()->addMonthsNoOverflow(4)->subDay();
+            $query = TrainingPeriod::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->where('start_date', '<=', $end->toDateString())
+                ->where('end_date', '>=', $start->toDateString())
+                ->orderBy('start_date');
+            $record = $component->getRecord();
+
+            if ($record instanceof TrainingPeriod) {
+                $query->whereKeyNot($record->getKey());
+            }
+
+            $overlap = $query->first();
+
+            if (! $overlap instanceof TrainingPeriod) {
+                return;
+            }
+
+            $fail(sprintf(
+                'Tanggal mulai %s masih masuk ke periode "%s" (%s sampai %s). Pilih tanggal mulai setelah %s.',
+                $start->format('d/m/Y'),
+                $overlap->name,
+                $overlap->start_date->format('d/m/Y'),
+                $overlap->end_date->format('d/m/Y'),
+                $overlap->end_date->copy()->addDay()->format('d/m/Y'),
+            ));
+        };
     }
 
     private static function canToggle(string $permission): bool

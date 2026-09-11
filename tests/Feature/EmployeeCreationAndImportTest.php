@@ -4,9 +4,11 @@ use App\Actions\Employee\CreateEmployeeWithAccount;
 use App\Exports\EmployeeExport;
 use App\Exports\EmployeeImportTemplateExport;
 use App\Filament\App\Resources\Employees\EmployeeResource;
+use App\Filament\App\Resources\Roles\RoleResource;
 use App\Imports\EmployeeImport;
 use App\Models\CoachSquadAssignment;
 use App\Models\Employee;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Squad;
 use App\Models\Tenant;
@@ -48,6 +50,11 @@ test('creating an employee creates an account and a custom role', function (): v
         ->and($employee->user->hasRole('operator_keuangan'))->toBeTrue()
         ->and($employee->employee_number)->toMatch('/^operator_keuangan_\d{6}$/')
         ->and(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'operator_keuangan')->value('is_system'))->toBeFalse();
+
+    $role = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'operator_keuangan')->firstOrFail();
+    $defaultPermissionCodes = Permission::query()->whereIn('id', RoleResource::defaultPermissionIds())->pluck('code')->all();
+
+    expect($role->permissions()->pluck('code')->all())->toEqualCanonicalizing($defaultPermissionCodes);
 
     $this->postJson('/api/v1/auth/login', [
         'login' => 'sari@example.com',
@@ -118,6 +125,16 @@ test('employee role creation rejects a duplicate role in the current tenant', fu
     expect($createOptionUsing)->not->toBeNull()
         ->and(fn (): mixed => $createOptionUsing(['name' => 'Operator Lapangan']))
         ->toThrow(ValidationException::class, 'Role tersebut sudah ada');
+});
+
+test('employee role creation assigns the default permissions', function (): void {
+    $createOptionUsing = EmployeeResource::roleField()->getCreateOptionUsing();
+
+    $roleId = $createOptionUsing(['name' => 'Operator Lapangan']);
+    $role = Role::query()->findOrFail($roleId);
+    $defaultPermissionCodes = Permission::query()->whereIn('id', RoleResource::defaultPermissionIds())->pluck('code')->all();
+
+    expect($role->permissions()->pluck('code')->all())->toEqualCanonicalizing($defaultPermissionCodes);
 });
 
 test('creating a pelatih can assign the active team by code', function (): void {
@@ -279,13 +296,16 @@ test('employee import creates a custom role, account, and employee', function ()
     Excel::import($import, $file);
 
     $employee = Employee::query()->where('tenant_id', $this->tenant->id)->where('full_name', 'Dewi Import')->firstOrFail();
+    $role = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin_operasional')->firstOrFail();
+    $defaultPermissionCodes = Permission::query()->whereIn('id', RoleResource::defaultPermissionIds())->pluck('code')->all();
 
     expect($import->importedRows())->toBe(1)
         ->and($employee->user->hasRole('admin_operasional'))->toBeTrue()
         ->and($employee->birth_place)->toBe('Jakarta')
         ->and($employee->gender)->toBe('perempuan')
         ->and($employee->religion)->toBe('islam')
-        ->and($employee->employee_number)->toMatch('/^admin_operasional_\d{6}$/');
+        ->and($employee->employee_number)->toMatch('/^admin_operasional_\d{6}$/')
+        ->and($role->permissions()->pluck('code')->all())->toEqualCanonicalizing($defaultPermissionCodes);
 });
 
 test('employee import reports duplicate and required fields with clear messages', function (): void {

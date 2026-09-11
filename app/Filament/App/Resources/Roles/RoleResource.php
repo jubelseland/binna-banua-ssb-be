@@ -7,6 +7,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use BackedEnum;
+use Database\Seeders\PermissionCatalog;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -101,7 +102,7 @@ class RoleResource extends TenantResource
         'tournament.team' => 'Tournament Team',
         'tournament.roster' => 'Roster Tournament',
         'tournament.match' => 'Pertandingan',
-        'injury.injury' => 'Siswa Cedera',
+        'injury.injury' => 'Cedera',
         'health_partner.health_partner' => 'Mitra Kesehatan',
         'referral.referral' => 'Rujukan Cedera',
         'bill_type.bill_type' => 'Jenis Tagihan',
@@ -122,7 +123,7 @@ class RoleResource extends TenantResource
     ];
 
     /** @var list<string> */
-    private const HIDDEN_PERMISSION_MODULES = ['tournament'];
+    private const HIDDEN_PERMISSION_MODULES = ['health_partner', 'referral', 'promotion'];
 
     protected static ?string $model = Role::class;
 
@@ -150,7 +151,7 @@ class RoleResource extends TenantResource
     {
         return $schema->components([
             Section::make('Informasi Peran')
-                ->description('Buat peran khusus untuk mengatur akses pengguna di SSB.')
+                ->description('Buat peran khusus untuk mengatur akses pengguna di SSB. Role baru otomatis mendapat seluruh pilihan akses pada modul utama Pelatih. Akses tersebut dapat disesuaikan setelah role dibuat.')
                 ->extraAttributes(['class' => 'ssb-role-form'])
                 ->columnSpanFull()
                 ->schema([
@@ -189,6 +190,16 @@ class RoleResource extends TenantResource
     public static function codeFromName(?string $name): string
     {
         return Str::slug($name ?? '', '_');
+    }
+
+    /** @return list<string> */
+    public static function defaultPermissionIds(): array
+    {
+        return Permission::query()
+            ->whereIn('module', PermissionCatalog::coachDashboardModules())
+            ->pluck('id')
+            ->map(fn (mixed $permissionId): string => (string) $permissionId)
+            ->all();
     }
 
     public static function canEdit(Model $record): bool
@@ -252,7 +263,7 @@ class RoleResource extends TenantResource
                     ->iconButton()
                     ->tooltip('Atur izin peran')
                     ->modalHeading('Atur Akses Fitur Dashboard')
-                    ->modalDescription('Pilih akses yang dapat digunakan oleh pengguna dengan role ini.')
+                    ->modalDescription('Semua modul dan jenis akses tersedia untuk dipilih. Permission bawaan role tetap tercentang dan dapat ditambah atau disesuaikan.')
                     ->modalWidth('7xl')
                     ->modalSubmitActionLabel('Simpan Akses')
                     ->schema([

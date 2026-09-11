@@ -38,7 +38,7 @@ class InjuryResource extends TenantResource
 
     protected static ?int $navigationSort = 1;
 
-    protected static ?string $navigationLabel = 'Siswa Cedera';
+    protected static ?string $navigationLabel = 'Cedera';
 
     protected static ?string $modelLabel = 'Siswa Cedera';
 
