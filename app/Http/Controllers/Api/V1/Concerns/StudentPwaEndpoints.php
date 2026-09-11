@@ -253,7 +253,7 @@ trait StudentPwaEndpoints
             $payload = $this->normalizeStudentSession($payload);
         }
 
-        return StudentValueLabel::payload($payload);
+        return StudentValueLabel::payload($this->addSessionCoachName($payload));
     }
 
     /** @param array<string, mixed> $session */

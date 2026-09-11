@@ -74,9 +74,9 @@ class EmployeeAttendanceResource extends TenantResource
                 TextColumn::make('employee.full_name')->label('Nama')->searchable()->sortable(),
                 TextColumn::make('attendance_date')->label('Tanggal')->date()->sortable(),
                 TextColumn::make('status')->label('Status')->badge(),
-                TextColumn::make('check_in_at')->label('Check-in')->dateTime()->timezone(fn (): string => static::tenantTimezone()),
-                TextColumn::make('check_out_at')->label('Check-out')->dateTime()->timezone(fn (): string => static::tenantTimezone()),
-                TextColumn::make('check_in_distance_meters')->label('Jarak masuk (m)'),
+                TextColumn::make('check_in_at')->label('Check-in')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('check_out_at')->label('Check-out')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('check_in_distance_meters')->label('Jarak masuk (m)')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 static::dateRangeFilter(),

@@ -128,6 +128,7 @@ test('student sessions include the coach and squad and omit an empty tournament 
         ->assertJsonPath('data.0.id', $session->id)
         ->assertJsonPath('data.0.coach_profile_id', $coach->coachProfile->id)
         ->assertJsonPath('data.0.coach_profile.id', $coach->coachProfile->id)
+        ->assertJsonPath('data.0.coach_name', $coach->employee->full_name)
         ->assertJsonPath('data.0.squad.id', $squad->id)
         ->assertJsonMissingPath('data.0.tournament_team_id')
         ->assertJsonMissingPath('data.0.tournament_team');
@@ -171,6 +172,28 @@ test('student sessions omit empty coach fields', function (): void {
         ->assertJsonMissingPath('data.coach_profile')
         ->assertJsonMissingPath('data.tournament_team_id')
         ->assertJsonMissingPath('data.tournament_team');
+});
+
+test('coach sessions include the employee full name', function (): void {
+    $tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
+    $coach = User::factory()->asCoach()->create(['tenant_id' => $tenant->id]);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $tenant->id,
+        'coach_profile_id' => $coach->coachProfile->id,
+    ]);
+    $token = $coach->createToken('phase-9b-coach-session-name')->plainTextToken;
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/coach/sessions')
+        ->assertOk()
+        ->assertJsonPath('data.0.id', $session->id)
+        ->assertJsonPath('data.0.coach_name', $coach->employee->full_name);
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/coach/sessions/' . $session->id)
+        ->assertOk()
+        ->assertJsonPath('data.id', $session->id)
+        ->assertJsonPath('data.coach_name', $coach->employee->full_name);
 });
 
 test('coach can update the training session content from pwa', function (): void {

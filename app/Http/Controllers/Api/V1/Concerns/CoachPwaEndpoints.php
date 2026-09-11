@@ -76,20 +76,20 @@ trait CoachPwaEndpoints
     public function coachSessions(Request $request): JsonResponse
     {
         [$user, $coach] = $this->coachActor($request);
-        $query = $this->coachSessionQuery($user, $coach);
+        $query = $this->coachSessionQuery($user, $coach)->with('coachProfile.employee');
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success($this->addSessionCoachName($this->paginateOrGet($query, $request)));
     }
 
     public function coachSession(Request $request, string $session): JsonResponse
     {
         [$user, $coach] = $this->coachActor($request);
-        $record = $this->coachSessionQuery($user, $coach)->whereKey($session)->with('squad', 'tournamentTeam')->first();
+        $record = $this->coachSessionQuery($user, $coach)->whereKey($session)->with(['squad', 'tournamentTeam', 'coachProfile.employee'])->first();
         if ($record === null) {
             throw $this->notFound('Session tidak ditemukan');
         }
 
-        return $this->success($record->toArray());
+        return $this->success($this->addSessionCoachName($record->toArray()));
     }
 
     public function updateCoachSession(Request $request, string $session): JsonResponse

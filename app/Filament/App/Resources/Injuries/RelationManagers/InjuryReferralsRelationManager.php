@@ -50,7 +50,7 @@ class InjuryReferralsRelationManager extends RelationManager
                 TextColumn::make('healthPartner.name')->label('Mitra kesehatan')->searchable(),
                 TextColumn::make('referral_date')->label('Tanggal rujuk')->date(),
                 TextColumn::make('status')->label('Status')->badge(),
-                TextColumn::make('follow_up_notes')->label('Tindak lanjut')->limit(40),
+                TextColumn::make('follow_up_notes')->label('Tindak lanjut')->limit(40)->toggleable(isToggledHiddenByDefault: true),
             ])
             ->headerActions([
                 Action::make('createReferral')

@@ -30,6 +30,8 @@ class TenantResource extends PlatformResource
         'status' => 'badge',
     ];
 
+    protected static array $mobileHiddenTableFields = ['slug'];
+
     public static function getPages(): array
     {
         return [

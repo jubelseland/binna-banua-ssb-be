@@ -29,6 +29,8 @@ class PlatformUserResource extends PlatformResource
         'last_login_at' => 'datetime',
     ];
 
+    protected static array $mobileHiddenTableFields = ['email', 'last_login_at'];
+
     public static function getPages(): array
     {
         return [

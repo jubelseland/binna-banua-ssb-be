@@ -132,11 +132,12 @@ class StudentAttendanceResource extends TenantResource
                     ->label('Status Sesi')
                     ->state(fn (StudentAttendanceEntry $record): string => static::sessionStatusLabel($record->trainingSession))
                     ->badge()
+                    ->toggleable(isToggledHiddenByDefault: true)
                     ->color(fn (StudentAttendanceEntry $record): string => static::sessionStatusColor($record->trainingSession)),
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('status')->label('Status')->badge(),
-                TextColumn::make('source')->label('Sumber')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge(),
-                TextColumn::make('checked_at')->label('Dicatat')->dateTime()->timezone(fn (): string => static::tenantTimezone()),
+                TextColumn::make('source')->label('Sumber')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('checked_at')->label('Dicatat')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('status')->options(static::statusOptions()),
