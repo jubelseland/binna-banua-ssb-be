@@ -3,6 +3,7 @@
 namespace App\Filament\Platform\Resources;
 
 use App\Models\PlatformUser;
+use App\Support\EmailNormalizer;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -95,12 +96,23 @@ abstract class PlatformResource extends Resource
     {
         $label = str($name)->replace('_', ' ')->headline()->toString();
 
-        return match ($type) {
+        $component = match ($type) {
             'boolean' => Toggle::make($name)->label($label),
             'datetime' => DateTimePicker::make($name)->label($label),
             'textarea' => Textarea::make($name)->label($label)->rows(3),
             'password' => TextInput::make($name)->label($label)->password()->required(fn (string $operation): bool => $operation === 'create')->dehydrated(fn (?string $state): bool => filled($state)),
             default => TextInput::make($name)->label($label),
         };
+
+        if (static::$model === PlatformUser::class && $name === 'email' && $component instanceof TextInput) {
+            $component
+                ->email()
+                ->required()
+                ->maxLength(150)
+                ->mutateStateForValidationUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
+                ->dehydrateStateUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state));
+        }
+
+        return $component;
     }
 }

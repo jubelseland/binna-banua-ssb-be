@@ -5,6 +5,7 @@ namespace App\Filament\App\Resources\Users;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\EmailNormalizer;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
@@ -69,8 +70,8 @@ class UserResource extends TenantResource
                             ->email()
                             ->required()
                             ->maxLength(150)
-                            ->mutateStateForValidationUsing(fn (?string $state): ?string => filled($state) ? Str::lower(trim($state)) : null)
-                            ->dehydrateStateUsing(fn (?string $state): ?string => filled($state) ? Str::lower(trim($state)) : null)
+                            ->mutateStateForValidationUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
+                            ->dehydrateStateUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
                             ->unique(
                                 User::class,
                                 'email',

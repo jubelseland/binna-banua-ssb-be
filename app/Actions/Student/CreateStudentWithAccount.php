@@ -5,6 +5,7 @@ namespace App\Actions\Student;
 use App\Models\Role;
 use App\Models\Student;
 use App\Models\User;
+use App\Support\EmailNormalizer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
@@ -120,7 +121,7 @@ final class CreateStudentWithAccount
             });
 
         $userId = $data['user_id'] ?? null;
-        $email = $data['account_email'] ?? null;
+        $email = EmailNormalizer::normalize($data['account_email'] ?? null);
 
         if (filled($userId)) {
             $query->whereKey($userId);
@@ -150,7 +151,7 @@ final class CreateStudentWithAccount
      */
     private function createAccount(string $tenantId, array $data): User
     {
-        $email = trim((string) ($data['account_email'] ?? ''));
+        $email = EmailNormalizer::normalize($data['account_email'] ?? null) ?? '';
         $password = (string) ($data['account_password'] ?? '');
 
         if ($email === '') {

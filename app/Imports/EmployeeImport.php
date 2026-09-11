@@ -4,6 +4,7 @@ namespace App\Imports;
 
 use App\Actions\Employee\CreateEmployeeWithAccount;
 use App\Models\User;
+use App\Support\EmailNormalizer;
 use App\Support\StudentValueLabel;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
@@ -148,7 +149,7 @@ final class EmployeeImport implements SkipsEmptyRows, ToCollection, WithHeadingR
         $data['lisensi'] = $this->normalizeString($data['lisensi'] ?? null);
         $data['kode_tim'] = $this->normalizeString($data['kode_tim'] ?? null);
         $data['telepon'] = $this->normalizeString($data['telepon'] ?? null);
-        $data['email_akun'] = $this->normalizeString($data['email_akun'] ?? null);
+        $data['email_akun'] = EmailNormalizer::normalize($data['email_akun'] ?? null);
         $data['password_akun'] = $this->normalizeString($data['password_akun'] ?? null);
         $data['tanggal_lahir'] = $this->normalizeDate($data['tanggal_lahir'] ?? null);
         $data['tempat_lahir'] = $this->normalizeString($data['tempat_lahir'] ?? null);
