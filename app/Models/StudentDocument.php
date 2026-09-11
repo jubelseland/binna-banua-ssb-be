@@ -28,16 +28,35 @@ class StudentDocument extends Model
     public static function documentTypeOptions(): array
     {
         return [
-            self::TYPE_FAMILY_CARD => 'Kartu Keluarga (KK) - WNI',
-            self::TYPE_BIRTH_CERTIFICATE => 'Akta Kelahiran - WNI',
-            self::TYPE_PASSPORT => 'Passport - WNA',
-            self::TYPE_FOREIGN_BIRTH_CERTIFICATE => 'Birth Certificate - WNA',
+            self::TYPE_FAMILY_CARD => 'Kartu Keluarga',
+            self::TYPE_BIRTH_CERTIFICATE => 'Akta Kelahiran',
+            self::TYPE_PASSPORT => 'Passport',
+            self::TYPE_FOREIGN_BIRTH_CERTIFICATE => 'Birth Certificate',
+        ];
+    }
+
+    /**
+     * @return array<string, array{id: string, en: string}>
+     */
+    public static function documentTypeLabels(): array
+    {
+        return [
+            self::TYPE_FAMILY_CARD => ['id' => 'Kartu Keluarga', 'en' => 'Family Card'],
+            self::TYPE_BIRTH_CERTIFICATE => ['id' => 'Akta Kelahiran', 'en' => 'Birth Certificate'],
+            self::TYPE_PASSPORT => ['id' => 'Passport', 'en' => 'Passport'],
+            self::TYPE_FOREIGN_BIRTH_CERTIFICATE => ['id' => 'Birth Certificate', 'en' => 'Birth Certificate'],
         ];
     }
 
     public static function documentTypeLabel(?string $type): ?string
     {
         return $type === null ? null : (self::documentTypeOptions()[$type] ?? $type);
+    }
+
+    /** @return array{id: string|null, en: string|null} */
+    public static function documentTypeLabelPayload(?string $type): array
+    {
+        return self::documentTypeLabels()[$type] ?? ['id' => $type, 'en' => $type];
     }
 
     public function tenant(): BelongsTo

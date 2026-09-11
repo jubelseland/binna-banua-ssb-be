@@ -17,6 +17,7 @@ use App\Models\StudentLeaveRequest;
 use App\Models\Tournament;
 use App\Models\TournamentMatch;
 use App\Models\TrainingSession;
+use App\Services\AttendanceSummaryService;
 use App\Services\InjuryService;
 use App\Services\LeaveSubmissionService;
 use App\Services\StudentDocumentService;
@@ -26,7 +27,6 @@ use App\Support\StudentValueLabel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 trait StudentPwaEndpoints
@@ -48,6 +48,29 @@ trait StudentPwaEndpoints
             ->orderBy('document_type');
 
         return $this->success($this->studentDocumentPayload($this->paginateOrGet($query, $request)));
+    }
+
+    public function studentDocumentTypes(Request $request): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $uploadedDocuments = $student->documents()->get(['id', 'document_type'])->keyBy('document_type');
+
+        $types = collect(StudentDocument::documentTypeOptions())
+            ->map(function (string $label, string $type) use ($uploadedDocuments): array {
+                $document = $uploadedDocuments->get($type);
+
+                return [
+                    'document_type_code' => $type,
+                    'document_type' => $label,
+                    'document_type_labels' => StudentDocument::documentTypeLabelPayload($type),
+                    'is_uploaded' => $document !== null,
+                    'document_id' => $document?->id,
+                ];
+            })
+            ->values()
+            ->all();
+
+        return $this->success($types);
     }
 
     public function studentDocument(Request $request, string $document): JsonResponse
@@ -135,6 +158,7 @@ trait StudentPwaEndpoints
         $documentType = $record['document_type'] ?? null;
         $record['document_type_code'] = $documentType;
         $record['document_type'] = StudentDocument::documentTypeLabel($documentType);
+        $record['document_type_labels'] = StudentDocument::documentTypeLabelPayload($documentType);
         $record['file_path'] = DocumentStorage::temporaryUrl(
             $record['file_path'] ?? null,
             $record['original_name'] ?? null,
@@ -292,10 +316,13 @@ trait StudentPwaEndpoints
 
     public function studentAttendanceSummary(Request $request): JsonResponse
     {
-        [, $student] = $this->studentActor($request);
-        $rows = StudentAttendanceEntry::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->select('status', DB::raw('count(*) as total'))->groupBy('status')->pluck('total', 'status');
+        [$user, $student] = $this->studentActor($request);
+        $filters = $request->validate([
+            'from' => ['sometimes', 'date'],
+            'until' => ['sometimes', 'date', 'after_or_equal:from'],
+        ]);
 
-        return $this->success(['total' => $rows->sum(), 'by_status' => $rows->mapWithKeys(fn (mixed $total, string $status): array => [StudentValueLabel::status($status) => $total])]);
+        return $this->success(app(AttendanceSummaryService::class)->student($user, $student, $filters['from'] ?? null, $filters['until'] ?? null));
     }
 
     public function studentLeaves(Request $request): JsonResponse

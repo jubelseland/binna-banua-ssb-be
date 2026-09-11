@@ -1,11 +1,11 @@
 meta {
-  name: Home Banners
+  name: Student Document Types
   type: http
-  seq: 7
+  seq: 39
 }
 
 get {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/home/banners
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/documents/types
   body: none
   auth: none
 }
@@ -13,5 +13,5 @@ get {
 headers {
   Accept: application/json
   Authorization: Bearer {{token}}
+  X-Active-Actor: student
 }
-
