@@ -29,6 +29,7 @@ use App\Filament\App\Resources\PlayerReports\PlayerReportResource;
 use App\Filament\App\Resources\PromotionRuns\PromotionRunResource;
 use App\Filament\App\Resources\Schedules\ScheduleResource;
 use App\Filament\App\Resources\StudentFeeOverrides\StudentFeeOverrideResource;
+use App\Filament\App\Resources\StudentLeaves\StudentLeaveResource;
 use App\Filament\App\Resources\Students\StudentResource;
 use App\Filament\App\Resources\TenantResource;
 use App\Filament\App\Resources\TournamentMatches\TournamentMatchResource;
@@ -51,6 +52,7 @@ use App\Support\DocumentStorage;
 use CharrafiMed\GlobalSearchModal\SearchEngine;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Storage;
@@ -79,6 +81,22 @@ test('personnel and academic resources use the requested labels', function (): v
         ->and(TournamentResource::isDiscovered())->toBeFalse()
         ->and(TournamentMatchResource::isDiscovered())->toBeFalse()
         ->and(TournamentTeamResource::isDiscovered())->toBeFalse();
+});
+
+test('student leave edit form protects the student and review status fields', function (): void {
+    $components = collect(StudentLeaveResource::formComponents())->keyBy(
+        static fn (object $component): string => $component->getName(),
+    );
+
+    expect($components['student_id'])
+        ->toBeInstanceOf(Select::class)
+        ->and($components['student_id']->isDisabled())->toBeTrue()
+        ->and($components['status'])
+        ->toBeInstanceOf(Select::class)
+        ->and($components['status']->isDisabled())->toBeTrue()
+        ->and($components->has('start_date'))->toBeTrue()
+        ->and($components->has('end_date'))->toBeTrue()
+        ->and($components->has('reason'))->toBeTrue();
 });
 
 test('employee leave table exposes review icons and placeholders for nullable data', function (): void {
