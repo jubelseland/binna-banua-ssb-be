@@ -12,12 +12,14 @@ use App\Models\PlayerAchievement;
 use App\Models\PlayerReport;
 use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
+use App\Models\StudentDocument;
 use App\Models\StudentLeaveRequest;
 use App\Models\Tournament;
 use App\Models\TournamentMatch;
 use App\Models\TrainingSession;
 use App\Services\InjuryService;
 use App\Services\LeaveSubmissionService;
+use App\Services\StudentDocumentService;
 use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
@@ -25,6 +27,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 trait StudentPwaEndpoints
 {
@@ -34,6 +37,126 @@ trait StudentPwaEndpoints
         $tenant = $user->tenant()->firstOrFail();
 
         return $this->success($tenant->only(['id', 'name', 'slug', 'address', 'phone', 'email', 'logo_path']));
+    }
+
+    public function studentDocuments(Request $request): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $query = StudentDocument::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->where('student_id', $student->id)
+            ->orderBy('document_type');
+
+        return $this->success($this->studentDocumentPayload($this->paginateOrGet($query, $request)));
+    }
+
+    public function studentDocument(Request $request, string $document): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $record = $this->studentDocumentRecord($student, $document);
+
+        return $this->success($this->studentDocumentRecordPayload($record->toArray()));
+    }
+
+    public function storeStudentDocument(Request $request): JsonResponse
+    {
+        [$user, $student] = $this->studentActor($request);
+        $data = $request->validate([
+            'document_type' => ['required', 'string', Rule::in(array_keys(StudentDocument::documentTypeOptions()))],
+            'file' => ['required', 'file', 'max:' . DocumentStorage::MAX_SIZE_KB, 'mimetypes:' . implode(',', DocumentStorage::acceptedMimeTypes())],
+        ]);
+        $record = app(StudentDocumentService::class)->createForStudent($user, $student, [
+            'document_type' => $data['document_type'],
+            'file_path' => $data['file'],
+        ]);
+
+        return $this->success($this->studentDocumentRecordPayload($record->toArray()), 'Dokumen siswa berhasil diunggah', 201);
+    }
+
+    public function updateStudentDocument(Request $request, string $document): JsonResponse
+    {
+        [$user, $student] = $this->studentActor($request);
+        $record = $this->studentDocumentRecord($student, $document);
+        $data = $request->validate([
+            'document_type' => ['sometimes', 'required', 'string', Rule::in(array_keys(StudentDocument::documentTypeOptions()))],
+            'file' => ['sometimes', 'required', 'file', 'max:' . DocumentStorage::MAX_SIZE_KB, 'mimetypes:' . implode(',', DocumentStorage::acceptedMimeTypes())],
+        ]);
+        $attributes = [];
+
+        if (array_key_exists('document_type', $data)) {
+            $attributes['document_type'] = $data['document_type'];
+        }
+
+        if (array_key_exists('file', $data)) {
+            $attributes['file_path'] = $data['file'];
+        }
+
+        $record = app(StudentDocumentService::class)->updateForStudent($user, $record, $attributes);
+
+        return $this->success($this->studentDocumentRecordPayload($record->toArray()), 'Dokumen siswa berhasil diperbarui');
+    }
+
+    public function downloadStudentDocument(Request $request, string $document): mixed
+    {
+        [, $student] = $this->studentActor($request);
+        $record = $this->studentDocumentRecord($student, $document);
+
+        if (! DocumentStorage::exists($record->file_path)) {
+            throw $this->notFound('File dokumen siswa tidak ditemukan');
+        }
+
+        return DocumentStorage::download($record->file_path, $record->original_name, $record->mime_type);
+    }
+
+    protected function studentDocumentPayload(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        if (array_key_exists('data', $payload) && is_array($payload['data'])) {
+            $payload['data'] = array_map(
+                fn (array $record): array => $this->studentDocumentRecordPayload($record),
+                $payload['data'],
+            );
+
+            return $payload;
+        }
+
+        return array_map(
+            fn (array $record): array => $this->studentDocumentRecordPayload($record),
+            $payload,
+        );
+    }
+
+    /** @param array<string, mixed> $record */
+    protected function studentDocumentRecordPayload(array $record): array
+    {
+        $documentType = $record['document_type'] ?? null;
+        $record['document_type_code'] = $documentType;
+        $record['document_type'] = StudentDocument::documentTypeLabel($documentType);
+        $record['file_path'] = DocumentStorage::temporaryUrl(
+            $record['file_path'] ?? null,
+            $record['original_name'] ?? null,
+            $record['mime_type'] ?? null,
+        );
+
+        return $record;
+    }
+
+    protected function studentDocumentRecord(Student $student, string $document): StudentDocument
+    {
+        $record = StudentDocument::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->where('student_id', $student->id)
+            ->whereKey($document)
+            ->first();
+
+        if ($record === null) {
+            throw $this->notFound('Dokumen siswa tidak ditemukan');
+        }
+
+        return $record;
     }
 
     public function studentSessions(Request $request): JsonResponse
@@ -187,17 +310,15 @@ trait StudentPwaEndpoints
     public function storeStudentLeave(Request $request): JsonResponse
     {
         [$user, $student] = $this->studentActor($request);
-        $idempotencyKey = $this->requiredIdempotencyKey($request);
         $data = $request->validate([
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'reason' => ['required', 'string'],
             'attachment' => ['nullable', 'file', 'max:' . DocumentStorage::MAX_SIZE_KB, 'mimetypes:' . implode(',', DocumentStorage::acceptedMimeTypes())],
         ]);
-        $result = app(LeaveSubmissionService::class)->submitStudent($user, $student, $data, $idempotencyKey);
-        $leave = $result['leave'];
+        $leave = app(LeaveSubmissionService::class)->submitStudent($user, $student, $data);
 
-        return $this->success(StudentValueLabel::payload($leave->toArray()), 'Izin siswa berhasil diajukan', $result['replayed'] ? 200 : 201);
+        return $this->success(StudentValueLabel::payload($leave->toArray()), 'Izin siswa berhasil diajukan', 201);
     }
 
     public function studentLeave(Request $request, string $leave): JsonResponse

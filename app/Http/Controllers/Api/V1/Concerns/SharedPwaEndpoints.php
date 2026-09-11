@@ -4,11 +4,24 @@ namespace App\Http\Controllers\Api\V1\Concerns;
 
 use App\Models\UserPushToken;
 use App\Queries\PwaHomeQuery;
+use App\Support\TenantLogoStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 trait SharedPwaEndpoints
 {
+    public function ssbProfile(Request $request): JsonResponse
+    {
+        $user = $this->user($request);
+        $this->tenant($user);
+        $tenant = $user->tenant()->firstOrFail();
+
+        return $this->success([
+            'name' => $tenant->name,
+            'image' => TenantLogoStorage::url($tenant->logo_path),
+        ]);
+    }
+
     public function home(Request $request): JsonResponse
     {
         $user = $this->user($request);

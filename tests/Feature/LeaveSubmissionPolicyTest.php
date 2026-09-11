@@ -28,24 +28,23 @@ function employeeWithPwaAccess(Tenant $tenant): array
     return [$user, $employee];
 }
 
-test('employee leave submission is idempotent and rejects active date overlap', function (): void {
+test('employee leave submission rejects active date overlap', function (): void {
     [$employeeUser, $employee] = employeeWithPwaAccess($this->tenant);
     $token = $employeeUser->createToken('leave-policy')->plainTextToken;
-    $headers = ['Idempotency-Key' => 'employee-leave-1'];
     $payload = [
         'start_date' => '2035-09-10',
         'end_date' => '2035-09-12',
         'reason' => 'Cuti keluarga',
     ];
 
-    $first = $this->withToken($token)->withHeaders($headers)->postJson('/api/v1/pwa/employee/leaves', $payload)->assertCreated();
-    $second = $this->withToken($token)->withHeaders($headers)->postJson('/api/v1/pwa/employee/leaves', $payload)->assertOk();
+    $first = $this->withToken($token)->postJson('/api/v1/pwa/employee/leaves', $payload)->assertCreated();
+    $this->withToken($token)->postJson('/api/v1/pwa/employee/leaves', $payload)
+        ->assertStatus(409)
+        ->assertJsonPath('error_code', 'LEAVE_DATE_OVERLAP');
 
-    expect(EmployeeLeaveRequest::query()->where('employee_id', $employee->id)->count())->toBe(1)
-        ->and($second->json('data.id'))->toBe($first->json('data.id'));
+    expect(EmployeeLeaveRequest::query()->where('employee_id', $employee->id)->count())->toBe(1);
 
     $this->withToken($token)
-        ->withHeaders(['Idempotency-Key' => 'employee-leave-2'])
         ->postJson('/api/v1/pwa/employee/leaves', [
             'start_date' => '2035-09-12',
             'end_date' => '2035-09-15',
@@ -57,7 +56,7 @@ test('employee leave submission is idempotent and rejects active date overlap', 
         ->assertJsonPath('errors.can_submit_again_after', null);
 });
 
-test('rejected employee leave can be resubmitted with a new idempotency key', function (): void {
+test('rejected employee leave can be resubmitted', function (): void {
     [$employeeUser, $employee] = employeeWithPwaAccess($this->tenant);
     $leave = EmployeeLeaveRequest::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -69,7 +68,6 @@ test('rejected employee leave can be resubmitted with a new idempotency key', fu
     ]);
 
     $response = $this->withToken($employeeUser->createToken('leave-resubmit')->plainTextToken)
-        ->withHeaders(['Idempotency-Key' => 'employee-leave-resubmit'])
         ->postJson('/api/v1/pwa/employee/leaves', [
             'start_date' => $leave->start_date->toDateString(),
             'end_date' => $leave->end_date->toDateString(),
@@ -89,7 +87,6 @@ test('student leave uses tenant notice settings and blocks active overlap', func
     $token = $studentUser->createToken('student-leave-policy')->plainTextToken;
 
     $this->withToken($token)
-        ->withHeaders(['Idempotency-Key' => 'student-leave-too-soon'])
         ->postJson('/api/v1/pwa/student/leaves', [
             'start_date' => Carbon::today()->toDateString(),
             'end_date' => Carbon::tomorrow()->toDateString(),
@@ -101,7 +98,6 @@ test('student leave uses tenant notice settings and blocks active overlap', func
 
     $validStart = Carbon::today()->addDays(3);
     $first = $this->withToken($token)
-        ->withHeaders(['Idempotency-Key' => 'student-leave-valid'])
         ->postJson('/api/v1/pwa/student/leaves', [
             'start_date' => $validStart->toDateString(),
             'end_date' => $validStart->copy()->addDay()->toDateString(),
@@ -110,7 +106,6 @@ test('student leave uses tenant notice settings and blocks active overlap', func
         ->assertCreated();
 
     $this->withToken($token)
-        ->withHeaders(['Idempotency-Key' => 'student-leave-overlap'])
         ->postJson('/api/v1/pwa/student/leaves', [
             'start_date' => $validStart->copy()->addDay()->toDateString(),
             'end_date' => $validStart->copy()->addDays(2)->toDateString(),
@@ -137,7 +132,6 @@ test('employee leave cooldown returns the next submission time', function (): vo
     ]);
 
     $this->withToken($employeeUser->createToken('leave-cooldown')->plainTextToken)
-        ->withHeaders(['Idempotency-Key' => 'employee-leave-cooldown'])
         ->postJson('/api/v1/pwa/employee/leaves', [
             'start_date' => '2035-11-10',
             'end_date' => '2035-11-12',
@@ -154,7 +148,6 @@ test('coach can use the shared employee leave flow with the coach actor', functi
     $this->withToken($coach->createToken('coach-leave')->plainTextToken)
         ->withHeaders([
             'X-Active-Actor' => 'coach',
-            'Idempotency-Key' => 'coach-leave-1',
         ])
         ->postJson('/api/v1/pwa/employee/leaves', [
             'start_date' => '2035-12-10',

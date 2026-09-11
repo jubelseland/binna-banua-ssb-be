@@ -194,22 +194,6 @@ trait ApiControllerSupport
         return $this->actorContextResolver()->requestedActiveActor($request);
     }
 
-    protected function requiredIdempotencyKey(Request $request): string
-    {
-        $value = $request->header('Idempotency-Key') ?? $request->input('idempotency_key');
-        $key = is_string($value) ? trim($value) : '';
-
-        if ($key === '') {
-            throw new ApiException('IDEMPOTENCY_KEY_REQUIRED', 'Header Idempotency-Key wajib diisi.', 422);
-        }
-
-        if (mb_strlen($key) > 120) {
-            throw new ApiException('IDEMPOTENCY_KEY_INVALID', 'Header Idempotency-Key maksimal 120 karakter.', 422);
-        }
-
-        return $key;
-    }
-
     protected function assertActiveActor(Request $request, User $user, string $actor): void
     {
         $this->actorContextResolver()->assertActiveActor($request, $user, $actor);

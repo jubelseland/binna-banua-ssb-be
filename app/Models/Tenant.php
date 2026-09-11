@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\TenantLogoStorage;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,6 +15,21 @@ class Tenant extends Model
     use HasUuids;
 
     protected $fillable = ['name', 'slug', 'address', 'phone', 'email', 'logo_path', 'status'];
+
+    protected ?string $oldLogoPathPendingDeletion = null;
+
+    protected static function booted(): void
+    {
+        static::updating(function (Tenant $tenant): void {
+            if ($tenant->isDirty('logo_path')) {
+                $tenant->oldLogoPathPendingDeletion = $tenant->getRawOriginal('logo_path');
+            }
+        });
+
+        static::updated(function (Tenant $tenant): void {
+            TenantLogoStorage::delete($tenant->oldLogoPathPendingDeletion);
+        });
+    }
 
     public function users(): HasMany
     {

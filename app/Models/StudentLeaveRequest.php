@@ -12,7 +12,7 @@ class StudentLeaveRequest extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'student_id', 'start_date', 'end_date', 'reason', 'attachment_path', 'idempotency_key', 'idempotency_hash', 'status', 'coach_reviewed_by', 'coach_reviewed_at', 'coach_review_notes', 'admin_reviewed_by', 'admin_reviewed_at', 'admin_review_notes', 'auto_approve_at', 'approval_source'];
+    protected $fillable = ['tenant_id', 'student_id', 'start_date', 'end_date', 'reason', 'attachment_path', 'status', 'coach_reviewed_by', 'coach_reviewed_at', 'coach_review_notes', 'admin_reviewed_by', 'admin_reviewed_at', 'admin_review_notes', 'auto_approve_at', 'approval_source'];
 
     protected $casts = ['start_date' => 'date', 'end_date' => 'date', 'coach_reviewed_at' => 'datetime', 'admin_reviewed_at' => 'datetime', 'auto_approve_at' => 'datetime'];
 
