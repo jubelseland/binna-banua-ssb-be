@@ -15,9 +15,30 @@ return new class extends Migration
             return;
         }
 
+        $updatePermissionId = DB::table('permissions')
+            ->where('code', 'student_attendance.update')
+            ->value('id');
+
         $roleIds = DB::table('roles')
-            ->where('code', 'pelatih')
-            ->where('is_system', true)
+            ->where(function ($query) use ($updatePermissionId): void {
+                $query
+                    ->where(function ($systemRoleQuery): void {
+                        $systemRoleQuery
+                            ->where('code', 'pelatih')
+                            ->where('is_system', true);
+                    })
+                    ->orWhere(function ($customRoleQuery) use ($updatePermissionId): void {
+                        $customRoleQuery
+                            ->where('is_system', false)
+                            ->whereExists(function ($permissionQuery) use ($updatePermissionId): void {
+                                $permissionQuery
+                                    ->selectRaw('1')
+                                    ->from('role_permissions')
+                                    ->whereColumn('role_permissions.role_id', 'roles.id')
+                                    ->where('permission_id', $updatePermissionId);
+                            });
+                    });
+            })
             ->pluck('id');
 
         foreach ($roleIds as $roleId) {
@@ -31,17 +52,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        $permissionId = DB::table('permissions')
-            ->where('code', 'student_attendance.override')
-            ->value('id');
-
-        if ($permissionId === null) {
-            return;
-        }
-
-        DB::table('role_permissions')
-            ->where('permission_id', $permissionId)
-            ->whereIn('role_id', DB::table('roles')->where('code', 'pelatih')->where('is_system', true)->pluck('id'))
-            ->delete();
+        // Keep permissions that may have been explicitly assigned after this migration.
     }
 };
