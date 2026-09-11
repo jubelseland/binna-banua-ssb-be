@@ -169,4 +169,16 @@ class StudentResource extends TenantResource
     {
         return static::getEloquentQuery()->whereKey($record->getKey())->exists();
     }
+
+    public static function canDelete(Model $record): bool
+    {
+        return $record instanceof Student
+            && static::canManageDelete($record)
+            && ! $record->hasRelatedRecords();
+    }
+
+    public static function canManageDelete(Model $record): bool
+    {
+        return $record instanceof Student && parent::canDelete($record);
+    }
 }

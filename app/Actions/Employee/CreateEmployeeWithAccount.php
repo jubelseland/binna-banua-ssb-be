@@ -51,7 +51,7 @@ final class CreateEmployeeWithAccount
                 'join_date' => $data['join_date'] ?? null,
                 'employment_status' => $data['employment_status'] ?? 'active',
                 'is_active' => ($data['employment_status'] ?? 'active') === 'active',
-            ]);
+            ], $role->code);
 
             if ($employee->coachProfile !== null && $role->code !== 'pelatih') {
                 throw ValidationException::withMessages([

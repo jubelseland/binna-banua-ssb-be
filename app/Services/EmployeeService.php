@@ -40,14 +40,14 @@ class EmployeeService
     }
 
     /** @param array<string, mixed> $attributes */
-    public function create(User $user, array $attributes): Employee
+    public function create(User $user, array $attributes, ?string $roleCode = null): Employee
     {
         $this->ensureAccess($user, true, 'employee.create');
         $this->ensureUserIsAvailable($user, $attributes['user_id'] ?? null);
         $attributes['tenant_id'] = $user->tenant_id;
         $attributes['employee_number'] = app(EmployeeNumberService::class)->nextNumber(
             (string) $user->tenant_id,
-            (string) ($attributes['full_name'] ?? 'employee'),
+            $roleCode,
         );
         $attributes['employment_status'] ??= 'active';
         $attributes['is_active'] ??= $attributes['employment_status'] === 'active';

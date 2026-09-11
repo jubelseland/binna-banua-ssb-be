@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
+use LogicException;
 
 class Student extends Model
 {
@@ -45,6 +47,67 @@ class Student extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function delete(): ?bool
+    {
+        if ($this->hasRelatedRecords()) {
+            throw new LogicException($this->deletionRestrictionMessage());
+        }
+
+        $user = $this->user_id !== null ? $this->user : null;
+
+        return DB::transaction(function () use ($user): ?bool {
+            $deleted = parent::delete();
+
+            if ($deleted && $user instanceof User) {
+                $user->deleteIfNoProfilesRemain();
+            }
+
+            return $deleted;
+        });
+    }
+
+    public function hasRelatedRecords(): bool
+    {
+        return $this->relatedRecordCounts() !== [];
+    }
+
+    /** @return array<string, int> */
+    public function relatedRecordCounts(): array
+    {
+        $counts = [
+            'keanggotaan tim' => $this->squadMemberships()->count(),
+            'data kehadiran' => $this->attendanceEntries()->count(),
+            'pengajuan izin' => $this->leaveRequests()->count(),
+            'laporan pemain' => $this->reports()->count(),
+            'prestasi' => $this->achievements()->count(),
+            'tagihan keuangan' => $this->financeBills()->count(),
+            'penyesuaian biaya' => $this->feeOverrides()->count(),
+            'beasiswa' => $this->scholarships()->count(),
+            'data cedera' => $this->injuries()->count(),
+            'roster turnamen' => $this->tournamentRosters()->count(),
+        ];
+
+        return array_filter($counts, static fn (int $count): bool => $count > 0);
+    }
+
+    public function deletionRestrictionMessage(): string
+    {
+        $relatedRecords = $this->relatedRecordSummary();
+
+        return "Ada data terkait siswa: {$relatedRecords}. Data tidak dapat dihapus; nonaktifkan siswa.";
+    }
+
+    public function relatedRecordSummary(): string
+    {
+        $parts = [];
+
+        foreach ($this->relatedRecordCounts() as $label => $count) {
+            $parts[] = "{$label} ({$count})";
+        }
+
+        return implode(', ', $parts);
     }
 
     public function registrationReviewedBy(): BelongsTo

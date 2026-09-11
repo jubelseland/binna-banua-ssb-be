@@ -6,11 +6,11 @@ use App\Models\Employee;
 
 final class EmployeeNumberService
 {
-    public function nextNumber(string $tenantId, ?string $employeeName = null): string
+    public function nextNumber(string $tenantId, ?string $roleCode = null): string
     {
         return app(NameCodeGenerator::class)->generate(
             Employee::class,
-            $employeeName ?? 'employee',
+            $roleCode ?? 'official',
             $tenantId,
             'employee_number',
             50,
