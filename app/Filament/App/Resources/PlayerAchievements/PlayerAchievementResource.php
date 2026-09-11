@@ -112,13 +112,13 @@ class PlayerAchievementResource extends TenantResource
     {
         return $table
             ->columns([
-                TextColumn::make('type')->label('Penerima')->formatStateUsing(fn (?string $state): ?string => $state === PlayerAchievement::TYPE_TEAM ? 'Tim' : 'Individu')->badge(),
-                TextColumn::make('squad.name')->label('Tim')->placeholder('-'),
+                TextColumn::make('type')->label('Penerima')->formatStateUsing(fn (?string $state): ?string => $state === PlayerAchievement::TYPE_TEAM ? 'Tim' : 'Individu')->badge()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('squad.name')->label('Tim')->placeholder('-')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('student.name')->label('Siswa')->placeholder('-')->searchable()->sortable(),
                 TextColumn::make('title')->label('Judul')->searchable()->sortable(),
-                TextColumn::make('achievementType.name')->label('Jenis')->searchable(),
+                TextColumn::make('achievementType.name')->label('Jenis')->searchable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('achievement_date')->label('Tanggal')->date()->sortable(),
-                TextColumn::make('rank')->label('Peringkat'),
+                TextColumn::make('rank')->label('Peringkat')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->recordActions([
                 Action::make('viewCertificate')

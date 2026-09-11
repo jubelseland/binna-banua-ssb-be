@@ -45,6 +45,8 @@ class TournamentTeamResource extends TenantResource
 
     protected static array $tableFields = ['tournament.name' => 'text', 'name' => 'text', 'squad.name' => 'text'];
 
+    protected static array $mobileHiddenTableFields = ['tournament.name', 'squad.name'];
+
     public static function shouldRegisterNavigation(): bool
     {
         return false;

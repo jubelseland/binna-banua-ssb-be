@@ -6,9 +6,9 @@ use App\Exceptions\ApiException;
 use App\Identity\ApiAccess;
 use App\Models\User;
 use App\Repositories\Contracts\UserRepositoryInterface;
+use App\Support\EmailNormalizer;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -82,6 +82,7 @@ class AuthService
 
     public function sendPasswordResetLink(string $email): ?string
     {
+        $email = EmailNormalizer::normalize($email) ?? '';
         $resetToken = null;
         $status = Password::broker()->sendResetLink(
             ['email' => $email],
@@ -108,12 +109,12 @@ class AuthService
      */
     public function resetPassword(array $credentials): void
     {
+        $credentials['email'] = EmailNormalizer::normalize($credentials['email'] ?? null) ?? '';
         $status = Password::broker()->reset(
             $credentials,
             function (User $user, string $password): void {
                 $user->forceFill([
                     'password' => Hash::make($password),
-                    'remember_token' => Str::random(60),
                 ])->save();
 
                 $user->tokens()->delete();

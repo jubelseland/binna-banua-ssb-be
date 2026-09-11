@@ -11,6 +11,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\EmployeeNumberService;
 use App\Services\EmployeeService;
+use App\Support\EmailNormalizer;
 use App\Support\EmployeePhotoStorage;
 use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
@@ -82,21 +83,23 @@ class EmployeeResource extends TenantResource
         return $table->columns([
             TextColumn::make('employee_number')->label('Nomor')->searchable()->sortable(),
             TextColumn::make('full_name')->label('Nama')->searchable()->sortable(),
-            TextColumn::make('birth_place')->label('Tempat lahir')->searchable(),
-            TextColumn::make('gender')->label('Jenis kelamin')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::gender($state)),
+            TextColumn::make('birth_place')->label('Tempat lahir')->searchable()->toggleable(isToggledHiddenByDefault: true),
+            TextColumn::make('gender')->label('Jenis kelamin')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::gender($state))->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('religion')->label('Agama')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::religion($state)),
             TextColumn::make('role_name')
                 ->label('Peran')
                 ->state(fn (Employee $record): string => $record->user?->roles()->pluck('name')->join(', ') ?: 'Belum ditetapkan')
                 ->badge()
-                ->color(fn (string $state): string => $state === 'Belum ditetapkan' ? 'gray' : 'info'),
+                ->color(fn (string $state): string => $state === 'Belum ditetapkan' ? 'gray' : 'info')
+                ->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('employment_status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::employmentStatus($state))->badge(),
             TextColumn::make('deletion_status')
                 ->label('Keterangan')
                 ->state(fn (Employee $record): ?string => $record->hasRelatedRecords() ? 'Ada data terkait' : null)
                 ->badge()
                 ->color('warning')
-                ->tooltip(fn (Employee $record): ?string => $record->hasRelatedRecords() ? $record->deletionRestrictionMessage() : null),
+                ->tooltip(fn (Employee $record): ?string => $record->hasRelatedRecords() ? $record->deletionRestrictionMessage() : null)
+                ->toggleable(isToggledHiddenByDefault: true),
             IconColumn::make('is_active')->label('Aktif')->boolean(),
         ])->recordActions([
             Action::make('editEmployee')
@@ -188,6 +191,8 @@ class EmployeeResource extends TenantResource
                             ->label('Email akun')
                             ->placeholder('nama@contoh.com')
                             ->email()
+                            ->mutateStateForValidationUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
+                            ->dehydrateStateUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
                             ->required(fn (Get $get): bool => $get('account_mode') === 'create')
                             ->visible(fn (Get $get): bool => $get('account_mode') === 'create')
                             ->maxLength(150)

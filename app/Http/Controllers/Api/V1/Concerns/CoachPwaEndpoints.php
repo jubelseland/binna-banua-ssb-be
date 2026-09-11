@@ -17,6 +17,7 @@ use App\Models\TournamentMatch;
 use App\Models\TournamentTeam;
 use App\Models\TrainingSession;
 use App\Services\AttendanceQrService;
+use App\Services\AttendanceSummaryService;
 use App\Services\InjuryService;
 use App\Services\NotificationService;
 use App\Services\TrainingSessionService;
@@ -75,20 +76,20 @@ trait CoachPwaEndpoints
     public function coachSessions(Request $request): JsonResponse
     {
         [$user, $coach] = $this->coachActor($request);
-        $query = $this->coachSessionQuery($user, $coach);
+        $query = $this->coachSessionQuery($user, $coach)->with('coachProfile.employee');
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success($this->addSessionCoachName($this->paginateOrGet($query, $request)));
     }
 
     public function coachSession(Request $request, string $session): JsonResponse
     {
         [$user, $coach] = $this->coachActor($request);
-        $record = $this->coachSessionQuery($user, $coach)->whereKey($session)->with('squad', 'tournamentTeam')->first();
+        $record = $this->coachSessionQuery($user, $coach)->whereKey($session)->with(['squad', 'tournamentTeam', 'coachProfile.employee'])->first();
         if ($record === null) {
             throw $this->notFound('Session tidak ditemukan');
         }
 
-        return $this->success($record->toArray());
+        return $this->success($this->addSessionCoachName($record->toArray()));
     }
 
     public function updateCoachSession(Request $request, string $session): JsonResponse
@@ -181,6 +182,17 @@ trait CoachPwaEndpoints
         $query = CoachAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('coach_profile_id', $coach->id)->with('trainingSession');
 
         return $this->success($this->localizeAttendanceTimestamps($this->paginateOrGet($query, $request), $user));
+    }
+
+    public function coachAttendanceSummary(Request $request): JsonResponse
+    {
+        [$user, $coach] = $this->coachActor($request);
+        $filters = $request->validate([
+            'from' => ['sometimes', 'date'],
+            'until' => ['sometimes', 'date', 'after_or_equal:from'],
+        ]);
+
+        return $this->success(app(AttendanceSummaryService::class)->coach($user, $coach, $filters['from'] ?? null, $filters['until'] ?? null));
     }
 
     public function openStudentAttendance(Request $request, string $session): JsonResponse
@@ -283,20 +295,20 @@ trait CoachPwaEndpoints
     public function coachSquads(Request $request): JsonResponse
     {
         [$user, $coach] = $this->coachActor($request);
-        $query = Squad::query()->where('tenant_id', $user->tenant_id)->whereHas('coachAssignments', fn (Builder $q): Builder => $q->where('coach_profile_id', $coach->id)->where('is_active', true));
+        $query = Squad::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereHas('coachAssignments', fn (Builder $q): Builder => $q->where('coach_profile_id', $coach->id)->where('is_active', true))
+            ->with('ageClass:id,name');
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success($this->formatCoachSquads($this->paginateOrGet($query, $request)));
     }
 
     public function coachSquad(Request $request, string $squad): JsonResponse
     {
-        [$user, $coach] = $this->coachActor($request);
-        $record = Squad::query()->where('tenant_id', $user->tenant_id)->whereKey($squad)->whereHas('coachAssignments', fn (Builder $q): Builder => $q->where('coach_profile_id', $coach->id)->where('is_active', true))->first();
-        if ($record === null) {
-            throw $this->notFound('Squad tidak ditemukan');
-        }
+        $record = $this->coachSquadRecord($request, $squad);
+        $record->load('ageClass:id,name');
 
-        return $this->success($record->toArray());
+        return $this->success($this->formatCoachSquad($record->toArray()));
     }
 
     public function coachSquadStudents(Request $request, string $squad): JsonResponse
@@ -378,5 +390,38 @@ trait CoachPwaEndpoints
         $query = TournamentMatch::query()->where('tenant_id', $user->tenant_id)->where('tournament_id', $tournament)->whereHas('tournamentTeam.squad.coachAssignments', fn (Builder $q): Builder => $q->where('coach_profile_id', $coach->id)->where('is_active', true));
 
         return $this->success($this->paginateOrGet($query, $request));
+    }
+
+    /**
+     * @param  array<int|string, mixed>|array<string, mixed>  $squads
+     * @return array<int|string, mixed>|array<string, mixed>
+     */
+    private function formatCoachSquads(array $squads): array
+    {
+        if (array_key_exists('data', $squads) && is_array($squads['data'])) {
+            $squads['data'] = array_map(
+                fn (array $squad): array => $this->formatCoachSquad($squad),
+                $squads['data'],
+            );
+
+            return $squads;
+        }
+
+        return array_map(
+            fn (array $squad): array => $this->formatCoachSquad($squad),
+            $squads,
+        );
+    }
+
+    /** @param array<string, mixed> $squad */
+    private function formatCoachSquad(array $squad): array
+    {
+        $ageClass = $squad['age_class'] ?? null;
+
+        $squad['age_class'] = is_array($ageClass) && array_key_exists('name', $ageClass)
+            ? ['name' => $ageClass['name']]
+            : null;
+
+        return $squad;
     }
 }

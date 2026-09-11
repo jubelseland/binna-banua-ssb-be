@@ -64,6 +64,7 @@ class FinancePaymentResource extends TenantResource
                 ->dateTime('d M Y, H:i')
                 ->timezone(fn (): string => static::tenantTimezone())
                 ->placeholder('-')
+                ->toggleable(isToggledHiddenByDefault: true)
                 ->sortable(),
         ])
             ->filters([

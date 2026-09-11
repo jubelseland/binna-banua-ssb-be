@@ -98,8 +98,8 @@ class AnnouncementResource extends TenantResource
                         'published' => 'success',
                         default => 'gray',
                     }),
-                TextColumn::make('published_at')->label('Dipublikasikan')->dateTime()->timezone(fn (): string => static::tenantTimezone()),
-                TextColumn::make('expires_at')->label('Berakhir')->dateTime()->timezone(fn (): string => static::tenantTimezone()),
+                TextColumn::make('published_at')->label('Dipublikasikan')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('expires_at')->label('Berakhir')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('status')->options(static::$filters['status']),

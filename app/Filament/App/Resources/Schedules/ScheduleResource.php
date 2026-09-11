@@ -135,8 +135,8 @@ class ScheduleResource extends TenantResource
                 TextColumn::make('day_of_week')->label('Hari')->state(fn (Model $record): string => static::dayOptions()[(int) $record->day_of_week] ?? (string) $record->day_of_week)->sortable(),
                 TextColumn::make('start_time')->label('Mulai')->sortable(),
                 TextColumn::make('end_time')->label('Selesai')->sortable(),
-                TextColumn::make('location')->label('Lokasi')->searchable(),
-                TextColumn::make('training_focus_description')->label('Deskripsi materi')->limit(80)->html(),
+                TextColumn::make('location')->label('Lokasi')->searchable()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('training_focus_description')->label('Deskripsi materi')->limit(80)->html()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('is_active')
                     ->label('Status')
                     ->badge()

@@ -7,7 +7,6 @@ use App\Models\Employee;
 use App\Models\EmployeeLeaveRequest;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Str;
 
 final class EmployeeLeaveService
 {
@@ -22,17 +21,17 @@ final class EmployeeLeaveService
         $employee = $this->employeeForRequest($user, $data['employee_id'] ?? null);
         $data['attachment'] = $data['attachment'] ?? $data['attachment_path'] ?? null;
 
-        return $this->submissions->submitEmployee($user, $employee, $data, 'web:' . Str::uuid())['leave'];
+        return $this->submissions->submitEmployee($user, $employee, $data);
     }
 
     /** @param array<string, mixed> $data */
-    public function createForPwa(User $user, array $data, string $idempotencyKey): EmployeeLeaveRequest
+    public function createForPwa(User $user, array $data): EmployeeLeaveRequest
     {
         if ($user->tenant_id === null || $user->employee === null) {
             throw new ApiException('FORBIDDEN_ROLE', 'Akun ini bukan Employee', 403);
         }
 
-        return $this->submissions->submitEmployee($user, $user->employee, $data, $idempotencyKey)['leave'];
+        return $this->submissions->submitEmployee($user, $user->employee, $data);
     }
 
     /** @return Builder<EmployeeLeaveRequest> */

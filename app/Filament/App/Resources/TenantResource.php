@@ -52,6 +52,9 @@ abstract class TenantResource extends Resource
     /** @var array<string, string> */
     protected static array $tableFields = [];
 
+    /** @var array<int, string> */
+    protected static array $mobileHiddenTableFields = [];
+
     /** @var array<string, array<string, string>> */
     protected static array $filters = [];
 
@@ -95,6 +98,10 @@ abstract class TenantResource extends Resource
 
             if ($type === 'badge') {
                 $column->badge();
+            }
+
+            if (in_array($name, static::$mobileHiddenTableFields, true)) {
+                $column->toggleable(isToggledHiddenByDefault: true);
             }
 
             $columns[] = $column;

@@ -195,18 +195,21 @@ class MarketplaceProductResource extends TenantResource
                     ->state(fn (MarketplaceProduct $record): ?string => $record->name_id),
                 TextColumn::make('category.name_id')
                     ->label('Kategori')
-                    ->state(fn (MarketplaceProduct $record): ?string => $record->category instanceof MarketplaceCategory ? $record->category->name_id : null),
+                    ->state(fn (MarketplaceProduct $record): ?string => $record->category instanceof MarketplaceCategory ? $record->category->name_id : null)
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('variant_skus')
                     ->label('SKU')
                     ->state(fn (MarketplaceProduct $record): string => $record->variants
                         ->pluck('sku')
                         ->filter()
                         ->map(static fn (string $sku): string => self::formatSkuForTable($sku))
-                        ->implode(', ') ?: '-'),
+                        ->implode(', ') ?: '-')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('stock_quantity')
                     ->label('Stok tanpa varian')
                     ->numeric()
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('variant_sizes_sum_stock_quantity')
                     ->label('Total stok varian')
                     ->numeric()

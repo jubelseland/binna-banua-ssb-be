@@ -39,6 +39,13 @@ class AutoCompleteOpenedTrainingSessions implements ShouldQueue
                     ->whereKey($session->id)
                     ->where('status', TrainingSession::STATUS_SCHEDULED)
                     ->whereNotNull('attendance_opened_at')
+                    ->whereNull('attendance_closed_at')
+                    ->update(['attendance_closed_at' => $now]);
+
+                TrainingSession::query()
+                    ->whereKey($session->id)
+                    ->where('status', TrainingSession::STATUS_SCHEDULED)
+                    ->whereNotNull('attendance_opened_at')
                     ->update(['status' => TrainingSession::STATUS_COMPLETED]);
             });
     }

@@ -13,6 +13,7 @@ use App\Models\Squad;
 use App\Models\StudentLeaveRequest;
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Services\AttendanceSummaryService;
 use App\Services\LeaveSubmissionService;
 use App\Services\NotificationService;
 use App\Services\TrainingSessionService;
@@ -117,6 +118,17 @@ trait EmployeePwaEndpoints
         $query = EmployeeAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id);
 
         return $this->success($this->localizeAttendanceTimestamps($this->paginateOrGet($query, $request), $user));
+    }
+
+    public function employeeAttendanceSummary(Request $request): JsonResponse
+    {
+        [$user, $employee] = $this->employeeOnlyActor($request);
+        $filters = $request->validate([
+            'from' => ['sometimes', 'date'],
+            'until' => ['sometimes', 'date', 'after_or_equal:from'],
+        ]);
+
+        return $this->success(app(AttendanceSummaryService::class)->employee($user, $employee, $filters['from'] ?? null, $filters['until'] ?? null));
     }
 
     public function employeeCheckIn(Request $request): JsonResponse
@@ -252,20 +264,18 @@ trait EmployeePwaEndpoints
     public function storeEmployeeLeave(Request $request): JsonResponse
     {
         [$user, $employee] = $this->employeeLeaveActor($request);
-        $idempotencyKey = $this->requiredIdempotencyKey($request);
         $data = $request->validate([
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'reason' => ['required', 'string'],
             'attachment' => ['nullable', 'file', 'max:' . DocumentStorage::MAX_SIZE_KB, 'mimetypes:' . implode(',', DocumentStorage::acceptedMimeTypes())],
         ]);
-        $result = app(LeaveSubmissionService::class)->submitEmployee($user, $employee, [
+        $leave = app(LeaveSubmissionService::class)->submitEmployee($user, $employee, [
             ...$data,
             'employee_id' => $employee->id,
-        ], $idempotencyKey);
-        $leave = $result['leave'];
+        ]);
 
-        return $this->success($leave->toArray(), 'Izin Employee berhasil diajukan', $result['replayed'] ? 200 : 201);
+        return $this->success($leave->toArray(), 'Izin Employee berhasil diajukan', 201);
     }
 
     public function employeeLeave(Request $request, string $leave): JsonResponse

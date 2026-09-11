@@ -14,6 +14,6 @@ class StudentDocumentFactory extends Factory
 
     public function definition(): array
     {
-        return ['tenant_id' => Tenant::factory(), 'student_id' => Student::factory(), 'document_type' => 'identity', 'file_path' => 'students/documents/example.pdf', 'original_name' => 'example.pdf', 'mime_type' => 'application/pdf', 'file_size' => 1024];
+        return ['tenant_id' => Tenant::factory(), 'student_id' => Student::factory(), 'document_type' => StudentDocument::TYPE_FAMILY_CARD, 'file_path' => 'students/documents/example.pdf', 'original_name' => 'example.pdf', 'mime_type' => 'application/pdf', 'file_size' => 1024];
     }
 }

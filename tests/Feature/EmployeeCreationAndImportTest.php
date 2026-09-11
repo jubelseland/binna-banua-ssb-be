@@ -42,11 +42,12 @@ test('creating an employee creates an account and a custom role', function (): v
         'role_name' => 'Operator Keuangan',
         'employment_status' => 'active',
         'account_mode' => 'create',
-        'account_email' => 'sari@example.com',
+        'account_email' => ' Sari@Example.COM ',
         'account_password' => 'password123',
     ]);
 
     expect($employee->user)->not->toBeNull()
+        ->and($employee->user->email)->toBe('sari@example.com')
         ->and($employee->user->hasRole('operator_keuangan'))->toBeTrue()
         ->and($employee->employee_number)->toMatch('/^operator_keuangan_\d{6}$/')
         ->and(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'operator_keuangan')->value('is_system'))->toBeFalse();
@@ -57,7 +58,7 @@ test('creating an employee creates an account and a custom role', function (): v
     expect($role->permissions()->pluck('code')->all())->toEqualCanonicalizing($defaultPermissionCodes);
 
     $this->postJson('/api/v1/auth/login', [
-        'login' => 'sari@example.com',
+        'login' => 'SARI@EXAMPLE.COM',
         'password' => 'password123',
     ])->assertOk()
         ->assertJsonPath('data.user.email', 'sari@example.com')
@@ -276,7 +277,7 @@ test('employee import creates a custom role, account, and employee', function ()
                 'Islam',
                 '2026-09-01',
                 'Aktif',
-                'dewi.import@example.com',
+                'Dewi.Import@Example.COM',
                 'password123',
             ]];
         }
@@ -301,6 +302,7 @@ test('employee import creates a custom role, account, and employee', function ()
 
     expect($import->importedRows())->toBe(1)
         ->and($employee->user->hasRole('admin_operasional'))->toBeTrue()
+        ->and($employee->user->email)->toBe('dewi.import@example.com')
         ->and($employee->birth_place)->toBe('Jakarta')
         ->and($employee->gender)->toBe('perempuan')
         ->and($employee->religion)->toBe('islam')

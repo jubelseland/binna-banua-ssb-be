@@ -10,15 +10,14 @@ use App\Support\DocumentStorage;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Str;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class StudentDocumentsRelationManager extends RelationManager
@@ -46,7 +45,10 @@ class StudentDocumentsRelationManager extends RelationManager
 
         return $table
             ->columns([
-                TextColumn::make('document_type')->label('Jenis dokumen')->badge(),
+                TextColumn::make('document_type')
+                    ->label('Jenis dokumen')
+                    ->state(fn (StudentDocument $record): ?string => StudentDocument::documentTypeLabel($record->document_type))
+                    ->badge(),
                 TextColumn::make('original_name')
                     ->label('File')
                     ->state(fn (StudentDocument $record): string => $record->original_name ?: basename($record->file_path)),
@@ -106,25 +108,22 @@ class StudentDocumentsRelationManager extends RelationManager
     /** @return array<int, Component> */
     private function formComponents(): array
     {
+        $student = isset($this->ownerRecord) ? $this->getOwnerRecord() : null;
+        $uploadedTypes = $student instanceof Student
+            ? $student->documents()->pluck('document_type')->all()
+            : [];
+        $options = collect(StudentDocument::documentTypeOptions())
+            ->map(fn (string $label, string $type): string => in_array($type, $uploadedTypes, true)
+                ? $label . ' (File sudah ter-upload)'
+                : $label)
+            ->all();
+
         return [
             Select::make('document_type')
                 ->label('Jenis dokumen')
-                ->options([
-                    'identity' => 'Identitas',
-                    'family_card' => 'Kartu Keluarga',
-                    'birth_certificate' => 'Akta Kelahiran',
-                    'health' => 'Dokumen Kesehatan',
-                    'consent' => 'Surat Persetujuan',
-                ])
-                ->searchable()
-                ->preload()
-                ->createOptionForm([
-                    TextInput::make('name')
-                        ->label('Jenis dokumen baru')
-                        ->required()
-                        ->maxLength(100),
-                ])
-                ->createOptionUsing(fn (array $data): string => Str::squish($data['name']))
+                ->options($options)
+                ->disableOptionWhen(fn (string $value, Get $get): bool => in_array($value, $uploadedTypes, true) && $value !== $get('document_type'))
+                ->disabled(fn (string $operation): bool => $operation === 'edit')
                 ->required(),
             FileUpload::make('file_path')
                 ->label('File')

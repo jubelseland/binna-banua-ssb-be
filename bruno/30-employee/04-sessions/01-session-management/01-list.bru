@@ -10,6 +10,11 @@ get {
   auth: none
 }
 
+params:query {
+  age_class_id: {{ageClassId}}
+  squad_id: {{squadId}}
+}
+
 headers {
   Accept: application/json
   Authorization: Bearer {{token}}
