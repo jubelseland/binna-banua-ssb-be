@@ -46,7 +46,7 @@ test('creating an employee creates an account and a custom role', function (): v
 
     expect($employee->user)->not->toBeNull()
         ->and($employee->user->hasRole('operator_keuangan'))->toBeTrue()
-        ->and($employee->employee_number)->toMatch('/^sari_keuangan_\d{6}$/')
+        ->and($employee->employee_number)->toMatch('/^operator_keuangan_\d{6}$/')
         ->and(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'operator_keuangan')->value('is_system'))->toBeFalse();
 
     $this->postJson('/api/v1/auth/login', [
@@ -57,7 +57,7 @@ test('creating an employee creates an account and a custom role', function (): v
         ->assertJsonPath('data.active_actor', 'employee');
 });
 
-test('employee numbers are generated from the employee name with a random six-digit suffix', function (): void {
+test('employee numbers are generated from the role with a random six-digit suffix', function (): void {
     Employee::factory()->create([
         'tenant_id' => $this->tenant->id,
         'employee_number' => 'ADMINISTRASI-007',
@@ -67,9 +67,9 @@ test('employee numbers are generated from the employee name with a random six-di
         'employee_number' => 'ADMINISTRASI-100',
     ]);
 
-    $generatedNumber = app(EmployeeNumberService::class)->nextNumber((string) $this->tenant->id, 'Nomor Otomatis');
+    $generatedNumber = app(EmployeeNumberService::class)->nextNumber((string) $this->tenant->id, 'official');
 
-    expect($generatedNumber)->toMatch('/^nomor_otomatis_\d{6}$/');
+    expect($generatedNumber)->toMatch('/^official_\d{6}$/');
 
     $employee = app(CreateEmployeeWithAccount::class)($this->admin, [
         'full_name' => 'Nomor Otomatis',
@@ -80,7 +80,7 @@ test('employee numbers are generated from the employee name with a random six-di
         'account_password' => 'password123',
     ]);
 
-    expect($employee->employee_number)->toMatch('/^nomor_otomatis_\d{6}$/');
+    expect($employee->employee_number)->toMatch('/^administrasi_\d{6}$/');
 });
 
 test('creating an employee with the pelatih role supports coach profiles', function (): void {
@@ -285,7 +285,7 @@ test('employee import creates a custom role, account, and employee', function ()
         ->and($employee->birth_place)->toBe('Jakarta')
         ->and($employee->gender)->toBe('perempuan')
         ->and($employee->religion)->toBe('islam')
-        ->and($employee->employee_number)->toMatch('/^dewi_import_\d{6}$/');
+        ->and($employee->employee_number)->toMatch('/^admin_operasional_\d{6}$/');
 });
 
 test('employee import reports duplicate and required fields with clear messages', function (): void {

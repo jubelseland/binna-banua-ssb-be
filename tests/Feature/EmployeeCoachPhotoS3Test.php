@@ -1,7 +1,9 @@
 <?php
 
 use App\Models\CoachProfile;
+use App\Models\CoachSquadAssignment;
 use App\Models\Employee;
+use App\Models\Squad;
 use Illuminate\Support\Facades\Storage;
 
 test('replacing employee and coach photos deletes the old s3 files', function (): void {
@@ -39,12 +41,37 @@ test('deleting employee or coach deletes its photo from s3', function (): void {
     Storage::disk('s3')->assertMissing($coachPath);
 });
 
-test('employee with related records reports that it should be deactivated', function (): void {
+test('employee with a coach profile but no history can be deleted', function (): void {
     $employee = Employee::factory()->create();
-    CoachProfile::factory()->create(['employee_id' => $employee->getKey(), 'tenant_id' => $employee->tenant_id]);
+    $coachProfile = CoachProfile::factory()->create([
+        'employee_id' => $employee->getKey(),
+        'tenant_id' => $employee->tenant_id,
+    ]);
+
+    expect($employee->hasRelatedRecords())->toBeFalse();
+
+    $employee->delete();
+
+    $this->assertModelMissing($employee);
+    $this->assertModelMissing($coachProfile);
+});
+
+test('employee with coach history reports that it should be deactivated', function (): void {
+    $employee = Employee::factory()->create();
+    $coachProfile = CoachProfile::factory()->create([
+        'employee_id' => $employee->getKey(),
+        'tenant_id' => $employee->tenant_id,
+    ]);
+    CoachSquadAssignment::factory()->create([
+        'tenant_id' => $employee->tenant_id,
+        'coach_profile_id' => $coachProfile->getKey(),
+        'squad_id' => Squad::factory()->create(['tenant_id' => $employee->tenant_id])->getKey(),
+    ]);
 
     expect($employee->hasRelatedRecords())->toBeTrue()
-        ->and($employee->deletionRestrictionMessage())->toContain('nonaktifkan');
+        ->and($employee->deletionRestrictionMessage())->toContain('nonaktifkan')
+        ->and(fn (): ?bool => $employee->delete())
+        ->toThrow(LogicException::class);
 });
 
 test('example', function () {

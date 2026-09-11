@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Services\NameCodeGenerator;
+use App\Services\EmployeeNumberService;
 use App\Support\EmployeePhotoStorage;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
+use LogicException;
 
 class Employee extends Model
 {
@@ -26,12 +28,8 @@ class Employee extends Model
     {
         static::creating(function (Employee $employee): void {
             if (! filled($employee->employee_number)) {
-                $employee->employee_number = app(NameCodeGenerator::class)->generate(
-                    static::class,
-                    $employee->full_name,
-                    $employee->tenant_id,
-                    'employee_number',
-                    50,
+                $employee->employee_number = app(EmployeeNumberService::class)->nextNumber(
+                    (string) $employee->tenant_id,
                 );
             }
         });
@@ -61,6 +59,30 @@ class Employee extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function delete(): ?bool
+    {
+        if ($this->hasRelatedRecords()) {
+            throw new LogicException($this->deletionRestrictionMessage());
+        }
+
+        $coachProfile = $this->coachProfile;
+        $user = $this->user_id !== null ? $this->user : null;
+
+        return DB::transaction(function () use ($coachProfile, $user): ?bool {
+            if ($coachProfile instanceof CoachProfile) {
+                $coachProfile->delete();
+            }
+
+            $deleted = parent::delete();
+
+            if ($deleted && $user instanceof User) {
+                $user->deleteIfNoProfilesRemain();
+            }
+
+            return $deleted;
+        });
+    }
+
     public function coachProfile(): HasOne
     {
         return $this->hasOne(CoachProfile::class);
@@ -78,13 +100,15 @@ class Employee extends Model
 
     public function hasRelatedRecords(): bool
     {
-        return $this->coachProfile()->exists()
-            || $this->attendanceEntries()->exists()
-            || $this->leaveRequests()->exists();
+        $coachProfile = $this->coachProfile;
+
+        return $this->attendanceEntries()->exists()
+            || $this->leaveRequests()->exists()
+            || ($coachProfile?->hasRelatedRecords() ?? false);
     }
 
     public function deletionRestrictionMessage(): string
     {
-        return 'Ada data terkait Official. Data tidak dapat dihapus; nonaktifkan Official.';
+        return 'Ada data terkait Official atau Pelatih. Data tidak dapat dihapus; nonaktifkan Official/Pelatih.';
     }
 }

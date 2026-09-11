@@ -73,6 +73,17 @@ class User extends Authenticatable implements FilamentUser, HasName, HasTenants
         return $this->hasMany(UserPushToken::class);
     }
 
+    public function deleteIfNoProfilesRemain(): bool
+    {
+        if ($this->student()->exists() || $this->employee()->exists()) {
+            return false;
+        }
+
+        $this->notifications()->delete();
+
+        return (bool) $this->delete();
+    }
+
     public function marketplaceFavorites(): HasMany
     {
         return $this->hasMany(MarketplaceFavorite::class);

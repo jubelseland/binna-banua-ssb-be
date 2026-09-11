@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class Student extends Model
 {
@@ -45,6 +46,21 @@ class Student extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function delete(): ?bool
+    {
+        $user = $this->user_id !== null ? $this->user : null;
+
+        return DB::transaction(function () use ($user): ?bool {
+            $deleted = parent::delete();
+
+            if ($deleted && $user instanceof User) {
+                $user->deleteIfNoProfilesRemain();
+            }
+
+            return $deleted;
+        });
     }
 
     public function registrationReviewedBy(): BelongsTo
