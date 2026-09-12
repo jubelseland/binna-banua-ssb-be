@@ -16,6 +16,7 @@ use App\Services\ActorContextResolver;
 use App\Services\AttendanceLocationService;
 use App\Services\AttendanceQrService;
 use App\Services\AttendanceStatusService;
+use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
 use App\Support\TenantTimezone;
 use Carbon\CarbonImmutable;
@@ -479,6 +480,24 @@ trait ApiControllerSupport
     protected function autoApproveDueLeaves(string $tenantId): void
     {
         StudentLeaveRequest::query()->where('tenant_id', $tenantId)->where('status', 'coach_approved')->whereNotNull('auto_approve_at')->where('auto_approve_at', '<=', now())->update(['status' => 'approved', 'approval_source' => 'auto', 'admin_reviewed_at' => now()]);
+    }
+
+    protected function leaveAttachmentUrls(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        $payload = array_map($this->leaveAttachmentUrls(...), $payload);
+
+        if (array_key_exists('attachment_path', $payload)) {
+            $path = $payload['attachment_path'];
+            $payload['attachment_path'] = is_string($path) && filled($path)
+                ? (Str::startsWith($path, ['http://', 'https://', 'data:']) ? $path : DocumentStorage::temporaryUrl($path))
+                : null;
+        }
+
+        return $payload;
     }
 
     protected function paginateOrGet(Builder $query, Request $request): mixed
