@@ -331,7 +331,7 @@ trait StudentPwaEndpoints
         $this->autoApproveDueLeaves($student->tenant_id);
         $query = StudentLeaveRequest::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id);
 
-        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
+        return $this->success($this->leaveAttachmentUrls(StudentValueLabel::payload($this->paginateOrGet($query, $request))));
     }
 
     public function storeStudentLeave(Request $request): JsonResponse
@@ -345,7 +345,7 @@ trait StudentPwaEndpoints
         ]);
         $leave = app(LeaveSubmissionService::class)->submitStudent($user, $student, $data);
 
-        return $this->success(StudentValueLabel::payload($leave->toArray()), 'Izin siswa berhasil diajukan', 201);
+        return $this->success($this->leaveAttachmentUrls(StudentValueLabel::payload($leave->toArray())), 'Izin siswa berhasil diajukan', 201);
     }
 
     public function studentLeave(Request $request, string $leave): JsonResponse
@@ -357,7 +357,7 @@ trait StudentPwaEndpoints
             throw $this->notFound('Izin siswa tidak ditemukan');
         }
 
-        return $this->success(StudentValueLabel::payload($record->toArray()));
+        return $this->success($this->leaveAttachmentUrls(StudentValueLabel::payload($record->toArray())));
     }
 
     protected function studentAchievementPayload(mixed $payload): mixed

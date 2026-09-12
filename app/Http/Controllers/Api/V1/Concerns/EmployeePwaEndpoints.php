@@ -283,7 +283,7 @@ trait EmployeePwaEndpoints
         [$user, $employee] = $this->employeeLeaveActor($request);
         $query = EmployeeLeaveRequest::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id);
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success($this->leaveAttachmentUrls($this->paginateOrGet($query, $request)));
     }
 
     public function storeEmployeeLeave(Request $request): JsonResponse
@@ -300,7 +300,7 @@ trait EmployeePwaEndpoints
             'employee_id' => $employee->id,
         ]);
 
-        return $this->success($leave->toArray(), 'Izin Employee berhasil diajukan', 201);
+        return $this->success($this->leaveAttachmentUrls($leave->toArray()), 'Izin Employee berhasil diajukan', 201);
     }
 
     public function employeeLeave(Request $request, string $leave): JsonResponse
@@ -311,7 +311,7 @@ trait EmployeePwaEndpoints
             throw $this->notFound('Izin Employee tidak ditemukan');
         }
 
-        return $this->success($record->toArray());
+        return $this->success($this->leaveAttachmentUrls($record->toArray()));
     }
 
     public function employeeStudentLeaves(Request $request): JsonResponse
@@ -321,7 +321,7 @@ trait EmployeePwaEndpoints
             ->where('tenant_id', $user->tenant_id)
             ->with('student');
 
-        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
+        return $this->success($this->leaveAttachmentUrls(StudentValueLabel::payload($this->paginateOrGet($query, $request))));
     }
 
     public function employeeStudentLeave(Request $request, string $leave): JsonResponse
@@ -337,7 +337,7 @@ trait EmployeePwaEndpoints
             throw $this->notFound('Izin siswa tidak ditemukan');
         }
 
-        return $this->success(StudentValueLabel::payload($record->toArray()));
+        return $this->success($this->leaveAttachmentUrls(StudentValueLabel::payload($record->toArray())));
     }
 
     public function approveEmployeeStudentLeave(Request $request, string $leave): JsonResponse
@@ -346,7 +346,7 @@ trait EmployeePwaEndpoints
         $record = $this->findEmployeeStudentLeave($user, $leave);
         $reviewed = app(ReviewStudentLeaveByAdmin::class)($record, $user, true);
 
-        return $this->success($reviewed->toArray(), 'Izin siswa disetujui');
+        return $this->success($this->leaveAttachmentUrls($reviewed->toArray()), 'Izin siswa disetujui');
     }
 
     public function rejectEmployeeStudentLeave(Request $request, string $leave): JsonResponse
@@ -355,7 +355,7 @@ trait EmployeePwaEndpoints
         $record = $this->findEmployeeStudentLeave($user, $leave);
         $reviewed = app(ReviewStudentLeaveByAdmin::class)($record, $user, false);
 
-        return $this->success($reviewed->toArray(), 'Izin siswa ditolak');
+        return $this->success($this->leaveAttachmentUrls($reviewed->toArray()), 'Izin siswa ditolak');
     }
 
     /** @return array{0: User, 1: Employee} */

@@ -330,14 +330,14 @@ trait CoachPwaEndpoints
         [$user, $coach] = $this->coachActor($request);
         $query = StudentLeaveRequest::query()->where('tenant_id', $user->tenant_id)->whereHas('student.squadMemberships', fn (Builder $q): Builder => $q->where('status', 'active')->whereHas('squad.coachAssignments', fn (Builder $a): Builder => $a->where('coach_profile_id', $coach->id)->where('is_active', true)));
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success($this->leaveAttachmentUrls($this->paginateOrGet($query, $request)));
     }
 
     public function coachStudentLeave(Request $request, string $leave): JsonResponse
     {
         $record = $this->coachLeaveRecord($request, $leave);
 
-        return $this->success($record->toArray());
+        return $this->success($this->leaveAttachmentUrls($record->toArray()));
     }
 
     public function approveStudentLeave(Request $request, string $leave): JsonResponse
@@ -346,7 +346,7 @@ trait CoachPwaEndpoints
         $record = app(ReviewStudentLeaveByCoach::class)($this->coachLeaveRecord($request, $leave), $user, true);
         AutoApproveStudentLeave::dispatch((string) $record->id)->delay(now()->addMinutes(10));
 
-        return $this->success($record->refresh()->toArray());
+        return $this->success($this->leaveAttachmentUrls($record->refresh()->toArray()));
     }
 
     public function rejectStudentLeave(Request $request, string $leave): JsonResponse
@@ -354,7 +354,7 @@ trait CoachPwaEndpoints
         [$user] = $this->coachActor($request);
         $record = app(ReviewStudentLeaveByCoach::class)($this->coachLeaveRecord($request, $leave), $user, false);
 
-        return $this->success($record->refresh()->toArray());
+        return $this->success($this->leaveAttachmentUrls($record->refresh()->toArray()));
     }
 
     public function coachTournaments(Request $request): JsonResponse
