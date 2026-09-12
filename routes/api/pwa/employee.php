@@ -18,6 +18,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::post('/sessions', [EmployeeController::class, 'createAdminSession']);
             Route::get('/sessions', [EmployeeController::class, 'employeeSessions']);
             Route::get('/sessions/filters', [EmployeeController::class, 'employeeSessionFilters']);
+            Route::get('/squads/{squad}/students', [EmployeeController::class, 'employeeSquadStudents']);
             Route::get('/sessions/{session}', [EmployeeController::class, 'employeeSession']);
             Route::patch('/sessions/{session}', [EmployeeController::class, 'updateAdminSession']);
             Route::patch('/sessions/{session}/reschedule', [EmployeeController::class, 'rescheduleAdminSession']);
