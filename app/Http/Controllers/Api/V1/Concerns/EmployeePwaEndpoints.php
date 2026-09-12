@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Concerns;
 use App\Actions\Leave\ReviewStudentLeaveByAdmin;
 use App\Exceptions\ApiException;
 use App\Http\Resources\EmployeeResource;
+use App\Http\Resources\StudentTeamMemberResource;
 use App\Models\AgeClass;
 use App\Models\Employee;
 use App\Models\EmployeeAttendanceEntry;
@@ -215,6 +216,30 @@ trait EmployeePwaEndpoints
         $this->applyEmployeeSessionFilters($query, $filters);
 
         return $this->success($this->paginateOrGet($query, $request));
+    }
+
+    public function employeeSquadStudents(Request $request, string $squad): JsonResponse
+    {
+        $user = $this->employeePermission($request, 'session.view');
+        $record = Squad::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereKey($squad)
+            ->first();
+
+        if ($record === null) {
+            throw $this->notFound('Squad tidak ditemukan');
+        }
+
+        $students = $record->memberships()
+            ->active()
+            ->with('student')
+            ->get()
+            ->pluck('student')
+            ->filter()
+            ->sortBy('name')
+            ->values();
+
+        return $this->success(StudentTeamMemberResource::collection($students)->resolve());
     }
 
     public function employeeSessionFilters(Request $request): JsonResponse

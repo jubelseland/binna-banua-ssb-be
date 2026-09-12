@@ -270,6 +270,29 @@ test('non-admin employee pwa can list, view, and update training sessions', func
         ->assertOk()
         ->assertJsonFragment(['id' => $session->id]);
 
+    $activeStudent = Student::factory()->active()->create(['tenant_id' => $tenant->id, 'name' => 'Budi Aktif']);
+    $endedStudent = Student::factory()->active()->create(['tenant_id' => $tenant->id, 'name' => 'Citra Selesai']);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $tenant->id,
+        'student_id' => $activeStudent->id,
+        'squad_id' => $squad->id,
+        'status' => StudentSquadMembership::STATUS_ACTIVE,
+    ]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $tenant->id,
+        'student_id' => $endedStudent->id,
+        'squad_id' => $squad->id,
+        'status' => StudentSquadMembership::STATUS_ENDED,
+    ]);
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/employee/squads/' . $squad->id . '/students')
+        ->assertOk()
+        ->assertJsonStructure(['data' => [['name', 'photo_path']]])
+        ->assertJsonPath('data.0.name', 'Budi Aktif')
+        ->assertJsonMissing(['name' => 'Citra Selesai'])
+        ->assertJsonMissingPath('data.0.id');
+
     $this->withToken($token)
         ->patchJson('/api/v1/pwa/employee/sessions/' . $session->id, [
             'training_focus' => 'Teknik dribbling',
