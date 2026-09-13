@@ -22,14 +22,6 @@ trait SharedPwaEndpoints
         ]);
     }
 
-    public function home(Request $request): JsonResponse
-    {
-        $user = $this->user($request);
-        $this->tenant($user);
-
-        return $this->success(app(PwaHomeQuery::class)->for($user, $this->actorContexts($user)));
-    }
-
     public function banners(Request $request): JsonResponse
     {
         $user = $this->user($request);
@@ -37,6 +29,19 @@ trait SharedPwaEndpoints
         $this->tenant($user);
 
         return $this->success(app(PwaHomeQuery::class)->bannersFor($user));
+    }
+
+    public function banner(Request $request, string $banner): JsonResponse
+    {
+        $user = $this->user($request);
+        $this->tenant($user);
+        $data = app(PwaHomeQuery::class)->bannerFor($user, $banner);
+
+        if ($data === null) {
+            throw $this->notFound('Banner tidak ditemukan');
+        }
+
+        return $this->success($data, 'Detail banner berhasil diambil');
     }
 
     public function markPushToken(Request $request): JsonResponse
