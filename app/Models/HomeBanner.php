@@ -13,7 +13,7 @@ class HomeBanner extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'image_path', 'sort_order', 'is_active'];
+    protected $fillable = ['tenant_id', 'image_path', 'description', 'sort_order', 'is_active'];
 
     protected $casts = ['sort_order' => 'integer', 'is_active' => 'boolean'];
 

@@ -3,7 +3,6 @@
 use App\Http\Controllers\Api\V1\Pwa\CoachController;
 use App\Http\Controllers\Api\V1\Pwa\EmployeeController;
 use App\Http\Controllers\Api\V1\Pwa\MarketplaceController;
-use App\Http\Controllers\Api\V1\Pwa\SharedController;
 use App\Http\Controllers\Api\V1\Pwa\StudentController;
 
 test('phase 9c keeps protected presentation and bounded api controllers', function (): void {
@@ -29,7 +28,7 @@ test('phase 9c keeps protected presentation and bounded api controllers', functi
     expect($controllerFor('api/v1/public/students/register'))->toBe('')
         ->and($controllerFor('api/v1/platform/auth/login'))->toBe('')
         ->and($controllerFor('api/v1/admin/training-periods'))->toBe('')
-        ->and($controllerFor('api/v1/pwa/home'))->toContain(SharedController::class)
+        ->and($controllerFor('api/v1/pwa/home'))->toBe('')
         ->and($controllerFor('api/v1/pwa/student/sessions'))->toContain(StudentController::class)
         ->and($controllerFor('api/v1/pwa/coach/sessions'))->toContain(CoachController::class)
         ->and($controllerFor('api/v1/pwa/employee/me'))->toContain(EmployeeController::class)
