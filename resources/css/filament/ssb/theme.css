@@ -2014,6 +2014,21 @@
         box-shadow: 0 18px 42px rgb(15 23 42 / 0.14);
     }
 
+    @media (min-width: 1024px) {
+        /* Center the session modal in the content area instead of over the sidebar. */
+        .fi-panel-ssb
+            .fi-modal:has(> .fi-modal-window-ctn > .ssb-training-session-modal)
+            > .fi-modal-window-ctn {
+            padding-inline-start: calc(var(--collapsed-sidebar-width) + 1rem);
+        }
+
+        .fi-panel-ssb:has(.fi-sidebar.fi-sidebar-open)
+            .fi-modal:has(> .fi-modal-window-ctn > .ssb-training-session-modal)
+            > .fi-modal-window-ctn {
+            padding-inline-start: calc(var(--sidebar-width) + 1rem);
+        }
+    }
+
     .fi-panel-ssb
         [data-fi-modal-id]:not([data-fi-modal-id="database-notifications"])
         .fi-modal-header {

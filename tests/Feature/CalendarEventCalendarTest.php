@@ -55,14 +55,19 @@ test('clicking a training session opens its edit form beside session actions and
     ]);
     $session = $sessions->first();
 
-    Livewire::actingAs($this->admin)
+    $component = Livewire::actingAs($this->admin)
         ->test(TrainingSessionCalendarWidget::class)
         ->call('onEventClickJs', ($this->sessionClickData)($session))
         ->assertActionMounted('sessionDetails')
         ->assertMountedActionModalSee('Ubah Data Sesi')
         ->assertMountedActionModalSee('Aksi Sesi')
         ->assertMountedActionModalSee('Mulai Sesi / Buka Absensi')
-        ->assertSchemaStateSet(['location' => 'Lapangan lama'], 'mountedActionSchema0')
+        ->assertSchemaStateSet(['location' => 'Lapangan lama'], 'mountedActionSchema0');
+
+    expect($component->instance()->getMountedAction()->getExtraModalWindowAttributes()['class'])
+        ->toContain('ssb-training-session-modal');
+
+    $component
         ->fillForm(['location' => 'Lapangan baru'])
         ->callMountedAction()
         ->assertHasNoErrors()
@@ -178,6 +183,8 @@ test('theme css imports guava calendar assets', function (): void {
         ->toContain('vendor/guava/calendar/resources/css/theme.css')
         ->toContain('vendor/guava/calendar/resources/**/*')
         ->toContain('ssb-training-session-material-popover')
+        ->toContain('ssb-training-session-modal')
+        ->toContain('var(--sidebar-width)')
         ->toContain('border-radius: 1rem');
 });
 
