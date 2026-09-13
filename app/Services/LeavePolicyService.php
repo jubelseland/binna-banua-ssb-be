@@ -39,6 +39,10 @@ final class LeavePolicyService
     /** @param Builder<StudentLeaveRequest|EmployeeLeaveRequest> $query */
     private function assertNoSubmissionToday(Builder $query, string $leaveType, User $user): void
     {
+        // if ($leaveType === 'student') {
+        //     return;
+        // }
+        //  Test izin bebas hit
         $today = CarbonImmutable::now(TenantTimezone::forUser($user));
         $existing = $query
             ->where('created_at', '>=', $today->startOfDay()->utc())

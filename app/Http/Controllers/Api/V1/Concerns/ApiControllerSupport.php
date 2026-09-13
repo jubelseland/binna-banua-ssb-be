@@ -477,11 +477,6 @@ trait ApiControllerSupport
         return $number;
     }
 
-    protected function autoApproveDueLeaves(string $tenantId): void
-    {
-        StudentLeaveRequest::query()->where('tenant_id', $tenantId)->where('status', 'coach_approved')->whereNotNull('auto_approve_at')->where('auto_approve_at', '<=', now())->update(['status' => 'approved', 'approval_source' => 'auto', 'admin_reviewed_at' => now()]);
-    }
-
     protected function leaveAttachmentUrls(mixed $payload): mixed
     {
         if (! is_array($payload)) {

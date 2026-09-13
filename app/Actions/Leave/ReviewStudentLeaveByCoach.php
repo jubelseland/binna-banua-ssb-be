@@ -42,7 +42,7 @@ final class ReviewStudentLeaveByCoach
                 'status' => $approve ? 'coach_approved' : 'rejected',
                 'coach_reviewed_by' => $coach->id,
                 'coach_reviewed_at' => now(),
-                'auto_approve_at' => $approve ? now()->addMinutes(10) : null,
+                'auto_approve_at' => null,
             ]);
 
             return $record->refresh();

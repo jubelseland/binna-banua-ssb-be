@@ -10,6 +10,7 @@ use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\AttendanceQrService;
 use App\Services\TrainingSessionService;
+use App\Support\RichEditorStorage;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
@@ -349,10 +350,10 @@ class TrainingSessionResource extends TenantResource
                 ->label('Materi')
                 ->helperText('Sesi ini hanya berlaku pada tanggal yang dipilih. Untuk latihan berulang, gunakan Data Jadwal Latihan.')
                 ->maxLength(150),
-            RichEditor::make('training_focus_description')
-                ->label('Deskripsi materi')
-                ->nullable()
-                ->columnSpanFull(),
+            RichEditorStorage::configure(
+                RichEditor::make('training_focus_description')->label('Deskripsi materi')->nullable()->columnSpanFull(),
+                'rich-editor/training-sessions',
+            ),
             Textarea::make('notes')->label('Catatan')->rows(3),
         ];
     }

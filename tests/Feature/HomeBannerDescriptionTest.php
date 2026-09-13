@@ -6,7 +6,9 @@ use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Queries\PwaHomeQuery;
+use App\Support\RichEditorStorage;
 use Filament\Forms\Components\RichEditor;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
 test('banner description is stored and returned with an S3 image URL', function (): void {
@@ -57,4 +59,45 @@ test('banner detail API returns an active banner from the current tenant', funct
         ->assertJsonPath('data.id', $banner->id)
         ->assertJsonPath('data.description', '<p>Detail banner.</p>')
         ->assertJsonPath('data.image_path', Storage::disk('s3')->url($path));
+});
+
+test('rich editor images use the shared webp S3 storage pipeline and API content is safe', function (): void {
+    Storage::fake('s3');
+    $path = RichEditorStorage::store(
+        UploadedFile::fake()->image('editor-image.png'),
+        'rich-editor/home-banners',
+    );
+
+    expect($path)->toStartWith('rich-editor/home-banners/')->toEndWith('.webp');
+    Storage::disk('s3')->assertExists($path);
+    expect(Storage::disk('s3')->mimeType($path))->toBe('image/webp');
+
+    $content = RichEditorStorage::contentForApi('<script>alert(1)</script><p><img src="' . $path . '"></p>');
+
+    expect($content)
+        ->not->toContain('<script>')
+        ->toContain(Storage::disk('s3')->url($path));
+});
+
+test('removing or deleting a rich editor image removes its S3 object', function (): void {
+    Storage::fake('s3');
+    $oldPath = 'rich-editor/home-banners/old.webp';
+    $newPath = 'rich-editor/home-banners/new.webp';
+    Storage::disk('s3')->put($oldPath, 'old image');
+    Storage::disk('s3')->put($newPath, 'new image');
+
+    $banner = HomeBanner::factory()->create([
+        'description' => '<p><img src="' . Storage::disk('s3')->url($oldPath) . '" data-id="' . $oldPath . '"></p>',
+    ]);
+
+    $banner->update([
+        'description' => '<p><img src="' . Storage::disk('s3')->url($newPath) . '" data-id="' . $newPath . '"></p>',
+    ]);
+
+    Storage::disk('s3')->assertMissing($oldPath);
+    Storage::disk('s3')->assertExists($newPath);
+
+    $banner->delete();
+
+    Storage::disk('s3')->assertMissing($newPath);
 });
