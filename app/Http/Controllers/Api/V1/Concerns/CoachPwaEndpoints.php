@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api\V1\Concerns;
 use App\Actions\Leave\ReviewStudentLeaveByCoach;
 use App\Exceptions\ApiException;
 use App\Http\Resources\StudentTeamMemberResource;
-use App\Jobs\AutoApproveStudentLeave;
 use App\Models\CoachAttendanceEntry;
 use App\Models\Injury;
 use App\Models\Squad;
@@ -344,7 +343,6 @@ trait CoachPwaEndpoints
     {
         [$user] = $this->coachActor($request);
         $record = app(ReviewStudentLeaveByCoach::class)($this->coachLeaveRecord($request, $leave), $user, true);
-        AutoApproveStudentLeave::dispatch((string) $record->id)->delay(now()->addMinutes(10));
 
         return $this->success($this->leaveAttachmentUrls($record->refresh()->toArray()));
     }

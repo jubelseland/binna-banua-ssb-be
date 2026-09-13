@@ -14,6 +14,7 @@ use App\Models\Student;
 use App\Models\User;
 use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
+use App\Support\RichEditorStorage;
 use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -150,7 +151,10 @@ class AnnouncementResource extends TenantResource
         return [
             ...($isCreate ? [] : [$statusComponent]),
             TextInput::make('title_id')->label('Judul')->required()->maxLength(200),
-            RichEditor::make('content_id')->label('Konten')->required()->columnSpanFull(),
+            RichEditorStorage::configure(
+                RichEditor::make('content_id')->label('Konten')->required()->columnSpanFull(),
+                'rich-editor/announcements',
+            ),
             FileUpload::make('attachment_path')
                 ->label('Lampiran')
                 ->disk('s3')

@@ -5,6 +5,7 @@ namespace App\Queries;
 use App\Models\HomeBanner;
 use App\Models\User;
 use App\Support\ImageStorage;
+use App\Support\RichEditorStorage;
 use Illuminate\Database\Eloquent\Builder;
 
 final class PwaHomeQuery
@@ -44,7 +45,7 @@ final class PwaHomeQuery
             'id' => $banner->id,
             'tenant_id' => $banner->tenant_id,
             'image_path' => ImageStorage::publicUrl($banner->image_path),
-            'description' => $banner->description,
+            'description' => RichEditorStorage::contentForApi($banner->description),
             'sort_order' => $banner->sort_order,
             'is_active' => $banner->is_active,
             'created_at' => $banner->created_at?->toISOString(),
