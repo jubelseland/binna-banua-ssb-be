@@ -13,7 +13,7 @@ final class EmployeeImportGuideExport implements FromArray, ShouldAutoSize, With
     {
         return [
             ['nama_lengkap *', 'Wajib (*)', 'Nama lengkap pegawai.'],
-            ['nomor_employee', 'Diabaikan', 'Nomor dibuat otomatis dari nama pegawai dengan suffix angka acak 6 digit. Kolom ini dipertahankan untuk kompatibilitas template lama.'],
+            ['nomor_employee', 'Diabaikan', 'Nomor dibuat otomatis dari role dengan suffix angka acak 6 digit. Kolom ini dipertahankan untuk kompatibilitas template lama.'],
             ['nik', 'Opsional', 'Nomor Induk Kependudukan pegawai.'],
             ['no_ktp', 'Opsional', 'Nomor KTP pegawai.'],
             ['no_kta', 'Opsional', 'Nomor KTA pegawai.'],
@@ -29,7 +29,7 @@ final class EmployeeImportGuideExport implements FromArray, ShouldAutoSize, With
             ['tanggal_bergabung', 'Opsional', 'Format tanggal YYYY-MM-DD.'],
             ['status_kepegawaian', 'Opsional', 'Pilihan: Aktif atau Tidak aktif. Lihat kedua contoh pada sheet Contoh Data.'],
             ['Catatan akun', 'Otomatis', 'Import Excel selalu membuat akun pengguna baru dan menetapkan role pada kolom peran. Tidak ada opsi menghubungkan akun pada import.'],
-            ['email_akun *', 'Wajib (*)', 'Email akun employee baru.'],
+            ['email_akun *', 'Wajib (*)', 'Email akun employee baru. Sistem akan otomatis mengubah email menjadi lowercase.'],
             ['password_akun *', 'Wajib (*)', 'Minimal 8 karakter untuk akun employee baru.'],
         ];
     }

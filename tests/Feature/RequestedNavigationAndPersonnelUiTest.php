@@ -13,6 +13,7 @@ use App\Filament\App\Resources\CoachAttendances\CoachAttendanceResource;
 use App\Filament\App\Resources\Coaches\CoachResource;
 use App\Filament\App\Resources\EmployeeAttendances\EmployeeAttendanceResource;
 use App\Filament\App\Resources\EmployeeLeaves\EmployeeLeaveResource;
+use App\Filament\App\Resources\EmployeeLeaves\Pages\ManageEmployeeLeaves;
 use App\Filament\App\Resources\FinanceBills\FinanceBillResource;
 use App\Filament\App\Resources\HealthPartners\HealthPartnerResource;
 use App\Filament\App\Resources\HomeBanners\HomeBannerResource;
@@ -28,11 +29,13 @@ use App\Filament\App\Resources\PlayerReports\PlayerReportResource;
 use App\Filament\App\Resources\PromotionRuns\PromotionRunResource;
 use App\Filament\App\Resources\Schedules\ScheduleResource;
 use App\Filament\App\Resources\StudentFeeOverrides\StudentFeeOverrideResource;
+use App\Filament\App\Resources\StudentLeaves\StudentLeaveResource;
 use App\Filament\App\Resources\Students\StudentResource;
 use App\Filament\App\Resources\TenantResource;
 use App\Filament\App\Resources\TournamentMatches\TournamentMatchResource;
 use App\Filament\App\Resources\Tournaments\TournamentResource;
 use App\Filament\App\Resources\TournamentTeams\TournamentTeamResource;
+use App\Filament\App\Resources\TrainingPeriods\Pages\ManageTrainingPeriods;
 use App\Filament\App\Resources\TrainingPeriods\TrainingPeriodResource;
 use App\Filament\App\Resources\TrainingSessions\TrainingSessionResource;
 use App\Models\Employee;
@@ -46,11 +49,14 @@ use App\Models\Tenant;
 use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Support\DocumentStorage;
 use CharrafiMed\GlobalSearchModal\SearchEngine;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 test('personnel and academic resources use the requested labels', function (): void {
@@ -76,6 +82,98 @@ test('personnel and academic resources use the requested labels', function (): v
         ->and(TournamentResource::isDiscovered())->toBeFalse()
         ->and(TournamentMatchResource::isDiscovered())->toBeFalse()
         ->and(TournamentTeamResource::isDiscovered())->toBeFalse();
+});
+
+test('student leave edit form protects the student and review status fields', function (): void {
+    $components = collect(StudentLeaveResource::formComponents())->keyBy(
+        static fn (object $component): string => $component->getName(),
+    );
+
+    expect($components['student_id'])
+        ->toBeInstanceOf(Select::class)
+        ->and($components['student_id']->isDisabled())->toBeTrue()
+        ->and($components['status'])
+        ->toBeInstanceOf(Select::class)
+        ->and($components['status']->isDisabled())->toBeTrue()
+        ->and($components->has('start_date'))->toBeTrue()
+        ->and($components->has('end_date'))->toBeTrue()
+        ->and($components->has('reason'))->toBeTrue();
+});
+
+test('employee leave table exposes review icons and placeholders for nullable data', function (): void {
+    $tenant = Tenant::factory()->create();
+    $adminRole = Role::factory()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $coachRole = Role::factory()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'pelatih',
+        'name' => 'Pelatih',
+        'is_system' => true,
+    ]);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach($adminRole);
+    $coach = User::factory()->create(['tenant_id' => $tenant->id]);
+    $coach->roles()->attach($coachRole);
+    $employee = Employee::factory()->create([
+        'tenant_id' => $tenant->id,
+        'user_id' => $coach->id,
+    ]);
+    Storage::fake('s3');
+    $photoPath = 'employees/leaves/leave-photo.webp';
+    Storage::disk('s3')->put($photoPath, 'fake photo');
+    $leave = EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $tenant->id,
+        'employee_id' => $employee->id,
+        'attachment_path' => $photoPath,
+        'reviewed_by' => null,
+        'reviewed_at' => null,
+        'review_notes' => null,
+        'status' => 'submitted',
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $component = Livewire::actingAs($admin)->test(ManageEmployeeLeaves::class);
+    $columns = collect($component->instance()->getTable()->getColumns())->keyBy(
+        static fn (object $column): string => $column->getName(),
+    );
+
+    $component
+        ->assertCanSeeTableRecords([$leave])
+        ->assertSee('Pelatih')
+        ->assertSee('Diajukan')
+        ->assertTableActionVisible('view', $leave)
+        ->assertTableActionHasIcon('view', Heroicon::OutlinedEye, $leave)
+        ->assertTableActionVisible('approve', $leave)
+        ->assertTableActionHasIcon('approve', Heroicon::OutlinedCheckCircle, $leave)
+        ->assertTableActionVisible('reject', $leave)
+        ->assertTableActionHasIcon('reject', Heroicon::OutlinedXCircle, $leave)
+        ->assertTableActionShouldOpenUrlInNewTab('viewAttachment', $leave)
+        ->assertTableActionHasUrl('viewAttachment', DocumentStorage::temporaryUrl($photoPath, basename($photoPath), 'image/webp'), $leave);
+
+    $component
+        ->mountTableAction('view', $leave)
+        ->assertMountedActionModalSee(['Lampiran', 'Alasan']);
+
+    expect($columns['attachment_path']->getPlaceholder())->toBe('-')
+        ->and($columns['review_notes']->getPlaceholder())->toBe('-')
+        ->and($columns['reviewer_name']->getPlaceholder())->toBe('-')
+        ->and($columns['reviewed_at']->getPlaceholder())->toBe('-')
+        ->and(EmployeeLeaveResource::statusLabels())->toMatchArray([
+            'submitted' => 'Diajukan',
+            'approved' => 'Disetujui',
+            'rejected' => 'Ditolak',
+        ]);
+
+    $attachment = collect(EmployeeLeaveResource::createFormComponents())
+        ->first(fn (object $component): bool => $component->getName() === 'attachment_path');
+
+    expect($attachment->getImagePreviewHeight())->toBe('320px')
+        ->and($attachment->isOpenable())->toBeTrue();
 });
 
 test('achievement, report, and billing forms expose only the required fields', function (): void {
@@ -325,6 +423,39 @@ test('academic period validation rejects invalid values before saving', function
             'start_date' => '2026-01-01',
             'is_active' => 'maybe',
         ]))->toThrow(ApiException::class, 'Status aktif periode tidak valid');
+});
+
+test('academic period form shows an inline error for an overlapping start date', function (): void {
+    $tenant = Tenant::factory()->create();
+    $adminRole = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach($adminRole);
+    TrainingPeriod::factory()->create([
+        'tenant_id' => $tenant->id,
+        'name' => 'Akademik 2026 A',
+        'start_date' => '2026-01-01',
+        'end_date' => '2026-04-30',
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($admin)
+        ->test(ManageTrainingPeriods::class)
+        ->mountAction('createPeriod')
+        ->fillForm([
+            'name' => 'Akademik 2026 B',
+            'start_date' => '2026-01-01',
+            'is_active' => false,
+        ])
+        ->callMountedAction()
+        ->assertHasFormErrors([
+            'start_date' => 'Tanggal mulai 01/01/2026 masih masuk ke periode "Akademik 2026 A" (01/01/2026 sampai 30/04/2026). Pilih tanggal mulai setelah 01/05/2026.',
+        ]);
 });
 
 test('schedule and session forms use team and academic period ownership', function (): void {

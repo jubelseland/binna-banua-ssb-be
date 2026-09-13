@@ -1,11 +1,11 @@
 meta {
-  name: PWA Home
+  name: SSB Profile
   type: http
-  seq: 6
+  seq: 1
 }
 
 get {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/home
+  url: {{baseUrl}}{{apiBasePath}}/pwa/ssb-profile
   body: none
   auth: none
 }
@@ -14,4 +14,3 @@ headers {
   Accept: application/json
   Authorization: Bearer {{token}}
 }
-

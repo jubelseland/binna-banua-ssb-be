@@ -72,11 +72,11 @@ class ScholarshipStudents extends SsbListPage implements HasTable
         return $table
             ->columns([
                 TextColumn::make('student.name')->label('Nama siswa')->searchable()->sortable(),
-                TextColumn::make('student.nisn')->label('NISN')->searchable(),
-                TextColumn::make('student.nik')->label('NIK')->searchable(),
+                TextColumn::make('student.nisn')->label('NISN')->searchable()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('student.nik')->label('NIK')->searchable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('scholarship.name')->label('Kategori beasiswa')->badge()->searchable(),
                 TextColumn::make('starts_on')->label('Mulai')->date()->sortable(),
-                TextColumn::make('ends_on')->label('Selesai')->date()->sortable(),
+                TextColumn::make('ends_on')->label('Selesai')->date()->sortable()->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('is_active')->label('Aktif')->boolean(),
             ])
             ->filters([

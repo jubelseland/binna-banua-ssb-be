@@ -14,6 +14,7 @@ use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -22,6 +23,7 @@ use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -61,7 +63,7 @@ class ScheduleResource extends TenantResource
     }
 
     /** @return array<int, Component> */
-    public static function scheduleFormComponents(): array
+    public static function scheduleFormComponents(bool $preventConfiguredDay = false): array
     {
         return [
             Hidden::make('training_period_id')
@@ -76,28 +78,51 @@ class ScheduleResource extends TenantResource
                 ->dehydrated(false),
             Select::make('squad_id')
                 ->label('Tim')
-                ->options(fn (): array => Squad::query()
-                    ->where('tenant_id', auth()->user()?->tenant_id)
-                    ->where('is_active', true)
-                    ->orderBy('name')
-                    ->pluck('name', 'id')
-                    ->all())
+                ->options(fn (): array => static::squadOptions())
                 ->searchable()
                 ->preload()
+                ->live()
                 ->required(),
             Select::make('day_of_week')
                 ->label('Hari')
-                ->options(static::dayOptions())
+                ->options(fn (Get $get): array => static::dayOptionsForSquad(
+                    $get('squad_id'),
+                    $get('training_period_id'),
+                ))
+                ->live()
                 ->required(),
-            TimePicker::make('start_time')->label('Jam mulai')->seconds(false)->required(),
-            TimePicker::make('end_time')->label('Jam selesai')->seconds(false)->required(),
-            TextInput::make('location')->label('Lokasi')->maxLength(150),
-            Textarea::make('training_focus')->label('Materi')->rows(3),
+            Placeholder::make('existing_schedule_notice')
+                ->label('Hari sudah diatur')
+                ->content('Jadwal untuk hari ini sudah diatur. Silakan pilih hari lain.')
+                ->visible(fn (Get $get): bool => static::scheduleExistsForForm($get, $preventConfiguredDay))
+                ->columnSpanFull(),
+            TimePicker::make('start_time')
+                ->label('Jam mulai')
+                ->seconds(false)
+                ->required(fn (Get $get): bool => ! static::scheduleExistsForForm($get, $preventConfiguredDay))
+                ->visible(fn (Get $get): bool => ! static::scheduleExistsForForm($get, $preventConfiguredDay)),
+            TimePicker::make('end_time')
+                ->label('Jam selesai')
+                ->seconds(false)
+                ->required(fn (Get $get): bool => ! static::scheduleExistsForForm($get, $preventConfiguredDay))
+                ->visible(fn (Get $get): bool => ! static::scheduleExistsForForm($get, $preventConfiguredDay)),
+            TextInput::make('location')
+                ->label('Lokasi')
+                ->maxLength(150)
+                ->visible(fn (Get $get): bool => ! static::scheduleExistsForForm($get, $preventConfiguredDay)),
+            Textarea::make('training_focus')
+                ->label('Materi')
+                ->rows(3)
+                ->visible(fn (Get $get): bool => ! static::scheduleExistsForForm($get, $preventConfiguredDay)),
             RichEditor::make('training_focus_description')
                 ->label('Deskripsi materi')
                 ->nullable()
+                ->visible(fn (Get $get): bool => ! static::scheduleExistsForForm($get, $preventConfiguredDay))
                 ->columnSpanFull(),
-            Toggle::make('is_active')->label('Aktif')->default(true),
+            Toggle::make('is_active')
+                ->label('Aktif')
+                ->default(true)
+                ->visible(fn (Get $get): bool => ! static::scheduleExistsForForm($get, $preventConfiguredDay)),
         ];
     }
 
@@ -110,8 +135,8 @@ class ScheduleResource extends TenantResource
                 TextColumn::make('day_of_week')->label('Hari')->state(fn (Model $record): string => static::dayOptions()[(int) $record->day_of_week] ?? (string) $record->day_of_week)->sortable(),
                 TextColumn::make('start_time')->label('Mulai')->sortable(),
                 TextColumn::make('end_time')->label('Selesai')->sortable(),
-                TextColumn::make('location')->label('Lokasi')->searchable(),
-                TextColumn::make('training_focus_description')->label('Deskripsi materi')->limit(80)->html(),
+                TextColumn::make('location')->label('Lokasi')->searchable()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('training_focus_description')->label('Deskripsi materi')->limit(80)->html()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('is_active')
                     ->label('Status')
                     ->badge()
@@ -210,6 +235,77 @@ class ScheduleResource extends TenantResource
         ];
     }
 
+    /** @return array<int, string> */
+    public static function dayOptionsForSquad(?string $squadId, ?string $trainingPeriodId = null): array
+    {
+        $options = static::dayOptions();
+
+        if (blank($squadId)) {
+            return $options;
+        }
+
+        $periodId = $trainingPeriodId ?? TrainingPeriod::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->where('is_active', true)
+            ->value('id');
+
+        if (blank($periodId)) {
+            return $options;
+        }
+
+        $schedules = TrainingScheduleTemplate::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->where('squad_id', $squadId)
+            ->where('training_period_id', $periodId)
+            ->orderBy('start_time')
+            ->get();
+
+        foreach ($schedules->groupBy('day_of_week') as $day => $daySchedules) {
+            $day = (int) $day;
+
+            if (! array_key_exists($day, $options)) {
+                continue;
+            }
+
+            $count = $daySchedules->count();
+            $options[$day] = $count > 1
+                ? sprintf('%s (%d jadwal tersimpan)', $options[$day], $count)
+                : sprintf('%s (Sudah diatur)', $options[$day]);
+        }
+
+        return $options;
+    }
+
+    public static function scheduleForSquadDay(?string $squadId, ?string $trainingPeriodId, ?int $dayOfWeek): ?TrainingScheduleTemplate
+    {
+        if (blank($squadId) || blank($trainingPeriodId) || $dayOfWeek === null) {
+            return null;
+        }
+
+        return TrainingScheduleTemplate::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->where('squad_id', $squadId)
+            ->where('training_period_id', $trainingPeriodId)
+            ->where('day_of_week', $dayOfWeek)
+            ->orderBy('start_time')
+            ->first();
+    }
+
+    private static function scheduleExistsForForm(Get $get, bool $preventConfiguredDay): bool
+    {
+        if (! $preventConfiguredDay) {
+            return false;
+        }
+
+        $dayOfWeek = $get('day_of_week');
+
+        return static::scheduleForSquadDay(
+            filled($get('squad_id')) ? (string) $get('squad_id') : null,
+            filled($get('training_period_id')) ? (string) $get('training_period_id') : null,
+            filled($dayOfWeek) ? (int) $dayOfWeek : null,
+        ) !== null;
+    }
+
     public static function activePeriodLabel(): string
     {
         $period = TrainingPeriod::query()
@@ -218,6 +314,28 @@ class ScheduleResource extends TenantResource
             ->first();
 
         return static::periodLabel($period);
+    }
+
+    /** @return array<string, string> */
+    public static function squadOptions(): array
+    {
+        return Squad::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->where('is_active', true)
+            ->with('ageClass')
+            ->orderBy('name')
+            ->get()
+            ->mapWithKeys(fn (Squad $squad): array => [
+                (string) $squad->getKey() => static::squadOptionLabel($squad),
+            ])
+            ->all();
+    }
+
+    public static function squadOptionLabel(Squad $squad): string
+    {
+        return $squad->ageClass === null
+            ? $squad->name . ' - Kelompok usia belum diatur'
+            : sprintf('%s - U%d', $squad->name, $squad->ageClass->age);
     }
 
     public static function periodLabel(?TrainingPeriod $period): string

@@ -3,6 +3,7 @@
 namespace App\Filament\Platform\Resources;
 
 use App\Models\PlatformUser;
+use App\Support\EmailNormalizer;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -32,6 +33,9 @@ abstract class PlatformResource extends Resource
     /** @var array<string, string> */
     protected static array $tableFields = [];
 
+    /** @var array<int, string> */
+    protected static array $mobileHiddenTableFields = [];
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components(array_map(
@@ -57,6 +61,10 @@ abstract class PlatformResource extends Resource
 
             if ($type === 'badge') {
                 $column->badge();
+            }
+
+            if (in_array($name, static::$mobileHiddenTableFields, true)) {
+                $column->toggleable(isToggledHiddenByDefault: true);
             }
 
             $columns[] = $column;
@@ -95,12 +103,23 @@ abstract class PlatformResource extends Resource
     {
         $label = str($name)->replace('_', ' ')->headline()->toString();
 
-        return match ($type) {
+        $component = match ($type) {
             'boolean' => Toggle::make($name)->label($label),
             'datetime' => DateTimePicker::make($name)->label($label),
             'textarea' => Textarea::make($name)->label($label)->rows(3),
             'password' => TextInput::make($name)->label($label)->password()->required(fn (string $operation): bool => $operation === 'create')->dehydrated(fn (?string $state): bool => filled($state)),
             default => TextInput::make($name)->label($label),
         };
+
+        if (static::$model === PlatformUser::class && $name === 'email' && $component instanceof TextInput) {
+            $component
+                ->email()
+                ->required()
+                ->maxLength(150)
+                ->mutateStateForValidationUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
+                ->dehydrateStateUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state));
+        }
+
+        return $component;
     }
 }

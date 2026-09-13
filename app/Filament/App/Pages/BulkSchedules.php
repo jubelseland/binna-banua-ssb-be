@@ -85,6 +85,7 @@ class BulkSchedules extends Page
     {
         return Squad::query()
             ->where('tenant_id', auth()->user()?->tenant_id)
+            ->with('ageClass')
             ->orderBy('name')
             ->get();
     }
@@ -208,6 +209,7 @@ class BulkSchedules extends Page
             Action::make('addBulkSchedule')
                 ->label('Tambah Jadwal')
                 ->icon(Heroicon::OutlinedCalendarDays)
+                ->visible(false)
                 ->modalHeading(fn (): string => ($this->editingScheduleId === null ? 'Tambah jadwal ' : 'Edit jadwal ') . (ScheduleResource::dayOptions()[$this->selectedDay] ?? 'mingguan'))
                 ->modalSubmitActionLabel(fn (): string => $this->editingScheduleId === null ? 'Simpan jadwal' : 'Perbarui jadwal')
                 ->modalCancelActionLabel('Batal')

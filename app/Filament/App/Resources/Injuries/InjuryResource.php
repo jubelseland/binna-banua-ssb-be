@@ -38,7 +38,7 @@ class InjuryResource extends TenantResource
 
     protected static ?int $navigationSort = 1;
 
-    protected static ?string $navigationLabel = 'Siswa Cedera';
+    protected static ?string $navigationLabel = 'Cedera';
 
     protected static ?string $modelLabel = 'Siswa Cedera';
 
@@ -72,7 +72,7 @@ class InjuryResource extends TenantResource
             ->columns([
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('category')->label('Kategori cedera')->searchable(),
-                TextColumn::make('detail')->label('Keterangan')->limit(50),
+                TextColumn::make('detail')->label('Keterangan')->limit(50)->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')->label('Tanggal laporan')->date()->sortable(),
                 TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
             ])

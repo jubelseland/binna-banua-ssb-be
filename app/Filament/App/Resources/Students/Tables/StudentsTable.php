@@ -13,6 +13,7 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Enums\FiltersLayout;
@@ -45,7 +46,8 @@ class StudentsTable
                 TextColumn::make('birth_date')
                     ->label('Tanggal lahir')
                     ->date()
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('birth_place')
                     ->label('Tempat lahir')
                     ->searchable()
@@ -62,7 +64,8 @@ class StudentsTable
                 TextColumn::make('gender')
                     ->label('Jenis kelamin')
                     ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::gender($state))
-                    ->badge(),
+                    ->badge()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('phone')
                     ->label('No. telepon')
                     ->searchable()
@@ -205,11 +208,27 @@ class StudentsTable
                 DeleteAction::make()
                     ->icon(Heroicon::OutlinedTrash)
                     ->iconButton()
-                    ->tooltip('Hapus siswa')
+                    ->tooltip(fn (Student $record): string => $record->hasRelatedRecords()
+                        ? $record->deletionRestrictionMessage()
+                        : 'Hapus siswa')
+                    ->disabled(fn (Student $record): bool => ! StudentResource::canDelete($record))
                     ->after(function (Component $livewire): void {
                         $livewire->dispatch('student-summary-updated');
                     })
-                    ->visible(fn (Student $record): bool => StudentResource::canDelete($record)),
+                    ->visible(fn (Student $record): bool => StudentResource::canManageDelete($record))
+                    ->before(function (Student $record, DeleteAction $action): void {
+                        if (! $record->hasRelatedRecords()) {
+                            return;
+                        }
+
+                        Notification::make()
+                            ->warning()
+                            ->title('Siswa tidak dapat dihapus')
+                            ->body($record->deletionRestrictionMessage())
+                            ->send();
+
+                        $action->halt();
+                    }),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

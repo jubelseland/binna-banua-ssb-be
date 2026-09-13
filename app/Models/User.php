@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\EmailNormalizer;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasName;
 use Filament\Models\Contracts\HasTenants;
@@ -31,6 +32,11 @@ class User extends Authenticatable implements FilamentUser, HasName, HasTenants
     protected $hidden = ['password', 'remember_token'];
 
     protected $casts = ['last_login_at' => 'datetime', 'is_active' => 'boolean', 'password' => 'hashed'];
+
+    public function setEmailAttribute(mixed $value): void
+    {
+        $this->attributes['email'] = EmailNormalizer::normalize($value);
+    }
 
     /** @var list<string>|null */
     protected ?array $permissionNamesCache = null;
@@ -71,6 +77,17 @@ class User extends Authenticatable implements FilamentUser, HasName, HasTenants
     public function userPushTokens(): HasMany
     {
         return $this->hasMany(UserPushToken::class);
+    }
+
+    public function deleteIfNoProfilesRemain(): bool
+    {
+        if ($this->student()->exists() || $this->employee()->exists()) {
+            return false;
+        }
+
+        $this->notifications()->delete();
+
+        return (bool) $this->delete();
     }
 
     public function marketplaceFavorites(): HasMany

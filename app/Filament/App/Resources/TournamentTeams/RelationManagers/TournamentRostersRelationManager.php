@@ -44,9 +44,9 @@ class TournamentRostersRelationManager extends RelationManager
         return $table
             ->columns([
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
-                TextColumn::make('jersey_number')->label('Nomor punggung'),
-                TextColumn::make('position')->label('Posisi'),
-                TextColumn::make('assigned_at')->label('Ditambahkan')->dateTime()->timezone(fn (): string => TenantTimezone::forUser(auth()->user())),
+                TextColumn::make('jersey_number')->label('Nomor punggung')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('position')->label('Posisi')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('assigned_at')->label('Ditambahkan')->dateTime()->timezone(fn (): string => TenantTimezone::forUser(auth()->user()))->toggleable(isToggledHiddenByDefault: true),
             ])
             ->headerActions([
                 Action::make('addRoster')

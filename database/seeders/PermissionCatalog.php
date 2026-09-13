@@ -4,6 +4,9 @@ namespace Database\Seeders;
 
 final class PermissionCatalog
 {
+    /** @var list<string> */
+    private const CONTENT_MANAGEMENT_MODULES = ['announcement', 'home_banner', 'notification'];
+
     /** @var array<string, list<string>> */
     private const GROUPS = [
         'dashboard' => ['dashboard.view'],
@@ -93,12 +96,30 @@ final class PermissionCatalog
     public static function coachBaseline(): array
     {
         return [
-            'dashboard.view', 'student.view', 'squad.view', 'schedule.view', 'session.view', 'session.update',
+            'dashboard.view', 'age_class.view', 'student.view', 'squad.view', 'schedule.view', 'session.view', 'session.update',
             'session.complete', 'session.attendance.open', 'session.attendance.view',
-            'session.attendance.close', 'student_attendance.view', 'student_attendance.create',
-            'student_attendance.update', 'student_leave.view', 'student_leave.review', 'report.view',
-            'achievement.view', 'tournament.view', 'tournament.match.view', 'injury.view',
-            'injury.create', 'announcement.view', 'notification.view',
+            'session.attendance.close', 'training_period.view', 'calendar.view', 'student_attendance.view',
+            'student_attendance.create', 'student_attendance.update', 'student_attendance.override', 'student_leave.view', 'student_leave.review',
+            'report.view', 'achievement_type.view', 'achievement.view', 'tournament.view', 'tournament.match.view',
+            'injury.view', 'injury.create', 'injury.update', 'notification.view',
         ];
+    }
+
+    /** @return list<string> */
+    public static function coachDashboardModules(): array
+    {
+        $modules = [];
+
+        foreach (self::coachBaseline() as $permissionCode) {
+            [$module] = explode('.', $permissionCode, 2);
+
+            if (in_array($module, ['tournament', ...self::CONTENT_MANAGEMENT_MODULES], true)) {
+                continue;
+            }
+
+            $modules[] = $module;
+        }
+
+        return array_values(array_unique($modules));
     }
 }

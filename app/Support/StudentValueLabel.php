@@ -31,7 +31,7 @@ final class StudentValueLabel
     /** @var array<string, string> */
     private const STATUSES = [
         'draft' => 'Draf', 'scheduled' => 'Terjadwal', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan',
-        'pending' => 'Menunggu', 'submitted' => 'Diajukan', 'coach_approved' => 'Disetujui Coach',
+        'pending' => 'Menunggu', 'submitted' => 'Diajukan', 'coach_approved' => 'Disetujui Pelatih',
         'approved' => 'Disetujui', 'auto_approved' => 'Disetujui otomatis', 'rejected' => 'Ditolak',
         'active' => 'Aktif', 'inactive' => 'Tidak aktif', 'issued' => 'Terbit', 'paid' => 'Lunas',
         'partially_paid' => 'Sebagian dibayar', 'reported' => 'Dilaporkan', 'monitoring' => 'Pemantauan',

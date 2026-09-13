@@ -4,6 +4,7 @@ namespace App\Actions\Student;
 
 use App\Exceptions\ApiException;
 use App\Models\Student;
+use App\Models\StudentDocument;
 use App\Models\Tenant;
 use App\Support\DocumentStorage;
 use Illuminate\Database\Eloquent\Builder;
@@ -44,13 +45,19 @@ final class RegisterStudent
             foreach ($data['documents'] ?? [] as $document) {
                 /** @var UploadedFile $file */
                 $file = $document['file'];
+                $documentType = $document['document_type'] ?? null;
+
+                if (! is_string($documentType) || ! array_key_exists($documentType, StudentDocument::documentTypeOptions())) {
+                    throw new ApiException('DOCUMENT_TYPE_INVALID', 'Jenis dokumen tidak tersedia', 422);
+                }
+
+                $path = DocumentStorage::store($file, 'students/documents');
                 $student->documents()->create([
                     'tenant_id' => $tenant->id,
-                    'document_type' => $document['document_type'],
-                    'file_path' => DocumentStorage::store($file, 'students/documents'),
+                    'document_type' => $documentType,
+                    'file_path' => $path,
                     'original_name' => $file->getClientOriginalName(),
-                    'mime_type' => $file->getClientMimeType(),
-                    'file_size' => $file->getSize(),
+                    ...DocumentStorage::storedFileMetadata($file, $path),
                 ]);
             }
 

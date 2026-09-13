@@ -4,6 +4,7 @@ namespace App\Filament\App\Resources\Roles\Pages;
 
 use App\Filament\App\Resources\Pages\ManageTenantRecords;
 use App\Filament\App\Resources\Roles\RoleResource;
+use App\Models\Role;
 use App\Models\User;
 use Filament\Actions\CreateAction;
 
@@ -28,6 +29,9 @@ class ManageRoles extends ManageTenantRecords
                             'code' => RoleResource::codeFromName($data['name'] ?? null),
                         ]
                         : $data;
+                })
+                ->after(function (Role $record): void {
+                    $record->permissions()->sync(RoleResource::defaultPermissionIds());
                 })
                 ->visible(fn (): bool => RoleResource::canCreate()),
         ];

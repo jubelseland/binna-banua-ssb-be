@@ -55,7 +55,7 @@ class FinanceBillResource extends TenantResource
             ->columns([
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('billType.name')->label('Jenis tagihan')->searchable()->sortable(),
-                TextColumn::make('title')->label('Judul tagihan')->searchable(),
+                TextColumn::make('title')->label('Judul tagihan')->searchable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('amount_due')->label('Jumlah tagihan')->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.')),
                 TextColumn::make('due_date')->label('Jatuh tempo')->date(),
                 TextColumn::make('status')->label('Status')->badge(),

@@ -1182,7 +1182,10 @@
     }
 
     .fi-panel-ssb .ssb-role-permissions-table__scroll {
+        max-width: 100%;
         overflow-x: auto;
+        overscroll-behavior-inline: contain;
+        -webkit-overflow-scrolling: touch;
     }
 
     .fi-panel-ssb .ssb-role-permissions-table__grid {
@@ -2754,10 +2757,36 @@
 
     @media (min-width: 1024px) {
         .fi-panel-ssb .fi-main-sidebar {
+            position: sticky;
+            z-index: 30;
+            flex: 0 0 var(--sidebar-width);
+            min-width: 0;
             overflow: visible;
             border: 0;
             background: transparent;
             box-shadow: none;
+        }
+
+        /* Keep the collapsed sidebar in the flex layout so it cannot cover the page. */
+        .fi-panel-ssb.fi-body-has-sidebar-collapsible-on-desktop
+            .fi-sidebar:not(.fi-sidebar-open) {
+            width: var(--collapsed-sidebar-width);
+            min-width: var(--collapsed-sidebar-width);
+            flex: 0 0 var(--collapsed-sidebar-width);
+        }
+
+        .fi-panel-ssb .fi-main-ctn {
+            min-width: 0;
+            flex: 1 1 auto;
+        }
+
+        /* Collapsed group menus must escape the nav's scroll clipping and sit above the page. */
+        .fi-panel-ssb .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-nav {
+            overflow: visible;
+        }
+
+        .fi-panel-ssb .fi-sidebar:not(.fi-sidebar-open) .fi-dropdown-panel {
+            z-index: 50;
         }
 
         .fi-panel-ssb .fi-sidebar-header-ctn {
@@ -3003,9 +3032,53 @@
         }
     }
 
+    @media (max-width: 767px) {
+        .fi-panel-ssb .fi-ta-header-toolbar,
+        .fi-panel-ssb .fi-ta-actions {
+            flex-wrap: wrap;
+        }
+
+        .fi-panel-ssb .fi-ta-header-ctn {
+            gap: 0.75rem;
+        }
+
+        .fi-panel-ssb .fi-ta-content-ctn {
+            max-width: 100%;
+            overscroll-behavior-inline: contain;
+            -webkit-overflow-scrolling: touch;
+        }
+    }
+
     @media (max-width: 639px) {
         .fi-panel-ssb.ssb-tenant-profile-page .fi-header-heading {
             font-size: 1.25rem;
+        }
+
+        .fi-panel-ssb .ssb-page-toolbar {
+            flex-wrap: wrap;
+            gap: 0.7rem;
+        }
+
+        .fi-panel-ssb .ssb-page-toolbar__start,
+        .fi-panel-ssb .ssb-page-toolbar__end {
+            width: 100%;
+        }
+
+        .fi-panel-ssb .ssb-page-toolbar__start {
+            flex: 1 1 100%;
+        }
+
+        .fi-panel-ssb .ssb-page-toolbar__end {
+            justify-content: flex-end;
+        }
+
+        .fi-panel-ssb .ssb-navigation-search {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .fi-panel-ssb .ssb-navigation-search__shortcut {
+            display: none;
         }
 
         .fi-panel-ssb .ssb-profile-tabs > .fi-tabs {
@@ -4175,6 +4248,40 @@
         .fi-panel-ssb .ssb-operations-snapshot__pie-chart-layout {
             justify-content: center;
         }
+
+        .fi-panel-ssb .ssb-operations-snapshot__header {
+            padding: 1rem;
+        }
+
+        .fi-panel-ssb .ssb-operations-snapshot__heading h2 {
+            font-size: 1.15rem;
+        }
+
+        .fi-panel-ssb .ssb-operations-snapshot__heading p {
+            max-width: 28rem;
+            overflow-wrap: anywhere;
+        }
+
+        .fi-panel-ssb .ssb-operations-snapshot__context-line,
+        .fi-panel-ssb .ssb-operations-snapshot__panel-header {
+            align-items: flex-start;
+            flex-direction: column;
+        }
+
+        .fi-panel-ssb .ssb-operations-snapshot__period-badge,
+        .fi-panel-ssb .ssb-operations-snapshot__date {
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .fi-panel-ssb .ssb-operations-snapshot__shortcut {
+            min-height: 3.25rem;
+        }
+
+        .fi-panel-ssb .ssb-role-permissions-table__grid {
+            min-width: 38rem;
+        }
     }
 
     [data-training-session-calendar] .ec-event {
@@ -4351,7 +4458,10 @@
     }
 
     .fi-panel-ssb .ssb-training-session-calendar__calendar {
-        overflow: hidden;
+        overflow-x: auto;
+        overflow-y: hidden;
+        overscroll-behavior-inline: contain;
+        -webkit-overflow-scrolling: touch;
         border: 1px solid #e2e8f0;
         border-radius: 0.9rem;
         background: #fff;
@@ -4449,6 +4559,14 @@
     @media (max-width: 767px) {
         .fi-panel-ssb .ssb-training-session-calendar__filters {
             grid-template-columns: minmax(0, 1fr);
+        }
+
+        .fi-panel-ssb .ssb-training-session-calendar__calendar .ec-day-grid .ec-main {
+            min-width: 720px;
+        }
+
+        .fi-panel-ssb .ssb-training-session-calendar__calendar .ec-toolbar {
+            min-width: 720px;
         }
     }
 }

@@ -37,6 +37,8 @@ class HealthPartnerResource extends TenantResource
 
     protected static array $tableFields = ['name' => 'text', 'facility_type' => 'badge', 'phone' => 'text', 'is_active' => 'badge'];
 
+    protected static array $mobileHiddenTableFields = ['phone'];
+
     protected static array $filters = [];
 
     public static function shouldRegisterNavigation(): bool

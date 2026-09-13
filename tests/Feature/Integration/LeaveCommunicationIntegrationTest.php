@@ -20,6 +20,7 @@ use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
     $this->seed();
@@ -55,6 +56,36 @@ test('student leave lifecycle is idempotent and rejection wins over a later auto
     expect($auto->refresh()->status)->toBe('rejected');
 });
 
+test('admin can approve a submitted student leave directly with review notes', function (): void {
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $leave = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'status' => 'submitted',
+    ]);
+
+    $reviewed = app(ReviewStudentLeaveByAdmin::class)($leave, $this->admin, true, 'Disetujui admin.');
+
+    expect($reviewed->status)->toBe('approved')
+        ->and($reviewed->approval_source)->toBe('admin')
+        ->and($reviewed->admin_review_notes)->toBe('Disetujui admin.')
+        ->and($reviewed->admin_reviewed_by)->toBe($this->admin->id);
+});
+
+test('student on a leave request cannot be changed', function (): void {
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $anotherStudent = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $leave = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+    ]);
+
+    expect(fn (): bool => $leave->update(['student_id' => $anotherStudent->student->id]))
+        ->toThrow(ValidationException::class);
+
+    expect($leave->refresh()->student_id)->toBe($student->student->id);
+});
+
 test('employee leave remains a separate lifecycle from student leave', function (): void {
     $employeeUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $employee = Employee::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $employeeUser->id]);
@@ -62,7 +93,6 @@ test('employee leave remains a separate lifecycle from student leave', function 
     $employeeToken = $employeeUser->createToken('phase-12-leave')->plainTextToken;
 
     $leave = $this->withToken($employeeToken)
-        ->withHeaders(['Idempotency-Key' => 'phase-12-employee-leave'])
         ->postJson('/api/v1/pwa/employee/leaves', ['start_date' => now()->addDay()->toDateString(), 'end_date' => now()->addDays(2)->toDateString(), 'reason' => 'Phase 12'])
         ->assertCreated()
         ->json('data');

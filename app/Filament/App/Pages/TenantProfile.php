@@ -4,9 +4,12 @@ namespace App\Filament\App\Pages;
 
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\ImageStorage;
+use App\Support\TenantLogoStorage;
 use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -27,6 +30,7 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Route;
 use InvalidArgumentException;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
 class TenantProfile extends EditTenantProfile
@@ -109,6 +113,17 @@ class TenantProfile extends EditTenantProfile
                                             ->placeholder('Contoh: SSB Bina Banua')
                                             ->helperText('Nama ini tampil pada identitas panel admin.')
                                             ->required(),
+                                        FileUpload::make('logo_path')
+                                            ->label('Logo SSB')
+                                            ->image()
+                                            ->disk('s3')
+                                            ->visibility('public')
+                                            ->fetchFileInformation(false)
+                                            ->maxSize(ImageStorage::MAX_SIZE_KB)
+                                            ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                                            ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => TenantLogoStorage::store($file))
+                                            ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, TenantLogoStorage::DIRECTORY))
+                                            ->disabled(fn (): bool => ! $this->canUpdateProfile()),
                                     ])
                                     ->columns(1),
                                 Section::make('Informasi Kontak')
@@ -203,52 +218,6 @@ class TenantProfile extends EditTenantProfile
                                             ->default(TenantTimezone::DEFAULT)
                                             ->native(false)
                                             ->searchable()
-                                            ->required(),
-                                    ])
-                                    ->columns([
-                                        'default' => 1,
-                                        'sm' => 2,
-                                    ]),
-                                Section::make('Aturan Pengajuan Izin')
-                                    ->description('Atur jeda pengajuan ulang dan minimal waktu pengajuan untuk Student serta Official/Pelatih.')
-                                    ->icon(Heroicon::OutlinedCalendarDays)
-                                    ->iconSize(IconSize::Small)
-                                    ->schema([
-                                        TextInput::make('student_leave_cooldown_days')
-                                            ->label('Cooldown izin siswa')
-                                            ->helperText('Hari tunggu setelah pengajuan izin siswa ditolak. Isi 0 untuk tanpa jeda.')
-                                            ->numeric()
-                                            ->integer()
-                                            ->minValue(0)
-                                            ->maxValue(365)
-                                            ->suffix('hari')
-                                            ->required(),
-                                        TextInput::make('employee_leave_cooldown_days')
-                                            ->label('Cooldown izin Official/Pelatih')
-                                            ->helperText('Hari tunggu setelah pengajuan izin ditolak. Isi 0 untuk tanpa jeda.')
-                                            ->numeric()
-                                            ->integer()
-                                            ->minValue(0)
-                                            ->maxValue(365)
-                                            ->suffix('hari')
-                                            ->required(),
-                                        TextInput::make('student_leave_min_notice_days')
-                                            ->label('Minimal pengajuan izin siswa')
-                                            ->helperText('Jarak minimal tanggal mulai izin dari hari pengajuan.')
-                                            ->numeric()
-                                            ->integer()
-                                            ->minValue(0)
-                                            ->maxValue(365)
-                                            ->suffix('hari sebelumnya')
-                                            ->required(),
-                                        TextInput::make('employee_leave_min_notice_days')
-                                            ->label('Minimal pengajuan Official/Pelatih')
-                                            ->helperText('Jarak minimal tanggal mulai izin dari hari pengajuan.')
-                                            ->numeric()
-                                            ->integer()
-                                            ->minValue(0)
-                                            ->maxValue(365)
-                                            ->suffix('hari sebelumnya')
                                             ->required(),
                                     ])
                                     ->columns([
@@ -426,10 +395,6 @@ class TenantProfile extends EditTenantProfile
         $defaults = [
             'attendance_location_count' => $locationCount,
             'timezone' => $settings?->timezone ?: TenantTimezone::DEFAULT,
-            'student_leave_cooldown_days' => $settings?->student_leave_cooldown_days ?? 0,
-            'employee_leave_cooldown_days' => $settings?->employee_leave_cooldown_days ?? 0,
-            'student_leave_min_notice_days' => $settings?->student_leave_min_notice_days ?? 0,
-            'employee_leave_min_notice_days' => $settings?->employee_leave_min_notice_days ?? 0,
             'location_address' => $primaryLocation?->address ?? $this->tenant->address,
             'location_name' => $primaryLocation?->name ?? 'Lokasi 1',
             'location_province' => $primaryLocation?->province,
@@ -471,7 +436,7 @@ class TenantProfile extends EditTenantProfile
         }
 
         if ($this->canUpdateProfile()) {
-            $tenant->update(array_intersect_key($data, array_flip(['name', 'email', 'phone'])));
+            $tenant->update(array_intersect_key($data, array_flip(['name', 'email', 'phone', 'logo_path'])));
         }
 
         $locationCount = max(1, min(self::MAX_ATTENDANCE_LOCATIONS, (int) ($data['attendance_location_count'] ?? 1)));
@@ -512,12 +477,10 @@ class TenantProfile extends EditTenantProfile
         }
 
         if ($this->canUpdateSettings()) {
+            $settings = $tenant->settings;
+
             $tenant->settings()->updateOrCreate([], [
                 'timezone' => $data['timezone'],
-                'student_leave_cooldown_days' => (int) $data['student_leave_cooldown_days'],
-                'employee_leave_cooldown_days' => (int) $data['employee_leave_cooldown_days'],
-                'student_leave_min_notice_days' => (int) $data['student_leave_min_notice_days'],
-                'employee_leave_min_notice_days' => (int) $data['employee_leave_min_notice_days'],
             ]);
         }
 

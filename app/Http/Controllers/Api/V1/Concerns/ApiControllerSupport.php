@@ -16,6 +16,7 @@ use App\Services\ActorContextResolver;
 use App\Services\AttendanceLocationService;
 use App\Services\AttendanceQrService;
 use App\Services\AttendanceStatusService;
+use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
 use App\Support\TenantTimezone;
 use Carbon\CarbonImmutable;
@@ -194,22 +195,6 @@ trait ApiControllerSupport
         return $this->actorContextResolver()->requestedActiveActor($request);
     }
 
-    protected function requiredIdempotencyKey(Request $request): string
-    {
-        $value = $request->header('Idempotency-Key') ?? $request->input('idempotency_key');
-        $key = is_string($value) ? trim($value) : '';
-
-        if ($key === '') {
-            throw new ApiException('IDEMPOTENCY_KEY_REQUIRED', 'Header Idempotency-Key wajib diisi.', 422);
-        }
-
-        if (mb_strlen($key) > 120) {
-            throw new ApiException('IDEMPOTENCY_KEY_INVALID', 'Header Idempotency-Key maksimal 120 karakter.', 422);
-        }
-
-        return $key;
-    }
-
     protected function assertActiveActor(Request $request, User $user, string $actor): void
     {
         $this->actorContextResolver()->assertActiveActor($request, $user, $actor);
@@ -279,6 +264,11 @@ trait ApiControllerSupport
     protected function coachSquadRecord(Request $request, string $id): Squad
     {
         [$user, $coach] = $this->coachActor($request);
+
+        if (! Str::isUuid($id)) {
+            throw $this->notFound('Squad tidak ditemukan');
+        }
+
         $squad = Squad::query()->where('tenant_id', $user->tenant_id)->whereKey($id)->whereHas('coachAssignments', fn (Builder $q): Builder => $q->where('coach_profile_id', $coach->id)->where('is_active', true))->first();
         if ($squad === null) {
             throw $this->notFound('Squad tidak ditemukan');
@@ -492,9 +482,60 @@ trait ApiControllerSupport
         StudentLeaveRequest::query()->where('tenant_id', $tenantId)->where('status', 'coach_approved')->whereNotNull('auto_approve_at')->where('auto_approve_at', '<=', now())->update(['status' => 'approved', 'approval_source' => 'auto', 'admin_reviewed_at' => now()]);
     }
 
+    protected function leaveAttachmentUrls(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        $payload = array_map($this->leaveAttachmentUrls(...), $payload);
+
+        if (array_key_exists('attachment_path', $payload)) {
+            $path = $payload['attachment_path'];
+            $payload['attachment_path'] = is_string($path) && filled($path)
+                ? (Str::startsWith($path, ['http://', 'https://', 'data:']) ? $path : DocumentStorage::temporaryUrl($path))
+                : null;
+        }
+
+        return $payload;
+    }
+
     protected function paginateOrGet(Builder $query, Request $request): mixed
     {
         return $request->filled('per_page') || $request->filled('page') ? $query->paginate(min((int) $request->input('per_page', 15), 100))->toArray() : $query->get()->toArray();
+    }
+
+    /**
+     * Add the employee's display name to training-session payloads without exposing the coach profile.
+     *
+     * @param  array<string|int, mixed>  $payload
+     * @return array<string|int, mixed>
+     */
+    protected function addSessionCoachName(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        if (array_key_exists('data', $payload) && is_array($payload['data'])) {
+            $payload['data'] = array_map($this->addSessionCoachName(...), $payload['data']);
+
+            return $payload;
+        }
+
+        if (array_is_list($payload)) {
+            return array_map($this->addSessionCoachName(...), $payload);
+        }
+
+        $coachName = data_get($payload, 'coach_profile.employee.full_name');
+
+        if (filled($coachName)) {
+            $payload['coach_name'] = $coachName;
+        } else {
+            unset($payload['coach_name']);
+        }
+
+        return $payload;
     }
 
     protected function notFound(string $message): ApiException

@@ -74,4 +74,12 @@ class CoachProfile extends Model
     {
         return $this->hasMany(CoachAttendanceEntry::class, 'coach_profile_id');
     }
+
+    public function hasRelatedRecords(): bool
+    {
+        return $this->squadAssignments()->exists()
+            || $this->scheduleTemplates()->exists()
+            || $this->trainingSessions()->exists()
+            || $this->attendanceEntries()->exists();
+    }
 }

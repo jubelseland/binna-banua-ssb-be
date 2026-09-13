@@ -4,6 +4,7 @@ namespace App\Imports;
 
 use App\Actions\Student\CreateStudentWithAccount;
 use App\Models\User;
+use App\Support\EmailNormalizer;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -165,7 +166,7 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
         $data['nik'] = $this->normalizeString($data['nik'] ?? null);
         $data['nisn'] = $this->normalizeString($data['nisn'] ?? null);
         $data['no_telp'] = $this->normalizeString($data['no_telp'] ?? null);
-        $data['email_akun'] = $this->normalizeString($data['email_akun'] ?? null);
+        $data['email_akun'] = EmailNormalizer::normalize($data['email_akun'] ?? null);
         $data['password_akun'] = $this->normalizeString($data['password_akun'] ?? null);
         $data['jenis_kelamin'] = $this->normalizeGender($data['jenis_kelamin'] ?? null);
         $data['status_pendaftaran'] = $this->normalizeValue($data['status_pendaftaran'] ?? 'submitted', [

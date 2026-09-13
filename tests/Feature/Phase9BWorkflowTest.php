@@ -23,6 +23,7 @@ use App\Models\TrainingSession;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function (): void {
     $this->seed();
@@ -59,6 +60,114 @@ test('student leave auto approval is idempotent after coach approval', function 
     $leave->update(['status' => 'rejected']);
     (new AutoApproveStudentLeave($leave->id))->handle();
     expect($leave->refresh()->status)->toBe('rejected');
+});
+
+test('leave APIs return S3 URLs and image attachments are stored as webp', function (): void {
+    Storage::fake('s3');
+
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    CoachSquadAssignment::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'coach_profile_id' => $coach->coachProfile->id,
+        'squad_id' => $squad->id,
+    ]);
+    $squad->memberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'starts_at' => now()->toDateString(),
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+    $studentToken = $student->createToken('student-leave-attachment')->plainTextToken;
+    $studentResponse = $this->withToken($studentToken)->post('/api/v1/pwa/student/leaves', [
+        'start_date' => '2036-01-10',
+        'end_date' => '2036-01-11',
+        'reason' => 'Lampiran foto',
+        'attachment' => UploadedFile::fake()->image('sick-note.png'),
+    ])->assertCreated();
+
+    $studentAttachmentUrl = $studentResponse->json('data.attachment_path');
+    $studentLeave = StudentLeaveRequest::query()->findOrFail($studentResponse->json('data.id'));
+
+    expect($studentAttachmentUrl)
+        ->toBeString()
+        ->toStartWith('http')
+        ->not->toBe($studentLeave->attachment_path);
+    expect($studentLeave->attachment_path)->toEndWith('.webp');
+    Storage::disk('s3')->assertExists($studentLeave->attachment_path);
+    expect(Storage::disk('s3')->mimeType($studentLeave->attachment_path))->toBe('image/webp');
+
+    $this->withToken($studentToken)
+        ->getJson('/api/v1/pwa/student/leaves')
+        ->assertOk()
+        ->assertJsonPath('data.0.attachment_path', fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'http'));
+
+    $this->withToken($studentToken)
+        ->getJson('/api/v1/pwa/student/leaves/' . $studentLeave->id)
+        ->assertOk()
+        ->assertJsonPath('data.attachment_path', fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'http'));
+
+    $this->actingAs($coach, 'sanctum')->withHeaders(['X-Active-Actor' => 'coach'])
+        ->getJson('/api/v1/pwa/coach/student-leaves')
+        ->assertOk()
+        ->assertJsonPath('data.0.attachment_path', fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'http'));
+
+    $this->actingAs($coach, 'sanctum')->withHeaders(['X-Active-Actor' => 'coach'])
+        ->getJson('/api/v1/pwa/coach/student-leaves/' . $studentLeave->id)
+        ->assertOk()
+        ->assertJsonPath('data.attachment_path', fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'http'));
+
+    $this->actingAs($coach, 'sanctum')->withHeaders(['X-Active-Actor' => 'coach'])
+        ->postJson('/api/v1/pwa/coach/student-leaves/' . $studentLeave->id . '/approve')
+        ->assertOk()
+        ->assertJsonPath('data.attachment_path', fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'http'));
+
+    $employeeUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $employee = Employee::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $employeeUser->id]);
+    $role = Role::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'leave_attachment_operator']);
+    $role->permissions()->attach(Permission::query()->whereIn('code', [
+        'student_leave.view',
+        'student_leave.admin_approve',
+        'student_leave.admin_reject',
+    ])->pluck('id'));
+    $role->users()->attach($employeeUser->id);
+    $employeeResponse = $this->actingAs($employeeUser, 'sanctum')->withHeaders(['X-Active-Actor' => 'employee'])->post('/api/v1/pwa/employee/leaves', [
+        'start_date' => '2036-02-10',
+        'end_date' => '2036-02-11',
+        'reason' => 'Lampiran employee',
+        'attachment' => UploadedFile::fake()->image('employee-note.png'),
+    ])->assertCreated();
+    $employeeLeave = EmployeeLeaveRequest::query()->findOrFail($employeeResponse->json('data.id'));
+
+    expect($employeeResponse->json('data.attachment_path'))
+        ->toBeString()
+        ->toStartWith('http')
+        ->not->toBe($employeeLeave->attachment_path);
+    expect($employeeLeave->attachment_path)->toEndWith('.webp');
+    Storage::disk('s3')->assertExists($employeeLeave->attachment_path);
+    expect(Storage::disk('s3')->mimeType($employeeLeave->attachment_path))->toBe('image/webp');
+
+    $this->actingAs($employeeUser, 'sanctum')->withHeaders(['X-Active-Actor' => 'employee'])
+        ->getJson('/api/v1/pwa/employee/leaves')
+        ->assertOk()
+        ->assertJsonPath('data.0.attachment_path', fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'http'));
+
+    $this->actingAs($employeeUser, 'sanctum')->withHeaders(['X-Active-Actor' => 'employee'])
+        ->getJson('/api/v1/pwa/employee/leaves/' . $employeeLeave->id)
+        ->assertOk()
+        ->assertJsonPath('data.attachment_path', fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'http'));
+
+    $this->actingAs($employeeUser, 'sanctum')->withHeaders(['X-Active-Actor' => 'employee'])
+        ->getJson('/api/v1/pwa/employee/student-leaves')
+        ->assertOk()
+        ->assertJsonPath('data.0.attachment_path', fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'http'));
+
+    $this->actingAs($employeeUser, 'sanctum')->withHeaders(['X-Active-Actor' => 'employee'])
+        ->postJson('/api/v1/pwa/employee/student-leaves/' . $studentLeave->id . '/approve')
+        ->assertOk()
+        ->assertJsonPath('data.attachment_path', fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'http'));
 });
 
 test('custom employee uses weekday attendance and cannot use student actor routes', function (): void {
@@ -262,7 +371,7 @@ test('admin can review an employee leave request', function (): void {
     $customRole = Role::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'finance_staff', 'is_system' => false]);
     $customRole->users()->attach($employeeUser->id);
     $employeeToken = $employeeUser->createToken('phase-9b-workflow')->plainTextToken;
-    $leave = $this->withToken($employeeToken)->withHeaders(['Idempotency-Key' => 'phase-9b-employee-leave'])->postJson('/api/v1/pwa/employee/leaves', ['start_date' => now()->addDay()->toDateString(), 'end_date' => now()->addDays(2)->toDateString(), 'reason' => 'Cuti'])->assertCreated()->json('data');
+    $leave = $this->withToken($employeeToken)->postJson('/api/v1/pwa/employee/leaves', ['start_date' => now()->addDay()->toDateString(), 'end_date' => now()->addDays(2)->toDateString(), 'reason' => 'Cuti'])->assertCreated()->json('data');
     $record = EmployeeLeaveRequest::query()->findOrFail($leave['id']);
     expect(app(ReviewEmployeeLeave::class)($record, $admin, true)->status)->toBe('approved');
 });
