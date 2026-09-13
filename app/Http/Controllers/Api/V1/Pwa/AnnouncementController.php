@@ -58,6 +58,7 @@ final class AnnouncementController extends ApiController
     private function accessibleAnnouncements(User $user): Builder
     {
         return Announcement::query()
+            ->with('targets')
             ->where('announcements.tenant_id', $user->tenant_id)
             ->where('announcements.status', 'published')
             ->whereNotNull('announcements.published_at')

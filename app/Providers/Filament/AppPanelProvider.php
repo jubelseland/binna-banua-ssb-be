@@ -8,6 +8,7 @@ use App\Filament\App\Pages\TenantProfile;
 use App\Filament\Pages\Auth\SsbLogin;
 use App\Filament\Pages\Dashboard;
 use App\Http\Middleware\SetSingleTenant;
+use App\Livewire\SsbDatabaseNotifications;
 use App\Models\User;
 use App\Support\SidebarMascot;
 use CharrafiMed\GlobalSearchModal\GlobalSearchModalPlugin;
@@ -60,7 +61,12 @@ class AppPanelProvider extends PanelProvider
             ->brandLogo(fn (): View => view('filament.ssb.logo'))
             ->brandLogoHeight('2.5rem')
             ->globalSearch(position: GlobalSearchPosition::Sidebar)
-            ->databaseNotifications(isLazy: false, position: DatabaseNotificationsPosition::Topbar)
+            ->databaseNotifications(
+                livewireComponent: SsbDatabaseNotifications::class,
+                isLazy: false,
+                position: DatabaseNotificationsPosition::Topbar,
+            )
+            ->databaseNotificationsPolling('15s')
             ->plugins([
                 GlobalSearchModalPlugin::make()
                     ->searchUsing(function (string $query, GlobalSearchResults $results): GlobalSearchResults {
@@ -98,23 +104,32 @@ class AppPanelProvider extends PanelProvider
                     ->icon(Heroicon::OutlinedRectangleGroup)
                     ->extraSidebarAttributes(['id' => 'ssb-tour-data-master']),
                 NavigationGroup::make('Personel')
-                    ->icon(Heroicon::OutlinedBriefcase),
+                    ->icon(Heroicon::OutlinedBriefcase)
+                    ->extraSidebarAttributes(['id' => 'ssb-tour-personel']),
                 NavigationGroup::make('Siswa')
-                    ->icon(Heroicon::OutlinedUserGroup),
+                    ->icon(Heroicon::OutlinedUserGroup)
+                    ->extraSidebarAttributes(['id' => 'ssb-tour-siswa']),
                 NavigationGroup::make('Latihan')
-                    ->icon(Heroicon::OutlinedCalendarDays),
+                    ->icon(Heroicon::OutlinedCalendarDays)
+                    ->extraSidebarAttributes(['id' => 'ssb-tour-latihan']),
                 NavigationGroup::make('Turnamen')
-                    ->icon(Heroicon::OutlinedTrophy),
+                    ->icon(Heroicon::OutlinedTrophy)
+                    ->extraSidebarAttributes(['id' => 'ssb-tour-turnamen']),
                 NavigationGroup::make('Kesehatan')
-                    ->icon(Heroicon::OutlinedHeart),
+                    ->icon(Heroicon::OutlinedHeart)
+                    ->extraSidebarAttributes(['id' => 'ssb-tour-kesehatan']),
                 NavigationGroup::make('Rapor & Prestasi')
-                    ->icon(Heroicon::OutlinedAcademicCap),
+                    ->icon(Heroicon::OutlinedAcademicCap)
+                    ->extraSidebarAttributes(['id' => 'ssb-tour-rapor-prestasi']),
                 NavigationGroup::make('Keuangan')
-                    ->icon(Heroicon::OutlinedBanknotes),
+                    ->icon(Heroicon::OutlinedBanknotes)
+                    ->extraSidebarAttributes(['id' => 'ssb-tour-keuangan']),
                 NavigationGroup::make('Toko Merchandise')
-                    ->icon(Heroicon::OutlinedShoppingBag),
+                    ->icon(Heroicon::OutlinedShoppingBag)
+                    ->extraSidebarAttributes(['id' => 'ssb-tour-toko-merchandise']),
                 NavigationGroup::make('Manajemen Konten')
-                    ->icon(Heroicon::OutlinedMegaphone),
+                    ->icon(Heroicon::OutlinedMegaphone)
+                    ->extraSidebarAttributes(['id' => 'ssb-tour-manajemen-konten']),
                 NavigationGroup::make('Akun & Akses')
                     ->icon(Heroicon::OutlinedKey)
                     ->extraSidebarAttributes(['id' => 'ssb-tour-akun-akses']),

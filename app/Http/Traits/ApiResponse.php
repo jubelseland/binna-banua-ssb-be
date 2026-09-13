@@ -2,6 +2,7 @@
 
 namespace App\Http\Traits;
 
+use App\Support\ApiMediaUrl;
 use Illuminate\Http\JsonResponse;
 
 trait ApiResponse
@@ -13,6 +14,8 @@ trait ApiResponse
         mixed $meta = null,
         mixed $links = null,
     ): JsonResponse {
+        $data = ApiMediaUrl::transform($data);
+
         $payload = [
             'success' => true,
             'message' => $message,

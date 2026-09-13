@@ -17,7 +17,6 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -81,7 +80,7 @@ class EmployeeAttendanceResource extends TenantResource
             ->filters([
                 static::dateRangeFilter(),
                 static::employeeRoleFilter(),
-            ], FiltersLayout::BeforeContentCollapsible)
+            ])
             ->filtersFormColumns(1)
             ->filtersFormWidth(Width::Medium)
             ->recordActions([

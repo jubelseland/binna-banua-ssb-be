@@ -19,6 +19,7 @@ use App\Filament\App\Resources\HealthPartners\HealthPartnerResource;
 use App\Filament\App\Resources\HomeBanners\HomeBannerResource;
 use App\Filament\App\Resources\Injuries\InjuryResource;
 use App\Filament\App\Resources\MarketplaceCategories\MarketplaceCategoryResource;
+use App\Filament\App\Resources\MarketplaceCategories\Pages\ManageMarketplaceCategories;
 use App\Filament\App\Resources\MarketplaceOrders\MarketplaceOrderResource;
 use App\Filament\App\Resources\MarketplaceOrders\Pages\ManageMarketplaceOrders;
 use App\Filament\App\Resources\MarketplaceOrders\RelationManagers\MarketplaceOrderItemsRelationManager;
@@ -43,6 +44,7 @@ use App\Models\EmployeeAttendanceEntry;
 use App\Models\EmployeeLeaveRequest;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceOrder;
+use App\Models\MarketplaceProduct;
 use App\Models\Role;
 use App\Models\Squad;
 use App\Models\Tenant;
@@ -56,6 +58,7 @@ use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Enums\FiltersLayout;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -148,12 +151,15 @@ test('employee leave table exposes review icons and placeholders for nullable da
         ->assertSee('Diajukan')
         ->assertTableActionVisible('view', $leave)
         ->assertTableActionHasIcon('view', Heroicon::OutlinedEye, $leave)
+        ->assertTableActionHasIcon('viewAttachment', Heroicon::OutlinedPaperClip, $leave)
         ->assertTableActionVisible('approve', $leave)
         ->assertTableActionHasIcon('approve', Heroicon::OutlinedCheckCircle, $leave)
         ->assertTableActionVisible('reject', $leave)
         ->assertTableActionHasIcon('reject', Heroicon::OutlinedXCircle, $leave)
         ->assertTableActionShouldOpenUrlInNewTab('viewAttachment', $leave)
         ->assertTableActionHasUrl('viewAttachment', DocumentStorage::temporaryUrl($photoPath, basename($photoPath), 'image/webp'), $leave);
+
+    expect($component->html())->toContain('m18.375 12.739');
 
     $component
         ->mountTableAction('view', $leave)
@@ -215,6 +221,9 @@ test('marketplace and banner forms expose user-friendly fields', function (): vo
         ->and(array_intersect(['name_id', 'sort_order'], $categoryDirectFieldNames))->toBe([])
         ->and($productSections)->toHaveCount(4)
         ->and(array_intersect(['image_path', 'sort_order', 'is_active'], $componentNames(HomeBannerResource::formComponents())))->toHaveCount(3);
+
+    expect(file_get_contents(base_path('resources/css/filament/ssb/theme.css')))
+        ->toContain('fi-ta-col-manager-dropdown');
 });
 
 test('marketplace category managers can delete categories', function (): void {
@@ -232,6 +241,34 @@ test('marketplace category managers can delete categories', function (): void {
     $this->actingAs($admin);
 
     expect(MarketplaceCategoryResource::canDelete($category))->toBeTrue();
+});
+
+test('marketplace category delete explains why categories with products are protected', function (): void {
+    $tenant = Tenant::factory()->create();
+    $adminRole = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach($adminRole);
+    $category = MarketplaceCategory::factory()->create(['tenant_id' => $tenant->id]);
+    MarketplaceProduct::factory()->create([
+        'tenant_id' => $tenant->id,
+        'marketplace_category_id' => $category->id,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($admin)
+        ->test(ManageMarketplaceCategories::class)
+        ->assertTableActionVisible('delete', $category)
+        ->assertTableActionDisabled('delete', $category);
+
+    expect($category->hasProducts())->toBeTrue()
+        ->and($category->deletionRestrictionMessage())
+        ->toBe('Kategori tidak dapat dihapus karena masih digunakan oleh produk. Pindahkan atau hapus produk terlebih dahulu.');
 });
 
 test('marketplace product form manages variants and stores product images on s3', function (): void {
@@ -276,10 +313,88 @@ test('admin can see the marketplace order completion action icon', function (): 
 
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
 
-    Livewire::actingAs($admin)
+    $component = Livewire::actingAs($admin)
         ->test(ManageMarketplaceOrders::class)
         ->assertTableActionVisible('complete', $order)
         ->assertTableActionHasIcon('complete', Heroicon::OutlinedCheckCircle, $order);
+
+    expect($component->instance()->getTable()->getFiltersLayout())->toBe(FiltersLayout::Dropdown);
+});
+
+test('requested list filters open in a modal', function (): void {
+    foreach ([
+        'FinancePayments/FinancePaymentResource.php',
+        'Injuries/InjuryResource.php',
+        'StudentLeaves/StudentLeaveResource.php',
+        'Squads/StudentAttendances/StudentAttendanceResource.php',
+        'Students/Tables/StudentsTable.php',
+        'EmployeeLeaves/EmployeeLeaveResource.php',
+        'EmployeeAttendances/EmployeeAttendanceResource.php',
+    ] as $resourcePath) {
+        expect(file_get_contents(app_path("Filament/App/Resources/{$resourcePath}")))
+            ->not->toContain('FiltersLayout::Modal');
+    }
+});
+
+test('team export only displays its team list for a selected scope', function (): void {
+    $teamsPage = file_get_contents(app_path('Filament/App/Pages/ListTeams.php'));
+
+    expect($teamsPage)
+        ->toContain("Radio::make('scope')")
+        ->toContain('->live()')
+        ->toContain("->visible(fn (Get \$get): bool => \$get('scope') === 'selected')");
+});
+
+test('table dropdown panels stay above table content without elevating the search toolbar', function (): void {
+    $theme = file_get_contents(base_path('resources/css/filament/ssb/theme.css'));
+
+    expect($theme)
+        ->toContain('fi-ta-col-manager-dropdown .fi-dropdown-panel')
+        ->toContain('z-index: 80;')
+        ->not->toContain('.fi-ta-header-toolbar {\n        position: relative;\n        z-index: 70;');
+});
+
+test('ssb layout uses the full viewport on mobile and tablet', function (): void {
+    $theme = file_get_contents(base_path('resources/css/filament/ssb/theme.css'));
+
+    expect($theme)
+        ->toContain('/* Keep the mobile sidebar off-canvas so it does not reserve page width. */')
+        ->toContain('position: fixed;')
+        ->toContain('flex: 1 1 100%;')
+        ->toContain('max-width: 100%;');
+});
+
+test('short guide covers the current navigation flow and page context', function (): void {
+    $tour = file_get_contents(base_path('resources/js/ssb-tour.js'));
+    $provider = file_get_contents(app_path('Providers/Filament/AppPanelProvider.php'));
+
+    expect($tour)
+        ->toContain('const navigationTourSteps = [')
+        ->toContain('const pageTourDefinitions = [')
+        ->toContain("title: 'Data Siswa'")
+        ->toContain("title: 'Manajemen Jadwal'")
+        ->toContain("title: 'Akun & Akses'")
+        ->toContain('const scrollSidebarTargetIntoView')
+        ->toContain('onHighlightStarted: (element) => scrollSidebarTargetIntoView(element)')
+        ->toContain('buildPageTourSteps')
+        ->toContain('navigationTourSteps')
+        ->not->toContain('const pageSteps = buildPageTourSteps()')
+        ->not->toContain('            ...pageSteps,')
+        ->not->toContain("selector: '[href$=\"/app/dashboard\"], [href$=\"/dashboard\"]'")
+        ->not->toContain("selector: '#ssb-tour-turnamen'")
+        ->not->toContain("title: '12.")
+        ->not->toContain("title: '13.");
+
+    expect($provider)
+        ->toContain("'id' => 'ssb-tour-personel'")
+        ->toContain("'id' => 'ssb-tour-siswa'")
+        ->toContain("'id' => 'ssb-tour-latihan'")
+        ->toContain("'id' => 'ssb-tour-turnamen'")
+        ->toContain("'id' => 'ssb-tour-kesehatan'")
+        ->toContain("'id' => 'ssb-tour-rapor-prestasi'")
+        ->toContain("'id' => 'ssb-tour-keuangan'")
+        ->toContain("'id' => 'ssb-tour-toko-merchandise'")
+        ->toContain("'id' => 'ssb-tour-manajemen-konten'");
 });
 
 test('removed resources do not register sidebar navigation', function (): void {

@@ -16,7 +16,6 @@ use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Livewire\Component;
@@ -105,7 +104,7 @@ class StudentsTable
                         'inactive' => 'Tidak aktif',
                         'alumni' => 'Alumni',
                     ]),
-            ], FiltersLayout::BeforeContentCollapsible)
+            ])
             ->filtersFormColumns(1)
             ->recordActions([
                 EditAction::make()

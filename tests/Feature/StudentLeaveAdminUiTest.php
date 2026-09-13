@@ -22,25 +22,27 @@ beforeEach(function (): void {
         ->value('id'));
 });
 
-test('admin can review student leaves from the table and edit review fields', function (): void {
+test('admin can only view approved student leaves from the table', function (): void {
     Storage::fake('s3');
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $attachmentPath = 'students/leaves/student-note.pdf';
     Storage::disk('s3')->put($attachmentPath, 'fake document');
-    $leave = StudentLeaveRequest::factory()->create([
+    $submittedLeave = StudentLeaveRequest::factory()->create([
         'tenant_id' => $this->tenant->id,
         'student_id' => $student->student->id,
-        'attachment_path' => $attachmentPath,
     ]);
     $coachApprovedLeave = StudentLeaveRequest::factory()->coachApproved()->create([
         'tenant_id' => $this->tenant->id,
         'student_id' => $student->student->id,
-        'coach_reviewed_at' => now()->subMinutes(2),
     ]);
-    $adminRejectedAfterCoach = StudentLeaveRequest::factory()->coachApproved()->create([
+    $approvedLeave = StudentLeaveRequest::factory()->approved()->create([
         'tenant_id' => $this->tenant->id,
         'student_id' => $student->student->id,
-        'coach_reviewed_at' => now()->subMinutes(2),
+        'attachment_path' => $attachmentPath,
+    ]);
+    $rejectedLeave = StudentLeaveRequest::factory()->rejected()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
     ]);
 
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
@@ -48,49 +50,50 @@ test('admin can review student leaves from the table and edit review fields', fu
     $component = Livewire::actingAs($this->admin)->test(ManageStudentLeaves::class);
 
     $component
-        ->assertCanSeeTableRecords([$leave, $coachApprovedLeave, $adminRejectedAfterCoach])
+        ->assertCanSeeTableRecords([$submittedLeave, $coachApprovedLeave, $approvedLeave, $rejectedLeave])
         ->assertSee('Persetujuan')
-        ->assertSee('Disetujui Coach')
-        ->assertTableActionVisible('viewAttachment', $leave)
-        ->assertTableActionHidden('adminApprove', $leave)
-        ->assertTableActionHidden('adminReject', $leave)
-        ->assertTableActionVisible('adminApprove', $coachApprovedLeave)
-        ->assertTableActionVisible('adminReject', $coachApprovedLeave)
-        ->callTableAction('adminApprove', $coachApprovedLeave, ['admin_review_notes' => 'Disetujui admin.'])
-        ->assertNotified()
-        ->callTableAction('adminReject', $adminRejectedAfterCoach, ['admin_review_notes' => 'Ditolak admin.'])
-        ->assertNotified();
+        ->assertTableActionHidden('view', $submittedLeave)
+        ->assertTableActionHidden('view', $coachApprovedLeave)
+        ->assertTableActionVisible('view', $approvedLeave)
+        ->assertTableActionHidden('view', $rejectedLeave)
+        ->assertTableActionHidden('edit', $approvedLeave)
+        ->assertTableActionHidden('delete', $approvedLeave)
+        ->assertTableActionDoesNotExist('viewAttachment')
+        ->assertTableActionDoesNotExist('coachApprove')
+        ->assertTableActionDoesNotExist('coachReject')
+        ->assertTableActionDoesNotExist('adminApprove')
+        ->assertTableActionDoesNotExist('adminReject');
 
-    expect($coachApprovedLeave->refresh()->status)->toBe('approved')
-        ->and($coachApprovedLeave->admin_review_notes)->toBe('Disetujui admin.')
-        ->and($coachApprovedLeave->approval_source)->toBe('admin')
-        ->and($adminRejectedAfterCoach->refresh()->status)->toBe('rejected')
-        ->and($adminRejectedAfterCoach->admin_review_notes)->toBe('Ditolak admin.');
+    expect(StudentLeaveResource::canEdit($approvedLeave))->toBeFalse();
 });
 
-test('admin review form enables status, notes, and student leave attachments', function (): void {
+test('student leave details are read-only and show attachments in the view modal', function (): void {
+    Storage::fake('s3');
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
-    $leave = StudentLeaveRequest::factory()->coachApproved()->create([
+    $attachmentPath = 'students/leaves/student-note.pdf';
+    Storage::disk('s3')->put($attachmentPath, 'fake document');
+    $leave = StudentLeaveRequest::factory()->approved()->create([
         'tenant_id' => $this->tenant->id,
         'student_id' => $student->student->id,
+        'attachment_path' => $attachmentPath,
     ]);
 
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
     $component = Livewire::actingAs($this->admin)->test(ManageStudentLeaves::class);
 
     $component
-        ->mountTableAction('edit', $leave)
-        ->assertFormFieldEnabled('status')
-        ->assertFormFieldEnabled('admin_review_notes')
-        ->assertFormFieldExists('attachment_path')
+        ->assertTableActionVisible('view', $leave)
+        ->assertTableActionHidden('edit', $leave)
+        ->assertTableActionDoesNotExist('viewAttachment')
+        ->mountTableAction('view', $leave)
+        ->assertMountedActionModalSee(['Alasan', 'Lampiran'])
+        ->assertFormFieldDisabled('start_date')
+        ->assertFormFieldDisabled('end_date')
+        ->assertFormFieldDisabled('reason')
+        ->assertFormFieldDisabled('attachment_path')
         ->unmountTableAction();
 
-    $component
-        ->callTableAction('edit', $leave, [
-            'status' => 'approved',
-            'admin_review_notes' => 'Disetujui dari form edit.',
-        ])
-        ->assertNotified();
+    expect(StudentLeaveResource::canEdit($leave))->toBeFalse();
 
     $components = collect(StudentLeaveResource::formComponents())->keyBy(
         static fn (object $component): string => $component->getName(),
@@ -102,6 +105,5 @@ test('admin review form enables status, notes, and student leave attachments', f
         ->and($components['attachment_path']->getMaxSize())->toBe(DocumentStorage::MAX_SIZE_KB);
 
     expect($leave->refresh()->status)->toBe('approved')
-        ->and($leave->admin_review_notes)->toBe('Disetujui dari form edit.')
-        ->and($leave->approval_source)->toBe('admin');
+        ->and($leave->admin_review_notes)->toBeNull();
 });
