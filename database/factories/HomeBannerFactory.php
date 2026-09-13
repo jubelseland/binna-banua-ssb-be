@@ -13,6 +13,6 @@ class HomeBannerFactory extends Factory
 
     public function definition(): array
     {
-        return ['tenant_id' => Tenant::factory(), 'image_path' => 'banners/development.jpg', 'sort_order' => 0, 'is_active' => true];
+        return ['tenant_id' => Tenant::factory(), 'image_path' => 'home-banners/development.webp', 'description' => null, 'sort_order' => 0, 'is_active' => true];
     }
 }
