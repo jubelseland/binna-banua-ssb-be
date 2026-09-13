@@ -8,6 +8,7 @@ use App\Models\StudentLeaveRequest;
 use App\Models\User;
 use App\Support\DocumentStorage;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -23,6 +24,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
@@ -223,8 +225,46 @@ class StudentLeaveResource extends TenantResource
                     ->tooltip('Lihat detail izin')
                     ->visible(fn (StudentLeaveRequest $record): bool => static::canView($record)
                         && $record->getAttribute('status') === 'approved'),
+                Action::make('viewAttachment')
+                    ->label('Lihat lampiran')
+                    ->icon(Heroicon::OutlinedPaperClip)
+                    ->iconButton()
+                    ->tooltip('Lihat lampiran')
+                    ->url(fn (StudentLeaveRequest $record): ?string => static::attachmentUrl($record))
+                    ->openUrlInNewTab()
+                    ->visible(fn (StudentLeaveRequest $record): bool => static::canView($record) && filled($record->attachment_path)),
             ])
             ->poll('10s');
+    }
+
+    private static function attachmentUrl(StudentLeaveRequest $record): ?string
+    {
+        $path = $record->attachment_path;
+
+        if (blank($path)) {
+            return null;
+        }
+
+        if (! static::isImageAttachment($path)) {
+            return DocumentStorage::temporaryUrl($path);
+        }
+
+        return DocumentStorage::temporaryUrl($path, basename($path), static::imageAttachmentMimeType($path));
+    }
+
+    private static function isImageAttachment(string $path): bool
+    {
+        return Str::endsWith(Str::lower($path), ['.jpg', '.jpeg', '.png', '.webp', '.gif']);
+    }
+
+    private static function imageAttachmentMimeType(string $path): string
+    {
+        return match (Str::lower(pathinfo($path, PATHINFO_EXTENSION))) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'gif' => 'image/gif',
+            default => 'image/webp',
+        };
     }
 
     public static function getEloquentQuery(): Builder

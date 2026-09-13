@@ -58,7 +58,8 @@ test('admin can only view approved student leaves from the table', function (): 
         ->assertTableActionHidden('view', $rejectedLeave)
         ->assertTableActionHidden('edit', $approvedLeave)
         ->assertTableActionHidden('delete', $approvedLeave)
-        ->assertTableActionDoesNotExist('viewAttachment')
+        ->assertTableActionVisible('viewAttachment', $approvedLeave)
+        ->assertTableActionHidden('viewAttachment', $submittedLeave)
         ->assertTableActionDoesNotExist('coachApprove')
         ->assertTableActionDoesNotExist('coachReject')
         ->assertTableActionDoesNotExist('adminApprove')
@@ -83,8 +84,10 @@ test('student leave details are read-only and show attachments in the view modal
 
     $component
         ->assertTableActionVisible('view', $leave)
+        ->assertTableActionVisible('viewAttachment', $leave)
+        ->assertTableActionShouldOpenUrlInNewTab('viewAttachment', $leave)
+        ->assertTableActionHasUrl('viewAttachment', DocumentStorage::temporaryUrl($attachmentPath), $leave)
         ->assertTableActionHidden('edit', $leave)
-        ->assertTableActionDoesNotExist('viewAttachment')
         ->mountTableAction('view', $leave)
         ->assertMountedActionModalSee(['Alasan', 'Lampiran'])
         ->assertFormFieldDisabled('start_date')

@@ -125,3 +125,33 @@ test('web notification inbox keeps read notifications and paginates older record
         ->and($notifications->getCollection()->pluck('id'))->toContain($readNotification->id)
         ->and($component->instance()->getUnreadNotificationsCount())->toBe(20);
 });
+
+test('web notification actions keep read rows and stay scoped to the acting user', function (): void {
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $otherUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $userNotification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+    $otherUserNotification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $otherUser->id,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $component = Livewire::actingAs($user)->test(SsbDatabaseNotifications::class);
+
+    $component->call('markNotificationAsRead', $userNotification->id);
+
+    expect($userNotification->refresh()->read_at)->not->toBeNull()
+        ->and($component->instance()->getNotificationsQuery()->whereKey($userNotification->id)->exists())->toBeTrue();
+
+    $component->call('removeNotification', $otherUserNotification->id);
+
+    expect(Notification::query()->whereKey($otherUserNotification->id)->exists())->toBeTrue();
+
+    $component->call('removeNotification', $userNotification->id);
+
+    expect(Notification::query()->whereKey($userNotification->id)->exists())->toBeFalse();
+});

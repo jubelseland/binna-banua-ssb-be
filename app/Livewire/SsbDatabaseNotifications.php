@@ -43,6 +43,28 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
         );
     }
 
+    public function markNotificationAsRead(string $id): void
+    {
+        if (! Str::isUuid($id)) {
+            return;
+        }
+
+        $this->getNotificationsQuery()
+            ->whereKey($id)
+            ->update(['read_at' => now()]);
+    }
+
+    public function removeNotification(string $id): void
+    {
+        if (! Str::isUuid($id)) {
+            return;
+        }
+
+        $this->getNotificationsQuery()
+            ->whereKey($id)
+            ->delete();
+    }
+
     public function getNotification(DatabaseNotification | SsbNotification $notification): FilamentNotification
     {
         if ($notification instanceof DatabaseNotification) {
