@@ -1,15 +1,21 @@
 <?php
 
+use App\Filament\App\Widgets\SsbOperationsSnapshot;
 use App\Models\CoachAttendanceEntry;
 use App\Models\CoachProfile;
 use App\Models\Employee;
 use App\Models\EmployeeAttendanceEntry;
 use App\Models\Role;
+use App\Models\Student;
+use App\Models\StudentAttendanceEntry;
 use App\Models\Tenant;
 use App\Models\TenantLocation;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Queries\TenantDashboardQuery;
+use Filament\Facades\Filament;
+use Illuminate\Support\Carbon;
+use Livewire\Livewire;
 
 test('tenant dashboard builds official and coach attendance trends', function (): void {
     $tenant = Tenant::factory()->create();
@@ -22,6 +28,15 @@ test('tenant dashboard builds official and coach attendance trends', function ()
         'status' => 'present',
     ]);
     $session = TrainingSession::factory()->create(['tenant_id' => $tenant->id, 'session_date' => today()]);
+    $student = Student::factory()->create(['tenant_id' => $tenant->id]);
+    StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $tenant->id,
+        'training_session_id' => $session->id,
+        'student_id' => $student->id,
+        'recorded_by' => $user->id,
+        'checked_at' => now(),
+        'status' => 'hadir',
+    ]);
     $coach = CoachProfile::factory()->create(['tenant_id' => $tenant->id]);
     CoachAttendanceEntry::factory()->create([
         'tenant_id' => $tenant->id,
@@ -33,7 +48,13 @@ test('tenant dashboard builds official and coach attendance trends', function ()
     $dashboard = app(TenantDashboardQuery::class)->for($user);
 
     expect($dashboard['officialAttendance']['present'])->toBe(1)
-        ->and($dashboard['coachAttendance']['late'])->toBe(1);
+        ->and($dashboard['officialAttendance']['trend'][count($dashboard['officialAttendance']['trend']) - 1]['total'])->toBe(1)
+        ->and($dashboard['coachAttendance']['late'])->toBe(1)
+        ->and($dashboard['coachAttendance']['trend'][count($dashboard['coachAttendance']['trend']) - 1]['total'])->toBe(1)
+        ->and($dashboard['attendance']['present'])->toBe(1)
+        ->and($dashboard['attendance']['trend'][count($dashboard['attendance']['trend']) - 1]['total'])->toBe(1)
+        ->and($dashboard['sessionAnalytics']['total'])->toBe(1)
+        ->and($dashboard['sessionAnalytics']['trend'][count($dashboard['sessionAnalytics']['trend']) - 1]['total'])->toBe(1);
 });
 
 test('tenant dashboard keeps the protected visual shell and renders canonical data', function (): void {
@@ -65,6 +86,45 @@ test('tenant dashboard keeps the protected visual shell and renders canonical da
         ->assertSee('ssb-operations-snapshot__pie-chart', false)
         ->assertSee('Ringkasan keuangan')
         ->assertSee('Agenda latihan hari ini');
+});
+
+test('dashboard range switch refreshes every chart and dashboard summary', function (): void {
+    Carbon::setTestNow(Carbon::parse('2026-09-13 12:00:00', 'Asia/Jakarta'));
+
+    $tenant = Tenant::factory()->create();
+    $role = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    $user->roles()->attach($role->id);
+
+    TrainingSession::factory()->create([
+        'tenant_id' => $tenant->id,
+        'session_date' => today(),
+    ]);
+    TrainingSession::factory()->create([
+        'tenant_id' => $tenant->id,
+        'session_date' => today()->subDays(10),
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($user)
+        ->test(SsbOperationsSnapshot::class)
+        ->assertSee('Menampilkan data bulan ini')
+        ->assertSee('2 sesi')
+        ->call('setRange', '7d')
+        ->assertSee('Menampilkan data 7 hari terakhir')
+        ->assertDontSee('Menampilkan data bulan ini')
+        ->assertSee('1 sesi')
+        ->call('setRange', 'period')
+        ->assertSee('Menampilkan data periode akademik')
+        ->assertDontSee('Menampilkan data 7 hari terakhir');
+
+    Carbon::setTestNow();
 });
 
 test('student actor cannot enter the tenant web panel', function (): void {

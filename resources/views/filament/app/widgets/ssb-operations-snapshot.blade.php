@@ -102,7 +102,7 @@
                 @php
                     $attendanceMax = max(1, max(array_column($attendance['trend'], 'total') ?: [0]));
                 @endphp
-                <div class="ssb-operations-snapshot__chart" aria-label="Grafik tren kehadiran">
+                <div wire:key="dashboard-student-attendance-chart-{{ $range }}" class="ssb-operations-snapshot__chart" aria-label="Grafik tren kehadiran">
                     @forelse ($attendance['trend'] as $point)
                         <div class="ssb-operations-snapshot__chart-column"
                             title="{{ $point['label'] }}: {{ $point['rate'] }}">
@@ -166,7 +166,7 @@
                         <span><i class="is-late"></i>Terlambat <b>{{ $personnelAttendance['late'] }}</b></span>
                         <span><i class="is-absent"></i>Tidak hadir <b>{{ $personnelAttendance['absent'] }}</b></span>
                     </div>
-                    <div class="ssb-operations-snapshot__chart" aria-label="{{ $personnelChart['aria'] }}">
+                    <div wire:key="dashboard-personnel-attendance-chart-{{ $loop->index }}-{{ $range }}" class="ssb-operations-snapshot__chart" aria-label="{{ $personnelChart['aria'] }}">
                         @forelse ($personnelAttendance['trend'] as $point)
                             <div class="ssb-operations-snapshot__chart-column" title="{{ $point['label'] }}: {{ $point['rate'] }}">
                                 <div class="ssb-operations-snapshot__chart-bar" style="height: {{ max(4, round(($point['total'] / $personnelMax) * 100)) }}%">
@@ -230,7 +230,7 @@
                     </div>
                     <span class="ssb-operations-snapshot__chart-badge">{{ number_format($sessionAnalytics['total'], 0, ',', '.') }} sesi</span>
                 </div>
-                <div class="ssb-operations-snapshot__line-chart" wire:loading.class="is-loading" aria-label="Grafik garis sesi latihan">
+                <div wire:key="dashboard-session-line-chart-{{ $range }}" class="ssb-operations-snapshot__line-chart" wire:loading.class="is-loading" aria-label="Grafik garis sesi latihan">
                     @if ($lineChartPoints !== '')
                         <svg viewBox="0 0 {{ $lineChartWidth }} {{ $lineChartHeight }}" role="img" aria-labelledby="session-line-chart-title">
                             <title id="session-line-chart-title">Tren sesi latihan {{ $rangeLabel }}</title>
@@ -278,7 +278,7 @@
                     </div>
                     <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedChartPie" class="h-5 w-5 text-gray-400" />
                 </div>
-                <div class="ssb-operations-snapshot__pie-chart-layout" wire:loading.class="is-loading">
+                <div wire:key="dashboard-session-status-chart-{{ $range }}" class="ssb-operations-snapshot__pie-chart-layout" wire:loading.class="is-loading">
                     <div class="ssb-operations-snapshot__pie-chart" style="background: {{ $pieBackground }}" role="img" aria-label="Status sesi latihan pada {{ $rangeLabel }}">
                         <div>
                             <strong>{{ number_format($sessionStatusTotal, 0, ',', '.') }}</strong>
