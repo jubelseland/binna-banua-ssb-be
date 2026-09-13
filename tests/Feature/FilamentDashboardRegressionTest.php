@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Queries\TenantDashboardQuery;
 use Filament\Facades\Filament;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 
 test('tenant dashboard builds official and coach attendance trends', function (): void {
@@ -123,6 +124,56 @@ test('dashboard range switch refreshes every chart and dashboard summary', funct
         ->call('setRange', 'period')
         ->assertSee('Menampilkan data periode akademik')
         ->assertDontSee('Menampilkan data 7 hari terakhir');
+
+    Carbon::setTestNow();
+});
+
+test('official attendance bars preserve each day status proportions', function (): void {
+    Carbon::setTestNow(Carbon::parse('2026-09-13 12:00:00', 'Asia/Jakarta'));
+
+    $tenant = Tenant::factory()->create();
+    $role = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    $user->roles()->attach($role->id);
+    $todayEmployee = Employee::factory()->create(['tenant_id' => $tenant->id]);
+    $yesterdayEmployee = Employee::factory()->create(['tenant_id' => $tenant->id]);
+    $yesterdayLateEmployee = Employee::factory()->create(['tenant_id' => $tenant->id]);
+
+    EmployeeAttendanceEntry::factory()->create([
+        'tenant_id' => $tenant->id,
+        'employee_id' => $todayEmployee->id,
+        'attendance_date' => today(),
+        'status' => 'present',
+    ]);
+    EmployeeAttendanceEntry::factory()->create([
+        'tenant_id' => $tenant->id,
+        'employee_id' => $yesterdayEmployee->id,
+        'attendance_date' => today()->subDay(),
+        'status' => 'present',
+    ]);
+    EmployeeAttendanceEntry::factory()->create([
+        'tenant_id' => $tenant->id,
+        'employee_id' => $yesterdayLateEmployee->id,
+        'attendance_date' => today()->subDay(),
+        'status' => 'late',
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $html = Livewire::actingAs($user)
+        ->test(SsbOperationsSnapshot::class)
+        ->call('setRange', '7d')
+        ->html();
+    $officialChart = Str::between($html, 'aria-label="Grafik tren absensi official">', '</section>');
+
+    expect($officialChart)
+        ->toMatch('/style="height: 50%">\s*<span class="is-present"\s+style="height: 100%">/')
+        ->toContain('style="height: 50%">');
 
     Carbon::setTestNow();
 });

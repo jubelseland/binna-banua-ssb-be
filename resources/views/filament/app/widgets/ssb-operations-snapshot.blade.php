@@ -104,16 +104,19 @@
                 @endphp
                 <div wire:key="dashboard-student-attendance-chart-{{ $range }}" class="ssb-operations-snapshot__chart" aria-label="Grafik tren kehadiran">
                     @forelse ($attendance['trend'] as $point)
+                        @php
+                            $attendancePointTotal = max(1, $point['total']);
+                        @endphp
                         <div class="ssb-operations-snapshot__chart-column"
                             title="{{ $point['label'] }}: {{ $point['rate'] }}">
                             <div class="ssb-operations-snapshot__chart-bar"
                                 style="height: {{ max(4, round(($point['total'] / $attendanceMax) * 100)) }}%">
                                 <span class="is-present"
-                                    style="height: {{ round(($point['present'] / $attendanceMax) * 100, 2) }}%"></span>
+                                    style="height: {{ round(($point['present'] / $attendancePointTotal) * 100, 2) }}%"></span>
                                 <span class="is-late"
-                                    style="height: {{ round(($point['late'] / $attendanceMax) * 100, 2) }}%"></span>
+                                    style="height: {{ round(($point['late'] / $attendancePointTotal) * 100, 2) }}%"></span>
                                 <span class="is-absent"
-                                    style="height: {{ round(($point['absent'] / $attendanceMax) * 100, 2) }}%"></span>
+                                    style="height: {{ round(($point['absent'] / $attendancePointTotal) * 100, 2) }}%"></span>
                             </div>
                             <small>{{ $point['label'] }}</small>
                         </div>
@@ -168,11 +171,14 @@
                     </div>
                     <div wire:key="dashboard-personnel-attendance-chart-{{ $loop->index }}-{{ $range }}" class="ssb-operations-snapshot__chart" aria-label="{{ $personnelChart['aria'] }}">
                         @forelse ($personnelAttendance['trend'] as $point)
+                            @php
+                                $personnelPointTotal = max(1, $point['total']);
+                            @endphp
                             <div class="ssb-operations-snapshot__chart-column" title="{{ $point['label'] }}: {{ $point['rate'] }}">
                                 <div class="ssb-operations-snapshot__chart-bar" style="height: {{ max(4, round(($point['total'] / $personnelMax) * 100)) }}%">
-                                    <span class="is-present" style="height: {{ round(($point['present'] / $personnelMax) * 100, 2) }}%"></span>
-                                    <span class="is-late" style="height: {{ round(($point['late'] / $personnelMax) * 100, 2) }}%"></span>
-                                    <span class="is-absent" style="height: {{ round(($point['absent'] / $personnelMax) * 100, 2) }}%"></span>
+                                    <span class="is-present" style="height: {{ round(($point['present'] / $personnelPointTotal) * 100, 2) }}%"></span>
+                                    <span class="is-late" style="height: {{ round(($point['late'] / $personnelPointTotal) * 100, 2) }}%"></span>
+                                    <span class="is-absent" style="height: {{ round(($point['absent'] / $personnelPointTotal) * 100, 2) }}%"></span>
                                 </div>
                                 <small>{{ $point['label'] }}</small>
                             </div>
