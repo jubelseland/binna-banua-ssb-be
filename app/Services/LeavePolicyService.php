@@ -42,7 +42,7 @@ final class LeavePolicyService
         // if ($leaveType === 'student') {
         //     return;
         // }
-        //  Test izin bebas hit
+        //  Test buka komentar diatas untuk izin bebas hit
         $today = CarbonImmutable::now(TenantTimezone::forUser($user));
         $existing = $query
             ->where('created_at', '>=', $today->startOfDay()->utc())

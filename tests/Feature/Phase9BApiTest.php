@@ -309,6 +309,7 @@ test('employee pwa can manage session attendance', function (): void {
     $tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
     $admin = User::factory()->create(['tenant_id' => $tenant->id]);
     $admin->roles()->attach(Role::query()->where('tenant_id', $tenant->id)->where('code', 'admin')->value('id'));
+    Employee::factory()->create(['tenant_id' => $tenant->id, 'user_id' => $admin->id]);
     $student = Student::factory()->active()->create(['tenant_id' => $tenant->id]);
     $squad = Squad::factory()->create(['tenant_id' => $tenant->id]);
     StudentSquadMembership::factory()->create([
