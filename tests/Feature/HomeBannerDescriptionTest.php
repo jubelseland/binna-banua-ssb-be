@@ -28,7 +28,7 @@ test('banner description is stored and returned with an S3 image URL', function 
 
     expect($banner)
         ->toMatchArray([
-            'image_path' => Storage::disk('s3')->url($path),
+            'image_path' => url(Storage::disk('s3')->url($path)),
             'description' => '<p>Informasi pendaftaran siswa baru.</p>',
         ]);
 });
@@ -58,7 +58,7 @@ test('banner detail API returns an active banner from the current tenant', funct
         ->assertOk()
         ->assertJsonPath('data.id', $banner->id)
         ->assertJsonPath('data.description', '<p>Detail banner.</p>')
-        ->assertJsonPath('data.image_path', Storage::disk('s3')->url($path));
+        ->assertJsonPath('data.image_path', url(Storage::disk('s3')->url($path)));
 });
 
 test('rich editor images use the shared webp S3 storage pipeline and API content is safe', function (): void {
@@ -76,7 +76,7 @@ test('rich editor images use the shared webp S3 storage pipeline and API content
 
     expect($content)
         ->not->toContain('<script>')
-        ->toContain(Storage::disk('s3')->url($path));
+        ->toContain(url(Storage::disk('s3')->url($path)));
 });
 
 test('removing or deleting a rich editor image removes its S3 object', function (): void {
@@ -87,11 +87,11 @@ test('removing or deleting a rich editor image removes its S3 object', function 
     Storage::disk('s3')->put($newPath, 'new image');
 
     $banner = HomeBanner::factory()->create([
-        'description' => '<p><img src="' . Storage::disk('s3')->url($oldPath) . '" data-id="' . $oldPath . '"></p>',
+        'description' => '<p><img src="' . url(Storage::disk('s3')->url($oldPath)) . '" data-id="' . $oldPath . '"></p>',
     ]);
 
     $banner->update([
-        'description' => '<p><img src="' . Storage::disk('s3')->url($newPath) . '" data-id="' . $newPath . '"></p>',
+        'description' => '<p><img src="' . url(Storage::disk('s3')->url($newPath)) . '" data-id="' . $newPath . '"></p>',
     ]);
 
     Storage::disk('s3')->assertMissing($oldPath);

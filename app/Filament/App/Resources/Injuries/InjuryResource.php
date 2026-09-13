@@ -20,7 +20,6 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -79,7 +78,7 @@ class InjuryResource extends TenantResource
             ->filters([
                 SelectFilter::make('status')->options(['pending' => 'Menunggu persetujuan', 'approved' => 'Disetujui', 'rejected' => 'Ditolak']),
                 static::dateRangeFilter(),
-            ], FiltersLayout::BeforeContentCollapsible)
+            ])
             ->filtersFormColumns(1)
             ->filtersFormWidth(Width::Small)
             ->recordActions([

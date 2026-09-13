@@ -23,6 +23,12 @@ test('announcement API lists and shows only active announcements sent to the aut
         'published_at' => now()->subMinute(),
         'expires_at' => now()->addDay(),
     ]);
+    $announcement->targets()->create([
+        'tenant_id' => $tenant->id,
+        'target_type' => 'role',
+        'target_id' => $studentRole->id,
+        'created_at' => now(),
+    ]);
     $notForRecipient = Announcement::factory()->create([
         'tenant_id' => $tenant->id,
         'status' => 'published',
@@ -64,6 +70,10 @@ test('announcement API lists and shows only active announcements sent to the aut
         ->assertOk()
         ->assertJsonPath('data.0.id', $announcement->id)
         ->assertJsonPath('data.0.title.id', $announcement->title['id'])
+        ->assertJsonPath('data.0.target', [[
+            'target_type' => 'role',
+            'target_id' => $studentRole->id,
+        ]])
         ->assertJsonPath('data.0.attachment_path', fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'http'))
         ->assertJsonCount(2, 'data');
 
@@ -71,7 +81,11 @@ test('announcement API lists and shows only active announcements sent to the aut
         ->getJson('/api/v1/pwa/announcements/' . $announcement->id)
         ->assertOk()
         ->assertJsonPath('data.id', $announcement->id)
-        ->assertJsonPath('data.content.id', $announcement->content['id']);
+        ->assertJsonPath('data.content.id', $announcement->content['id'])
+        ->assertJsonPath('data.target', [[
+            'target_type' => 'role',
+            'target_id' => $studentRole->id,
+        ]]);
 
     $this->withToken($token)
         ->getJson('/api/v1/pwa/announcements/' . $notForRecipient->id)

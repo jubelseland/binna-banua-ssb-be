@@ -157,8 +157,8 @@ test('marketplace product API uses active variant price and returns variant phot
         ->and($response->json('data.variants.0.name'))->toBe('Home Jersey')
         ->and(collect($response->json('data.variants.0.sizes'))->firstWhere('id', $size->id)['id'])->toBe($size->id)
         ->and((float) collect($response->json('data.variants.0.sizes'))->firstWhere('id', $fallbackSize->id)['price'])->toBe(300000.0)
-        ->and($response->json('data.image_path'))->toBe(Storage::disk('s3')->url('marketplace-products/product.webp'))
-        ->and($response->json('data.variants.0.image_path'))->toBe(Storage::disk('s3')->url('marketplace-product-variants/jersey-merah.jpg'));
+        ->and($response->json('data.image_path'))->toBe(url(Storage::disk('s3')->url('marketplace-products/product.webp')))
+        ->and($response->json('data.variants.0.image_path'))->toBe(url(Storage::disk('s3')->url('marketplace-product-variants/jersey-merah.jpg')));
 
     $listResponse = $this->withToken($this->token)
         ->getJson('/api/v1/pwa/marketplace/products?min_price=100000&max_price=300000&sort=price_asc')
@@ -281,8 +281,8 @@ test('marketplace order list and detail return product image URLs', function ():
         ->assertCreated()
         ->json('data');
 
-    $productUrl = Storage::disk('s3')->url($product->image_path);
-    $variantUrl = Storage::disk('s3')->url($variant->image_path);
+    $productUrl = url(Storage::disk('s3')->url($product->image_path));
+    $variantUrl = url(Storage::disk('s3')->url($variant->image_path));
 
     $this->withToken($this->token)
         ->getJson('/api/v1/pwa/marketplace/orders')

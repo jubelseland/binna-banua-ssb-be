@@ -23,7 +23,6 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -141,7 +140,7 @@ class EmployeeLeaveResource extends TenantResource
                     ->options(static::$filters['status']),
                 static::employeeRoleFilter(),
                 static::dateRangeFilter(),
-            ], FiltersLayout::BeforeContentCollapsible)
+            ])
             ->filtersFormColumns(1)
             ->filtersFormWidth(Width::Medium)
             ->recordActions([
@@ -152,7 +151,7 @@ class EmployeeLeaveResource extends TenantResource
                     ->visible(fn (EmployeeLeaveRequest $record): bool => static::canView($record)),
                 Action::make('viewAttachment')
                     ->label('Lihat lampiran')
-                    ->icon(Heroicon::OutlinedEye)
+                    ->icon(Heroicon::OutlinedPaperClip)
                     ->iconButton()
                     ->tooltip('Lihat lampiran')
                     ->url(fn (EmployeeLeaveRequest $record): ?string => static::attachmentUrl($record))

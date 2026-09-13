@@ -76,6 +76,17 @@ test('admin can access employee pwa with its seeded employee profile', function 
         ->assertOk();
 });
 
+test('admin can access the shared pwa shell', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    Employee::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $admin->id]);
+    $admin->roles()->sync([Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id')]);
+
+    $this->withToken($admin->createToken('admin-shared-pwa')->plainTextToken)
+        ->getJson('/api/v1/pwa/me')
+        ->assertOk()
+        ->assertJsonPath('data.user.id', $admin->id);
+});
+
 test('admin without an employee profile cannot access employee pwa', function (): void {
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->sync([Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id')]);
