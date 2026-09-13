@@ -1,0 +1,25 @@
+meta {
+  name: Announcement Detail
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/announcements/{{announcementId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}
+
+vars:pre-request {
+  announcementId: 01a08b7e-6c2a-7374-8147-ffa680ecc249
+}
+
+docs {
+  Mengembalikan detail pengumuman yang ditujukan kepada akun aktif. Isi
+  `announcementId` pada environment dengan UUID dari Announcement List.
+}
