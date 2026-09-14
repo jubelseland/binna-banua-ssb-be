@@ -8,7 +8,9 @@ use App\Models\Role;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\UsernameGenerator;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 
 class DevelopmentRoleUsersSeeder extends Seeder
@@ -42,19 +44,22 @@ class DevelopmentRoleUsersSeeder extends Seeder
             ],
         );
 
+        $studentName = 'Development Student';
+        $studentBirthDate = '2012-01-01';
         $student = $this->account(
             tenant: $tenant,
             roleCode: 'siswa',
-            name: 'Development Student',
+            name: $studentName,
             email: env('SSB_DEV_STUDENT_EMAIL', 'dev-student@ssb.test'),
-            password: env('SSB_DEV_STUDENT_PASSWORD', 'password'),
+            password: Carbon::parse($studentBirthDate)->format('dmy'),
+            username: $this->username($tenant, $studentName),
         );
 
         Student::query()->updateOrCreate(
             ['tenant_id' => $tenant->id, 'user_id' => $student->id],
             [
-                'name' => 'Development Student',
-                'birth_date' => '2012-01-01',
+                'name' => $studentName,
+                'birth_date' => $studentBirthDate,
                 'gender' => 'male',
                 'join_date' => now()->toDateString(),
                 'registration_status' => 'accepted',
@@ -70,14 +75,20 @@ class DevelopmentRoleUsersSeeder extends Seeder
         string $name,
         string $email,
         string $password,
+        ?string $username = null,
     ): User {
-        $user = User::query()->updateOrCreate(
-            ['tenant_id' => $tenant->id, 'email' => $email],
-            [
-                'password' => Hash::make($password),
-                'is_active' => true,
-            ],
-        );
+        $user = User::query()->firstOrNew([
+            'tenant_id' => $tenant->id,
+            'email' => $email,
+        ]);
+        $user->password = Hash::make($password);
+        $user->is_active = true;
+
+        if (filled($username) && blank($user->username)) {
+            $user->username = $username;
+        }
+
+        $user->save();
 
         $role = Role::query()
             ->where('tenant_id', $tenant->id)
@@ -87,5 +98,15 @@ class DevelopmentRoleUsersSeeder extends Seeder
         $user->roles()->syncWithoutDetaching([$role->id]);
 
         return $user;
+    }
+
+    private function username(Tenant $tenant, string $name): string
+    {
+        $user = User::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('email', env('SSB_DEV_STUDENT_EMAIL', 'dev-student@ssb.test'))
+            ->first();
+
+        return $user?->username ?? app(UsernameGenerator::class)->generate((string) $tenant->id, $name);
     }
 }

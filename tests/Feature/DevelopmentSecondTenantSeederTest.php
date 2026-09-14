@@ -28,6 +28,7 @@ test('second tenant seeder creates an idempotent admin account for another tenan
     $coach = User::query()->where('email', 'budi.santoso@ssb.com')->firstOrFail();
     $student = User::query()->where('email', 'raka.aditya@ssb.com')->firstOrFail();
     $official = User::query()->where('email', 'official@ssb.com')->firstOrFail();
+    $adminEmployee = Employee::query()->where('user_id', $admin->id)->firstOrFail();
     $employee = Employee::query()->where('user_id', $coach->id)->firstOrFail();
     $studentProfile = Student::query()->where('user_id', $student->id)->firstOrFail();
     $officialProfile = Employee::query()->where('user_id', $official->id)->firstOrFail();
@@ -37,12 +38,16 @@ test('second tenant seeder creates an idempotent admin account for another tenan
         ->and($admin->roleNames())->toBe(['admin'])
         ->and($admin->hasPermission('dashboard.view'))->toBeTrue()
         ->and(Hash::check('password', $admin->password))->toBeTrue()
+        ->and($adminEmployee->employee_number)->toBe('ALT-ADMIN-001')
+        ->and($adminEmployee->full_name)->toBe('Binna Banua Administrator')
         ->and($coach->tenant_id)->toBe($secondTenant->id)
         ->and($coach->roleNames())->toBe(['pelatih'])
         ->and($employee->full_name)->toBe('Budi Santoso')
         ->and(CoachProfile::query()->where('employee_id', $employee->id)->value('license_number'))->toBe('KTA-PSSI-ALT-001')
         ->and($student->tenant_id)->toBe($secondTenant->id)
         ->and($student->roleNames())->toBe(['siswa'])
+        ->and($student->username)->toMatch('/^raka.pratama\d{5}$/')
+        ->and(Hash::check('170413', $student->password))->toBeTrue()
         ->and($studentProfile->name)->toBe('Raka Aditya Pratama')
         ->and($studentProfile->player_status)->toBe('active')
         ->and($official->tenant_id)->toBe($secondTenant->id)
