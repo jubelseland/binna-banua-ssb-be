@@ -234,7 +234,7 @@
                         <h3>Tren sesi latihan</h3>
                         <p>Jumlah sesi aktif per {{ $range === 'period' ? 'pekan' : 'hari' }}.</p>
                     </div>
-                    <span class="ssb-operations-snapshot__chart-badge">{{ number_format($sessionAnalytics['total'], 0, ',', '.') }} sesi</span>
+                    <span class="ssb-operations-snapshot__chart-badge">{{ number_format($sessionAnalytics['total'], 0, ',', '.') }} sesi aktif</span>
                 </div>
                 <div wire:key="dashboard-session-line-chart-{{ $range }}" class="ssb-operations-snapshot__line-chart" wire:loading.class="is-loading" aria-label="Grafik garis sesi latihan">
                     @if ($lineChartPoints !== '')

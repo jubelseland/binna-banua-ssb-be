@@ -88,7 +88,7 @@ final class LeaveSubmissionService
         });
 
         $this->notifications->createForUsers(
-            $this->notifications->admins((string) $user->tenant_id),
+            $this->notifications->employeeLeaveReviewers((string) $user->tenant_id),
             'employee_leave_submitted',
             ['id' => 'Pengajuan izin Official baru', 'en' => 'New employee leave request'],
             ['id' => $employee->full_name . ' mengajukan izin.', 'en' => $employee->full_name . ' submitted a leave request.'],

@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\TrainingSession;
+use App\Services\NotificationService;
 use App\Support\TenantTimezone;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -17,8 +18,9 @@ class AutoCompleteOpenedTrainingSessions implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
-    public function handle(): void
+    public function handle(?NotificationService $notifications = null): void
     {
+        $notifications ??= app(NotificationService::class);
         $now = now();
 
         TrainingSession::query()
@@ -26,7 +28,7 @@ class AutoCompleteOpenedTrainingSessions implements ShouldQueue
             ->where('status', TrainingSession::STATUS_SCHEDULED)
             ->whereNotNull('attendance_opened_at')
             ->get()
-            ->each(function (TrainingSession $session) use ($now): void {
+            ->each(function (TrainingSession $session) use ($now, $notifications): void {
                 $timezone = TenantTimezone::forTenant($session->tenant);
                 $localNow = $now->copy()->setTimezone($timezone);
                 $openedAt = $session->attendance_opened_at?->copy()->setTimezone($timezone);
@@ -35,18 +37,22 @@ class AutoCompleteOpenedTrainingSessions implements ShouldQueue
                     return;
                 }
 
-                TrainingSession::query()
+                $closed = TrainingSession::query()
                     ->whereKey($session->id)
                     ->where('status', TrainingSession::STATUS_SCHEDULED)
                     ->whereNotNull('attendance_opened_at')
                     ->whereNull('attendance_closed_at')
                     ->update(['attendance_closed_at' => $now]);
 
-                TrainingSession::query()
+                $completed = TrainingSession::query()
                     ->whereKey($session->id)
                     ->where('status', TrainingSession::STATUS_SCHEDULED)
                     ->whereNotNull('attendance_opened_at')
                     ->update(['status' => TrainingSession::STATUS_COMPLETED]);
+
+                if ($closed > 0 || $completed > 0) {
+                    $notifications->notifyTrainingSessionChange($session->refresh(), 'completed');
+                }
             });
     }
 }

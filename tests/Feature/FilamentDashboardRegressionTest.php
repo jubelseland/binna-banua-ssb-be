@@ -5,6 +5,8 @@ use App\Models\CoachAttendanceEntry;
 use App\Models\CoachProfile;
 use App\Models\Employee;
 use App\Models\EmployeeAttendanceEntry;
+use App\Models\FinanceBill;
+use App\Models\Notification;
 use App\Models\Role;
 use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
@@ -56,6 +58,90 @@ test('tenant dashboard builds official and coach attendance trends', function ()
         ->and($dashboard['attendance']['trend'][count($dashboard['attendance']['trend']) - 1]['total'])->toBe(1)
         ->and($dashboard['sessionAnalytics']['total'])->toBe(1)
         ->and($dashboard['sessionAnalytics']['trend'][count($dashboard['sessionAnalytics']['trend']) - 1]['total'])->toBe(1);
+});
+
+test('dashboard activity prioritizes notifications delivered to the acting user', function (): void {
+    $tenant = Tenant::factory()->create();
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+
+    Notification::factory()->create([
+        'tenant_id' => $tenant->id,
+        'user_id' => $user->id,
+        'type' => 'training_schedule_changed',
+        'title' => ['id' => 'Absensi sesi latihan dibuka', 'en' => 'Training attendance opened'],
+        'message' => ['id' => 'Absensi sesi hari ini telah dibuka.', 'en' => 'Today attendance is open.'],
+        'data' => ['action' => 'attendance_opened', 'status' => 'scheduled'],
+        'created_at' => now(),
+    ]);
+
+    $dashboard = app(TenantDashboardQuery::class)->for($user);
+
+    expect($dashboard['activities'][0])->toMatchArray([
+        'title' => 'Absensi sesi latihan dibuka',
+        'detail' => 'Absensi sesi hari ini telah dibuka.',
+        'color' => 'warning',
+    ]);
+});
+
+test('dashboard attendance trends use session dates and exclude cancelled sessions', function (): void {
+    Carbon::setTestNow(Carbon::parse('2026-09-13 12:00:00', 'Asia/Jakarta'));
+
+    $tenant = Tenant::factory()->create();
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    $student = Student::factory()->create(['tenant_id' => $tenant->id]);
+    $completedSession = TrainingSession::factory()->create([
+        'tenant_id' => $tenant->id,
+        'session_date' => today()->subDay(),
+        'status' => TrainingSession::STATUS_COMPLETED,
+    ]);
+    $cancelledSession = TrainingSession::factory()->create([
+        'tenant_id' => $tenant->id,
+        'session_date' => today(),
+        'status' => TrainingSession::STATUS_CANCELLED,
+    ]);
+
+    StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $tenant->id,
+        'training_session_id' => $completedSession->id,
+        'student_id' => $student->id,
+        'recorded_by' => $user->id,
+        'checked_at' => null,
+        'status' => 'hadir',
+    ]);
+    StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $tenant->id,
+        'training_session_id' => $cancelledSession->id,
+        'student_id' => $student->id,
+        'recorded_by' => $user->id,
+        'checked_at' => now(),
+        'status' => 'terlambat',
+    ]);
+
+    $dashboard = app(TenantDashboardQuery::class)->for($user, '7d');
+
+    expect($dashboard['attendance']['total'])->toBe(1)
+        ->and($dashboard['attendance']['trend'][5]['total'])->toBe(1)
+        ->and($dashboard['attendance']['trend'][6]['total'])->toBe(0);
+
+    Carbon::setTestNow();
+});
+
+test('dashboard overdue count includes bills marked overdue today', function (): void {
+    Carbon::setTestNow(Carbon::parse('2026-09-13 12:00:00', 'Asia/Jakarta'));
+
+    $tenant = Tenant::factory()->create();
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    FinanceBill::factory()->create([
+        'tenant_id' => $tenant->id,
+        'status' => 'overdue',
+        'due_date' => today(),
+    ]);
+
+    $dashboard = app(TenantDashboardQuery::class)->for($user);
+
+    expect($dashboard['finance']['overdueCount'])->toBe('1');
+
+    Carbon::setTestNow();
 });
 
 test('tenant dashboard keeps the protected visual shell and renders canonical data', function (): void {
@@ -116,9 +202,11 @@ test('dashboard range switch refreshes every chart and dashboard summary', funct
     Livewire::actingAs($user)
         ->test(SsbOperationsSnapshot::class)
         ->assertSee('Menampilkan data bulan ini')
+        ->assertSee('Sesi aktif pada bulan ini')
         ->assertSee('2 sesi')
         ->call('setRange', '7d')
         ->assertSee('Menampilkan data 7 hari terakhir')
+        ->assertSee('Sesi aktif pada 7 hari terakhir')
         ->assertDontSee('Menampilkan data bulan ini')
         ->assertSee('1 sesi')
         ->call('setRange', 'period')
