@@ -66,13 +66,14 @@ test('notification API can delete one notification and all notifications', funct
     expect(Notification::query()->where('tenant_id', $tenant->id)->where('user_id', $user->id)->count())->toBe(0);
 });
 
-test('web notification bell reads app notifications and opens their module or detail', function (): void {
+test('web notification bell reads app notifications and opens a detail with a module link', function (): void {
     $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $announcement = Announcement::factory()->create(['tenant_id' => $this->tenant->id]);
     $linkedNotification = Notification::factory()->create([
         'tenant_id' => $this->tenant->id,
         'user_id' => $user->id,
         'type' => 'announcement',
+        'data' => ['status' => 'published'],
         'source_type' => Announcement::class,
         'source_id' => $announcement->id,
     ]);
@@ -88,10 +89,20 @@ test('web notification bell reads app notifications and opens their module or de
 
     expect($component->instance()->getUnreadNotificationsCount())->toBe(2)
         ->and($component->instance()->getNotificationUrl($linkedNotification))
-        ->toContain('/app/announcements/' . $announcement->id);
+        ->toContain('/app/announcements/' . $announcement->id)
+        ->and($component->instance()->getNotificationDetails($linkedNotification))
+        ->toMatchArray([
+            'module' => 'Pengumuman',
+            'event' => 'Pengumuman diterbitkan',
+            'status' => 'Diterbitkan',
+        ]);
 
     $component->call('openNotification', $linkedNotification->id)
-        ->assertRedirect('/app/announcements/' . $announcement->id);
+        ->assertSet('selectedNotificationId', (string) $linkedNotification->id)
+        ->assertSee('Detail notifikasi')
+        ->assertSee('Pengumuman')
+        ->assertSee('Diterbitkan')
+        ->assertSee('Buka data terkait');
 
     expect($linkedNotification->refresh()->read_at)->not->toBeNull();
 

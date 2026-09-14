@@ -47,16 +47,22 @@ class EditEmployee extends EditRecord
 
         $roleId = (string) ($data['role_id'] ?? '');
         $licenseNumber = $data['license_number'] ?? null;
+        $hasAdminRole = $record->user?->hasRole('admin') ?? false;
         unset($data['role_id']);
         unset($data['license_number']);
 
         $employeeService = app(EmployeeService::class);
         $employee = $employeeService->update($user, (string) $record->getKey(), $data);
-        $employeeService->setRole($user, $employee, $roleId);
-        $roleCode = (string) Role::query()
-            ->where('tenant_id', $user->tenant_id)
-            ->whereKey($roleId)
-            ->value('code');
+        $roleCode = $hasAdminRole
+            ? null
+            : (string) Role::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->whereKey($roleId)
+                ->value('code');
+
+        if (! $hasAdminRole) {
+            $employeeService->setRole($user, $employee, $roleId);
+        }
 
         if ($roleCode === 'pelatih') {
             CoachProfile::query()->updateOrCreate(

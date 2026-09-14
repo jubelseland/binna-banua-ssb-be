@@ -202,6 +202,9 @@
     </x-filament::modal>
 
     @if ($selectedNotification = $this->getSelectedNotification())
+        @php
+            $notificationDetails = $this->getNotificationDetails($selectedNotification);
+        @endphp
         <div
             class="ssb-notification-detail"
             role="dialog"
@@ -236,11 +239,45 @@
                     {{ $selectedNotification->created_at?->translatedFormat('d F Y, H:i') }}
                 </time>
 
+                <dl class="ssb-notification-detail__meta">
+                    <div>
+                        <dt>Modul</dt>
+                        <dd>{{ $notificationDetails['module'] }}</dd>
+                    </div>
+                    <div>
+                        <dt>Peristiwa</dt>
+                        <dd>{{ $notificationDetails['event'] }}</dd>
+                    </div>
+                    <div>
+                        <dt>Status</dt>
+                        <dd>
+                            <span class="ssb-notification-detail__status is-{{ $notificationDetails['statusColor'] }}">
+                                {{ $notificationDetails['status'] }}
+                            </span>
+                        </dd>
+                    </div>
+                </dl>
+
                 <p class="ssb-notification-detail__message">
                     {{ $selectedNotification->message_id }}
                 </p>
 
+                @if ($notificationDetails['reference'])
+                    <p class="ssb-notification-detail__reference">
+                        {{ $notificationDetails['reference'] }}
+                    </p>
+                @endif
+
                 <div class="ssb-notification-detail__footer">
+                    @if ($notificationDetails['url'])
+                        <a
+                            href="{{ $notificationDetails['url'] }}"
+                            class="fi-btn fi-btn-size-md fi-color-primary"
+                            wire:navigate
+                        >
+                            Buka data terkait
+                        </a>
+                    @endif
                     <button
                         type="button"
                         class="fi-btn fi-btn-size-md fi-color-gray"

@@ -40,6 +40,10 @@ final class PublishAnnouncement
                     'type' => 'announcement',
                     'title' => $announcement->translationPayload('title'),
                     'message' => $announcement->translationPayload('content'),
+                    'data' => [
+                        'announcement_id' => (string) $announcement->id,
+                        'status' => $announcement->status,
+                    ],
                     'source_type' => Announcement::class,
                     'source_id' => $announcement->id,
                     'created_at' => now(),

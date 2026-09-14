@@ -2106,6 +2106,66 @@
         font-size: 0.75rem;
     }
 
+    .ssb-notification-detail__meta {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.55rem;
+        margin: 1rem 1.25rem 0;
+    }
+
+    .ssb-notification-detail__meta > div {
+        min-width: 0;
+        padding: 0.65rem 0.7rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.65rem;
+        background: #f8fafc;
+    }
+
+    .ssb-notification-detail__meta dt {
+        color: #64748b;
+        font-size: 0.65rem;
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+
+    .ssb-notification-detail__meta dd {
+        margin: 0.2rem 0 0;
+        overflow-wrap: anywhere;
+        color: #0f172a;
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1.2;
+    }
+
+    .ssb-notification-detail__status {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 9999px;
+        padding: 0.15rem 0.45rem;
+        font-size: 0.65rem;
+        line-height: 1rem;
+    }
+
+    .ssb-notification-detail__status.is-danger {
+        background: #fef2f2;
+        color: #b91c1c;
+    }
+
+    .ssb-notification-detail__status.is-success {
+        background: #f0fdf4;
+        color: #15803d;
+    }
+
+    .ssb-notification-detail__status.is-warning {
+        background: #fffbeb;
+        color: #b45309;
+    }
+
+    .ssb-notification-detail__status.is-info {
+        background: #eff6ff;
+        color: #1d4ed8;
+    }
+
     .ssb-notification-detail__message {
         margin-top: 0.6rem;
         color: #334155;
@@ -2114,8 +2174,18 @@
         white-space: pre-wrap;
     }
 
+    .ssb-notification-detail__reference {
+        margin-top: 0.7rem;
+        color: #64748b;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+
     .ssb-notification-detail__footer {
         display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.5rem;
         justify-content: flex-end;
         margin-top: 1rem;
         padding: 0.85rem 1.25rem 1rem;
@@ -2129,6 +2199,10 @@
     }
 
     @media (max-width: 639px) {
+        .ssb-notification-detail__meta {
+            grid-template-columns: 1fr;
+        }
+
         [data-fi-modal-id="database-notifications"] .fi-modal-window-ctn {
             padding: 4.5rem 0.75rem 0.75rem;
         }

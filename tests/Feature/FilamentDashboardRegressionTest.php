@@ -6,6 +6,7 @@ use App\Models\CoachProfile;
 use App\Models\Employee;
 use App\Models\EmployeeAttendanceEntry;
 use App\Models\FinanceBill;
+use App\Models\Notification;
 use App\Models\Role;
 use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
@@ -57,6 +58,29 @@ test('tenant dashboard builds official and coach attendance trends', function ()
         ->and($dashboard['attendance']['trend'][count($dashboard['attendance']['trend']) - 1]['total'])->toBe(1)
         ->and($dashboard['sessionAnalytics']['total'])->toBe(1)
         ->and($dashboard['sessionAnalytics']['trend'][count($dashboard['sessionAnalytics']['trend']) - 1]['total'])->toBe(1);
+});
+
+test('dashboard activity prioritizes notifications delivered to the acting user', function (): void {
+    $tenant = Tenant::factory()->create();
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+
+    Notification::factory()->create([
+        'tenant_id' => $tenant->id,
+        'user_id' => $user->id,
+        'type' => 'training_schedule_changed',
+        'title' => ['id' => 'Absensi sesi latihan dibuka', 'en' => 'Training attendance opened'],
+        'message' => ['id' => 'Absensi sesi hari ini telah dibuka.', 'en' => 'Today attendance is open.'],
+        'data' => ['action' => 'attendance_opened', 'status' => 'scheduled'],
+        'created_at' => now(),
+    ]);
+
+    $dashboard = app(TenantDashboardQuery::class)->for($user);
+
+    expect($dashboard['activities'][0])->toMatchArray([
+        'title' => 'Absensi sesi latihan dibuka',
+        'detail' => 'Absensi sesi hari ini telah dibuka.',
+        'color' => 'warning',
+    ]);
 });
 
 test('dashboard attendance trends use session dates and exclude cancelled sessions', function (): void {

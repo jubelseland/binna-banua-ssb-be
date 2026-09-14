@@ -96,12 +96,6 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             $notification->forceFill(['read_at' => now()])->save();
         }
 
-        if ($url = $this->getNotificationUrl($notification)) {
-            $this->redirect($url);
-
-            return;
-        }
-
         $this->selectedNotificationId = (string) $notification->getKey();
     }
 
@@ -121,6 +115,25 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             ->first();
 
         return $notification instanceof SsbNotification ? $notification : null;
+    }
+
+    /**
+     * @return array{module: string, event: string, status: string, statusColor: string, reference: ?string, url: ?string}
+     */
+    public function getNotificationDetails(SsbNotification $notification): array
+    {
+        $data = is_array($notification->data) ? $notification->data : [];
+        $action = (string) ($data['action'] ?? '');
+        $status = (string) ($data['status'] ?? '');
+
+        return [
+            'module' => $this->notificationModuleLabel($notification),
+            'event' => $this->notificationEventLabel($notification, $action),
+            'status' => $this->notificationStatusLabel($notification, $action, $status),
+            'statusColor' => $this->notificationStatusColor($notification),
+            'reference' => $this->notificationReference($data),
+            'url' => $this->getNotificationUrl($notification),
+        ];
     }
 
     public function getNotificationUrl(SsbNotification $notification): ?string
@@ -161,15 +174,17 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
 
     private function notificationStatus(SsbNotification $notification): string
     {
-        $action = is_array($notification->data)
-            ? (string) ($notification->data['action'] ?? '')
-            : '';
+        $data = is_array($notification->data) ? $notification->data : [];
+        $action = (string) ($data['action'] ?? '');
+        $status = (string) ($data['status'] ?? '');
 
         return match (true) {
             $action === 'cancelled',
+            in_array($status, ['cancelled', 'rejected'], true),
             str_contains($notification->type, 'rejected'),
             str_contains($notification->type, 'cancelled') => 'danger',
             $action === 'completed',
+            in_array($status, ['approved', 'coach_approved', 'completed', 'paid'], true),
             str_contains($notification->type, 'approved'),
             str_contains($notification->type, 'completed'),
             str_contains($notification->type, 'settled') => 'success',
@@ -178,5 +193,110 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             str_contains($notification->type, 'submitted') => 'warning',
             default => 'info',
         };
+    }
+
+    private function notificationModuleLabel(SsbNotification $notification): string
+    {
+        return match (true) {
+            str_starts_with($notification->type, 'training_schedule_') => 'Sesi latihan',
+            str_starts_with($notification->type, 'student_leave_') => 'Izin siswa',
+            str_starts_with($notification->type, 'employee_leave_') => 'Izin Official/Pelatih',
+            str_starts_with($notification->type, 'student_injury_') => 'Laporan cedera',
+            str_starts_with($notification->type, 'student_attendance_') => 'Absensi siswa',
+            str_starts_with($notification->type, 'finance_') => 'Keuangan',
+            str_starts_with($notification->type, 'marketplace_order_') => 'Marketplace',
+            $notification->type === 'announcement' => 'Pengumuman',
+            default => 'Sistem SSB',
+        };
+    }
+
+    private function notificationEventLabel(SsbNotification $notification, string $action): string
+    {
+        return match (true) {
+            $action === 'attendance_opened' => 'Absensi sesi dibuka',
+            $action === 'attendance_closed' => 'Absensi sesi ditutup',
+            $action === 'completed' => 'Sesi diselesaikan',
+            $action === 'cancelled' => 'Sesi dibatalkan',
+            $action === 'updated' => 'Data diperbarui',
+            $action === 'extra' => 'Sesi tambahan dibuat',
+            $action !== '' => 'Status sesi diperbarui',
+            $notification->type === 'announcement' => 'Pengumuman diterbitkan',
+            str_ends_with($notification->type, '_auto_approved') => 'Disetujui otomatis',
+            str_ends_with($notification->type, '_cancelled') => 'Data dibatalkan',
+            str_ends_with($notification->type, '_recorded') => 'Absensi tercatat',
+            str_ends_with($notification->type, '_submitted') => 'Pengajuan baru diterima',
+            str_ends_with($notification->type, '_reviewed') => 'Status pengajuan diperbarui',
+            str_ends_with($notification->type, '_created') => 'Data baru dibuat',
+            str_ends_with($notification->type, '_settled') => 'Pembayaran diselesaikan',
+            str_ends_with($notification->type, '_completed') => 'Transaksi diselesaikan',
+            default => 'Pembaruan data',
+        };
+    }
+
+    private function notificationStatusLabel(SsbNotification $notification, string $action, string $status): string
+    {
+        return match (true) {
+            $action === 'attendance_opened' => 'Dibuka',
+            $action === 'attendance_closed' => 'Ditutup',
+            $action === 'completed', $status === 'completed' => 'Selesai',
+            $status === 'paid' => 'Lunas',
+            $action === 'cancelled', $status === 'cancelled' => 'Dibatalkan',
+            $status === 'rejected' => 'Ditolak',
+            $status === 'approved', $status === 'coach_approved' => 'Disetujui',
+            $status === 'submitted', $status === 'pending' => 'Menunggu proses',
+            $status === 'partially_paid' => 'Dibayar sebagian',
+            $status === 'published' => 'Diterbitkan',
+            $status === 'issued' => 'Diterbitkan',
+            $status === 'overdue' => 'Jatuh tempo',
+            $status === 'scheduled' => 'Terjadwal',
+            $status === 'hadir', $status === 'present' => 'Hadir',
+            $status === 'terlambat', $status === 'late' => 'Terlambat',
+            $status === 'izin', $status === 'excused' => 'Izin',
+            $status === 'sakit' => 'Sakit',
+            $status === 'alpa', $status === 'absent' => 'Tidak hadir',
+            $status !== '' => str($status)->replace('_', ' ')->headline()->toString(),
+            str_contains($notification->type, 'approved') => 'Disetujui',
+            str_contains($notification->type, 'rejected') => 'Ditolak',
+            default => 'Informasi',
+        };
+    }
+
+    private function notificationStatusColor(SsbNotification $notification): string
+    {
+        return $this->notificationStatus($notification);
+    }
+
+    /** @param array<string, mixed> $data */
+    private function notificationReference(array $data): ?string
+    {
+        if (filled($data['order_number'] ?? null)) {
+            return 'No. pesanan: ' . $data['order_number'];
+        }
+
+        if (filled($data['payment_attempt_id'] ?? null)) {
+            return 'Referensi pembayaran tersedia';
+        }
+
+        if (filled($data['training_session_id'] ?? null)) {
+            return 'Referensi sesi latihan tersedia';
+        }
+
+        if (filled($data['student_leave_id'] ?? null)) {
+            return 'Referensi izin siswa tersedia';
+        }
+
+        if (filled($data['employee_leave_id'] ?? null)) {
+            return 'Referensi izin Official/Pelatih tersedia';
+        }
+
+        if (filled($data['injury_id'] ?? null)) {
+            return 'Referensi laporan cedera tersedia';
+        }
+
+        if (filled($data['announcement_id'] ?? null)) {
+            return 'Referensi pengumuman tersedia';
+        }
+
+        return null;
     }
 }

@@ -9,6 +9,7 @@ use App\Models\EmployeeLeaveRequest;
 use App\Models\FinanceBill;
 use App\Models\FinancePayment;
 use App\Models\MarketplaceOrder;
+use App\Models\Notification;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
@@ -135,7 +136,7 @@ final class TenantDashboardQuery
                 ['type' => 'attendance', 'label' => 'Absensi sesi tertunda', 'count' => number_format($pendingAttendanceCount, 0, ',', '.'), 'description' => 'Sesi selesai tanpa catatan absensi siswa', 'color' => $pendingAttendanceCount > 0 ? 'warning' : 'success'],
                 ['type' => 'bills', 'label' => 'Tagihan melewati jatuh tempo', 'count' => number_format($overdueCount, 0, ',', '.'), 'description' => 'Perlu ditindaklanjuti oleh keuangan', 'color' => $overdueCount > 0 ? 'danger' : 'success'],
             ],
-            'activities' => $this->recentActivities($tenantId),
+            'activities' => $this->dashboardActivities($user, $tenantId),
         ];
     }
 
@@ -356,6 +357,64 @@ final class TenantDashboardQuery
     private function formatTimeRange(TrainingSession $session): string
     {
         return sprintf('%s-%s', Carbon::parse($session->start_time)->format('H:i'), Carbon::parse($session->end_time)->format('H:i'));
+    }
+
+    /** @return list<array{title: string, detail: string, time: string, color: string}> */
+    private function dashboardActivities(User $user, string $tenantId): array
+    {
+        $notificationActivities = $this->notificationActivities($user);
+
+        if (count($notificationActivities) >= 6) {
+            return $notificationActivities;
+        }
+
+        return collect($notificationActivities)
+            ->merge($this->recentActivities($tenantId))
+            ->unique(fn (array $activity): string => $activity['title'] . '|' . $activity['detail'])
+            ->take(6)
+            ->values()
+            ->all();
+    }
+
+    /** @return list<array{title: string, detail: string, time: string, color: string}> */
+    private function notificationActivities(User $user): array
+    {
+        return Notification::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('user_id', $user->id)
+            ->latest('created_at')
+            ->latest('id')
+            ->limit(30)
+            ->get()
+            ->unique(fn (Notification $notification): string => implode('|', [
+                $notification->type,
+                (string) $notification->source_id,
+                is_array($notification->data) ? (string) json_encode($notification->data) : '',
+            ]))
+            ->take(6)
+            ->map(fn (Notification $notification): array => [
+                'title' => $notification->title_id ?? 'Pembaruan data',
+                'detail' => $notification->message_id ?? '',
+                'time' => $notification->created_at?->diffForHumans() ?? '-',
+                'color' => $this->notificationActivityColor($notification),
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function notificationActivityColor(Notification $notification): string
+    {
+        $data = is_array($notification->data) ? $notification->data : [];
+        $action = (string) ($data['action'] ?? '');
+        $status = (string) ($data['status'] ?? '');
+
+        return match (true) {
+            $action === 'cancelled', in_array($status, ['cancelled', 'rejected'], true), str_contains($notification->type, 'rejected'), str_contains($notification->type, 'cancelled') => 'danger',
+            $action === 'completed', in_array($status, ['approved', 'coach_approved', 'completed', 'paid'], true), str_contains($notification->type, 'approved'), str_contains($notification->type, 'completed'), str_contains($notification->type, 'settled') => 'success',
+            $action === 'attendance_opened', in_array($status, ['pending', 'submitted'], true), str_contains($notification->type, 'submitted'), str_contains($notification->type, 'pending') => 'warning',
+            $notification->type === 'announcement', str_starts_with($notification->type, 'training_schedule_') => 'primary',
+            default => 'info',
+        };
     }
 
     /** @return list<array{title: string, detail: string, time: string, color: string}> */
