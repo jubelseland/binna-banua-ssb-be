@@ -83,6 +83,35 @@ test('dashboard activity prioritizes notifications delivered to the acting user'
     ]);
 });
 
+test('modal state suppresses the active sidebar emphasis', function (): void {
+    $theme = file_get_contents(base_path('resources/css/filament/ssb/theme.css'));
+
+    expect($theme)
+        ->toContain('.fi-panel-ssb:has(.fi-modal-open:not([data-fi-modal-id="database-notifications"])) .fi-main-sidebar')
+        ->toContain('.fi-panel-ssb:has(.fi-modal-open:not([data-fi-modal-id="database-notifications"])) .fi-main-ctn')
+        ->toContain('.fi-panel-ssb:has(.fi-modal-open:not([data-fi-modal-id="database-notifications"])) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn::before');
+
+    expect(file_get_contents(base_path('resources/views/vendor/filament-notifications/database-notifications.blade.php')))
+        ->not->toContain('ssb-notification-detail');
+
+    expect($theme)
+        ->toContain('z-index: 5;')
+        ->toContain('padding-inline: 1rem;')
+        ->toContain('full viewport, independent of sidebar state');
+});
+
+test('module modals cover the sidebar with a full application layer', function (): void {
+    $theme = file_get_contents(base_path('resources/css/filament/ssb/theme.css'));
+
+    expect($theme)
+        ->toContain('[data-fi-modal-id]:not([data-fi-modal-id="database-notifications"]) {')
+        ->toContain('position: fixed !important;')
+        ->toContain('z-index: 40 !important;')
+        ->toContain('inset: 0 !important;')
+        ->toContain('width: 100vw;')
+        ->toContain('min-height: 100dvh;');
+});
+
 test('dashboard attendance trends use session dates and exclude cancelled sessions', function (): void {
     Carbon::setTestNow(Carbon::parse('2026-09-13 12:00:00', 'Asia/Jakarta'));
 
@@ -159,8 +188,8 @@ test('tenant dashboard keeps the protected visual shell and renders canonical da
 
     $response->assertOk()
         ->assertSee('wire:poll.visible.10s', false)
-        ->assertSee('Ringkasan Operasional')
-        ->assertSee('Dashboard Utama')
+        ->assertSee('Ringkasan Eksekutif &amp; Operasional', false)
+        ->assertSee('Dashboard Direksi')
         ->assertSee('Siswa aktif')
         ->assertSee('Shortcut cepat')
         ->assertSee('Tren kehadiran')

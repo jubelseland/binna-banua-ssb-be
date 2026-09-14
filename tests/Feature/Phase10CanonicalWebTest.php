@@ -241,7 +241,7 @@ test('user management uses clear labels and a single role action', function (): 
         ->assertSee('Status Akun')
         ->assertSee('Atur Peran')
         ->assertSee('Hapus Pengguna')
-        ->assertDontSee('Username')
+        ->assertSee('Username')
         ->assertDontSee('Roles');
 });
 

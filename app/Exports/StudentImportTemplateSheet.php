@@ -29,8 +29,7 @@ final class StudentImportTemplateSheet implements FromArray, ShouldAutoSize, Wit
             'tanggal_bergabung',
             'status_pendaftaran',
             'status_pemain',
-            'email_akun *',
-            'password_akun *',
+            'email_akun',
         ];
     }
 

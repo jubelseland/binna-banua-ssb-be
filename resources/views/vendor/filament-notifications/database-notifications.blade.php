@@ -24,11 +24,7 @@
         "
         :heading="$hasNotifications ? null : __('filament-notifications::database.modal.empty.heading')"
         :icon="$hasNotifications ? null : \Filament\Support\Icons\Heroicon::OutlinedBellSlash"
-        :icon-alias="
-            $hasNotifications
-            ? null
-            : \Filament\Notifications\View\NotificationsIconAlias::DATABASE_MODAL_EMPTY_STATE
-        "
+        :icon-alias="$hasNotifications ? null : \Filament\Notifications\View\NotificationsIconAlias::DATABASE_MODAL_EMPTY_STATE"
         :icon-color="$hasNotifications ? null : 'gray'"
         id="database-notifications"
         slide-over
@@ -52,10 +48,7 @@
             <x-slot name="header">
                 <div class="ssb-notification-header">
                     <div class="ssb-notification-header__start">
-                        <h3
-                            id="database-notifications.heading"
-                            class="fi-modal-heading"
-                        >
+                        <h3 id="database-notifications.heading" class="fi-modal-heading">
                             <span class="ssb-notification-header__label">
                                 {{ __('filament-notifications::database.modal.heading') }}
                             </span>
@@ -126,7 +119,7 @@
                                 x-on:keydown.enter="$wire.openNotification('{{ $notification->getKey() }}')"
                                 x-on:keydown.space.prevent="$wire.openNotification('{{ $notification->getKey() }}')"
                                 class="ssb-db-notification-content ssb-db-notification-link"
-                                aria-label="Buka notifikasi {{ $notification->title_id }}"
+                                aria-label="Buka notifikasi"
                             >
                                 {{ $this->getNotification($notification)->inline() }}
                             </div>
@@ -177,12 +170,7 @@
                         window.addEventListener('EchoLoaded', () => {
                             window.Echo.private(@js($broadcastChannel)).listen(
                                 '.database-notifications.sent',
-                                () => {
-                                    setTimeout(
-                                        () => $wire.call('$refresh'),
-                                        500,
-                                    )
-                                },
+                                () => setTimeout(() => $wire.call('$refresh'), 500),
                             )
                         })
 
@@ -200,93 +188,4 @@
             @endif
         @endif
     </x-filament::modal>
-
-    @if ($selectedNotification = $this->getSelectedNotification())
-        @php
-            $notificationDetails = $this->getNotificationDetails($selectedNotification);
-        @endphp
-        <div
-            class="ssb-notification-detail"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="ssb-notification-detail-title"
-        >
-            <button
-                type="button"
-                class="ssb-notification-detail__backdrop"
-                wire:click="closeNotificationDetails"
-                aria-label="Tutup detail notifikasi"
-            ></button>
-
-            <section class="ssb-notification-detail__panel">
-                <div class="ssb-notification-detail__header">
-                    <div>
-                        <p class="ssb-notification-detail__eyebrow">Detail notifikasi</p>
-                        <h2 id="ssb-notification-detail-title">{{ $selectedNotification->title_id }}</h2>
-                    </div>
-
-                    <button
-                        type="button"
-                        class="ssb-notification-detail__close"
-                        wire:click="closeNotificationDetails"
-                        aria-label="Tutup detail notifikasi"
-                    >
-                        <x-filament::icon icon="heroicon-o-x-mark" class="h-5 w-5" />
-                    </button>
-                </div>
-
-                <time class="ssb-notification-detail__date">
-                    {{ $selectedNotification->created_at?->translatedFormat('d F Y, H:i') }}
-                </time>
-
-                <dl class="ssb-notification-detail__meta">
-                    <div>
-                        <dt>Modul</dt>
-                        <dd>{{ $notificationDetails['module'] }}</dd>
-                    </div>
-                    <div>
-                        <dt>Peristiwa</dt>
-                        <dd>{{ $notificationDetails['event'] }}</dd>
-                    </div>
-                    <div>
-                        <dt>Status</dt>
-                        <dd>
-                            <span class="ssb-notification-detail__status is-{{ $notificationDetails['statusColor'] }}">
-                                {{ $notificationDetails['status'] }}
-                            </span>
-                        </dd>
-                    </div>
-                </dl>
-
-                <p class="ssb-notification-detail__message">
-                    {{ $selectedNotification->message_id }}
-                </p>
-
-                @if ($notificationDetails['reference'])
-                    <p class="ssb-notification-detail__reference">
-                        {{ $notificationDetails['reference'] }}
-                    </p>
-                @endif
-
-                <div class="ssb-notification-detail__footer">
-                    @if ($notificationDetails['url'])
-                        <a
-                            href="{{ $notificationDetails['url'] }}"
-                            class="fi-btn fi-btn-size-md fi-color-primary"
-                            wire:navigate
-                        >
-                            Buka data terkait
-                        </a>
-                    @endif
-                    <button
-                        type="button"
-                        class="fi-btn fi-btn-size-md fi-color-gray"
-                        wire:click="closeNotificationDetails"
-                    >
-                        Tutup
-                    </button>
-                </div>
-            </section>
-        </div>
-    @endif
 </div>

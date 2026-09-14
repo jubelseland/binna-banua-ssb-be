@@ -399,13 +399,11 @@ trait ApiControllerSupport
             : null;
     }
 
-    protected function ensureWeekday(User $user): void
+    protected function ensureEmployeeAttendanceDay(User $user): void
     {
-        // if ($this->localNow($user)->isWeekend()) {
-        //     throw new ApiException('ATTENDANCE_WEEKDAY_ONLY', 'Absensi Employee hanya pada weekday', 422);
-        // }
-
-        return; //komentarin return ketika validasi diatas ingin digunakan.
+        if ($this->localNow($user)->isSunday()) {
+            throw new ApiException('ATTENDANCE_WEEKDAY_ONLY', 'Absensi Official hanya dapat dilakukan Senin sampai Sabtu', 422);
+        }
     }
 
     protected function localNow(User $user): CarbonImmutable

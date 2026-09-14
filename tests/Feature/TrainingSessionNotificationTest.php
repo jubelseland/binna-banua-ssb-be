@@ -71,7 +71,12 @@ test('training session lifecycle notifies admin, assigned coach, and rostered st
         ->and($notifications->pluck('data')->pluck('action')->filter()->unique()->sort()->values()->all())
         ->toBe(['attendance_closed', 'attendance_opened', 'completed'])
         ->and($notifications->first()->title_id)->toBeString()
-        ->and($notifications->first()->message_id)->toBeString();
+        ->and($notifications->first()->message_id)->toBeString()
+        ->and($notifications->first()->message_id)->toContain($squad->name, $coach->employee->full_name)
+        ->and($notifications->first()->data)->toMatchArray([
+            'team_name' => $squad->name,
+            'coach_name' => $coach->employee->full_name,
+        ]);
 
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
     Livewire::actingAs($this->admin)

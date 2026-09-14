@@ -47,12 +47,25 @@ final class CreateFinancePaymentAttempt
             });
 
             if ($attempt->wasRecentlyCreated) {
+                $bill->loadMissing('student');
+                $studentName = $bill->student?->name ?? $user->getFilamentName();
+                $amount = 'Rp ' . number_format((float) $attempt->amount, 0, ',', '.');
+
                 $this->notifications->createForUsers(
                     $this->notifications->admins((string) $user->tenant_id),
                     'finance_payment_attempt_created',
-                    ['id' => 'Pembayaran baru menunggu verifikasi', 'en' => 'New payment awaiting verification'],
-                    ['id' => 'Ada pembayaran baru yang menunggu verifikasi.', 'en' => 'A new payment is awaiting verification.'],
-                    ['finance_bill_id' => (string) $bill->id, 'payment_attempt_id' => (string) $attempt->id, 'status' => $attempt->status],
+                    ['id' => 'Pembayaran baru · ' . $studentName, 'en' => 'New payment · ' . $studentName],
+                    ['id' => 'Siswa ' . $studentName . ' mengirim pembayaran ' . $amount . ' untuk tagihan "' . $bill->title . '". Pembayaran menunggu verifikasi Admin.', 'en' => 'Student ' . $studentName . ' submitted a payment of ' . $amount . ' for bill "' . $bill->title . '". The payment is awaiting administrator verification.'],
+                    [
+                        'finance_bill_id' => (string) $bill->id,
+                        'payment_attempt_id' => (string) $attempt->id,
+                        'status' => $attempt->status,
+                        'subject_name' => $studentName,
+                        'subject_label' => 'Siswa',
+                        'bill_title' => $bill->title,
+                        'amount' => $amount,
+                        'context' => 'Tagihan: ' . $bill->title . '; Nominal: ' . $amount . '.',
+                    ],
                     $attempt,
                 );
             }

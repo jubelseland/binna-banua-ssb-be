@@ -36,6 +36,7 @@ class StudentResource extends JsonResource
             'gender_code' => $this->gender,
             'address' => $this->address,
             'phone' => $this->phone,
+            'username' => $this->relationLoaded('user') ? $this->user?->username : null,
             'email' => $this->relationLoaded('user') ? $this->user?->email : null,
             'photo_path' => StudentPhotoStorage::url($this->photo_path),
             'join_date' => $this->formatDate($this->join_date),

@@ -109,6 +109,8 @@
             wire:ignore
             data-calendar-widget
             data-training-session-calendar
+            data-notification-session-id="{{ $notificationSessionId }}"
+            data-notification-date="{{ $notificationDate }}"
 
             x-load
 
