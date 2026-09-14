@@ -9,7 +9,9 @@ use App\Models\Role;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\UsernameGenerator;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 
 class DevelopmentSecondTenantSeeder extends Seeder
@@ -58,6 +60,19 @@ class DevelopmentSecondTenantSeeder extends Seeder
             ],
         );
 
+        Employee::query()->updateOrCreate(
+            [
+                'tenant_id' => $tenant->id,
+                'user_id' => $admin->id,
+            ],
+            [
+                'employee_number' => 'ALT-ADMIN-001',
+                'full_name' => 'Binna Banua Administrator',
+                'employment_status' => 'active',
+                'is_active' => true,
+            ],
+        );
+
         $coach = $this->account(
             tenant: $tenant,
             role: $coachRole,
@@ -97,11 +112,15 @@ class DevelopmentSecondTenantSeeder extends Seeder
             ],
         );
 
+        $studentName = 'Raka Aditya Pratama';
+        $studentBirthDate = '2013-04-17';
+        $studentEmail = env('SSB_DEV_SECOND_STUDENT_EMAIL', 'raka.aditya@ssb.com');
         $student = $this->account(
             tenant: $tenant,
             role: $studentRole,
-            email: env('SSB_DEV_SECOND_STUDENT_EMAIL', 'raka.aditya@ssb.com'),
-            password: env('SSB_DEV_SECOND_STUDENT_PASSWORD', 'password'),
+            email: $studentEmail,
+            password: Carbon::parse($studentBirthDate)->format('dmy'),
+            username: $this->username($tenant, $studentName, $studentEmail),
             legacyEmails: ['raka.aditya@ssb.test'],
         );
 
@@ -113,8 +132,8 @@ class DevelopmentSecondTenantSeeder extends Seeder
             [
                 'nik' => '3273011704130002',
                 'nisn' => '0134567890',
-                'name' => 'Raka Aditya Pratama',
-                'birth_date' => '2013-04-17',
+                'name' => $studentName,
+                'birth_date' => $studentBirthDate,
                 'birth_place' => 'Bandung',
                 'religion' => 'islam',
                 'gender' => 'male',
@@ -178,6 +197,7 @@ class DevelopmentSecondTenantSeeder extends Seeder
         Role $role,
         string $email,
         string $password,
+        ?string $username = null,
         array $legacyEmails = [],
     ): User {
         $user = User::query()
@@ -200,10 +220,25 @@ class DevelopmentSecondTenantSeeder extends Seeder
         $user->email = $email;
         $user->password = Hash::make($password);
         $user->is_active = true;
+
+        if (filled($username) && blank($user->username)) {
+            $user->username = $username;
+        }
+
         $user->save();
 
         $user->roles()->sync([$role->id]);
 
         return $user;
+    }
+
+    private function username(Tenant $tenant, string $name, string $email): string
+    {
+        $user = User::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('email', $email)
+            ->first();
+
+        return $user?->username ?? app(UsernameGenerator::class)->generate((string) $tenant->id, $name);
     }
 }
