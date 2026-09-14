@@ -86,7 +86,7 @@ class TrainingSessionGenerator
             return false;
         }
 
-        $this->sessions->create([
+        $session = $this->sessions->create([
             'tenant_id' => $template->tenant_id,
             'schedule_template_id' => $template->id,
             'training_period_id' => $template->training_period_id,
@@ -101,6 +101,7 @@ class TrainingSessionGenerator
             'training_focus_description' => $template->training_focus_description,
             'status' => TrainingSession::STATUS_SCHEDULED,
         ]);
+        $this->notifyChange($session, 'extra');
 
         return true;
     }

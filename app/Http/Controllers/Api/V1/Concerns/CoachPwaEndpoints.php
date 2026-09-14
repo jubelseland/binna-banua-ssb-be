@@ -14,7 +14,6 @@ use App\Models\StudentLeaveRequest;
 use App\Models\Tournament;
 use App\Models\TournamentMatch;
 use App\Models\TournamentTeam;
-use App\Models\TrainingSession;
 use App\Services\AttendanceQrService;
 use App\Services\AttendanceSummaryService;
 use App\Services\InjuryService;
@@ -203,7 +202,7 @@ trait CoachPwaEndpoints
         if (! $checkedIn) {
             throw new ApiException('COACH_ATTENDANCE_REQUIRED', 'Coach harus check-in sebelum membuka absensi siswa', 422);
         }
-        $record->update(['attendance_opened_at' => now(), 'attendance_opened_by' => $user->id]);
+        $record = app(TrainingSessionService::class)->openAttendance($user, $record);
 
         return $this->success($record->refresh()->toArray(), 'Absensi siswa dibuka');
     }
@@ -276,7 +275,7 @@ trait CoachPwaEndpoints
         if ($record->attendance_opened_at === null) {
             throw new ApiException('SESSION_NOT_OPEN', 'Absensi session belum dibuka', 422);
         }
-        $record->update(['attendance_closed_at' => now()]);
+        $record = app(TrainingSessionService::class)->closeAttendance($user, $record);
 
         return $this->success($record->refresh()->toArray(), 'Absensi siswa ditutup');
     }
@@ -286,7 +285,7 @@ trait CoachPwaEndpoints
         [$user, $coach] = $this->coachActor($request);
         $record = $this->resolveCoachSession($user, $coach, $session);
         $this->ensureSessionActive($record);
-        $record->update(['status' => TrainingSession::STATUS_COMPLETED]);
+        $record = app(TrainingSessionService::class)->complete($user, $record);
 
         return $this->success($record->refresh()->toArray(), 'Session berhasil diselesaikan');
     }

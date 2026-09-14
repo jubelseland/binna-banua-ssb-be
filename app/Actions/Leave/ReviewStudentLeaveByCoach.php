@@ -61,6 +61,17 @@ final class ReviewStudentLeaveByCoach
             );
         }
 
+        $this->notifications->createForUsers(
+            $this->notifications->studentLeaveAdminReviewers((string) $record->tenant_id),
+            'student_leave_coach_reviewed',
+            $approve
+                ? ['id' => 'Izin siswa menunggu keputusan Admin', 'en' => 'Student leave awaiting administrator decision']
+                : ['id' => 'Izin siswa ditolak Coach', 'en' => 'Student leave rejected by coach'],
+            ['id' => 'Pengajuan izin ' . $student?->name . ' telah direview Coach dengan status ' . $record->status . '.', 'en' => 'The leave request for ' . $student?->name . ' was reviewed by the coach with status ' . $record->status . '.'],
+            ['student_leave_id' => (string) $record->id, 'status' => $record->status],
+            $record,
+        );
+
         return $record;
     }
 }

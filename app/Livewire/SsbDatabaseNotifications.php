@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\Notification as SsbNotification;
+use App\Models\TrainingSession;
 use Filament\Livewire\DatabaseNotifications as BaseDatabaseNotifications;
 use Filament\Notifications\Notification as FilamentNotification;
 use Filament\Support\Icons\Heroicon;
@@ -138,6 +139,12 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             }
         }
 
+        if ($notification->source_type === TrainingSession::class) {
+            $routeName = 'filament.ssb.resources.training-sessions.index';
+
+            return Route::has($routeName) ? route($routeName) : null;
+        }
+
         $routeName = match (true) {
             str_starts_with($notification->type, 'training_schedule_') => 'filament.ssb.resources.training-sessions.index',
             str_starts_with($notification->type, 'student_leave_') => 'filament.ssb.resources.student-leaves.index',
@@ -154,12 +161,19 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
 
     private function notificationStatus(SsbNotification $notification): string
     {
+        $action = is_array($notification->data)
+            ? (string) ($notification->data['action'] ?? '')
+            : '';
+
         return match (true) {
+            $action === 'cancelled',
             str_contains($notification->type, 'rejected'),
             str_contains($notification->type, 'cancelled') => 'danger',
+            $action === 'completed',
             str_contains($notification->type, 'approved'),
             str_contains($notification->type, 'completed'),
             str_contains($notification->type, 'settled') => 'success',
+            $action === 'attendance_opened',
             str_contains($notification->type, 'pending'),
             str_contains($notification->type, 'submitted') => 'warning',
             default => 'info',

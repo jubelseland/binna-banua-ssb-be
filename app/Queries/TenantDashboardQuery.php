@@ -59,7 +59,8 @@ final class TenantDashboardQuery
             ->get();
         $outstandingAmount = $outstandingBills->sum(fn (FinanceBill $bill): float => max((float) $bill->amount_due - (float) ($bill->payments_sum_amount_paid ?? 0), 0));
         $outstandingCount = $outstandingBills->count();
-        $overdueCount = $outstandingBills->filter(fn (FinanceBill $bill): bool => $bill->due_date?->toDateString() < $today->toDateString())->count();
+        $overdueCount = $outstandingBills->filter(fn (FinanceBill $bill): bool => $bill->status === 'overdue'
+            || ($bill->due_date !== null && $bill->due_date->toDateString() < $today->toDateString()))->count();
         $payments = FinancePayment::query()
             ->where('tenant_id', $tenantId)
             ->whereBetween('paid_at', [
@@ -104,7 +105,7 @@ final class TenantDashboardQuery
                 ['label' => 'Siswa aktif', 'value' => number_format($activeStudents, 0, ',', '.'), 'description' => 'Peserta yang aktif mengikuti program', 'color' => 'primary'],
                 ['label' => 'Tim aktif', 'value' => number_format($activeSquads, 0, ',', '.'), 'description' => 'Tim yang sedang berjalan', 'color' => 'info'],
                 ['label' => 'Tingkat kehadiran', 'value' => $attendance['rate'], 'description' => sprintf('%d catatan absensi pada %s', $attendance['total'], $rangeLabel), 'color' => $attendance['total'] === 0 ? 'info' : (($attendance['present'] + $attendance['late']) / $attendance['total'] >= 0.75 ? 'success' : 'warning')],
-                ['label' => 'Sesi latihan', 'value' => number_format($sessionCount, 0, ',', '.'), 'description' => sprintf('Sesi pada %s', $rangeLabel), 'color' => $sessionCount === 0 ? 'info' : 'success'],
+                ['label' => 'Sesi latihan', 'value' => number_format($sessionCount, 0, ',', '.'), 'description' => sprintf('Sesi aktif pada %s', $rangeLabel), 'color' => $sessionCount === 0 ? 'info' : 'success'],
                 ['label' => 'Tagihan belum lunas', 'value' => $this->formatRupiah($outstandingAmount), 'description' => number_format($outstandingCount, 0, ',', '.') . ' tagihan aktif', 'color' => $outstandingCount === 0 ? 'success' : 'warning'],
                 ['label' => 'Pembayaran masuk', 'value' => $this->formatRupiah((float) $payments), 'description' => sprintf('Tercatat pada %s', $rangeLabel), 'color' => $payments > 0 ? 'success' : 'info'],
             ],
@@ -171,12 +172,12 @@ final class TenantDashboardQuery
     {
         $entries = StudentAttendanceEntry::query()
             ->where('tenant_id', $tenantId)
-            ->whereNotNull('checked_at')
-            ->whereBetween('checked_at', [
-                $startDate->copy()->startOfDay()->utc(),
-                $endDate->copy()->endOfDay()->utc(),
-            ])
-            ->get(['checked_at', 'status']);
+            ->whereHas('trainingSession', fn (Builder $query): Builder => $query
+                ->whereDate('session_date', '>=', $startDate->toDateString())
+                ->whereDate('session_date', '<=', $endDate->toDateString())
+                ->where('status', '!=', TrainingSession::STATUS_CANCELLED))
+            ->with('trainingSession:id,session_date')
+            ->get(['training_session_id', 'status']);
         $total = $entries->count();
         $present = $entries->where('status', 'hadir')->count();
         $late = $entries->where('status', 'terlambat')->count();
@@ -189,14 +190,11 @@ final class TenantDashboardQuery
         while ($cursor->lte($endDate)) {
             $bucketEnd = $cursor->copy()->addDays($stepDays - 1)->endOfDay()->min($endDate->copy()->endOfDay());
             $bucketEntries = $entries->filter(function (StudentAttendanceEntry $entry) use ($cursor, $bucketEnd): bool {
-                if ($entry->checked_at === null) {
-                    return false;
-                }
+                $sessionDate = $entry->trainingSession?->session_date?->toDateString();
 
-                $checkedAt = $entry->checked_at->copy()->setTimezone($cursor->getTimezone());
-
-                return $checkedAt->greaterThanOrEqualTo($cursor)
-                    && $checkedAt->lessThanOrEqualTo($bucketEnd);
+                return $sessionDate !== null
+                    && $sessionDate >= $cursor->toDateString()
+                    && $sessionDate <= $bucketEnd->toDateString();
             });
             $bucketTotal = $bucketEntries->count();
             $bucketPresent = $bucketEntries->where('status', 'hadir')->count();
@@ -244,7 +242,8 @@ final class TenantDashboardQuery
             ->where('tenant_id', $tenantId)
             ->whereHas('trainingSession', fn (Builder $query): Builder => $query
                 ->whereDate('session_date', '>=', $startDate->toDateString())
-                ->whereDate('session_date', '<=', $endDate->toDateString()))
+                ->whereDate('session_date', '<=', $endDate->toDateString())
+                ->where('status', '!=', TrainingSession::STATUS_CANCELLED))
             ->with('trainingSession:id,session_date')
             ->get(['training_session_id', 'status']);
 
