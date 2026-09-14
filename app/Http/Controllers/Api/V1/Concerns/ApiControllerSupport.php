@@ -16,12 +16,15 @@ use App\Services\ActorContextResolver;
 use App\Services\AttendanceLocationService;
 use App\Services\AttendanceQrService;
 use App\Services\AttendanceStatusService;
+use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
+use App\Support\TenantTimezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Throwable;
 
 trait ApiControllerSupport
 {
@@ -96,7 +99,7 @@ trait ApiControllerSupport
         }
 
         $employee = Employee::query()->where('tenant_id', $user->tenant_id)->where('user_id', $user->id)->first();
-        if ($employee === null || (! $user->hasRole('pelatih') && ! $user->roles()->where('roles.is_system', false)->exists())) {
+        if ($employee === null || (! $user->hasRole('admin') && ! $user->hasRole('pelatih') && ! $user->roles()->where('roles.is_system', false)->exists())) {
             throw new ApiException('FORBIDDEN_ROLE', 'Akun bukan Employee PWA', 403);
         }
 
@@ -122,16 +125,32 @@ trait ApiControllerSupport
         return [$user, $employee];
     }
 
+    /**
+     * Resolve the shared Employee identity used by Employee and Coach leave flows.
+     *
+     * @return array{0: User, 1: Employee}
+     */
+    protected function employeeLeaveActor(Request $request): array
+    {
+        [$user, $employee] = $this->employeeActor($request);
+
+        if (! in_array($this->requestedActiveActor($request), ['coach', 'employee', null], true)) {
+            throw new ApiException('INVALID_ACTOR_CONTEXT', 'Endpoint izin tidak sesuai active actor', 422);
+        }
+
+        return [$user, $employee];
+    }
+
     protected function employeePermission(Request $request, string $permission): User
     {
         $user = $this->user($request);
         $this->tenant($user);
 
+        [$user] = $this->employeeOnlyActor($request);
+
         if ($user->hasRole('admin')) {
             return $user;
         }
-
-        [$user] = $this->employeeOnlyActor($request);
 
         if (! $user->hasPermission($permission)) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin untuk aksi ini', 403);
@@ -163,9 +182,11 @@ trait ApiControllerSupport
     {
         $user = $this->user($request);
         $this->tenant($user);
-        if ($user->hasRole('admin')) {
-            throw new ApiException('FORBIDDEN_ROLE', 'Akun admin hanya digunakan di Web Tenant', 403);
+
+        if ($user->hasRole('admin') && ! in_array('employee', $this->actorContexts($user), true)) {
+            throw new ApiException('FORBIDDEN_ROLE', 'Akun admin harus memiliki profile Employee untuk mengakses PWA', 403);
         }
+
         $this->requestedActiveActor($request);
 
         return $user;
@@ -245,6 +266,11 @@ trait ApiControllerSupport
     protected function coachSquadRecord(Request $request, string $id): Squad
     {
         [$user, $coach] = $this->coachActor($request);
+
+        if (! Str::isUuid($id)) {
+            throw $this->notFound('Squad tidak ditemukan');
+        }
+
         $squad = Squad::query()->where('tenant_id', $user->tenant_id)->whereKey($id)->whereHas('coachAssignments', fn (Builder $q): Builder => $q->where('coach_profile_id', $coach->id)->where('is_active', true))->first();
         if ($squad === null) {
             throw $this->notFound('Squad tidak ditemukan');
@@ -375,14 +401,60 @@ trait ApiControllerSupport
 
     protected function ensureWeekday(User $user): void
     {
-        if ($this->localNow($user)->isWeekend()) {
-            throw new ApiException('ATTENDANCE_WEEKDAY_ONLY', 'Absensi Employee hanya pada weekday', 422);
-        }
+        // if ($this->localNow($user)->isWeekend()) {
+        //     throw new ApiException('ATTENDANCE_WEEKDAY_ONLY', 'Absensi Employee hanya pada weekday', 422);
+        // }
+
+        return; //komentarin return ketika validasi diatas ingin digunakan.
     }
 
     protected function localNow(User $user): CarbonImmutable
     {
-        return CarbonImmutable::now($user->tenant?->settings?->timezone ?: 'Asia/Makassar');
+        return CarbonImmutable::now(TenantTimezone::forUser($user));
+    }
+
+    /**
+     * Convert attendance timestamps from the UTC API representation to the tenant timezone.
+     *
+     * @param  array<string, mixed>|list<array<string, mixed>>  $payload
+     * @param  list<string>  $keys
+     * @return array<string, mixed>|list<array<string, mixed>>
+     */
+    protected function localizeAttendanceTimestamps(array $payload, User $user, array $keys = ['checked_at', 'check_in_at', 'check_out_at']): array
+    {
+        $timezone = TenantTimezone::forUser($user);
+
+        if (array_key_exists('data', $payload) && is_array($payload['data'])) {
+            $payload['data'] = array_map(
+                fn (mixed $row): mixed => is_array($row) ? $this->localizeAttendanceTimestamps($row, $user, $keys) : $row,
+                $payload['data'],
+            );
+
+            return $payload;
+        }
+
+        if (array_is_list($payload)) {
+            return array_map(
+                fn (mixed $row): mixed => is_array($row) ? $this->localizeAttendanceTimestamps($row, $user, $keys) : $row,
+                $payload,
+            );
+        }
+
+        foreach ($keys as $key) {
+            if (! array_key_exists($key, $payload) || $payload[$key] === null) {
+                continue;
+            }
+
+            try {
+                $payload[$key] = CarbonImmutable::parse((string) $payload[$key], 'UTC')
+                    ->setTimezone($timezone)
+                    ->toIso8601String();
+            } catch (Throwable) {
+                // Keep malformed or non-date values unchanged for backwards compatibility.
+            }
+        }
+
+        return $payload;
     }
 
     protected function distance(float $lat1, float $lon1, float $lat2, float $lon2): float
@@ -409,14 +481,60 @@ trait ApiControllerSupport
         return $number;
     }
 
-    protected function autoApproveDueLeaves(string $tenantId): void
+    protected function leaveAttachmentUrls(mixed $payload): mixed
     {
-        StudentLeaveRequest::query()->where('tenant_id', $tenantId)->where('status', 'coach_approved')->whereNotNull('auto_approve_at')->where('auto_approve_at', '<=', now())->update(['status' => 'approved', 'approval_source' => 'auto', 'admin_reviewed_at' => now()]);
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        $payload = array_map($this->leaveAttachmentUrls(...), $payload);
+
+        if (array_key_exists('attachment_path', $payload)) {
+            $path = $payload['attachment_path'];
+            $payload['attachment_path'] = is_string($path) && filled($path)
+                ? (Str::startsWith($path, ['http://', 'https://', 'data:']) ? $path : DocumentStorage::temporaryUrl($path))
+                : null;
+        }
+
+        return $payload;
     }
 
     protected function paginateOrGet(Builder $query, Request $request): mixed
     {
         return $request->filled('per_page') || $request->filled('page') ? $query->paginate(min((int) $request->input('per_page', 15), 100))->toArray() : $query->get()->toArray();
+    }
+
+    /**
+     * Add the employee's display name to training-session payloads without exposing the coach profile.
+     *
+     * @param  array<string|int, mixed>  $payload
+     * @return array<string|int, mixed>
+     */
+    protected function addSessionCoachName(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        if (array_key_exists('data', $payload) && is_array($payload['data'])) {
+            $payload['data'] = array_map($this->addSessionCoachName(...), $payload['data']);
+
+            return $payload;
+        }
+
+        if (array_is_list($payload)) {
+            return array_map($this->addSessionCoachName(...), $payload);
+        }
+
+        $coachName = data_get($payload, 'coach_profile.employee.full_name');
+
+        if (filled($coachName)) {
+            $payload['coach_name'] = $coachName;
+        } else {
+            unset($payload['coach_name']);
+        }
+
+        return $payload;
     }
 
     protected function notFound(string $message): ApiException

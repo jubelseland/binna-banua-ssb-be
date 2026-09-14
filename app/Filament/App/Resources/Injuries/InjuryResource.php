@@ -20,7 +20,6 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -38,7 +37,7 @@ class InjuryResource extends TenantResource
 
     protected static ?int $navigationSort = 1;
 
-    protected static ?string $navigationLabel = 'Siswa Cedera';
+    protected static ?string $navigationLabel = 'Cedera';
 
     protected static ?string $modelLabel = 'Siswa Cedera';
 
@@ -72,14 +71,14 @@ class InjuryResource extends TenantResource
             ->columns([
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('category')->label('Kategori cedera')->searchable(),
-                TextColumn::make('detail')->label('Keterangan')->limit(50),
+                TextColumn::make('detail')->label('Keterangan')->limit(50)->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')->label('Tanggal laporan')->date()->sortable(),
                 TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
             ])
             ->filters([
                 SelectFilter::make('status')->options(['pending' => 'Menunggu persetujuan', 'approved' => 'Disetujui', 'rejected' => 'Ditolak']),
                 static::dateRangeFilter(),
-            ], FiltersLayout::BeforeContentCollapsible)
+            ])
             ->filtersFormColumns(1)
             ->filtersFormWidth(Width::Small)
             ->recordActions([
@@ -156,9 +155,11 @@ class InjuryResource extends TenantResource
             $dateUntil = $data['date_until'] ?? $data['until'] ?? null;
         }
 
+        $bounds = static::tenantUtcDateBounds($dateFrom, $dateUntil);
+
         return $query
-            ->when(filled($dateFrom), fn (Builder $injuryQuery): Builder => $injuryQuery->whereDate('created_at', '>=', $dateFrom))
-            ->when(filled($dateUntil), fn (Builder $injuryQuery): Builder => $injuryQuery->whereDate('created_at', '<=', $dateUntil));
+            ->when($bounds['from'] !== null, fn (Builder $injuryQuery): Builder => $injuryQuery->where('created_at', '>=', $bounds['from']))
+            ->when($bounds['until'] !== null, fn (Builder $injuryQuery): Builder => $injuryQuery->where('created_at', '<=', $bounds['until']));
     }
 
     public static function applyStatusFilter(Builder $query, ?string $status): Builder

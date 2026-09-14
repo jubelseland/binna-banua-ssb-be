@@ -1,11 +1,11 @@
 meta {
-  name: PWA Home
+  name: Delete All Notifications
   type: http
-  seq: 6
+  seq: 5
 }
 
-get {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/home
+delete {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/notifications
   body: none
   auth: none
 }
@@ -14,4 +14,3 @@ headers {
   Accept: application/json
   Authorization: Bearer {{token}}
 }
-

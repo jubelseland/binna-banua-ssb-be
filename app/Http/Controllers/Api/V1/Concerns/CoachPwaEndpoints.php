@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api\V1\Concerns;
 use App\Actions\Leave\ReviewStudentLeaveByCoach;
 use App\Exceptions\ApiException;
 use App\Http\Resources\StudentTeamMemberResource;
-use App\Jobs\AutoApproveStudentLeave;
 use App\Models\CoachAttendanceEntry;
 use App\Models\Injury;
 use App\Models\Squad;
@@ -15,9 +14,10 @@ use App\Models\StudentLeaveRequest;
 use App\Models\Tournament;
 use App\Models\TournamentMatch;
 use App\Models\TournamentTeam;
-use App\Models\TrainingSession;
 use App\Services\AttendanceQrService;
+use App\Services\AttendanceSummaryService;
 use App\Services\InjuryService;
+use App\Services\NotificationService;
 use App\Services\TrainingSessionService;
 use App\Support\StudentValueLabel;
 use Illuminate\Database\Eloquent\Builder;
@@ -74,20 +74,20 @@ trait CoachPwaEndpoints
     public function coachSessions(Request $request): JsonResponse
     {
         [$user, $coach] = $this->coachActor($request);
-        $query = $this->coachSessionQuery($user, $coach);
+        $query = $this->coachSessionQuery($user, $coach)->with('coachProfile.employee');
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success($this->addSessionCoachName($this->paginateOrGet($query, $request)));
     }
 
     public function coachSession(Request $request, string $session): JsonResponse
     {
         [$user, $coach] = $this->coachActor($request);
-        $record = $this->coachSessionQuery($user, $coach)->whereKey($session)->with('squad', 'tournamentTeam')->first();
+        $record = $this->coachSessionQuery($user, $coach)->whereKey($session)->with(['squad', 'tournamentTeam', 'coachProfile.employee'])->first();
         if ($record === null) {
             throw $this->notFound('Session tidak ditemukan');
         }
 
-        return $this->success($record->toArray());
+        return $this->success($this->addSessionCoachName($record->toArray()));
     }
 
     public function updateCoachSession(Request $request, string $session): JsonResponse
@@ -135,8 +135,16 @@ trait CoachPwaEndpoints
             'check_in_selfie_path' => $this->selfiePath($request),
             'status' => $this->attendanceStatus($user),
         ])->save();
+        app(NotificationService::class)->createForUsers(
+            app(NotificationService::class)->admins((string) $user->tenant_id),
+            'coach_check_in',
+            ['id' => 'Coach check-in', 'en' => 'Coach check-in'],
+            ['id' => 'Coach berhasil check-in untuk sesi latihan.', 'en' => 'The coach checked in for the training session.'],
+            ['training_session_id' => (string) $record->id, 'coach_attendance_id' => (string) $entry->id],
+            $entry,
+        );
 
-        return $this->success($entry->toArray(), 'Check-in Coach berhasil');
+        return $this->success($this->localizeAttendanceTimestamps($entry->toArray(), $user), 'Check-in Coach berhasil');
     }
 
     public function coachCheckOut(Request $request, string $session): JsonResponse
@@ -154,8 +162,16 @@ trait CoachPwaEndpoints
         $data = $this->attendanceInput($request);
         $distance = $this->validateLocation($user, $data);
         $entry->update(['check_out_at' => now(), 'check_out_latitude' => $data['latitude'], 'check_out_longitude' => $data['longitude'], 'check_out_distance_meters' => $distance, 'check_out_radius_snapshot' => $this->radius($user), 'check_out_selfie_path' => $this->selfiePath($request)]);
+        app(NotificationService::class)->createForUsers(
+            app(NotificationService::class)->admins((string) $user->tenant_id),
+            'coach_check_out',
+            ['id' => 'Coach check-out', 'en' => 'Coach check-out'],
+            ['id' => 'Coach berhasil check-out dari sesi latihan.', 'en' => 'The coach checked out from the training session.'],
+            ['training_session_id' => (string) $record->id, 'coach_attendance_id' => (string) $entry->id],
+            $entry,
+        );
 
-        return $this->success($entry->refresh()->toArray(), 'Check-out Coach berhasil');
+        return $this->success($this->localizeAttendanceTimestamps($entry->refresh()->toArray(), $user), 'Check-out Coach berhasil');
     }
 
     public function coachAttendance(Request $request): JsonResponse
@@ -163,7 +179,18 @@ trait CoachPwaEndpoints
         [$user, $coach] = $this->coachActor($request);
         $query = CoachAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('coach_profile_id', $coach->id)->with('trainingSession');
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success($this->localizeAttendanceTimestamps($this->paginateOrGet($query, $request), $user));
+    }
+
+    public function coachAttendanceSummary(Request $request): JsonResponse
+    {
+        [$user, $coach] = $this->coachActor($request);
+        $filters = $request->validate([
+            'from' => ['sometimes', 'date'],
+            'until' => ['sometimes', 'date', 'after_or_equal:from'],
+        ]);
+
+        return $this->success(app(AttendanceSummaryService::class)->coach($user, $coach, $filters['from'] ?? null, $filters['until'] ?? null));
     }
 
     public function openStudentAttendance(Request $request, string $session): JsonResponse
@@ -175,7 +202,7 @@ trait CoachPwaEndpoints
         if (! $checkedIn) {
             throw new ApiException('COACH_ATTENDANCE_REQUIRED', 'Coach harus check-in sebelum membuka absensi siswa', 422);
         }
-        $record->update(['attendance_opened_at' => now(), 'attendance_opened_by' => $user->id]);
+        $record = app(TrainingSessionService::class)->openAttendance($user, $record);
 
         return $this->success($record->refresh()->toArray(), 'Absensi siswa dibuka');
     }
@@ -248,7 +275,7 @@ trait CoachPwaEndpoints
         if ($record->attendance_opened_at === null) {
             throw new ApiException('SESSION_NOT_OPEN', 'Absensi session belum dibuka', 422);
         }
-        $record->update(['attendance_closed_at' => now()]);
+        $record = app(TrainingSessionService::class)->closeAttendance($user, $record);
 
         return $this->success($record->refresh()->toArray(), 'Absensi siswa ditutup');
     }
@@ -258,7 +285,7 @@ trait CoachPwaEndpoints
         [$user, $coach] = $this->coachActor($request);
         $record = $this->resolveCoachSession($user, $coach, $session);
         $this->ensureSessionActive($record);
-        $record->update(['status' => TrainingSession::STATUS_COMPLETED]);
+        $record = app(TrainingSessionService::class)->complete($user, $record);
 
         return $this->success($record->refresh()->toArray(), 'Session berhasil diselesaikan');
     }
@@ -266,20 +293,20 @@ trait CoachPwaEndpoints
     public function coachSquads(Request $request): JsonResponse
     {
         [$user, $coach] = $this->coachActor($request);
-        $query = Squad::query()->where('tenant_id', $user->tenant_id)->whereHas('coachAssignments', fn (Builder $q): Builder => $q->where('coach_profile_id', $coach->id)->where('is_active', true));
+        $query = Squad::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereHas('coachAssignments', fn (Builder $q): Builder => $q->where('coach_profile_id', $coach->id)->where('is_active', true))
+            ->with('ageClass:id,name');
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success($this->formatCoachSquads($this->paginateOrGet($query, $request)));
     }
 
     public function coachSquad(Request $request, string $squad): JsonResponse
     {
-        [$user, $coach] = $this->coachActor($request);
-        $record = Squad::query()->where('tenant_id', $user->tenant_id)->whereKey($squad)->whereHas('coachAssignments', fn (Builder $q): Builder => $q->where('coach_profile_id', $coach->id)->where('is_active', true))->first();
-        if ($record === null) {
-            throw $this->notFound('Squad tidak ditemukan');
-        }
+        $record = $this->coachSquadRecord($request, $squad);
+        $record->load('ageClass:id,name');
 
-        return $this->success($record->toArray());
+        return $this->success($this->formatCoachSquad($record->toArray()));
     }
 
     public function coachSquadStudents(Request $request, string $squad): JsonResponse
@@ -301,23 +328,22 @@ trait CoachPwaEndpoints
         [$user, $coach] = $this->coachActor($request);
         $query = StudentLeaveRequest::query()->where('tenant_id', $user->tenant_id)->whereHas('student.squadMemberships', fn (Builder $q): Builder => $q->where('status', 'active')->whereHas('squad.coachAssignments', fn (Builder $a): Builder => $a->where('coach_profile_id', $coach->id)->where('is_active', true)));
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success($this->leaveAttachmentUrls($this->paginateOrGet($query, $request)));
     }
 
     public function coachStudentLeave(Request $request, string $leave): JsonResponse
     {
         $record = $this->coachLeaveRecord($request, $leave);
 
-        return $this->success($record->toArray());
+        return $this->success($this->leaveAttachmentUrls($record->toArray()));
     }
 
     public function approveStudentLeave(Request $request, string $leave): JsonResponse
     {
         [$user] = $this->coachActor($request);
         $record = app(ReviewStudentLeaveByCoach::class)($this->coachLeaveRecord($request, $leave), $user, true);
-        AutoApproveStudentLeave::dispatch((string) $record->id)->delay(now()->addMinutes(10));
 
-        return $this->success($record->refresh()->toArray());
+        return $this->success($this->leaveAttachmentUrls($record->refresh()->toArray()));
     }
 
     public function rejectStudentLeave(Request $request, string $leave): JsonResponse
@@ -325,7 +351,7 @@ trait CoachPwaEndpoints
         [$user] = $this->coachActor($request);
         $record = app(ReviewStudentLeaveByCoach::class)($this->coachLeaveRecord($request, $leave), $user, false);
 
-        return $this->success($record->refresh()->toArray());
+        return $this->success($this->leaveAttachmentUrls($record->refresh()->toArray()));
     }
 
     public function coachTournaments(Request $request): JsonResponse
@@ -361,5 +387,38 @@ trait CoachPwaEndpoints
         $query = TournamentMatch::query()->where('tenant_id', $user->tenant_id)->where('tournament_id', $tournament)->whereHas('tournamentTeam.squad.coachAssignments', fn (Builder $q): Builder => $q->where('coach_profile_id', $coach->id)->where('is_active', true));
 
         return $this->success($this->paginateOrGet($query, $request));
+    }
+
+    /**
+     * @param  array<int|string, mixed>|array<string, mixed>  $squads
+     * @return array<int|string, mixed>|array<string, mixed>
+     */
+    private function formatCoachSquads(array $squads): array
+    {
+        if (array_key_exists('data', $squads) && is_array($squads['data'])) {
+            $squads['data'] = array_map(
+                fn (array $squad): array => $this->formatCoachSquad($squad),
+                $squads['data'],
+            );
+
+            return $squads;
+        }
+
+        return array_map(
+            fn (array $squad): array => $this->formatCoachSquad($squad),
+            $squads,
+        );
+    }
+
+    /** @param array<string, mixed> $squad */
+    private function formatCoachSquad(array $squad): array
+    {
+        $ageClass = $squad['age_class'] ?? null;
+
+        $squad['age_class'] = is_array($ageClass) && array_key_exists('name', $ageClass)
+            ? ['name' => $ageClass['name']]
+            : null;
+
+        return $squad;
     }
 }

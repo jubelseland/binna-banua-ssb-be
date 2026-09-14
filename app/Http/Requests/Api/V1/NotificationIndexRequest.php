@@ -19,6 +19,7 @@ class NotificationIndexRequest extends FormRequest
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'sort' => ['sometimes', 'string', Rule::in(['created_at', '-created_at'])],
             'read' => ['sometimes', 'boolean'],
+            'status' => ['sometimes', 'string', Rule::in(['read', 'unread'])],
         ];
     }
 }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AgeClass;
 use App\Models\CoachSquadAssignment;
 use App\Models\Squad;
 use App\Models\StudentSquadMembership;
@@ -14,8 +15,15 @@ beforeEach(function (): void {
 });
 
 test('coach profile returns the active teams instead of specialization', function (): void {
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'code' => 'U12',
+        'name' => 'Under 12',
+        'age' => 12,
+    ]);
     $squad = Squad::factory()->create([
         'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
         'name' => 'Tim U-12',
         'code' => 'U12',
     ]);
@@ -32,6 +40,11 @@ test('coach profile returns the active teams instead of specialization', functio
         ->assertJsonPath('data.teams.0.id', $squad->id)
         ->assertJsonPath('data.teams.0.name', 'Tim U-12')
         ->assertJsonPath('data.teams.0.code', 'U12')
+        ->assertJsonPath('data.teams.0.age_class_id', $ageClass->id)
+        ->assertJsonPath('data.teams.0.age_class.id', $ageClass->id)
+        ->assertJsonPath('data.teams.0.age_class.code', 'U12')
+        ->assertJsonPath('data.teams.0.age_class.name', 'Under 12')
+        ->assertJsonPath('data.teams.0.age_class.age', 12)
         ->assertJsonMissingPath('data.specialization');
 
     $this->app['auth']->forgetGuards();
@@ -40,6 +53,7 @@ test('coach profile returns the active teams instead of specialization', functio
         ->getJson('/api/v1/auth/me')
         ->assertOk()
         ->assertJsonPath('data.profiles.coach.teams.0.name', 'Tim U-12')
+        ->assertJsonPath('data.profiles.coach.teams.0.age_class.name', 'Under 12')
         ->assertJsonMissingPath('data.profiles.coach.specialization');
 });
 
@@ -116,4 +130,55 @@ test('coach team students include usable profile photo URLs', function (): void 
             && $photo !== $photoPath)
         ->assertJsonMissingPath('data.0.id')
         ->assertJsonMissingPath('data.0.email');
+});
+
+test('coach squad endpoints include only the age class name', function (): void {
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Under 12',
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+    ]);
+    CoachSquadAssignment::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'coach_profile_id' => $this->coach->coachProfile->id,
+        'squad_id' => $squad->id,
+    ]);
+    $token = $this->coach->createToken('coach-squads')->plainTextToken;
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/coach/squads')
+        ->assertOk()
+        ->assertJsonPath('data.0.age_class.name', 'Under 12')
+        ->assertJsonMissingPath('data.0.age_class.id')
+        ->assertJsonMissingPath('data.0.age_class.code')
+        ->assertJsonMissingPath('data.0.age_class.age');
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/coach/squads?page=1&per_page=15')
+        ->assertOk()
+        ->assertJsonPath('data.data.0.age_class.name', 'Under 12')
+        ->assertJsonMissingPath('data.data.0.age_class.id');
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/coach/squads/' . $squad->id)
+        ->assertOk()
+        ->assertJsonPath('data.age_class.name', 'Under 12')
+        ->assertJsonMissingPath('data.age_class.id');
+});
+
+test('coach squad endpoints reject malformed squad UUIDs', function (): void {
+    $token = $this->coach->createToken('coach-squad-invalid-id')->plainTextToken;
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/coach/squads/1a08206-158a-7033-8d04-58369488a635')
+        ->assertNotFound()
+        ->assertJsonPath('error_code', 'RESOURCE_NOT_FOUND');
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/coach/squads/1a08206-158a-7033-8d04-58369488a635/students')
+        ->assertNotFound()
+        ->assertJsonPath('error_code', 'RESOURCE_NOT_FOUND');
 });

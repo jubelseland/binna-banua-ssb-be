@@ -153,7 +153,11 @@ test('report achievement and health referral remain tenant and student scoped', 
     $studentAToken = $studentA->createToken('phase-12-health')->plainTextToken;
     $studentBToken = $studentB->createToken('phase-12-health')->plainTextToken;
 
-    $this->withToken($studentAToken)->getJson('/api/v1/pwa/student/reports/' . $report->id)->assertOk();
+    $this->withToken($studentAToken)
+        ->getJson('/api/v1/pwa/student/reports/' . $report->id)
+        ->assertOk()
+        ->assertJsonMissingPath('data.average_score')
+        ->assertJsonPath('data.file_path', fn (mixed $filePath): bool => is_string($filePath) && str_starts_with($filePath, 'http'));
     $this->app['auth']->forgetGuards();
     $this->withToken($studentAToken)->getJson('/api/v1/pwa/student/achievements/' . $achievement->id)->assertOk();
     $this->app['auth']->forgetGuards();
@@ -212,10 +216,10 @@ test('head coach and active training period invariants remain deterministic on r
         ->and(TrainingPeriod::query()->where('tenant_id', $this->tenant->id)->where('is_active', true)->count())->toBe(1)
         ->and(fn (): mixed => $savePeriod($this->admin, [
             'name' => 'Overlapping Period',
-            'start_date' => '2027-03-01',
+            'start_date' => '2027-01-01',
             'end_date' => '2027-08-31',
             'is_active' => false,
-        ]))->toThrow(ApiException::class);
+        ]))->toThrow(ApiException::class, 'Tanggal mulai 01/01/2027 masih masuk ke periode "Period 2027" (01/01/2027 sampai 30/04/2027). Pilih tanggal mulai setelah 01/05/2027.');
 });
 
 test('a coach can only be assigned to one active squad', function (): void {

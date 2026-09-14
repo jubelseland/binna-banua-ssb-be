@@ -4,8 +4,10 @@ namespace App\Filament\App\Resources\Students\Schemas;
 
 use App\Models\Student;
 use App\Models\User;
+use App\Support\EmailNormalizer;
 use App\Support\ImageStorage;
 use App\Support\StudentPhotoStorage;
+use App\Support\TenantTimezone;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
@@ -36,7 +38,7 @@ class StudentForm
                                 ->maxLength(150),
                             DatePicker::make('birth_date')
                                 ->label('Tanggal lahir')
-                                ->maxDate(now())
+                                ->maxDate(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())
                                 ->required(),
                             TextInput::make('birth_place')
                                 ->label('Tempat lahir')
@@ -189,6 +191,8 @@ class StudentForm
                         ->label('Email akun')
                         ->placeholder('nama@contoh.com')
                         ->email()
+                        ->mutateStateForValidationUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
+                        ->dehydrateStateUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
                         ->required(fn (Get $get): bool => $get('account_mode') === 'create')
                         ->visible(fn (Get $get): bool => $get('account_mode') === 'create')
                         ->maxLength(150)

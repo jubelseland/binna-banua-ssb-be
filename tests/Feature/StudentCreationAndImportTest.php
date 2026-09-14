@@ -33,13 +33,14 @@ test('creating a student can create a siswa account and assign its role', functi
         'birth_date' => '2012-05-20',
         'gender' => 'male',
         'account_mode' => 'create',
-        'account_email' => 'junior@example.com',
+        'account_email' => ' Junior@Example.COM ',
         'account_password' => 'password123',
     ]);
 
     $account = $student->user;
 
     expect($account)->toBeInstanceOf(User::class)
+        ->and($account->email)->toBe('junior@example.com')
         ->and($account->hasRole('siswa'))->toBeTrue()
         ->and(Hash::check('password123', $account->password))->toBeTrue();
 });
@@ -244,7 +245,7 @@ test('student import creates students and accounts from the template columns', f
                 '2026-09-01',
                 'Diajukan',
                 'Menunggu',
-                'raka.import@example.com',
+                'Raka.Import@Example.COM',
                 'password123',
             ]];
         }
@@ -270,6 +271,7 @@ test('student import creates students and accounts from the template columns', f
         ->and($student->religion)->toBe('islam')
         ->and($student->phone)->toBe('08123456789')
         ->and($student->user)->not->toBeNull()
+        ->and($student->user->email)->toBe('raka.import@example.com')
         ->and($student->user->hasRole('siswa'))->toBeTrue();
 });
 

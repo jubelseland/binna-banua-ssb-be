@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\TrainingScheduleTemplate;
+use App\Support\RichEditorStorage;
 use App\Support\StudentValueLabel;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -28,7 +29,7 @@ class TrainingScheduleTemplateResource extends JsonResource
             'end_time' => $this->formatTime($this->end_time),
             'location' => $this->location,
             'training_focus' => $this->training_focus,
-            'training_focus_description' => $this->training_focus_description,
+            'training_focus_description' => RichEditorStorage::contentForApi($this->training_focus_description),
             'starts_on' => $this->formatDate($this->starts_on),
             'ends_on' => $this->formatDate($this->ends_on),
             'is_active' => $this->is_active,

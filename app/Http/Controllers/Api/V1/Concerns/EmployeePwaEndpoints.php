@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Concerns;
 use App\Actions\Leave\ReviewStudentLeaveByAdmin;
 use App\Exceptions\ApiException;
 use App\Http\Resources\EmployeeResource;
+use App\Http\Resources\StudentTeamMemberResource;
 use App\Models\AgeClass;
 use App\Models\Employee;
 use App\Models\EmployeeAttendanceEntry;
@@ -13,7 +14,9 @@ use App\Models\Squad;
 use App\Models\StudentLeaveRequest;
 use App\Models\TrainingSession;
 use App\Models\User;
-use App\Services\EmployeeLeaveService;
+use App\Services\AttendanceSummaryService;
+use App\Services\LeaveSubmissionService;
+use App\Services\NotificationService;
 use App\Services\TrainingSessionService;
 use App\Support\DocumentStorage;
 use App\Support\EmployeePhotoStorage;
@@ -107,7 +110,7 @@ trait EmployeePwaEndpoints
         [$user, $employee] = $this->employeeOnlyActor($request);
         $record = EmployeeAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id)->whereDate('attendance_date', $this->localNow($user)->toDateString())->first();
 
-        return $this->success($record?->toArray());
+        return $this->success($record === null ? null : $this->localizeAttendanceTimestamps($record->toArray(), $user));
     }
 
     public function employeeAttendance(Request $request): JsonResponse
@@ -115,7 +118,18 @@ trait EmployeePwaEndpoints
         [$user, $employee] = $this->employeeOnlyActor($request);
         $query = EmployeeAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id);
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success($this->localizeAttendanceTimestamps($this->paginateOrGet($query, $request), $user));
+    }
+
+    public function employeeAttendanceSummary(Request $request): JsonResponse
+    {
+        [$user, $employee] = $this->employeeOnlyActor($request);
+        $filters = $request->validate([
+            'from' => ['sometimes', 'date'],
+            'until' => ['sometimes', 'date', 'after_or_equal:from'],
+        ]);
+
+        return $this->success(app(AttendanceSummaryService::class)->employee($user, $employee, $filters['from'] ?? null, $filters['until'] ?? null));
     }
 
     public function employeeCheckIn(Request $request): JsonResponse
@@ -149,8 +163,16 @@ trait EmployeePwaEndpoints
             'check_in_radius_snapshot' => $this->radius($user),
             'check_in_selfie_path' => $this->selfiePath($request),
         ])->save();
+        app(NotificationService::class)->createForUsers(
+            app(NotificationService::class)->admins((string) $user->tenant_id),
+            'employee_check_in',
+            ['id' => 'Employee check-in', 'en' => 'Employee check-in'],
+            ['id' => $employee->full_name . ' berhasil check-in.', 'en' => $employee->full_name . ' checked in successfully.'],
+            ['employee_attendance_id' => (string) $entry->id, 'employee_id' => (string) $employee->id],
+            $entry,
+        );
 
-        return $this->success($entry->toArray());
+        return $this->success($this->localizeAttendanceTimestamps($entry->toArray(), $user));
     }
 
     public function employeeCheckOut(Request $request): JsonResponse
@@ -168,8 +190,16 @@ trait EmployeePwaEndpoints
         $data = $this->attendanceInput($request);
         $distance = $this->validateLocation($user, $data);
         $entry->update(['check_out_at' => now(), 'check_out_latitude' => $data['latitude'], 'check_out_longitude' => $data['longitude'], 'check_out_distance_meters' => $distance, 'check_out_radius_snapshot' => $this->radius($user), 'check_out_selfie_path' => $this->selfiePath($request)]);
+        app(NotificationService::class)->createForUsers(
+            app(NotificationService::class)->admins((string) $user->tenant_id),
+            'employee_check_out',
+            ['id' => 'Employee check-out', 'en' => 'Employee check-out'],
+            ['id' => $employee->full_name . ' berhasil check-out.', 'en' => $employee->full_name . ' checked out successfully.'],
+            ['employee_attendance_id' => (string) $entry->id, 'employee_id' => (string) $employee->id],
+            $entry,
+        );
 
-        return $this->success($entry->refresh()->toArray());
+        return $this->success($this->localizeAttendanceTimestamps($entry->refresh()->toArray(), $user));
     }
 
     public function employeeSessions(Request $request): JsonResponse
@@ -186,6 +216,30 @@ trait EmployeePwaEndpoints
         $this->applyEmployeeSessionFilters($query, $filters);
 
         return $this->success($this->paginateOrGet($query, $request));
+    }
+
+    public function employeeSquadStudents(Request $request, string $squad): JsonResponse
+    {
+        $user = $this->employeePermission($request, 'session.view');
+        $record = Squad::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereKey($squad)
+            ->first();
+
+        if ($record === null) {
+            throw $this->notFound('Squad tidak ditemukan');
+        }
+
+        $students = $record->memberships()
+            ->active()
+            ->with('student')
+            ->get()
+            ->pluck('student')
+            ->filter()
+            ->sortBy('name')
+            ->values();
+
+        return $this->success(StudentTeamMemberResource::collection($students)->resolve());
     }
 
     public function employeeSessionFilters(Request $request): JsonResponse
@@ -226,38 +280,38 @@ trait EmployeePwaEndpoints
 
     public function employeeLeaves(Request $request): JsonResponse
     {
-        [$user, $employee] = $this->employeeOnlyActor($request);
+        [$user, $employee] = $this->employeeLeaveActor($request);
         $query = EmployeeLeaveRequest::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id);
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success($this->leaveAttachmentUrls($this->paginateOrGet($query, $request)));
     }
 
     public function storeEmployeeLeave(Request $request): JsonResponse
     {
-        [$user, $employee] = $this->employeeOnlyActor($request);
+        [$user, $employee] = $this->employeeLeaveActor($request);
         $data = $request->validate([
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'reason' => ['required', 'string'],
             'attachment' => ['nullable', 'file', 'max:' . DocumentStorage::MAX_SIZE_KB, 'mimetypes:' . implode(',', DocumentStorage::acceptedMimeTypes())],
         ]);
-        $leave = app(EmployeeLeaveService::class)->createForPwa($user, [
+        $leave = app(LeaveSubmissionService::class)->submitEmployee($user, $employee, [
             ...$data,
             'employee_id' => $employee->id,
         ]);
 
-        return $this->success($leave->toArray(), 'Izin Employee berhasil diajukan', 201);
+        return $this->success($this->leaveAttachmentUrls($leave->toArray()), 'Izin Employee berhasil diajukan', 201);
     }
 
     public function employeeLeave(Request $request, string $leave): JsonResponse
     {
-        [$user, $employee] = $this->employeeOnlyActor($request);
+        [$user, $employee] = $this->employeeLeaveActor($request);
         $record = EmployeeLeaveRequest::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id)->whereKey($leave)->first();
         if ($record === null) {
             throw $this->notFound('Izin Employee tidak ditemukan');
         }
 
-        return $this->success($record->toArray());
+        return $this->success($this->leaveAttachmentUrls($record->toArray()));
     }
 
     public function employeeStudentLeaves(Request $request): JsonResponse
@@ -267,7 +321,7 @@ trait EmployeePwaEndpoints
             ->where('tenant_id', $user->tenant_id)
             ->with('student');
 
-        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
+        return $this->success($this->leaveAttachmentUrls(StudentValueLabel::payload($this->paginateOrGet($query, $request))));
     }
 
     public function employeeStudentLeave(Request $request, string $leave): JsonResponse
@@ -283,7 +337,7 @@ trait EmployeePwaEndpoints
             throw $this->notFound('Izin siswa tidak ditemukan');
         }
 
-        return $this->success(StudentValueLabel::payload($record->toArray()));
+        return $this->success($this->leaveAttachmentUrls(StudentValueLabel::payload($record->toArray())));
     }
 
     public function approveEmployeeStudentLeave(Request $request, string $leave): JsonResponse
@@ -292,7 +346,7 @@ trait EmployeePwaEndpoints
         $record = $this->findEmployeeStudentLeave($user, $leave);
         $reviewed = app(ReviewStudentLeaveByAdmin::class)($record, $user, true);
 
-        return $this->success($reviewed->toArray(), 'Izin siswa disetujui');
+        return $this->success($this->leaveAttachmentUrls($reviewed->toArray()), 'Izin siswa disetujui');
     }
 
     public function rejectEmployeeStudentLeave(Request $request, string $leave): JsonResponse
@@ -301,7 +355,7 @@ trait EmployeePwaEndpoints
         $record = $this->findEmployeeStudentLeave($user, $leave);
         $reviewed = app(ReviewStudentLeaveByAdmin::class)($record, $user, false);
 
-        return $this->success($reviewed->toArray(), 'Izin siswa ditolak');
+        return $this->success($this->leaveAttachmentUrls($reviewed->toArray()), 'Izin siswa ditolak');
     }
 
     /** @return array{0: User, 1: Employee} */

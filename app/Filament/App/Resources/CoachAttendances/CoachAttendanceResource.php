@@ -5,6 +5,7 @@ namespace App\Filament\App\Resources\CoachAttendances;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\CoachAttendanceEntry;
 use App\Models\User;
+use App\Support\ImageStorage;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -64,10 +65,9 @@ class CoachAttendanceResource extends TenantResource
                 TextColumn::make('trainingSession.session_date')->label('Tanggal')->date()->sortable(),
                 TextColumn::make('coachProfile.employee.full_name')->label('Coach')->searchable()->sortable(),
                 TextColumn::make('status')->label('Status')->badge(),
-                TextColumn::make('check_in_at')->label('Check-in')->dateTime(),
-                TextColumn::make('check_out_at')->label('Check-out')->dateTime(),
-                TextColumn::make('check_in_distance_meters')->label('Jarak masuk (m)'),
-                TextColumn::make('check_in_selfie_path')->label('Selfie masuk')->placeholder('Tidak ada'),
+                TextColumn::make('check_in_at')->label('Check-in')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('check_out_at')->label('Check-out')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('check_in_distance_meters')->label('Jarak masuk (m)')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 Filter::make('session_date')
@@ -80,6 +80,9 @@ class CoachAttendanceResource extends TenantResource
             ->recordActions([
                 Action::make('override')
                     ->label('Koreksi')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Koreksi absensi')
                     ->schema([
                         Select::make('status')->label('Status')->options(static::statusOptions())->required(),
                         Textarea::make('notes')->label('Catatan')->rows(3),
@@ -92,6 +95,14 @@ class CoachAttendanceResource extends TenantResource
                         $record->update($data);
                         Notification::make()->success()->title('Absensi coach dikoreksi')->send();
                     }),
+                Action::make('viewSelfie')
+                    ->label('Lihat selfie masuk')
+                    ->icon(Heroicon::OutlinedEye)
+                    ->iconButton()
+                    ->tooltip('Lihat selfie masuk')
+                    ->url(fn (CoachAttendanceEntry $record): ?string => ImageStorage::temporaryUrl($record->check_in_selfie_path))
+                    ->openUrlInNewTab()
+                    ->visible(fn (CoachAttendanceEntry $record): bool => static::canView($record) && filled($record->check_in_selfie_path)),
             ]);
     }
 

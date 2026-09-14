@@ -9,7 +9,6 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -57,16 +56,19 @@ class FinancePaymentResource extends TenantResource
             TextColumn::make('paid_at')
                 ->label('Tanggal pembayaran')
                 ->dateTime('d M Y, H:i')
+                ->timezone(fn (): string => static::tenantTimezone())
                 ->sortable(),
             TextColumn::make('settled_at')
                 ->label('Tanggal penyelesaian')
                 ->dateTime('d M Y, H:i')
+                ->timezone(fn (): string => static::tenantTimezone())
                 ->placeholder('-')
+                ->toggleable(isToggledHiddenByDefault: true)
                 ->sortable(),
         ])
             ->filters([
                 static::dateRangeFilter(),
-            ], FiltersLayout::BeforeContentCollapsible)
+            ])
             ->filtersFormColumns(1)
             ->filtersFormWidth(Width::Medium)
             ->poll('10s');
@@ -94,9 +96,11 @@ class FinancePaymentResource extends TenantResource
             $dateUntil = $data['date_until'] ?? $data['until'] ?? null;
         }
 
+        $bounds = static::tenantUtcDateBounds($dateFrom, $dateUntil);
+
         return $query
-            ->when(filled($dateFrom), fn (Builder $paymentQuery): Builder => $paymentQuery->whereDate('paid_at', '>=', $dateFrom))
-            ->when(filled($dateUntil), fn (Builder $paymentQuery): Builder => $paymentQuery->whereDate('paid_at', '<=', $dateUntil));
+            ->when($bounds['from'] !== null, fn (Builder $paymentQuery): Builder => $paymentQuery->where('paid_at', '>=', $bounds['from']))
+            ->when($bounds['until'] !== null, fn (Builder $paymentQuery): Builder => $paymentQuery->where('paid_at', '<=', $bounds['until']));
     }
 
     /** @return array<int, string> */

@@ -21,4 +21,8 @@ interface NotificationRepositoryInterface
     public function unreadCount(User $user): int;
 
     public function markAllAsRead(User $user): int;
+
+    public function delete(Notification $notification): void;
+
+    public function deleteAllForUser(User $user): int;
 }

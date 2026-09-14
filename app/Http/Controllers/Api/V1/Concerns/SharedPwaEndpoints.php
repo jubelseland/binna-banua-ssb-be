@@ -4,17 +4,22 @@ namespace App\Http\Controllers\Api\V1\Concerns;
 
 use App\Models\UserPushToken;
 use App\Queries\PwaHomeQuery;
+use App\Support\TenantLogoStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 trait SharedPwaEndpoints
 {
-    public function home(Request $request): JsonResponse
+    public function ssbProfile(Request $request): JsonResponse
     {
         $user = $this->user($request);
         $this->tenant($user);
+        $tenant = $user->tenant()->firstOrFail();
 
-        return $this->success(app(PwaHomeQuery::class)->for($user, $this->actorContexts($user)));
+        return $this->success([
+            'name' => $tenant->name,
+            'image' => TenantLogoStorage::url($tenant->logo_path),
+        ]);
     }
 
     public function banners(Request $request): JsonResponse
@@ -24,6 +29,19 @@ trait SharedPwaEndpoints
         $this->tenant($user);
 
         return $this->success(app(PwaHomeQuery::class)->bannersFor($user));
+    }
+
+    public function banner(Request $request, string $banner): JsonResponse
+    {
+        $user = $this->user($request);
+        $this->tenant($user);
+        $data = app(PwaHomeQuery::class)->bannerFor($user, $banner);
+
+        if ($data === null) {
+            throw $this->notFound('Banner tidak ditemukan');
+        }
+
+        return $this->success($data, 'Detail banner berhasil diambil');
     }
 
     public function markPushToken(Request $request): JsonResponse

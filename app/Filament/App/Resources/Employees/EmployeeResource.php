@@ -11,6 +11,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\EmployeeNumberService;
 use App\Services\EmployeeService;
+use App\Support\EmailNormalizer;
 use App\Support\EmployeePhotoStorage;
 use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
@@ -82,21 +83,23 @@ class EmployeeResource extends TenantResource
         return $table->columns([
             TextColumn::make('employee_number')->label('Nomor')->searchable()->sortable(),
             TextColumn::make('full_name')->label('Nama')->searchable()->sortable(),
-            TextColumn::make('birth_place')->label('Tempat lahir')->searchable(),
-            TextColumn::make('gender')->label('Jenis kelamin')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::gender($state)),
+            TextColumn::make('birth_place')->label('Tempat lahir')->searchable()->toggleable(isToggledHiddenByDefault: true),
+            TextColumn::make('gender')->label('Jenis kelamin')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::gender($state))->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('religion')->label('Agama')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::religion($state)),
             TextColumn::make('role_name')
                 ->label('Peran')
                 ->state(fn (Employee $record): string => $record->user?->roles()->pluck('name')->join(', ') ?: 'Belum ditetapkan')
                 ->badge()
-                ->color(fn (string $state): string => $state === 'Belum ditetapkan' ? 'gray' : 'info'),
+                ->color(fn (string $state): string => $state === 'Belum ditetapkan' ? 'gray' : 'info')
+                ->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('employment_status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::employmentStatus($state))->badge(),
             TextColumn::make('deletion_status')
                 ->label('Keterangan')
                 ->state(fn (Employee $record): ?string => $record->hasRelatedRecords() ? 'Ada data terkait' : null)
                 ->badge()
                 ->color('warning')
-                ->tooltip(fn (Employee $record): ?string => $record->hasRelatedRecords() ? $record->deletionRestrictionMessage() : null),
+                ->tooltip(fn (Employee $record): ?string => $record->hasRelatedRecords() ? $record->deletionRestrictionMessage() : null)
+                ->toggleable(isToggledHiddenByDefault: true),
             IconColumn::make('is_active')->label('Aktif')->boolean(),
         ])->recordActions([
             Action::make('editEmployee')
@@ -188,6 +191,8 @@ class EmployeeResource extends TenantResource
                             ->label('Email akun')
                             ->placeholder('nama@contoh.com')
                             ->email()
+                            ->mutateStateForValidationUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
+                            ->dehydrateStateUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
                             ->required(fn (Get $get): bool => $get('account_mode') === 'create')
                             ->visible(fn (Get $get): bool => $get('account_mode') === 'create')
                             ->maxLength(150)
@@ -227,15 +232,15 @@ class EmployeeResource extends TenantResource
                             ->label('Nomor Official')
                             ->readOnly()
                             ->maxLength(50)
-                            ->helperText('Nomor dibuat otomatis dari nama dengan suffix angka acak 6 digit dan tidak dapat diubah manual.'),
+                            ->helperText('Nomor dibuat otomatis dari role dengan suffix angka acak 6 digit dan tidak dapat diubah manual.'),
                         TextInput::make('full_name')
                             ->label('Nama lengkap')
                             ->required()
                             ->maxLength(150)
                             ->live(onBlur: true)
-                            ->afterStateUpdated(function (Set $set, Get $get, ?string $state): void {
-                                if (blank($get('employee_number'))) {
-                                    $set('employee_number', static::nextEmployeeNumber($state));
+                            ->afterStateUpdated(function (Set $set, Get $get): void {
+                                if (blank($get('employee_number')) && filled($get('role_id'))) {
+                                    $set('employee_number', static::nextEmployeeNumber($get('role_id')));
                                 }
                             }),
                         TextInput::make('nik')->label('NIK')->maxLength(32)->nullable(),
@@ -341,18 +346,24 @@ class EmployeeResource extends TenantResource
             ->live()
             ->required()
             ->validationMessages(['required' => 'Peran Official wajib dipilih.'])
+            ->afterStateUpdated(function (Set $set, Get $get, ?string $state): void {
+                if (blank($get('employee_number')) && filled($state)) {
+                    $set('employee_number', static::nextEmployeeNumber($state));
+                }
+            })
             ->createOptionForm(static::roleCreateFormComponents())
             ->createOptionUsing(fn (array $data): string => static::createRoleOption($data))
             ->helperText('Gunakan role Pelatih untuk coach. Staff menggunakan role custom sesuai tugasnya; akses modul diatur kemudian di Peran & Izin.');
     }
 
-    public static function nextEmployeeNumber(?string $employeeName = null): string
+    public static function nextEmployeeNumber(?string $roleId = null): string
     {
         $tenantId = auth()->user()?->tenant_id;
+        $roleCode = static::selectedRoleCode($roleId) ?? 'official';
 
         return $tenantId === null
-            ? 'employee_' . str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT)
-            : app(EmployeeNumberService::class)->nextNumber((string) $tenantId, $employeeName);
+            ? $roleCode . '_' . str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT)
+            : app(EmployeeNumberService::class)->nextNumber((string) $tenantId, $roleCode);
     }
 
     private static function selectedRoleCode(?string $roleId): ?string
@@ -418,12 +429,15 @@ class EmployeeResource extends TenantResource
             throw ValidationException::withMessages(['name' => 'Role tersebut sudah ada. Silakan pilih role yang sudah tersedia.']);
         }
 
-        return (string) Role::query()->create([
+        $role = Role::query()->create([
             'tenant_id' => $user->tenant_id,
             'name' => $name,
             'code' => $code,
             'is_system' => false,
-        ])->getKey();
+        ]);
+        $role->permissions()->sync(RoleResource::defaultPermissionIds());
+
+        return (string) $role->getKey();
     }
 
     private static function canStatus(Employee $record, string $permission): bool
@@ -446,9 +460,7 @@ class EmployeeResource extends TenantResource
 
     public static function canDelete(Model $record): bool
     {
-        return $record instanceof Employee
-            && static::canManageDelete($record)
-            && ! $record->hasRelatedRecords();
+        return $record instanceof Employee && static::canManageDelete($record) && ! $record->hasRelatedRecords();
     }
 
     public static function canManageDelete(Model $record): bool

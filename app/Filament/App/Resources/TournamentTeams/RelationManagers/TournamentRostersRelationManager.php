@@ -6,6 +6,7 @@ use App\Models\Student;
 use App\Models\TournamentRoster;
 use App\Models\TournamentTeam;
 use App\Models\User;
+use App\Support\TenantTimezone;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -43,9 +44,9 @@ class TournamentRostersRelationManager extends RelationManager
         return $table
             ->columns([
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
-                TextColumn::make('jersey_number')->label('Nomor punggung'),
-                TextColumn::make('position')->label('Posisi'),
-                TextColumn::make('assigned_at')->label('Ditambahkan')->dateTime(),
+                TextColumn::make('jersey_number')->label('Nomor punggung')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('position')->label('Posisi')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('assigned_at')->label('Ditambahkan')->dateTime()->timezone(fn (): string => TenantTimezone::forUser(auth()->user()))->toggleable(isToggledHiddenByDefault: true),
             ])
             ->headerActions([
                 Action::make('addRoster')

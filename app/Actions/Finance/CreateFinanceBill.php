@@ -9,10 +9,15 @@ use App\Models\FinanceBill;
 use App\Models\Student;
 use App\Models\StudentFeeOverride;
 use App\Models\User;
+use App\Services\NotificationService;
 use Illuminate\Support\Facades\DB;
 
 final class CreateFinanceBill
 {
+    public function __construct(
+        private readonly NotificationService $notifications,
+    ) {}
+
     /** @param array<string, mixed> $data */
     public function __invoke(User $user, array $data): FinanceBill
     {
@@ -20,7 +25,7 @@ final class CreateFinanceBill
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin membuat tagihan', 403);
         }
 
-        return DB::transaction(function () use ($user, $data): FinanceBill {
+        $bill = DB::transaction(function () use ($user, $data): FinanceBill {
             $student = Student::query()
                 ->where('tenant_id', $user->tenant_id)
                 ->whereKey($data['student_id'])
@@ -88,5 +93,19 @@ final class CreateFinanceBill
                 'notes' => $data['notes'] ?? null,
             ]);
         });
+
+        $student = $bill->load('student.user')->student;
+        if ($student?->user instanceof User) {
+            $this->notifications->create(
+                $student->user,
+                'finance_bill_issued',
+                ['id' => 'Tagihan baru', 'en' => 'New bill'],
+                ['id' => 'Tagihan baru telah diterbitkan: ' . $bill->title . '.', 'en' => 'A new bill has been issued: ' . $bill->title . '.'],
+                ['finance_bill_id' => (string) $bill->id, 'status' => $bill->status, 'amount_due' => (string) $bill->amount_due],
+                $bill,
+            );
+        }
+
+        return $bill;
     }
 }

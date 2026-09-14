@@ -85,6 +85,9 @@ class TrainingSessionCalendarWidget extends CalendarWidget
             ->extraAttributes([])
             ->modalHeading('Sesi Latihan')
             ->modalWidth(Width::FiveExtraLarge)
+            ->extraModalWindowAttributes([
+                'class' => 'ssb-training-session-modal',
+            ])
             ->visible(fn (?TrainingSession $record): bool => $record instanceof TrainingSession
                 && TrainingSessionResource::canView($record))
             ->modalSubmitAction(fn (Action $action, TrainingSession $record): Action => $action

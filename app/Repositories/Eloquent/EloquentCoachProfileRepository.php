@@ -14,7 +14,7 @@ class EloquentCoachProfileRepository implements CoachProfileRepositoryInterface
     {
         $query = CoachProfile::query()
             ->where('coach_profiles.tenant_id', $user->tenant_id)
-            ->with(['employee.user', 'squads']);
+            ->with(['employee.user', 'squads.ageClass']);
 
         if (isset($filters['is_active'])) {
             $query->where('is_active', $filters['is_active']);
@@ -30,7 +30,7 @@ class EloquentCoachProfileRepository implements CoachProfileRepositoryInterface
         return CoachProfile::query()
             ->where('coach_profiles.tenant_id', $user->tenant_id)
             ->whereKey($id)
-            ->with(['employee.user', 'squads'])
+            ->with(['employee.user', 'squads.ageClass'])
             ->first();
     }
 
@@ -39,7 +39,7 @@ class EloquentCoachProfileRepository implements CoachProfileRepositoryInterface
         return CoachProfile::query()
             ->where('coach_profiles.tenant_id', $user->tenant_id)
             ->whereHas('employee', fn (Builder $query): Builder => $query->where('user_id', $user->getKey()))
-            ->with(['employee.user', 'squads'])
+            ->with(['employee.user', 'squads.ageClass'])
             ->first();
     }
 

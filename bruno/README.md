@@ -53,3 +53,9 @@ varian aktif dengan `name`, `sku`, `image_path`, dan array `sizes`. Setiap
 ukuran memiliki `id`, `size`, `price`, dan `stock_quantity`; harga ukuran akan
 memakai harga dasar produk bila tidak diisi. Cart dan order varian wajib
 mengirim `variant_id` serta `variant_size_id`.
+
+Pengajuan izin hanya dapat dilakukan satu kali per hari untuk setiap siswa,
+employee, dan coach. Pengajuan kedua pada hari yang sama mengembalikan HTTP
+`409` dengan `error_code: LEAVE_DAILY_LIMIT`; pengajuan dapat dilakukan kembali
+pada hari berikutnya. Aturan ini berlaku tanpa melihat status atau periode izin
+sebelumnya.

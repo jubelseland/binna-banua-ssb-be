@@ -14,7 +14,10 @@ class TenantSetting extends Model
 
     protected $table = 'tenant_settings';
 
-    protected $fillable = ['tenant_id', 'timezone'];
+    protected $fillable = [
+        'tenant_id',
+        'timezone',
+    ];
 
     public function tenant(): BelongsTo
     {

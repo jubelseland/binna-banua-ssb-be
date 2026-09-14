@@ -52,5 +52,5 @@ test('name-based identifiers are generated with unique six-digit suffixes', func
         ->and($secondSquad->code)->toMatch('/^tim_utama_\d{6}$/')
         ->and($squad->code)->not->toBe($secondSquad->code)
         ->and($billType->code)->toMatch('/^iuran_bulanan_\d{6}$/')
-        ->and($employee->employee_number)->toMatch('/^budi_santoso_\d{6}$/');
+        ->and($employee->employee_number)->toMatch('/^official_\d{6}$/');
 });

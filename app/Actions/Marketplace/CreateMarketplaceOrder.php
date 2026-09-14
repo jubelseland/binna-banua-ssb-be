@@ -10,6 +10,8 @@ use App\Models\MarketplaceProductVariantSize;
 use App\Models\User;
 use App\Services\MarketplaceCartService;
 use App\Services\MarketplaceOrderService;
+use App\Services\NotificationService;
+use App\Support\TenantTimezone;
 use Illuminate\Support\Facades\DB;
 
 final class CreateMarketplaceOrder
@@ -17,6 +19,7 @@ final class CreateMarketplaceOrder
     public function __construct(
         private readonly MarketplaceOrderService $orderService,
         private readonly MarketplaceCartService $cartService,
+        private readonly NotificationService $notifications,
     ) {}
 
     /**
@@ -90,7 +93,7 @@ final class CreateMarketplaceOrder
 
             $order = MarketplaceOrder::query()->create([
                 'tenant_id' => $buyer->tenant_id,
-                'order_number' => $this->orderService->nextNumber((string) $buyer->tenant_id),
+                'order_number' => $this->orderService->nextNumber((string) $buyer->tenant_id, TenantTimezone::forUser($buyer)),
                 'buyer_user_id' => $buyer->id,
                 'status' => 'pending',
             ]);
@@ -114,6 +117,17 @@ final class CreateMarketplaceOrder
 
             return $order->load(['orderItems.product', 'orderItems.variant', 'orderItems.variantSize']);
         });
+
+        $this->notifications->createForUsers(
+            $this->notifications->admins((string) $buyer->tenant_id),
+            'marketplace_order_created',
+            ['id' => 'Pesanan baru', 'en' => 'New order'],
+            ['id' => 'Ada pesanan baru dengan nomor ' . $order->order_number . '.', 'en' => 'A new order has been placed with number ' . $order->order_number . '.'],
+            ['order_id' => (string) $order->id, 'order_number' => $order->order_number, 'status' => $order->status],
+            $order,
+        );
+
+        return $order;
     }
 
     /**

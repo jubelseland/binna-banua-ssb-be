@@ -12,6 +12,7 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
@@ -124,6 +125,14 @@ class MarketplaceCategoryResource extends TenantResource
                 ->label('Status')
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
                 ->badge(),
+            TextColumn::make('deletion_status')
+                ->label('Keterangan')
+                ->state(fn (MarketplaceCategory $record): ?string => $record->hasProducts() ? 'Digunakan produk' : null)
+                ->badge()
+                ->color('warning')
+                ->tooltip(fn (MarketplaceCategory $record): ?string => $record->hasProducts()
+                    ? $record->deletionRestrictionMessage()
+                    : null),
         ])->recordActions([
             EditAction::make()
                 ->modalWidth('3xl')
@@ -131,9 +140,24 @@ class MarketplaceCategoryResource extends TenantResource
             DeleteAction::make()
                 ->icon(Heroicon::OutlinedTrash)
                 ->iconButton()
-                ->tooltip('Hapus kategori')
-                ->disabled(fn (MarketplaceCategory $record): bool => $record->products()->exists())
-                ->visible(fn (MarketplaceCategory $record): bool => static::canDelete($record)),
+                ->tooltip(fn (MarketplaceCategory $record): string => $record->hasProducts()
+                    ? $record->deletionRestrictionMessage()
+                    : 'Hapus kategori')
+                ->disabled(fn (MarketplaceCategory $record): bool => $record->hasProducts())
+                ->visible(fn (MarketplaceCategory $record): bool => static::canDelete($record))
+                ->before(function (MarketplaceCategory $record, DeleteAction $action): void {
+                    if (! $record->hasProducts()) {
+                        return;
+                    }
+
+                    Notification::make()
+                        ->warning()
+                        ->title('Kategori tidak dapat dihapus')
+                        ->body($record->deletionRestrictionMessage())
+                        ->send();
+
+                    $action->halt();
+                }),
         ]);
     }
 

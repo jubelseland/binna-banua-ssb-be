@@ -12,11 +12,13 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::patch('/me/password', [EmployeeController::class, 'updateEmployeePassword']);
             Route::get('/attendance/today', [EmployeeController::class, 'employeeAttendanceToday']);
             Route::get('/attendance', [EmployeeController::class, 'employeeAttendance']);
+            Route::get('/attendance/summary', [EmployeeController::class, 'employeeAttendanceSummary']);
             Route::post('/attendance/check-in', [EmployeeController::class, 'employeeCheckIn']);
             Route::post('/attendance/check-out', [EmployeeController::class, 'employeeCheckOut']);
             Route::post('/sessions', [EmployeeController::class, 'createAdminSession']);
             Route::get('/sessions', [EmployeeController::class, 'employeeSessions']);
             Route::get('/sessions/filters', [EmployeeController::class, 'employeeSessionFilters']);
+            Route::get('/squads/{squad}/students', [EmployeeController::class, 'employeeSquadStudents']);
             Route::get('/sessions/{session}', [EmployeeController::class, 'employeeSession']);
             Route::patch('/sessions/{session}', [EmployeeController::class, 'updateAdminSession']);
             Route::patch('/sessions/{session}/reschedule', [EmployeeController::class, 'rescheduleAdminSession']);
@@ -35,6 +37,10 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/leaves', [EmployeeController::class, 'employeeLeaves']);
             Route::post('/leaves', [EmployeeController::class, 'storeEmployeeLeave']);
             Route::get('/leaves/{leave}', [EmployeeController::class, 'employeeLeave']);
+            Route::get('/leave-requests', [EmployeeController::class, 'adminEmployeeLeaves']);
+            Route::get('/leave-requests/{leave}', [EmployeeController::class, 'adminEmployeeLeave']);
+            Route::post('/leave-requests/{leave}/approve', [EmployeeController::class, 'approveAdminEmployeeLeave']);
+            Route::post('/leave-requests/{leave}/reject', [EmployeeController::class, 'rejectAdminEmployeeLeave']);
             Route::get('/student-leaves', [EmployeeController::class, 'employeeStudentLeaves']);
             Route::get('/student-leaves/{leave}', [EmployeeController::class, 'employeeStudentLeave']);
             Route::post('/student-leaves/{leave}/approve', [EmployeeController::class, 'approveEmployeeStudentLeave']);

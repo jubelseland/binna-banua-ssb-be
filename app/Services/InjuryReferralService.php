@@ -8,6 +8,7 @@ use App\Models\Injury;
 use App\Models\InjuryReferral;
 use App\Models\User;
 use App\Support\DocumentStorage;
+use App\Support\TenantTimezone;
 use Illuminate\Http\UploadedFile;
 
 final class InjuryReferralService
@@ -24,7 +25,7 @@ final class InjuryReferralService
             'injury_id' => $injury->id,
             'referred_by' => $user->id,
             'status' => $data['status'] ?? 'referred',
-            'referral_date' => $data['referral_date'] ?? now()->toDateString(),
+            'referral_date' => $data['referral_date'] ?? TenantTimezone::todayForUser($user)->toDateString(),
             ...$data,
         ]);
         $injury->update(['status' => 'referred']);

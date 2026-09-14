@@ -6,7 +6,6 @@ use App\Actions\Leave\ReviewEmployeeLeave;
 use App\Actions\Leave\ReviewStudentLeaveByAdmin;
 use App\Actions\Leave\ReviewStudentLeaveByCoach;
 use App\Exceptions\ApiException;
-use App\Jobs\AutoApproveStudentLeave;
 use App\Models\AgeClass;
 use App\Models\CoachSquadAssignment;
 use App\Models\Employee;
@@ -20,6 +19,7 @@ use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
     $this->seed();
@@ -28,7 +28,7 @@ beforeEach(function (): void {
     $this->admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
 });
 
-test('student leave lifecycle is idempotent and rejection wins over a later auto-approve job', function (): void {
+test('student leave lifecycle is idempotent across manual reviews', function (): void {
     $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
@@ -47,12 +47,36 @@ test('student leave lifecycle is idempotent and rejection wins over a later auto
     expect($approved->status)->toBe('approved')->and($approved->approval_source)->toBe('admin');
     expect(fn (): mixed => app(ReviewStudentLeaveByAdmin::class)($adminApprove->refresh(), $this->admin, true))->toThrow(ApiException::class);
 
-    $auto = StudentLeaveRequest::factory()->coachApproved()->create(['tenant_id' => $this->tenant->id, 'student_id' => $student->student->id, 'auto_approve_at' => now()->subMinute()]);
-    $auto->update(['status' => 'rejected']);
-    (new AutoApproveStudentLeave($auto->id))->handle();
-    (new AutoApproveStudentLeave($auto->id))->handle();
+});
 
-    expect($auto->refresh()->status)->toBe('rejected');
+test('admin can approve a submitted student leave directly with review notes', function (): void {
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $leave = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'status' => 'submitted',
+    ]);
+
+    $reviewed = app(ReviewStudentLeaveByAdmin::class)($leave, $this->admin, true, 'Disetujui admin.');
+
+    expect($reviewed->status)->toBe('approved')
+        ->and($reviewed->approval_source)->toBe('admin')
+        ->and($reviewed->admin_review_notes)->toBe('Disetujui admin.')
+        ->and($reviewed->admin_reviewed_by)->toBe($this->admin->id);
+});
+
+test('student on a leave request cannot be changed', function (): void {
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $anotherStudent = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $leave = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+    ]);
+
+    expect(fn (): bool => $leave->update(['student_id' => $anotherStudent->student->id]))
+        ->toThrow(ValidationException::class);
+
+    expect($leave->refresh()->student_id)->toBe($student->student->id);
 });
 
 test('employee leave remains a separate lifecycle from student leave', function (): void {

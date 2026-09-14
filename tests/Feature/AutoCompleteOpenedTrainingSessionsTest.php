@@ -22,7 +22,9 @@ test('it completes an opened session at six pm in the tenant timezone', function
 
     (new AutoCompleteOpenedTrainingSessions)->handle();
 
-    expect($session->refresh()->status)->toBe(TrainingSession::STATUS_COMPLETED);
+    expect($session->refresh()->status)->toBe(TrainingSession::STATUS_COMPLETED)
+        ->and($session->attendance_closed_at)->toEqual(Carbon::parse('2026-09-09 18:00:00', 'Asia/Jakarta')->utc())
+        ->and($session->attendanceStatus())->toBe('closed');
 });
 
 test('it does not complete an unopened session or one before six pm', function (): void {
@@ -55,4 +57,22 @@ test('it does not complete an opened session on a different local date', functio
     (new AutoCompleteOpenedTrainingSessions)->handle();
 
     expect($session->refresh()->status)->toBe(TrainingSession::STATUS_SCHEDULED);
+});
+
+test('it preserves an attendance close time that was set manually', function (): void {
+    $tenant = Tenant::factory()->create();
+    TenantSetting::factory()->create(['tenant_id' => $tenant->id, 'timezone' => 'Asia/Jakarta']);
+    $closedAt = Carbon::parse('2026-09-09 17:30:00', 'Asia/Jakarta')->utc();
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $tenant->id,
+        'attendance_opened_at' => Carbon::parse('2026-09-09 17:00:00', 'Asia/Jakarta')->utc(),
+        'attendance_closed_at' => $closedAt,
+    ]);
+
+    Carbon::setTestNow(Carbon::parse('2026-09-09 18:00:00', 'Asia/Jakarta'));
+
+    (new AutoCompleteOpenedTrainingSessions)->handle();
+
+    expect($session->refresh()->status)->toBe(TrainingSession::STATUS_COMPLETED)
+        ->and($session->attendance_closed_at)->toEqual($closedAt);
 });

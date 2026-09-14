@@ -4,6 +4,7 @@ namespace App\Exports;
 
 use App\Models\Employee;
 use App\Models\User;
+use App\Support\EmailNormalizer;
 use App\Support\StudentValueLabel;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -38,7 +39,7 @@ final class EmployeeExport extends SafeExcelValueBinder implements FromCollectio
                 StudentValueLabel::religion($employee->religion),
                 $employee->join_date?->format('Y-m-d'),
                 StudentValueLabel::employmentStatus($employee->employment_status),
-                $employee->user?->email,
+                EmailNormalizer::normalize($employee->user?->email),
             ]);
     }
 

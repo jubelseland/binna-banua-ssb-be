@@ -2,17 +2,22 @@
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\Pwa\AnnouncementController;
 use App\Http\Controllers\Api\V1\Pwa\MarketplaceController;
 use App\Http\Controllers\Api\V1\Pwa\SharedController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:sanctum')->group(function (): void {
-    Route::middleware(['tenant', 'api-access'])->prefix('pwa')->group(function (): void {
+    Route::middleware(['tenant', 'api-access:allow-admin'])->prefix('pwa')->group(function (): void {
         Route::get('/me', [AuthController::class, 'me']);
-        Route::get('/home', [SharedController::class, 'home']);
+        Route::get('/ssb-profile', [SharedController::class, 'ssbProfile']);
         Route::get('/home/banners', [SharedController::class, 'banners']);
+        Route::get('/home/banners/{banner}', [SharedController::class, 'banner']);
         Route::post('/push-tokens', [SharedController::class, 'markPushToken']);
         Route::delete('/push-tokens/{token}', [SharedController::class, 'removePushToken']);
+
+        Route::get('/announcements', [AnnouncementController::class, 'index']);
+        Route::get('/announcements/{announcement}', [AnnouncementController::class, 'show']);
 
         Route::prefix('marketplace')->group(function (): void {
             Route::get('/categories', [MarketplaceController::class, 'marketplaceCategories']);
@@ -36,6 +41,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('/notifications', [NotificationController::class, 'index']);
         Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount']);
         Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
+        Route::delete('/notifications', [NotificationController::class, 'deleteAll']);
         Route::post('/notifications/{id}/read', [NotificationController::class, 'markAsRead']);
+        Route::delete('/notifications/{id}', [NotificationController::class, 'delete']);
     });
 });

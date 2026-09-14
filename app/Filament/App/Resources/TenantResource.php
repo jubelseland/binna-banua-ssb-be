@@ -6,6 +6,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
+use App\Support\TenantTimezone;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -25,6 +26,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Carbon;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 /**
@@ -49,6 +51,9 @@ abstract class TenantResource extends Resource
 
     /** @var array<string, string> */
     protected static array $tableFields = [];
+
+    /** @var array<int, string> */
+    protected static array $mobileHiddenTableFields = [];
 
     /** @var array<string, array<string, string>> */
     protected static array $filters = [];
@@ -86,11 +91,17 @@ abstract class TenantResource extends Resource
             }
 
             if ($type === 'datetime') {
-                $column->dateTime();
+                $column
+                    ->dateTime()
+                    ->timezone(fn (): string => TenantTimezone::forUser(auth()->user()));
             }
 
             if ($type === 'badge') {
                 $column->badge();
+            }
+
+            if (in_array($name, static::$mobileHiddenTableFields, true)) {
+                $column->toggleable(isToggledHiddenByDefault: true);
             }
 
             $columns[] = $column;
@@ -133,6 +144,19 @@ abstract class TenantResource extends Resource
     public static function canViewAny(): bool
     {
         return static::allows(static::$viewPermission);
+    }
+
+    protected static function tenantTimezone(): string
+    {
+        return TenantTimezone::forUser(auth()->user());
+    }
+
+    /**
+     * @return array{from: Carbon|null, until: Carbon|null}
+     */
+    protected static function tenantUtcDateBounds(?string $from, ?string $until): array
+    {
+        return TenantTimezone::utcBounds($from, $until, static::tenantTimezone());
     }
 
     public static function canView(Model $record): bool

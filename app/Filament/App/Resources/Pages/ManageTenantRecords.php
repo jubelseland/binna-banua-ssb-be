@@ -33,6 +33,7 @@ abstract class ManageTenantRecords extends ManageRecords
     {
         return [
             CreateAction::make()
+                ->label('Buat ' . static::getResource()::getModelLabel())
                 ->mutateDataUsing(function (array $data): array {
                     $user = auth()->user();
 

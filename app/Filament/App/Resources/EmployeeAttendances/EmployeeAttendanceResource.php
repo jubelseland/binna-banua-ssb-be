@@ -6,6 +6,7 @@ use App\Filament\App\Resources\TenantResource;
 use App\Models\CoachAttendanceEntry;
 use App\Models\EmployeeAttendanceEntry;
 use App\Models\User;
+use App\Support\ImageStorage;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -16,7 +17,6 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -73,20 +73,22 @@ class EmployeeAttendanceResource extends TenantResource
                 TextColumn::make('employee.full_name')->label('Nama')->searchable()->sortable(),
                 TextColumn::make('attendance_date')->label('Tanggal')->date()->sortable(),
                 TextColumn::make('status')->label('Status')->badge(),
-                TextColumn::make('check_in_at')->label('Check-in')->dateTime(),
-                TextColumn::make('check_out_at')->label('Check-out')->dateTime(),
-                TextColumn::make('check_in_distance_meters')->label('Jarak masuk (m)'),
-                TextColumn::make('check_in_selfie_path')->label('Selfie masuk')->placeholder('Tidak ada'),
+                TextColumn::make('check_in_at')->label('Check-in')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('check_out_at')->label('Check-out')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('check_in_distance_meters')->label('Jarak masuk (m)')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 static::dateRangeFilter(),
                 static::employeeRoleFilter(),
-            ], FiltersLayout::BeforeContentCollapsible)
+            ])
             ->filtersFormColumns(1)
             ->filtersFormWidth(Width::Medium)
             ->recordActions([
                 Action::make('override')
                     ->label('Koreksi')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Koreksi absensi')
                     ->schema([
                         Select::make('status')->label('Status')->options(static::statusOptions())->required(),
                         Textarea::make('notes')->label('Catatan')->rows(3),
@@ -112,6 +114,14 @@ class EmployeeAttendanceResource extends TenantResource
                         $entry->update($data);
                         Notification::make()->success()->title('Absensi berhasil dikoreksi')->send();
                     }),
+                Action::make('viewSelfie')
+                    ->label('Lihat selfie masuk')
+                    ->icon(Heroicon::OutlinedEye)
+                    ->iconButton()
+                    ->tooltip('Lihat selfie masuk')
+                    ->url(fn (EmployeeAttendanceEntry $record): ?string => ImageStorage::temporaryUrl($record->getAttribute('check_in_selfie_path')))
+                    ->openUrlInNewTab()
+                    ->visible(fn (EmployeeAttendanceEntry $record): bool => static::canView($record) && filled($record->getAttribute('check_in_selfie_path'))),
             ])
             ->poll('10s');
     }

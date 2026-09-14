@@ -4,6 +4,7 @@ namespace App\Repositories\Eloquent;
 
 use App\Models\User;
 use App\Repositories\Contracts\UserRepositoryInterface;
+use App\Support\EmailNormalizer;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -28,6 +29,8 @@ class EloquentUserRepository implements UserRepositoryInterface
 
     public function findByEmail(string $email): ?User
     {
+        $email = EmailNormalizer::normalize($email) ?? '';
+
         return $this->authQuery()
             ->where('email', $email)
             ->first();
@@ -35,6 +38,10 @@ class EloquentUserRepository implements UserRepositoryInterface
 
     public function findByLogin(string $login): ?User
     {
+        $login = str_contains($login, '@')
+            ? (EmailNormalizer::normalize($login) ?? '')
+            : trim($login);
+
         return $this->authQuery()
             ->where(function (Builder $query) use ($login): void {
                 $query

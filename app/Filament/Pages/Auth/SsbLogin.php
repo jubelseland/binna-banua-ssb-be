@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Auth;
 
+use App\Support\EmailNormalizer;
 use Filament\Actions\Action;
 use Filament\Auth\Pages\Login as FilamentLogin;
 use Filament\Forms\Components\TextInput;
@@ -64,7 +65,7 @@ class SsbLogin extends FilamentLogin
     protected function getCredentialsFromFormData(array $data): array
     {
         return [
-            'email' => trim((string) $data['email']),
+            'email' => EmailNormalizer::normalize($data['email']) ?? '',
             'password' => $data['password'],
         ];
     }

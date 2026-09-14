@@ -1,7 +1,7 @@
 meta {
   name: Home Banners
   type: http
-  seq: 7
+  seq: 3
 }
 
 get {
@@ -15,3 +15,7 @@ headers {
   Authorization: Bearer {{token}}
 }
 
+docs {
+  Mengembalikan daftar banner aktif sesuai urutan tampil. Setiap item berisi
+  `description` dalam format HTML dan `image_path` yang sudah berupa URL publik S3.
+}

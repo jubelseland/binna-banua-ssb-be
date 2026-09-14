@@ -5,6 +5,7 @@ use App\Filament\App\Pages\TenantProfile;
 use App\Filament\App\Resources\AgeClasses\AgeClassResource;
 use App\Filament\App\Resources\EmployeeLeaves\EmployeeLeaveResource;
 use App\Filament\App\Resources\Injuries\InjuryResource;
+use App\Filament\App\Resources\Roles\Pages\ManageRoles;
 use App\Filament\App\Resources\Roles\RoleResource;
 use App\Filament\App\Resources\Squads\SquadResource;
 use App\Filament\App\Resources\Students\Pages\EditStudent;
@@ -28,6 +29,10 @@ use App\Models\User;
 use App\Services\EmployeeLeaveService;
 use App\Services\TrainingSessionService;
 use Database\Seeders\PermissionCatalog;
+use Filament\Actions\CreateAction;
+use Filament\Facades\Filament;
+use Filament\Support\Enums\Alignment;
+use Livewire\Livewire;
 
 beforeEach(function (): void {
     $this->seed();
@@ -43,6 +48,7 @@ test('seeded roles match the canonical Web permission boundaries', function (): 
         ->and(Permission::query()->count())->toBe(count(PermissionCatalog::all()))
         ->and($roles['admin']->permissions()->count())->toBe(count(PermissionCatalog::all()))
         ->and($roles['pelatih']->permissions()->pluck('code')->sort()->values()->all())->toBe(collect(PermissionCatalog::coachBaseline())->sort()->values()->all())
+        ->and($roles['pelatih']->permissions()->whereIn('permissions.module', ['announcement', 'home_banner', 'notification'])->exists())->toBeFalse()
         ->and($roles['siswa']->permissions()->count())->toBe(0);
 
     $this->actingAs($this->admin);
@@ -68,14 +74,50 @@ test('role permission form follows current sidebar labels', function (): void {
     $rows = collect($method->invoke(null, $role));
 
     expect($rows->pluck('module')->all())
-        ->toContain('Personel', 'Siswa', 'Latihan', 'Keuangan', 'Akun & Akses')
-        ->not->toContain('Turnamen');
+        ->toContain(
+            'Dashboard',
+            'Data Master',
+            'Akun & Akses',
+            'Personel',
+            'Siswa',
+            'Latihan',
+            'Kesehatan',
+            'Rapor & Prestasi',
+            'Keuangan',
+            'Toko Merchandise',
+            'Manajemen Konten',
+            'Turnamen',
+        );
 
     $trainingGroup = $rows->firstWhere('module', 'Latihan');
     $trainingFeatures = collect($trainingGroup['features'] ?? [])->pluck('feature')->all();
 
     expect($trainingFeatures)
-        ->toContain('Manajemen Jadwal', 'Buat Jadwal', 'Periode Akademik');
+        ->toContain('Manajemen Jadwal', 'Buat Jadwal', 'Periode Akademik', 'Kenaikan Tahunan');
+
+    $healthGroup = $rows->firstWhere('module', 'Kesehatan');
+    $healthFeatures = collect($healthGroup['features'] ?? [])->pluck('feature')->all();
+
+    expect($healthFeatures)
+        ->toContain('Cedera', 'Mitra Kesehatan', 'Rujukan Cedera');
+
+    $permissionCodes = collect(PermissionCatalog::all())->pluck('code');
+
+    expect($permissionCodes)
+        ->not->toContain(
+            'role.duplicate',
+            'student.account.create',
+            'squad.student.transfer',
+            'session.attendance.override',
+            'student_attendance.export',
+            'employee_attendance.export',
+            'coach_attendance.export',
+            'injury.create',
+            'injury.close',
+            'finance_bill.generate',
+            'finance_payment.reconcile',
+            'home_banner.reorder',
+        );
 });
 
 test('student resource exposes identifiers and keeps scholarships on the student detail', function (): void {
@@ -106,7 +148,7 @@ test('role management uses user-friendly labels and shows role user counts', fun
         ->assertSee('Nama')
         ->assertSee('Role')
         ->assertSee('Pengguna')
-        ->assertSee('Akses Fitur Dashboard')
+        ->assertSee('Akses Fitur Dashboard & API')
         ->assertSee('Atur Akses Fitur')
         ->assertSee('Hapus')
         ->assertSee('Tambah Role')
@@ -114,9 +156,71 @@ test('role management uses user-friendly labels and shows role user counts', fun
         ->assertDontSee('Is System');
 });
 
+test('role permission modal is centered in the application panel', function (): void {
+    Role::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'code' => 'custom_role',
+        'is_system' => false,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $assignPermissionsAction = collect(Livewire::actingAs($this->admin)
+        ->test(ManageRoles::class)
+        ->instance()
+        ->getTable()
+        ->getActions())
+        ->first(fn (object $action): bool => $action->getName() === 'assignPermissions');
+
+    expect($assignPermissionsAction)
+        ->not->toBeNull()
+        ->and($assignPermissionsAction->getModalAlignment())->toBe(Alignment::Center)
+        ->and($assignPermissionsAction->getModalHeading())->toBe('Atur Akses Modul')
+        ->and($assignPermissionsAction->getExtraModalWindowAttributes()['class'])
+        ->toContain('ssb-role-permissions-modal');
+
+    $theme = file_get_contents(base_path('resources/css/filament/ssb/theme.css'));
+
+    expect($theme)
+        ->toContain('ssb-role-permissions-modal')
+        ->toContain('var(--sidebar-width)');
+});
+
 test('role code is generated in lowercase with underscores from the role name', function (): void {
     expect(RoleResource::codeFromName('Admin Finance'))->toBe('admin_finance')
         ->and(RoleResource::codeFromName('Operator  Lapangan'))->toBe('operator_lapangan');
+});
+
+test('new custom roles receive complete permissions for coach dashboard modules', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageRoles::class)
+        ->callAction(CreateAction::class, [
+            'name' => 'Operator Siswa',
+        ])
+        ->assertHasNoFormErrors();
+
+    $role = Role::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('code', 'operator_siswa')
+        ->firstOrFail();
+    $defaultModulePermissions = Permission::query()
+        ->whereIn('module', PermissionCatalog::coachDashboardModules())
+        ->pluck('code')
+        ->sort()
+        ->values()
+        ->all();
+
+    expect($role->permissions()->pluck('code')->sort()->values()->all())
+        ->toBe($defaultModulePermissions)
+        ->and($role->permissions()->where('code', 'student.create')->exists())->toBeTrue()
+        ->and($role->permissions()->where('code', 'schedule.create')->exists())->toBeTrue()
+        ->and($role->permissions()->where('code', 'injury.update')->exists())->toBeTrue()
+        ->and($role->permissions()->where('code', 'announcement.view')->exists())->toBeFalse()
+        ->and($role->permissions()->whereIn('permissions.module', ['announcement', 'home_banner'])->exists())->toBeFalse()
+        ->and($role->permissions()->where('code', 'employee.view')->exists())->toBeFalse()
+        ->and($role->permissions()->where('code', 'tournament.view')->exists())->toBeFalse();
 });
 
 test('age and team codes are generated in lowercase with underscores', function (): void {

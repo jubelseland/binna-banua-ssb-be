@@ -16,7 +16,6 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -82,16 +81,20 @@ class MarketplaceOrderResource extends TenantResource
                 TextColumn::make('payment_method')
                     ->label('Metode pembayaran')
                     ->formatStateUsing(fn (?string $state): string => static::paymentMethodLabels()[$state] ?? '-')
-                    ->badge(),
+                    ->badge()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')
                     ->label('Tanggal pesanan')
                     ->dateTime('d M Y, H:i')
+                    ->timezone(fn (): string => static::tenantTimezone())
                     ->sortable(),
                 TextColumn::make('completed_at')
                     ->label('Tanggal selesai')
                     ->dateTime('d M Y, H:i')
+                    ->timezone(fn (): string => static::tenantTimezone())
                     ->placeholder('-')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('status')
@@ -101,7 +104,7 @@ class MarketplaceOrderResource extends TenantResource
                     ->label('Metode pembayaran')
                     ->options(static::$filters['payment_method']),
                 static::dateRangeFilter(),
-            ], FiltersLayout::BeforeContentCollapsible)
+            ])
             ->filtersFormColumns(1)
             ->filtersFormWidth(Width::Medium)
             ->recordActions([
@@ -182,9 +185,11 @@ class MarketplaceOrderResource extends TenantResource
             $dateUntil = $data['date_until'] ?? $data['until'] ?? null;
         }
 
+        $bounds = static::tenantUtcDateBounds($dateFrom, $dateUntil);
+
         return $query
-            ->when(filled($dateFrom), fn (Builder $orderQuery): Builder => $orderQuery->whereDate('marketplace_orders.created_at', '>=', $dateFrom))
-            ->when(filled($dateUntil), fn (Builder $orderQuery): Builder => $orderQuery->whereDate('marketplace_orders.created_at', '<=', $dateUntil));
+            ->when($bounds['from'] !== null, fn (Builder $orderQuery): Builder => $orderQuery->where('marketplace_orders.created_at', '>=', $bounds['from']))
+            ->when($bounds['until'] !== null, fn (Builder $orderQuery): Builder => $orderQuery->where('marketplace_orders.created_at', '<=', $bounds['until']));
     }
 
     public static function applyStatusFilter(Builder $query, ?string $status): Builder

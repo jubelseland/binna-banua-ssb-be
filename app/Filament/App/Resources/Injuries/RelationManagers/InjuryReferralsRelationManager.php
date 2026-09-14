@@ -8,6 +8,7 @@ use App\Models\InjuryReferral;
 use App\Models\User;
 use App\Services\InjuryReferralService;
 use App\Support\DocumentStorage;
+use App\Support\TenantTimezone;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -49,7 +50,7 @@ class InjuryReferralsRelationManager extends RelationManager
                 TextColumn::make('healthPartner.name')->label('Mitra kesehatan')->searchable(),
                 TextColumn::make('referral_date')->label('Tanggal rujuk')->date(),
                 TextColumn::make('status')->label('Status')->badge(),
-                TextColumn::make('follow_up_notes')->label('Tindak lanjut')->limit(40),
+                TextColumn::make('follow_up_notes')->label('Tindak lanjut')->limit(40)->toggleable(isToggledHiddenByDefault: true),
             ])
             ->headerActions([
                 Action::make('createReferral')
@@ -99,7 +100,7 @@ class InjuryReferralsRelationManager extends RelationManager
     {
         return [
             Select::make('health_partner_id')->label('Mitra kesehatan')->options(fn (): array => HealthPartner::query()->where('tenant_id', auth()->user()?->tenant_id)->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())->searchable()->preload()->required(),
-            DatePicker::make('referral_date')->label('Tanggal rujuk')->default(now()->toDateString())->required(),
+            DatePicker::make('referral_date')->label('Tanggal rujuk')->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())->required(),
             Select::make('status')->label('Status')->options(['referred' => 'Dirujuk', 'in_treatment' => 'Dalam perawatan', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan'])->default('referred')->required(),
             FileUpload::make('document_path')
                 ->label('Dokumen')

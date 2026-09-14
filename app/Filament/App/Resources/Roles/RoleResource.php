@@ -7,6 +7,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use BackedEnum;
+use Database\Seeders\PermissionCatalog;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -17,6 +18,7 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Alignment;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -101,7 +103,7 @@ class RoleResource extends TenantResource
         'tournament.team' => 'Tournament Team',
         'tournament.roster' => 'Roster Tournament',
         'tournament.match' => 'Pertandingan',
-        'injury.injury' => 'Siswa Cedera',
+        'injury.injury' => 'Cedera',
         'health_partner.health_partner' => 'Mitra Kesehatan',
         'referral.referral' => 'Rujukan Cedera',
         'bill_type.bill_type' => 'Jenis Tagihan',
@@ -120,9 +122,6 @@ class RoleResource extends TenantResource
         'user.user' => 'Data Pengguna',
         'role.role' => 'Peran & Izin',
     ];
-
-    /** @var list<string> */
-    private const HIDDEN_PERMISSION_MODULES = ['tournament'];
 
     protected static ?string $model = Role::class;
 
@@ -150,7 +149,7 @@ class RoleResource extends TenantResource
     {
         return $schema->components([
             Section::make('Informasi Peran')
-                ->description('Buat peran khusus untuk mengatur akses pengguna di SSB.')
+                ->description('Buat peran khusus untuk mengatur akses pengguna di SSB. Role baru otomatis mendapat seluruh pilihan akses pada modul utama Pelatih. Akses tersebut dapat disesuaikan setelah role dibuat.')
                 ->extraAttributes(['class' => 'ssb-role-form'])
                 ->columnSpanFull()
                 ->schema([
@@ -191,6 +190,16 @@ class RoleResource extends TenantResource
         return Str::slug($name ?? '', '_');
     }
 
+    /** @return list<string> */
+    public static function defaultPermissionIds(): array
+    {
+        return Permission::query()
+            ->whereIn('module', PermissionCatalog::coachDashboardModules())
+            ->pluck('id')
+            ->map(fn (mixed $permissionId): string => (string) $permissionId)
+            ->all();
+    }
+
     public static function canEdit(Model $record): bool
     {
         return $record instanceof Role
@@ -228,7 +237,7 @@ class RoleResource extends TenantResource
                     ->placeholder('0')
                     ->sortable(),
                 TextColumn::make('permissions_count')
-                    ->label('Akses Fitur Dashboard')
+                    ->label('Akses Fitur Dashboard & API')
                     ->counts('permissions')
                     ->badge()
                     ->color('success')
@@ -236,9 +245,9 @@ class RoleResource extends TenantResource
                     ->placeholder('0')
                     ->sortable(),
             ])
-            ->description('Kelola role dan akses fitur dashboard pengguna dalam satu tempat.')
+            ->description('Kelola role dan akses fitur dashboard dan API pengguna dalam satu tempat.')
             ->emptyStateHeading('Belum ada role')
-            ->emptyStateDescription('Tambahkan role custom untuk mengatur akses fitur dashboard.')
+            ->emptyStateDescription('Tambahkan role custom untuk mengatur akses fitur dashboard dan API.')
             ->recordActions([
                 EditAction::make()
                     ->label('Edit')
@@ -251,13 +260,17 @@ class RoleResource extends TenantResource
                     ->icon(Heroicon::OutlinedKey)
                     ->iconButton()
                     ->tooltip('Atur izin peran')
-                    ->modalHeading('Atur Akses Fitur Dashboard')
-                    ->modalDescription('Pilih akses yang dapat digunakan oleh pengguna dengan role ini.')
+                    ->modalHeading('Atur Akses Modul')
+                    ->modalDescription('Daftar modul dashboard dan API beserta jenis akses yang tersedia. Permission bawaan role tetap tercentang dan dapat disesuaikan.')
                     ->modalWidth('7xl')
+                    ->modalAlignment(Alignment::Center)
+                    ->extraModalWindowAttributes([
+                        'class' => 'ssb-role-permissions-modal',
+                    ])
                     ->modalSubmitActionLabel('Simpan Akses')
                     ->schema([
                         ViewField::make('permissions')
-                            ->label('Daftar Modul Sidebar dan Akses Fitur')
+                            ->label('Akses Modul')
                             ->view('filament.forms.components.role-permissions-table')
                             ->columnSpanFull(),
                     ])
@@ -300,7 +313,6 @@ class RoleResource extends TenantResource
             ->all();
 
         return Permission::query()
-            ->whereNotIn('module', self::HIDDEN_PERMISSION_MODULES)
             ->orderBy('module')
             ->orderBy('action')
             ->get()

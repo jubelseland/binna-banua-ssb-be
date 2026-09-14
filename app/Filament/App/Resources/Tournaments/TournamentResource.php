@@ -41,6 +41,8 @@ class TournamentResource extends TenantResource
 
     protected static array $tableFields = ['name' => 'text', 'ageClass.name' => 'text', 'start_date' => 'date', 'end_date' => 'date', 'status' => 'badge'];
 
+    protected static array $mobileHiddenTableFields = ['ageClass.name', 'end_date'];
+
     protected static array $filters = ['status' => ['draft' => 'Draf', 'planned' => 'Direncanakan', 'ongoing' => 'Berlangsung', 'completed' => 'Selesai']];
 
     public static function shouldRegisterNavigation(): bool

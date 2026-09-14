@@ -3,6 +3,8 @@
 namespace App\Filament\App\Widgets;
 
 use App\Filament\App\Resources\Squads\StudentAttendances\Pages\ManageStudentAttendances;
+use App\Models\User;
+use App\Support\TenantTimezone;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\Concerns\InteractsWithPageTable;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,13 +26,16 @@ class StudentAttendanceSummaryStats extends ModuleSummaryStats
             return [];
         }
 
+        $user = auth()->user();
+        $today = TenantTimezone::todayForUser($user instanceof User ? $user : null);
+
         $query = $this->getPageTableQuery();
         $dateFrom = data_get($this->tableFilters, 'date_range.date_from');
         $dateUntil = data_get($this->tableFilters, 'date_range.date_until');
         $hasDateRange = filled($dateFrom) || filled($dateUntil);
 
         if (! $hasDateRange) {
-            $query->whereHas('trainingSession', fn (Builder $sessionQuery): Builder => $sessionQuery->whereDate('session_date', today()));
+            $query->whereHas('trainingSession', fn (Builder $sessionQuery): Builder => $sessionQuery->whereDate('session_date', $today));
         }
 
         $total = (clone $query)->count();
@@ -39,7 +44,7 @@ class StudentAttendanceSummaryStats extends ModuleSummaryStats
         $absent = (clone $query)->whereIn('status', ['izin', 'sakit', 'alpa'])->count();
         $rangeLabel = $hasDateRange
             ? ($dateFrom ?: 'awal') . ' - ' . ($dateUntil ?: 'akhir')
-            : today()->format('d/m/Y');
+            : $today->format('d/m/Y');
 
         return [
             $this->stat($hasDateRange ? 'Catatan periode' : 'Catatan hari ini', $this->countValue($total), "Absensi yang sudah dicatat • {$rangeLabel}", Heroicon::OutlinedClipboardDocumentCheck, 'primary'),

@@ -77,7 +77,8 @@ final class ActorContextResolver
             $contexts[] = 'coach';
         }
 
-        if ($user->employee !== null && $user->roles()->where('roles.is_system', false)->exists()) {
+        if ($user->employee?->tenant_id === $user->tenant_id
+            && ($user->hasRole('admin') || $user->roles()->where('roles.is_system', false)->exists())) {
             $contexts[] = 'employee';
         }
 

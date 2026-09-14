@@ -17,6 +17,10 @@ use Illuminate\Support\Carbon;
 
 final class TrainingSessionService
 {
+    public function __construct(
+        private readonly NotificationService $notifications,
+    ) {}
+
     /** @param array<string, mixed> $data */
     public function create(User $user, array $data): TrainingSession
     {
@@ -30,7 +34,7 @@ final class TrainingSessionService
         $this->assertActualConflict($user, $data);
         $coachProfileId = $data['coach_profile_id'] ?? $this->activeCoachForSquad($owner['squad_id'], (string) $data['session_date']);
 
-        return TrainingSession::query()->create([
+        $session = TrainingSession::query()->create([
             'tenant_id' => $user->tenant_id,
             'schedule_template_id' => null,
             'training_period_id' => $data['training_period_id'] ?? null,
@@ -46,6 +50,10 @@ final class TrainingSessionService
             'status' => TrainingSession::STATUS_SCHEDULED,
             'notes' => $data['notes'] ?? null,
         ]);
+
+        $this->notifications->notifyTrainingSessionChange($session, 'extra');
+
+        return $session;
     }
 
     /** @param array<string, mixed> $data */
@@ -60,6 +68,10 @@ final class TrainingSessionService
         $this->validatedReferences($user, $attributes);
         $this->assertActualConflict($user, array_merge($session->toArray(), $attributes), $session->id);
         $session->update($attributes);
+
+        if ($session->wasChanged(['session_date', 'start_time', 'end_time', 'location', 'training_focus', 'training_focus_description', 'notes'])) {
+            $this->notifications->notifyTrainingSessionChange($session, 'updated');
+        }
 
         return $session->refresh();
     }
@@ -77,6 +89,7 @@ final class TrainingSessionService
         ];
         $this->assertActualConflict($user, array_merge($session->toArray(), $attributes), $session->id);
         $session->update($attributes);
+        $this->notifications->notifyTrainingSessionChange($session, 'updated');
 
         return $session->refresh();
     }
@@ -93,6 +106,10 @@ final class TrainingSessionService
         $attributes = array_merge($session->toArray(), ['coach_profile_id' => $coachProfileId]);
         $this->assertActualConflict($user, $attributes, $session->id);
         $session->update(['coach_profile_id' => $coachProfileId]);
+
+        if ($session->wasChanged('coach_profile_id')) {
+            $this->notifications->notifyTrainingSessionChange($session, 'updated');
+        }
 
         return $session->refresh();
     }
@@ -147,6 +164,7 @@ final class TrainingSessionService
         }
 
         $session->update(['status' => TrainingSession::STATUS_COMPLETED]);
+        $this->notifications->notifyTrainingSessionChange($session, 'completed');
 
         return $session->refresh();
     }
@@ -163,6 +181,7 @@ final class TrainingSessionService
             'status' => TrainingSession::STATUS_CANCELLED,
             'notes' => $reason ?: $session->notes,
         ]);
+        $this->notifications->notifyTrainingSessionChange($session, 'cancelled');
 
         return $session->refresh();
     }
@@ -179,10 +198,15 @@ final class TrainingSessionService
             throw new ApiException('ATTENDANCE_ALREADY_CLOSED', 'Absensi session sudah ditutup', 422);
         }
 
+        $wasAttendanceOpened = $session->attendance_opened_at === null;
         $session->update([
             'attendance_opened_at' => $session->attendance_opened_at ?: now(),
             'attendance_opened_by' => $session->attendance_opened_by ?: $user->id,
         ]);
+
+        if ($wasAttendanceOpened) {
+            $this->notifications->notifyTrainingSessionChange($session, 'attendance_opened');
+        }
 
         return $session->refresh();
     }
@@ -195,7 +219,12 @@ final class TrainingSessionService
             throw new ApiException('SESSION_NOT_OPEN', 'Absensi session belum dibuka', 422);
         }
 
+        $wasAttendanceClosed = $session->attendance_closed_at === null;
         $session->update(['attendance_closed_at' => $session->attendance_closed_at ?: now()]);
+
+        if ($wasAttendanceClosed) {
+            $this->notifications->notifyTrainingSessionChange($session, 'attendance_closed');
+        }
 
         return $session->refresh();
     }
@@ -207,6 +236,7 @@ final class TrainingSessionService
             ->where('training_session_id', $session->id)
             ->where('student_id', $student->id)
             ->first();
+        $previousStatus = $existing?->status;
         $isOverride = $user->hasRole('admin') || $user->hasPermission('student_attendance.override');
 
         $this->ensureSessionAccess(
@@ -243,6 +273,20 @@ final class TrainingSessionService
             'recorded_by' => $user->id,
             'notes' => $data['notes'] ?? null,
         ])->save();
+
+        if ($existing->wasRecentlyCreated || $previousStatus !== $existing->status) {
+            $student->loadMissing('user');
+            if ($student->user instanceof User) {
+                $this->notifications->create(
+                    $student->user,
+                    'student_attendance_recorded',
+                    ['id' => 'Absensi siswa diperbarui', 'en' => 'Student attendance updated'],
+                    ['id' => 'Absensi Anda tercatat dengan status ' . $existing->status . '.', 'en' => 'Your attendance was recorded with status ' . $existing->status . '.'],
+                    ['student_attendance_id' => (string) $existing->id, 'training_session_id' => (string) $session->id, 'status' => $existing->status],
+                    $existing,
+                );
+            }
+        }
 
         return $existing->refresh();
     }

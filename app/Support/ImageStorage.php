@@ -84,7 +84,11 @@ final class ImageStorage
             return $path;
         }
 
-        return Storage::disk('s3')->url($path);
+        $url = Storage::disk('s3')->url($path);
+
+        return Str::startsWith($url, ['http://', 'https://', 'data:'])
+            ? $url
+            : url('/' . ltrim($url, '/'));
     }
 
     public static function delete(?string $path, string $directory): void

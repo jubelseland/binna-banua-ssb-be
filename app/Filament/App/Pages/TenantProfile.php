@@ -4,9 +4,14 @@ namespace App\Filament\App\Pages;
 
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\ImageStorage;
+use App\Support\TenantLogoStorage;
+use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
@@ -25,6 +30,7 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Route;
 use InvalidArgumentException;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
 class TenantProfile extends EditTenantProfile
@@ -107,6 +113,17 @@ class TenantProfile extends EditTenantProfile
                                             ->placeholder('Contoh: SSB Bina Banua')
                                             ->helperText('Nama ini tampil pada identitas panel admin.')
                                             ->required(),
+                                        FileUpload::make('logo_path')
+                                            ->label('Logo SSB')
+                                            ->image()
+                                            ->disk('s3')
+                                            ->visibility('public')
+                                            ->fetchFileInformation(false)
+                                            ->maxSize(ImageStorage::MAX_SIZE_KB)
+                                            ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                                            ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => TenantLogoStorage::store($file))
+                                            ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, TenantLogoStorage::DIRECTORY))
+                                            ->disabled(fn (): bool => ! $this->canUpdateProfile()),
                                     ])
                                     ->columns(1),
                                 Section::make('Informasi Kontak')
@@ -191,7 +208,17 @@ class TenantProfile extends EditTenantProfile
                                     ->icon(Heroicon::OutlinedCog6Tooth)
                                     ->iconSize(IconSize::Small)
                                     ->schema([
-                                        TextInput::make('timezone')->label('Timezone')->placeholder('Asia/Jakarta')->required(),
+                                        Select::make('timezone')
+                                            ->label('Zona waktu')
+                                            ->options([
+                                                'Asia/Jakarta' => 'WIB — Asia/Jakarta (UTC+07:00)',
+                                                'Asia/Makassar' => 'WITA — Asia/Makassar (UTC+08:00)',
+                                                'Asia/Jayapura' => 'WIT — Asia/Jayapura (UTC+09:00)',
+                                            ])
+                                            ->default(TenantTimezone::DEFAULT)
+                                            ->native(false)
+                                            ->searchable()
+                                            ->required(),
                                     ])
                                     ->columns([
                                         'default' => 1,
@@ -367,7 +394,7 @@ class TenantProfile extends EditTenantProfile
         $locationCount = max(1, min(self::MAX_ATTENDANCE_LOCATIONS, (int) ($locations->max('slot') ?? 1)));
         $defaults = [
             'attendance_location_count' => $locationCount,
-            'timezone' => $settings?->timezone,
+            'timezone' => $settings?->timezone ?: TenantTimezone::DEFAULT,
             'location_address' => $primaryLocation?->address ?? $this->tenant->address,
             'location_name' => $primaryLocation?->name ?? 'Lokasi 1',
             'location_province' => $primaryLocation?->province,
@@ -409,7 +436,7 @@ class TenantProfile extends EditTenantProfile
         }
 
         if ($this->canUpdateProfile()) {
-            $tenant->update(array_intersect_key($data, array_flip(['name', 'email', 'phone'])));
+            $tenant->update(array_intersect_key($data, array_flip(['name', 'email', 'phone', 'logo_path'])));
         }
 
         $locationCount = max(1, min(self::MAX_ATTENDANCE_LOCATIONS, (int) ($data['attendance_location_count'] ?? 1)));
@@ -450,7 +477,11 @@ class TenantProfile extends EditTenantProfile
         }
 
         if ($this->canUpdateSettings()) {
-            $tenant->settings()->updateOrCreate([], ['timezone' => $data['timezone']]);
+            $settings = $tenant->settings;
+
+            $tenant->settings()->updateOrCreate([], [
+                'timezone' => $data['timezone'],
+            ]);
         }
 
         if ($this->canUpdateAttendance()) {

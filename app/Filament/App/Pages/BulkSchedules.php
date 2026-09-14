@@ -9,6 +9,7 @@ use App\Models\TrainingPeriod;
 use App\Models\TrainingScheduleTemplate;
 use App\Models\User;
 use App\Services\ScheduleTemplateService;
+use App\Support\RichEditorStorage;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Hidden;
@@ -85,6 +86,7 @@ class BulkSchedules extends Page
     {
         return Squad::query()
             ->where('tenant_id', auth()->user()?->tenant_id)
+            ->with('ageClass')
             ->orderBy('name')
             ->get();
     }
@@ -201,159 +203,159 @@ class BulkSchedules extends Page
         ];
     }
 
-    /** @return array<int, Action> */
-    protected function getHeaderActions(): array
+    public function addBulkScheduleAction(): Action
     {
-        return [
-            Action::make('addBulkSchedule')
-                ->label('Tambah Jadwal')
-                ->icon(Heroicon::OutlinedCalendarDays)
-                ->modalHeading(fn (): string => ($this->editingScheduleId === null ? 'Tambah jadwal ' : 'Edit jadwal ') . (ScheduleResource::dayOptions()[$this->selectedDay] ?? 'mingguan'))
-                ->modalSubmitActionLabel(fn (): string => $this->editingScheduleId === null ? 'Simpan jadwal' : 'Perbarui jadwal')
-                ->modalCancelActionLabel('Batal')
-                ->modalWidth('2xl')
-                ->fillForm(fn (): array => $this->selectedScheduleForm())
-                ->schema([
-                    Section::make('Waktu latihan')
-                        ->schema([
-                            Grid::make(2)
-                                ->schema([
-                                    Hidden::make('day_of_week')
-                                        ->default(fn (): ?int => $this->selectedDay)
-                                        ->required(),
-                                    TextInput::make('day_label')
-                                        ->label('Hari latihan')
-                                        ->default(fn (): string => ScheduleResource::dayOptions()[$this->selectedDay] ?? '-')
-                                        ->disabled()
-                                        ->dehydrated(false),
-                                    TimePicker::make('start_time')
-                                        ->label('Jam mulai')
-                                        ->seconds(false)
-                                        ->required(),
-                                    TimePicker::make('end_time')
-                                        ->label('Jam selesai')
-                                        ->seconds(false)
-                                        ->after('start_time')
-                                        ->required(),
-                                ]),
-                        ]),
-                    Section::make('Detail tambahan')
-                        ->schema([
-                            TextInput::make('location')
-                                ->label('Lokasi')
-                                ->placeholder('Contoh: Lapangan Utama')
-                                ->maxLength(150),
-                            Textarea::make('training_focus')
-                                ->label('Materi')
-                                ->placeholder('Contoh: Teknik dasar dan permainan kecil')
-                                ->rows(3)
-                                ->maxLength(150),
+        return Action::make('addBulkSchedule')
+            ->label('Tambah Jadwal')
+            ->icon(Heroicon::OutlinedCalendarDays)
+            ->modalHeading(fn (): string => ($this->editingScheduleId === null ? 'Tambah jadwal ' : 'Edit jadwal ') . (ScheduleResource::dayOptions()[$this->selectedDay] ?? 'mingguan'))
+            ->modalSubmitActionLabel(fn (): string => $this->editingScheduleId === null ? 'Simpan jadwal' : 'Perbarui jadwal')
+            ->modalCancelActionLabel('Batal')
+            ->modalWidth('2xl')
+            ->fillForm(fn (): array => $this->selectedScheduleForm())
+            ->schema([
+                Section::make('Waktu latihan')
+                    ->schema([
+                        Grid::make(2)
+                            ->schema([
+                                Hidden::make('day_of_week')
+                                    ->default(fn (): ?int => $this->selectedDay)
+                                    ->required(),
+                                TextInput::make('day_label')
+                                    ->label('Hari latihan')
+                                    ->default(fn (): string => ScheduleResource::dayOptions()[$this->selectedDay] ?? '-')
+                                    ->disabled()
+                                    ->dehydrated(false),
+                                TimePicker::make('start_time')
+                                    ->label('Jam mulai')
+                                    ->seconds(false)
+                                    ->required(),
+                                TimePicker::make('end_time')
+                                    ->label('Jam selesai')
+                                    ->seconds(false)
+                                    ->after('start_time')
+                                    ->required(),
+                            ]),
+                    ]),
+                Section::make('Detail tambahan')
+                    ->schema([
+                        TextInput::make('location')
+                            ->label('Lokasi')
+                            ->placeholder('Contoh: Lapangan Utama')
+                            ->maxLength(150),
+                        Textarea::make('training_focus')
+                            ->label('Materi')
+                            ->placeholder('Contoh: Teknik dasar dan permainan kecil')
+                            ->rows(3)
+                            ->maxLength(150),
+                        RichEditorStorage::configure(
                             RichEditor::make('training_focus_description')
                                 ->label('Deskripsi materi')
                                 ->nullable()
                                 ->columnSpanFull(),
-                        ]),
-                ])
-                ->action(function (array $data): void {
-                    $user = auth()->user();
-                    abort_unless($user instanceof User, 403);
+                            'rich-editor/schedules',
+                        ),
+                    ]),
+            ])
+            ->action(function (array $data): void {
+                $user = auth()->user();
+                abort_unless($user instanceof User, 403);
 
-                    $this->refreshActivePeriod();
+                $this->refreshActivePeriod();
 
-                    if (blank($this->squadId) || blank($this->trainingPeriodId)) {
-                        Notification::make()
-                            ->warning()
-                            ->title('Jadwal belum siap dibuat')
-                            ->body(blank($this->trainingPeriodId) ? 'Belum ada periode akademik aktif.' : 'Tim belum dipilih.')
-                            ->send();
-
-                        return;
-                    }
-
-                    $selectedDay = $this->selectedDay;
-
-                    if ($selectedDay === null || ! array_key_exists($selectedDay, ScheduleResource::dayOptions())) {
-                        Notification::make()
-                            ->warning()
-                            ->title('Hari latihan tidak valid')
-                            ->body('Silakan pilih hari dari matriks jadwal.')
-                            ->send();
-
-                        return;
-                    }
-
-                    $data['day_of_week'] = $selectedDay;
-
-                    if (! Squad::query()->where('tenant_id', $user->tenant_id)->whereKey($this->squadId)->exists()) {
-                        Notification::make()
-                            ->danger()
-                            ->title('Tim tidak ditemukan')
-                            ->body('Silakan pilih tim yang masih tersedia.')
-                            ->send();
-
-                        return;
-                    }
-
-                    $isEditing = $this->editingScheduleId !== null;
-
-                    try {
-                        if ($isEditing) {
-                            $schedule = TrainingScheduleTemplate::query()
-                                ->where('tenant_id', $user->tenant_id)
-                                ->where('squad_id', $this->squadId)
-                                ->where('training_period_id', $this->trainingPeriodId)
-                                ->whereKey($this->editingScheduleId)
-                                ->first();
-
-                            if ($schedule === null) {
-                                Notification::make()
-                                    ->danger()
-                                    ->title('Jadwal tidak ditemukan')
-                                    ->body('Data jadwal mungkin sudah diubah atau dihapus.')
-                                    ->send();
-
-                                return;
-                            }
-
-                            app(ScheduleTemplateService::class)->update($user, (string) $schedule->getKey(), [
-                                ...$data,
-                                'training_period_id' => $this->trainingPeriodId,
-                            ]);
-                        } else {
-                            app(ScheduleTemplateService::class)->create($user, [
-                                ...$data,
-                                'squad_id' => $this->squadId,
-                                'training_period_id' => $this->trainingPeriodId,
-                                'is_active' => true,
-                            ]);
-                        }
-                    } catch (ApiException $exception) {
-                        Notification::make()
-                            ->danger()
-                            ->title('Jadwal tidak dapat dibuat')
-                            ->body($exception->getMessage())
-                            ->send();
-
-                        return;
-                    } catch (Throwable $exception) {
-                        report($exception);
-
-                        Notification::make()
-                            ->danger()
-                            ->title('Jadwal tidak dapat dibuat')
-                            ->body('Terjadi kesalahan saat menyimpan jadwal. Silakan coba lagi.')
-                            ->send();
-
-                        return;
-                    }
-
-                    $this->selectedDay = null;
-                    $this->editingScheduleId = null;
+                if (blank($this->squadId) || blank($this->trainingPeriodId)) {
                     Notification::make()
-                        ->success()
-                        ->title($isEditing ? 'Jadwal berhasil diperbarui' : 'Jadwal berhasil dibuat')
+                        ->warning()
+                        ->title('Jadwal belum siap dibuat')
+                        ->body(blank($this->trainingPeriodId) ? 'Belum ada periode akademik aktif.' : 'Tim belum dipilih.')
                         ->send();
-                }),
-        ];
+
+                    return;
+                }
+
+                $selectedDay = $this->selectedDay;
+
+                if ($selectedDay === null || ! array_key_exists($selectedDay, ScheduleResource::dayOptions())) {
+                    Notification::make()
+                        ->warning()
+                        ->title('Hari latihan tidak valid')
+                        ->body('Silakan pilih hari dari matriks jadwal.')
+                        ->send();
+
+                    return;
+                }
+
+                $data['day_of_week'] = $selectedDay;
+
+                if (! Squad::query()->where('tenant_id', $user->tenant_id)->whereKey($this->squadId)->exists()) {
+                    Notification::make()
+                        ->danger()
+                        ->title('Tim tidak ditemukan')
+                        ->body('Silakan pilih tim yang masih tersedia.')
+                        ->send();
+
+                    return;
+                }
+
+                $isEditing = $this->editingScheduleId !== null;
+
+                try {
+                    if ($isEditing) {
+                        $schedule = TrainingScheduleTemplate::query()
+                            ->where('tenant_id', $user->tenant_id)
+                            ->where('squad_id', $this->squadId)
+                            ->where('training_period_id', $this->trainingPeriodId)
+                            ->whereKey($this->editingScheduleId)
+                            ->first();
+
+                        if ($schedule === null) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Jadwal tidak ditemukan')
+                                ->body('Data jadwal mungkin sudah diubah atau dihapus.')
+                                ->send();
+
+                            return;
+                        }
+
+                        app(ScheduleTemplateService::class)->update($user, (string) $schedule->getKey(), [
+                            ...$data,
+                            'training_period_id' => $this->trainingPeriodId,
+                        ]);
+                    } else {
+                        app(ScheduleTemplateService::class)->create($user, [
+                            ...$data,
+                            'squad_id' => $this->squadId,
+                            'training_period_id' => $this->trainingPeriodId,
+                            'is_active' => true,
+                        ]);
+                    }
+                } catch (ApiException $exception) {
+                    Notification::make()
+                        ->danger()
+                        ->title('Jadwal tidak dapat dibuat')
+                        ->body($exception->getMessage())
+                        ->send();
+
+                    return;
+                } catch (Throwable $exception) {
+                    report($exception);
+
+                    Notification::make()
+                        ->danger()
+                        ->title('Jadwal tidak dapat dibuat')
+                        ->body('Terjadi kesalahan saat menyimpan jadwal. Silakan coba lagi.')
+                        ->send();
+
+                    return;
+                }
+
+                $this->selectedDay = null;
+                $this->editingScheduleId = null;
+                Notification::make()
+                    ->success()
+                    ->title($isEditing ? 'Jadwal berhasil diperbarui' : 'Jadwal berhasil dibuat')
+                    ->send();
+            });
     }
 }

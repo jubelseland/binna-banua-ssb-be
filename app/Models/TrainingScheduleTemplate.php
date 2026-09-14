@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\ManagesRichEditorAttachments;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,10 +14,17 @@ class TrainingScheduleTemplate extends Model
 {
     use HasFactory;
     use HasUuids;
+    use ManagesRichEditorAttachments;
 
     protected $fillable = ['tenant_id', 'training_period_id', 'squad_id', 'tournament_team_id', 'coach_profile_id', 'day_of_week', 'start_time', 'end_time', 'starts_on', 'ends_on', 'location', 'training_focus', 'training_focus_description', 'is_active'];
 
     protected $casts = ['day_of_week' => 'integer', 'starts_on' => 'date', 'ends_on' => 'date', 'is_active' => 'boolean'];
+
+    /** @return list<string> */
+    protected static function richEditorAttachmentAttributes(): array
+    {
+        return ['training_focus_description'];
+    }
 
     public function tenant(): BelongsTo
     {

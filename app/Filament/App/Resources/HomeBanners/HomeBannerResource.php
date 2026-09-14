@@ -4,7 +4,9 @@ namespace App\Filament\App\Resources\HomeBanners;
 
 use App\Filament\App\Resources\TenantResource;
 use App\Models\HomeBanner;
+use App\Support\RichEditorStorage;
 use BackedEnum;
+use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Component;
@@ -46,6 +48,7 @@ class HomeBannerResource extends TenantResource
             'directory' => 'home-banners',
             'required' => true,
         ],
+        'description' => 'textarea',
         'sort_order' => 'number',
         'is_active' => 'boolean',
     ];
@@ -69,6 +72,10 @@ class HomeBannerResource extends TenantResource
                 'directory' => 'home-banners',
                 'required' => true,
             ]),
+            RichEditorStorage::configure(
+                RichEditor::make('description')->label('Deskripsi')->nullable()->columnSpanFull(),
+                'rich-editor/home-banners',
+            ),
             TextInput::make('sort_order')
                 ->label('Urutan tampil')
                 ->numeric()
@@ -89,6 +96,11 @@ class HomeBannerResource extends TenantResource
                 ->label('Gambar banner')
                 ->disk('s3')
                 ->visibility('public'),
+            TextColumn::make('description')
+                ->label('Deskripsi')
+                ->html()
+                ->limit(80)
+                ->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('sort_order')
                 ->label('Urutan tampil')
                 ->numeric()
