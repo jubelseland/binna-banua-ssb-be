@@ -134,7 +134,7 @@ test('student attendance page does not display manual record attendance action',
         ->assertDontSee('Catat Absensi');
 });
 
-test('student attendance shows latest sessions first and hides correction for closed sessions', function (): void {
+test('student attendance shows latest sessions first without correction action', function (): void {
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
     $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
     $olderSession = TrainingSession::factory()->create([
@@ -181,8 +181,5 @@ test('student attendance shows latest sessions first and hides correction for cl
 
     Livewire::actingAs($this->admin)
         ->test(ManageStudentAttendances::class)
-        ->assertSee('Status Sesi')
-        ->assertSee('Absensi ditutup')
-        ->assertTableActionVisible('editAttendance', $latestEntry)
-        ->assertTableActionHidden('editAttendance', $closedEntry);
+        ->assertTableActionDoesNotExist('editAttendance');
 });

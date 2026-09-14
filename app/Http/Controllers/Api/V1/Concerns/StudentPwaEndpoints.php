@@ -328,7 +328,6 @@ trait StudentPwaEndpoints
     public function studentLeaves(Request $request): JsonResponse
     {
         [, $student] = $this->studentActor($request);
-        $this->autoApproveDueLeaves($student->tenant_id);
         $query = StudentLeaveRequest::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id);
 
         return $this->success($this->leaveAttachmentUrls(StudentValueLabel::payload($this->paginateOrGet($query, $request))));

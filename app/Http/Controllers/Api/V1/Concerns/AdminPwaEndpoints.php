@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Api\V1\Concerns;
 
+use App\Actions\Leave\ReviewEmployeeLeave;
 use App\Exceptions\ApiException;
 use App\Models\AgeClass;
+use App\Models\EmployeeLeaveRequest;
 use App\Models\Injury;
 use App\Models\Squad;
 use App\Models\Student;
@@ -108,6 +110,154 @@ trait AdminPwaEndpoints
         $record->load(['squad.ageClass', 'tournamentTeam.squad.ageClass', 'coachProfile.employee']);
 
         return $this->success($record->toArray());
+    }
+
+    public function adminEmployeeLeaves(Request $request): JsonResponse
+    {
+        $user = $this->employeePermission($request, 'employee_leave.view');
+        $filters = $request->validate([
+            'status' => ['sometimes', 'nullable', 'in:submitted,approved,rejected'],
+            'role' => ['sometimes', 'nullable', 'in:official,coach'],
+            'employee_id' => ['sometimes', 'nullable', 'uuid'],
+            'from' => ['sometimes', 'nullable', 'date'],
+            'until' => ['sometimes', 'nullable', 'date', 'after_or_equal:from'],
+            'search' => ['sometimes', 'nullable', 'string', 'max:150'],
+        ]);
+
+        $query = EmployeeLeaveRequest::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->with('employee.coachProfile')
+            ->latest('created_at');
+
+        if (filled($filters['status'] ?? null)) {
+            $query->where('status', $filters['status']);
+        }
+
+        if (($filters['role'] ?? null) === 'coach') {
+            $query->whereHas('employee.coachProfile');
+        } elseif (($filters['role'] ?? null) === 'official') {
+            $query->whereDoesntHave('employee.coachProfile');
+        }
+
+        if (filled($filters['employee_id'] ?? null)) {
+            $query->where('employee_id', $filters['employee_id']);
+        }
+
+        if (filled($filters['from'] ?? null)) {
+            $query->whereDate('end_date', '>=', $filters['from']);
+        }
+
+        if (filled($filters['until'] ?? null)) {
+            $query->whereDate('start_date', '<=', $filters['until']);
+        }
+
+        if (filled($filters['search'] ?? null)) {
+            $query->whereHas('employee', function (Builder $employeeQuery) use ($filters): void {
+                $employeeQuery->where('full_name', 'like', '%' . $filters['search'] . '%')
+                    ->orWhere('employee_number', 'like', '%' . $filters['search'] . '%');
+            });
+        }
+
+        return $this->success($this->adminEmployeeLeavePayload($this->paginateOrGet($query, $request)));
+    }
+
+    public function adminEmployeeLeave(Request $request, string $leave): JsonResponse
+    {
+        $user = $this->employeePermission($request, 'employee_leave.view');
+        $record = EmployeeLeaveRequest::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereKey($leave)
+            ->with('employee.coachProfile')
+            ->first();
+
+        if ($record === null) {
+            throw $this->notFound('Izin Official tidak ditemukan');
+        }
+
+        return $this->success($this->adminEmployeeLeavePayload($record->toArray()));
+    }
+
+    public function approveAdminEmployeeLeave(Request $request, string $leave): JsonResponse
+    {
+        return $this->reviewAdminEmployeeLeave($request, $leave, true);
+    }
+
+    public function rejectAdminEmployeeLeave(Request $request, string $leave): JsonResponse
+    {
+        return $this->reviewAdminEmployeeLeave($request, $leave, false);
+    }
+
+    private function reviewAdminEmployeeLeave(Request $request, string $leave, bool $approve): JsonResponse
+    {
+        $user = $this->employeePermission($request, $approve ? 'employee_leave.approve' : 'employee_leave.reject');
+        $data = $request->validate([
+            'review_notes' => $approve
+                ? ['sometimes', 'nullable', 'string', 'max:5000']
+                : ['required', 'string', 'max:5000'],
+        ]);
+        $record = EmployeeLeaveRequest::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereKey($leave)
+            ->first();
+
+        if ($record === null) {
+            throw $this->notFound('Izin Official tidak ditemukan');
+        }
+
+        $reviewed = app(ReviewEmployeeLeave::class)($record, $user, $approve, $data['review_notes'] ?? null);
+        $reviewed->load('employee.coachProfile');
+
+        return $this->success(
+            $this->adminEmployeeLeavePayload($reviewed->toArray()),
+            $approve ? 'Izin Official disetujui' : 'Izin Official ditolak',
+        );
+    }
+
+    private function adminEmployeeLeavePayload(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        if (array_key_exists('data', $payload) && is_array($payload['data'])) {
+            $payload['data'] = array_map(
+                fn (array $item): array => $this->adminEmployeeLeaveItemPayload($this->leaveAttachmentUrls($item)),
+                $payload['data'],
+            );
+
+            return $this->leaveAttachmentUrls($payload);
+        }
+
+        if (array_is_list($payload)) {
+            return array_map(
+                fn (array $item): array => $this->adminEmployeeLeaveItemPayload($this->leaveAttachmentUrls($item)),
+                $payload,
+            );
+        }
+
+        return $this->adminEmployeeLeaveItemPayload($this->leaveAttachmentUrls($payload));
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function adminEmployeeLeaveItemPayload(array $payload): array
+    {
+        $employee = $payload['employee'] ?? null;
+        $isCoach = is_array($employee) && ($employee['coach_profile'] ?? null) !== null;
+
+        if (is_array($employee)) {
+            $payload['employee'] = array_intersect_key($employee, array_flip([
+                'id',
+                'employee_number',
+                'full_name',
+            ]));
+        }
+
+        $payload['employee_role'] = $isCoach ? 'coach' : 'official';
+        $payload['employee_role_label'] = $isCoach ? 'Pelatih' : 'Official';
+        $payload['attachment_url'] = $payload['attachment_path'] ?? null;
+        unset($payload['attachment_path']);
+
+        return $payload;
     }
 
     public function updateAdminSession(Request $request, string $session): JsonResponse

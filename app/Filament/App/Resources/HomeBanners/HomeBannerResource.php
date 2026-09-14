@@ -4,6 +4,7 @@ namespace App\Filament\App\Resources\HomeBanners;
 
 use App\Filament\App\Resources\TenantResource;
 use App\Models\HomeBanner;
+use App\Support\RichEditorStorage;
 use BackedEnum;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\TextInput;
@@ -71,10 +72,10 @@ class HomeBannerResource extends TenantResource
                 'directory' => 'home-banners',
                 'required' => true,
             ]),
-            RichEditor::make('description')
-                ->label('Deskripsi')
-                ->nullable()
-                ->columnSpanFull(),
+            RichEditorStorage::configure(
+                RichEditor::make('description')->label('Deskripsi')->nullable()->columnSpanFull(),
+                'rich-editor/home-banners',
+            ),
             TextInput::make('sort_order')
                 ->label('Urutan tampil')
                 ->numeric()

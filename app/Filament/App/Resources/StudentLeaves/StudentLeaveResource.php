@@ -2,33 +2,30 @@
 
 namespace App\Filament\App\Resources\StudentLeaves;
 
-use App\Actions\Leave\ReviewStudentLeaveByAdmin;
-use App\Actions\Leave\ReviewStudentLeaveByCoach;
 use App\Filament\App\Resources\TenantResource;
-use App\Jobs\AutoApproveStudentLeave;
 use App\Models\Student;
 use App\Models\StudentLeaveRequest;
 use App\Models\User;
-use App\Support\StudentValueLabel;
+use App\Support\DocumentStorage;
 use BackedEnum;
 use Filament\Actions\Action;
-use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
-use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
 class StudentLeaveResource extends TenantResource
@@ -49,11 +46,11 @@ class StudentLeaveResource extends TenantResource
 
     protected static string $viewPermission = 'student_leave.view';
 
-    protected static ?string $updatePermission = 'student_leave.review';
+    protected static ?string $updatePermission = null;
 
-    protected static array $tableFields = ['student.name' => 'text', 'start_date' => 'date', 'end_date' => 'date', 'status' => 'badge', 'approval_source' => 'badge'];
+    protected static array $tableFields = ['student.name' => 'text', 'start_date' => 'date', 'end_date' => 'date', 'status' => 'badge'];
 
-    protected static array $filters = ['status' => ['submitted' => 'Diajukan', 'coach_approved' => 'Disetujui Pelatih', 'approved' => 'Disetujui Admin', 'rejected' => 'Ditolak', 'auto_approved' => 'Disetujui otomatis']];
+    protected static array $filters = ['status' => ['submitted' => 'Diajukan', 'coach_approved' => 'Menunggu Admin', 'approved' => 'Disetujui', 'rejected' => 'Ditolak']];
 
     public static function form(Schema $schema): Schema
     {
@@ -95,9 +92,9 @@ class StudentLeaveResource extends TenantResource
             Select::make('status')
                 ->label('Status')
                 ->options(static::statusOptions())
+                ->required()
                 ->disabled()
-                ->dehydrated(false)
-                ->helperText('Status diubah melalui proses persetujuan.'),
+                ->dehydrated(false),
             Textarea::make('coach_review_notes')
                 ->label('Catatan review pelatih')
                 ->disabled()
@@ -108,6 +105,18 @@ class StudentLeaveResource extends TenantResource
                 ->disabled()
                 ->dehydrated(false)
                 ->rows(3),
+            FileUpload::make('attachment_path')
+                ->label('Lampiran')
+                ->disk('s3')
+                ->visibility('private')
+                ->imagePreviewHeight('320px')
+                ->openable()
+                ->maxSize(DocumentStorage::MAX_SIZE_KB)
+                ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
+                ->disabled()
+                ->dehydrated(false)
+                ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, 'students/leaves'))
+                ->dehydrateStateUsing(fn (mixed $state): mixed => DocumentStorage::guardPath($state, 'students/leaves')),
         ];
     }
 
@@ -117,6 +126,37 @@ class StudentLeaveResource extends TenantResource
         return static::$filters['status'];
     }
 
+    private static function approvalLabel(StudentLeaveRequest $record): string
+    {
+        if ($record->status === 'submitted') {
+            return 'Menunggu Persetujuan';
+        }
+
+        if ($record->status === 'coach_approved') {
+            return 'Disetujui Coach';
+        }
+
+        if ($record->admin_reviewed_at !== null) {
+            return $record->status === 'approved' ? 'Disetujui Admin' : 'Ditolak Admin';
+        }
+
+        if ($record->coach_reviewed_at !== null) {
+            return $record->status === 'rejected' ? 'Ditolak Coach' : 'Disetujui Coach';
+        }
+
+        return $record->status === 'approved' ? 'Disetujui' : 'Ditolak';
+    }
+
+    private static function approvalColor(StudentLeaveRequest $record): string
+    {
+        return match (static::approvalLabel($record)) {
+            'Disetujui Coach', 'Disetujui Admin', 'Disetujui' => 'success',
+            'Ditolak Coach', 'Ditolak Admin', 'Ditolak' => 'danger',
+            'Menunggu Persetujuan' => 'warning',
+            default => 'gray',
+        };
+    }
+
     public static function table(Table $table): Table
     {
         return parent::table($table)
@@ -124,94 +164,107 @@ class StudentLeaveResource extends TenantResource
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('start_date')->label('Mulai')->date()->sortable(),
                 TextColumn::make('end_date')->label('Selesai')->date()->sortable(),
-                TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => static::statusOptions()[$state] ?? StudentValueLabel::status($state))->badge(),
-                TextColumn::make('approval_source')->label('Sumber persetujuan')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge(),
+                TextColumn::make('approval_status')
+                    ->label('Persetujuan')
+                    ->state(fn (StudentLeaveRequest $record): string => static::approvalLabel($record))
+                    ->badge()
+                    ->color(fn (StudentLeaveRequest $record): string => static::approvalColor($record)),
+                TextColumn::make('coachReviewedBy.email')
+                    ->label('Direview Coach')
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('adminReviewedBy.email')
+                    ->label('Direview Admin')
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('coach_reviewed_at')
+                    ->label('Waktu review Coach')
+                    ->dateTime('d M Y, H:i')
+                    ->timezone(fn (): string => static::tenantTimezone())
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('admin_reviewed_at')
+                    ->label('Waktu review Admin')
+                    ->dateTime('d M Y, H:i')
+                    ->timezone(fn (): string => static::tenantTimezone())
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('coach_review_notes')
+                    ->label('Catatan review Coach')
+                    ->limit(40)
+                    ->wrap()
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('admin_review_notes')
+                    ->label('Catatan review Admin')
+                    ->limit(40)
+                    ->wrap()
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('attachment_path')
+                    ->label('Lampiran')
+                    ->formatStateUsing(fn (?string $state): string => filled($state) ? 'Tersedia' : '-')
+                    ->icon(fn (?string $state): ?Heroicon => filled($state) ? Heroicon::OutlinedPaperClip : null)
+                    ->color(fn (?string $state): string => filled($state) ? 'info' : 'gray')
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('status')
                     ->label('Status')
                     ->options(static::statusOptions()),
                 static::dateRangeFilter(),
-            ], FiltersLayout::BeforeContentCollapsible)
+            ])
             ->filtersFormColumns(1)
             ->filtersFormWidth(Width::Small)
             ->recordActions([
-                EditAction::make()
-                    ->label('Edit')
-                    ->visible(fn (StudentLeaveRequest $record): bool => static::canEdit($record))
-                    ->successNotificationTitle('Izin siswa berhasil diperbarui')
-                    ->using(function (StudentLeaveRequest $record, array $data): void {
-                        abort_unless(static::canEdit($record), 403);
-
-                        $record->update(Arr::only($data, ['start_date', 'end_date', 'reason']));
-                    }),
-                Action::make('coachApprove')
-                    ->label('Setujui Pelatih')
-                    ->color('success')
-                    ->visible(fn (StudentLeaveRequest $record): bool => static::canCoachReview($record))
-                    ->action(function (StudentLeaveRequest $record): void {
-                        $user = auth()->user();
-                        abort_unless($user instanceof User && static::canCoachReview($record), 403);
-
-                        $reviewed = app(ReviewStudentLeaveByCoach::class)($record, $user, true);
-                        AutoApproveStudentLeave::dispatch((string) $reviewed->id)->delay(now()->addMinutes(10));
-
-                        Notification::make()->success()->title('Izin siswa disetujui Pelatih')->send();
-                    }),
-                Action::make('coachReject')
-                    ->label('Tolak Pelatih')
-                    ->color('danger')
-                    ->visible(fn (StudentLeaveRequest $record): bool => static::canCoachReview($record))
-                    ->action(function (StudentLeaveRequest $record): void {
-                        $user = auth()->user();
-                        abort_unless($user instanceof User && static::canCoachReview($record), 403);
-
-                        app(ReviewStudentLeaveByCoach::class)($record, $user, false);
-
-                        Notification::make()->success()->title('Izin siswa ditolak Pelatih')->send();
-                    }),
-                Action::make('adminApprove')
-                    ->label('Setujui oleh Admin')
-                    ->color('success')
-                    ->requiresConfirmation()
-                    ->schema([
-                        Textarea::make('admin_review_notes')
-                            ->label('Catatan persetujuan')
-                            ->maxLength(1000)
-                            ->rows(3),
-                    ])
-                    ->visible(fn (StudentLeaveRequest $record): bool => static::canAdminReview($record, true))
-                    ->action(function (StudentLeaveRequest $record, array $data): void {
-                        $user = auth()->user();
-                        abort_unless($user instanceof User && static::canAdminReview($record, true), 403);
-
-                        app(ReviewStudentLeaveByAdmin::class)($record, $user, true, $data['admin_review_notes'] ?? null);
-
-                        Notification::make()->success()->title('Izin siswa disetujui Admin')->send();
-                    }),
-                Action::make('adminReject')
-                    ->label('Tolak oleh Admin')
-                    ->color('danger')
-                    ->requiresConfirmation()
-                    ->schema([
-                        Textarea::make('admin_review_notes')
-                            ->label('Alasan penolakan')
-                            ->required()
-                            ->minLength(3)
-                            ->maxLength(1000)
-                            ->rows(3),
-                    ])
-                    ->visible(fn (StudentLeaveRequest $record): bool => static::canAdminReview($record, false))
-                    ->action(function (StudentLeaveRequest $record, array $data): void {
-                        $user = auth()->user();
-                        abort_unless($user instanceof User && static::canAdminReview($record, false), 403);
-
-                        app(ReviewStudentLeaveByAdmin::class)($record, $user, false, $data['admin_review_notes'] ?? null);
-
-                        Notification::make()->success()->title('Izin siswa ditolak Admin')->send();
-                    }),
+                ViewAction::make()
+                    ->label('Lihat')
+                    ->icon(Heroicon::OutlinedEye)
+                    ->iconButton()
+                    ->tooltip('Lihat detail izin')
+                    ->visible(fn (StudentLeaveRequest $record): bool => static::canView($record)
+                        && $record->getAttribute('status') === 'approved'),
+                Action::make('viewAttachment')
+                    ->label('Lihat lampiran')
+                    ->icon(Heroicon::OutlinedPaperClip)
+                    ->iconButton()
+                    ->tooltip('Lihat lampiran')
+                    ->url(fn (StudentLeaveRequest $record): ?string => static::attachmentUrl($record))
+                    ->openUrlInNewTab()
+                    ->visible(fn (StudentLeaveRequest $record): bool => static::canView($record) && filled($record->attachment_path)),
             ])
             ->poll('10s');
+    }
+
+    private static function attachmentUrl(StudentLeaveRequest $record): ?string
+    {
+        $path = $record->attachment_path;
+
+        if (blank($path)) {
+            return null;
+        }
+
+        if (! static::isImageAttachment($path)) {
+            return DocumentStorage::temporaryUrl($path);
+        }
+
+        return DocumentStorage::temporaryUrl($path, basename($path), static::imageAttachmentMimeType($path));
+    }
+
+    private static function isImageAttachment(string $path): bool
+    {
+        return Str::endsWith(Str::lower($path), ['.jpg', '.jpeg', '.png', '.webp', '.gif']);
+    }
+
+    private static function imageAttachmentMimeType(string $path): string
+    {
+        return match (Str::lower(pathinfo($path, PATHINFO_EXTENSION))) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'gif' => 'image/gif',
+            default => 'image/webp',
+        };
     }
 
     public static function getEloquentQuery(): Builder
@@ -235,7 +288,7 @@ class StudentLeaveResource extends TenantResource
             });
         }
 
-        return $query;
+        return $query->with(['student', 'coachReviewedBy', 'adminReviewedBy']);
     }
 
     public static function dateRangeFilter(): Filter
@@ -284,33 +337,6 @@ class StudentLeaveResource extends TenantResource
         }
 
         return ['Tanggal: ' . ($from ?: 'awal') . ' s/d ' . ($until ?: 'akhir')];
-    }
-
-    private static function canCoachReview(Model $record): bool
-    {
-        $user = auth()->user();
-
-        return $user instanceof User
-            && static::isCoachScoped($user)
-            && ($user->hasRole('admin') || $user->hasPermission('student_leave.review'))
-            && $record->getAttribute('status') === 'submitted';
-    }
-
-    private static function canAdminReview(Model $record, bool $approve): bool
-    {
-        $user = auth()->user();
-        $permission = $approve ? 'student_leave.admin_approve' : 'student_leave.admin_reject';
-
-        return $user instanceof User
-            && ($user->hasRole('admin') || $user->hasPermission($permission))
-            && in_array($record->getAttribute('status'), ['submitted', 'coach_approved'], true);
-    }
-
-    public static function canEdit(Model $record): bool
-    {
-        return parent::canEdit($record)
-            && $record instanceof StudentLeaveRequest
-            && $record->getAttribute('status') === 'submitted';
     }
 
     protected static function recordIsAccessible(Model $record): bool

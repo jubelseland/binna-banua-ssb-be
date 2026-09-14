@@ -39,7 +39,8 @@ final class TenantDashboardQuery
         [$startDate, $endDate, $rangeLabel, $periodLabel] = $this->dateWindow($tenantId, $range, $today);
         $upcomingSessions = TrainingSession::query()
             ->where('tenant_id', $tenantId)
-            ->whereBetween('session_date', [$today->toDateString(), $today->copy()->addDays(6)->toDateString()])
+            ->whereDate('session_date', '>=', $today->toDateString())
+            ->whereDate('session_date', '<=', $today->copy()->addDays(6)->toDateString())
             ->where('status', '!=', TrainingSession::STATUS_CANCELLED)
             ->with(['squad', 'coachProfile.employee'])
             ->orderBy('session_date')
@@ -89,7 +90,8 @@ final class TenantDashboardQuery
             ->count();
         $pendingAttendanceCount = TrainingSession::query()
             ->where('tenant_id', $tenantId)
-            ->whereBetween('session_date', [$today->copy()->subDays(7)->toDateString(), $today->copy()->subDay()->toDateString()])
+            ->whereDate('session_date', '>=', $today->copy()->subDays(7)->toDateString())
+            ->whereDate('session_date', '<=', $today->copy()->subDay()->toDateString())
             ->where('status', TrainingSession::STATUS_COMPLETED)
             ->whereDoesntHave('studentAttendanceEntries')
             ->count();
@@ -151,7 +153,14 @@ final class TenantDashboardQuery
                 ->orderByDesc('start_date')
                 ->first();
 
-            return [$period?->start_date?->copy() ?? $today->copy()->subMonths(3), $today->copy(), 'periode akademik', $period?->name ?? '4 bulan berjalan'];
+            $periodStart = $period?->start_date?->toDateString();
+
+            return [
+                $periodStart === null ? $today->copy()->subMonths(3) : Carbon::parse($periodStart, $today->getTimezone()),
+                $today->copy(),
+                'periode akademik',
+                $period?->name ?? '4 bulan berjalan',
+            ];
         }
 
         return [$today->copy()->startOfMonth(), $today->copy(), 'bulan ini', 'Bulan berjalan'];
@@ -178,10 +187,17 @@ final class TenantDashboardQuery
         $cursor = $startDate->copy()->startOfDay();
 
         while ($cursor->lte($endDate)) {
-            $bucketEnd = $cursor->copy()->addDays($stepDays - 1)->min($endDate->copy()->endOfDay());
-            $bucketEntries = $entries->filter(fn (StudentAttendanceEntry $entry): bool => $entry->checked_at !== null
-                && $entry->checked_at->greaterThanOrEqualTo($cursor)
-                && $entry->checked_at->lessThanOrEqualTo($bucketEnd));
+            $bucketEnd = $cursor->copy()->addDays($stepDays - 1)->endOfDay()->min($endDate->copy()->endOfDay());
+            $bucketEntries = $entries->filter(function (StudentAttendanceEntry $entry) use ($cursor, $bucketEnd): bool {
+                if ($entry->checked_at === null) {
+                    return false;
+                }
+
+                $checkedAt = $entry->checked_at->copy()->setTimezone($cursor->getTimezone());
+
+                return $checkedAt->greaterThanOrEqualTo($cursor)
+                    && $checkedAt->lessThanOrEqualTo($bucketEnd);
+            });
             $bucketTotal = $bucketEntries->count();
             $bucketPresent = $bucketEntries->where('status', 'hadir')->count();
             $bucketLate = $bucketEntries->where('status', 'terlambat')->count();
@@ -218,7 +234,7 @@ final class TenantDashboardQuery
             ->whereDate('attendance_date', '<=', $endDate->toDateString())
             ->get(['attendance_date', 'status']);
 
-        return $this->personnelAttendanceSummary($entries, fn (EmployeeAttendanceEntry $entry): ?Carbon => $entry->attendance_date, $startDate, $endDate, $range);
+        return $this->personnelAttendanceSummary($entries, fn (EmployeeAttendanceEntry $entry): ?string => $entry->attendance_date?->toDateString(), $startDate, $endDate, $range);
     }
 
     /** @return array{rate: string, total: int, present: int, late: int, absent: int, trend: list<array{label: string, total: int, present: int, late: int, absent: int, rate: string}>} */
@@ -232,12 +248,12 @@ final class TenantDashboardQuery
             ->with('trainingSession:id,session_date')
             ->get(['training_session_id', 'status']);
 
-        return $this->personnelAttendanceSummary($entries, fn (CoachAttendanceEntry $entry): ?Carbon => $entry->trainingSession?->session_date, $startDate, $endDate, $range);
+        return $this->personnelAttendanceSummary($entries, fn (CoachAttendanceEntry $entry): ?string => $entry->trainingSession?->session_date?->toDateString(), $startDate, $endDate, $range);
     }
 
     /**
      * @param  Collection<int, EmployeeAttendanceEntry|CoachAttendanceEntry>  $entries
-     * @param  callable(EmployeeAttendanceEntry|CoachAttendanceEntry): ?Carbon  $dateResolver
+     * @param  callable(EmployeeAttendanceEntry|CoachAttendanceEntry): ?string  $dateResolver
      * @return array{rate: string, total: int, present: int, late: int, absent: int, trend: list<array{label: string, total: int, present: int, late: int, absent: int, rate: string}>}
      */
     private function personnelAttendanceSummary(Collection $entries, callable $dateResolver, Carbon $startDate, Carbon $endDate, string $range): array
@@ -252,13 +268,13 @@ final class TenantDashboardQuery
         $cursor = $startDate->copy()->startOfDay();
 
         while ($cursor->lte($endDate)) {
-            $bucketEnd = $cursor->copy()->addDays($stepDays - 1)->min($endDate->copy()->endOfDay());
+            $bucketEnd = $cursor->copy()->addDays($stepDays - 1)->endOfDay()->min($endDate->copy()->endOfDay());
             $bucketEntries = $entries->filter(function (EmployeeAttendanceEntry | CoachAttendanceEntry $entry) use ($dateResolver, $cursor, $bucketEnd): bool {
                 $entryDate = $dateResolver($entry);
 
                 return $entryDate !== null
-                    && $entryDate->greaterThanOrEqualTo($cursor)
-                    && $entryDate->lessThanOrEqualTo($bucketEnd);
+                    && $entryDate >= $cursor->toDateString()
+                    && $entryDate <= $bucketEnd->toDateString();
             });
             $bucketTotal = $bucketEntries->count();
             $bucketPresent = $bucketEntries->where('status', 'present')->count();
@@ -292,17 +308,22 @@ final class TenantDashboardQuery
     {
         $sessions = TrainingSession::query()
             ->where('tenant_id', $tenantId)
-            ->whereBetween('session_date', [$startDate->toDateString(), $endDate->toDateString()])
+            ->whereDate('session_date', '>=', $startDate->toDateString())
+            ->whereDate('session_date', '<=', $endDate->toDateString())
             ->get(['session_date', 'status']);
         $stepDays = $range === 'period' ? 7 : 1;
         $trend = [];
         $cursor = $startDate->copy()->startOfDay();
 
         while ($cursor->lte($endDate)) {
-            $bucketEnd = $cursor->copy()->addDays($stepDays - 1)->min($endDate->copy()->endOfDay());
-            $bucketSessions = $sessions->filter(fn (TrainingSession $session): bool => $session->session_date !== null
-                && $session->session_date->greaterThanOrEqualTo($cursor)
-                && $session->session_date->lessThanOrEqualTo($bucketEnd));
+            $bucketEnd = $cursor->copy()->addDays($stepDays - 1)->endOfDay()->min($endDate->copy()->endOfDay());
+            $bucketSessions = $sessions->filter(function (TrainingSession $session) use ($cursor, $bucketEnd): bool {
+                $sessionDate = $session->session_date?->toDateString();
+
+                return $sessionDate !== null
+                    && $sessionDate >= $cursor->toDateString()
+                    && $sessionDate <= $bucketEnd->toDateString();
+            });
 
             $trend[] = [
                 'label' => $stepDays === 1 ? $cursor->translatedFormat('d M') : $cursor->translatedFormat('d M') . '-' . $bucketEnd->translatedFormat('d M'),

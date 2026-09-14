@@ -9,6 +9,7 @@ use App\Models\TrainingPeriod;
 use App\Models\TrainingScheduleTemplate;
 use App\Models\User;
 use App\Services\ScheduleTemplateService;
+use App\Support\RichEditorStorage;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
@@ -114,11 +115,14 @@ class ScheduleResource extends TenantResource
                 ->label('Materi')
                 ->rows(3)
                 ->visible(fn (Get $get): bool => ! static::scheduleExistsForForm($get, $preventConfiguredDay)),
-            RichEditor::make('training_focus_description')
-                ->label('Deskripsi materi')
-                ->nullable()
-                ->visible(fn (Get $get): bool => ! static::scheduleExistsForForm($get, $preventConfiguredDay))
-                ->columnSpanFull(),
+            RichEditorStorage::configure(
+                RichEditor::make('training_focus_description')
+                    ->label('Deskripsi materi')
+                    ->nullable()
+                    ->visible(fn (Get $get): bool => ! static::scheduleExistsForForm($get, $preventConfiguredDay))
+                    ->columnSpanFull(),
+                'rich-editor/schedules',
+            ),
             Toggle::make('is_active')
                 ->label('Aktif')
                 ->default(true)

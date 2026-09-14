@@ -7,21 +7,17 @@ use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
 use App\Models\TrainingSession;
 use App\Models\User;
-use App\Services\TrainingSessionService;
 use App\Support\StudentValueLabel;
 use BackedEnum;
-use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
-use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -142,33 +138,9 @@ class StudentAttendanceResource extends TenantResource
             ->filters([
                 SelectFilter::make('status')->options(static::statusOptions()),
                 static::dateRangeFilter(),
-            ], FiltersLayout::BeforeContentCollapsible)
+            ])
             ->filtersFormColumns(1)
             ->filtersFormWidth(Width::Medium)
-            ->recordActions([
-                Action::make('editAttendance')
-                    ->label('Koreksi')
-                    ->icon(Heroicon::OutlinedPencilSquare)
-                    ->iconButton()
-                    ->tooltip('Koreksi absensi')
-                    ->schema([
-                        Select::make('status')->label('Status')->options(static::statusOptions())->required(),
-                        Textarea::make('notes')
-                            ->label('Catatan')
-                            ->rows(3),
-                    ])
-                    ->fillForm(fn (StudentAttendanceEntry $record): array => $record->only(['status', 'notes']))
-                    ->visible(fn (StudentAttendanceEntry $record): bool => static::canCorrect($record))
-                    ->action(function (StudentAttendanceEntry $record, array $data): void {
-                        $user = auth()->user();
-                        abort_unless($user instanceof User, 403);
-                        $session = $record->trainingSession;
-                        $student = $record->student;
-                        abort_unless($session instanceof TrainingSession && $student instanceof Student, 404);
-                        app(TrainingSessionService::class)->recordStudentAttendance($user, $session, $student, $data);
-                        Notification::make()->success()->title('Absensi siswa diperbarui')->send();
-                    }),
-            ])
             ->poll('10s');
     }
 
@@ -260,13 +232,6 @@ class StudentAttendanceResource extends TenantResource
         return ['Tanggal: ' . ($from ?: 'awal') . ' s/d ' . ($until ?: 'akhir')];
     }
 
-    protected static function allowsPermission(string $permission): bool
-    {
-        $user = auth()->user();
-
-        return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission($permission));
-    }
-
     protected static function recordIsAccessible(Model $record): bool
     {
         return static::getEloquentQuery()->whereKey($record->getKey())->exists();
@@ -275,16 +240,6 @@ class StudentAttendanceResource extends TenantResource
     private static function sessionLabel(TrainingSession $session): string
     {
         return sprintf('%s %s-%s', $session->session_date?->format('d/m/Y'), $session->start_time, $session->end_time);
-    }
-
-    private static function canCorrect(StudentAttendanceEntry $record): bool
-    {
-        $session = $record->trainingSession;
-
-        return $session instanceof TrainingSession
-            && $session->status === TrainingSession::STATUS_SCHEDULED
-            && $session->attendance_closed_at === null
-            && (static::canEdit($record) || static::allowsPermission('student_attendance.override'));
     }
 
     private static function sessionStatusLabel(?TrainingSession $session): string

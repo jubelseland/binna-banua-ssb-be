@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Exceptions\ApiException;
 use App\Models\User;
+use App\Services\ActorContextResolver;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -27,19 +28,7 @@ class AuthSessionResource extends JsonResource
     public function toArray(Request $request): array
     {
         $permissions = $this->resource->permissionNames();
-        $actorContexts = [];
-
-        if ($this->resource->student?->tenant_id === $this->resource->tenant_id) {
-            $actorContexts[] = 'student';
-        }
-
-        if ($this->resource->coachProfile?->tenant_id === $this->resource->tenant_id && $this->resource->hasRole('pelatih')) {
-            $actorContexts[] = 'coach';
-        }
-
-        if ($this->resource->employee?->tenant_id === $this->resource->tenant_id && $this->resource->roles()->where('roles.is_system', false)->exists()) {
-            $actorContexts[] = 'employee';
-        }
+        $actorContexts = app(ActorContextResolver::class)->contexts($this->resource);
 
         $requestedActor = $request->input('active_actor');
         if ($requestedActor !== null && ! in_array($requestedActor, $actorContexts, true)) {

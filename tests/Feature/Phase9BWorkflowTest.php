@@ -4,7 +4,6 @@ use App\Actions\Finance\SettleFinancePayment;
 use App\Actions\Leave\ReviewEmployeeLeave;
 use App\Actions\Student\RegisterStudent;
 use App\Actions\Student\ReviewStudentRegistration;
-use App\Jobs\AutoApproveStudentLeave;
 use App\Models\AgeClass;
 use App\Models\AttendanceSetting;
 use App\Models\CoachSquadAssignment;
@@ -43,7 +42,7 @@ test('marketplace order is stock-safe and only its buyer can cancel', function (
     expect($product->refresh()->stock_quantity)->toBe(2);
 });
 
-test('student leave auto approval is idempotent after coach approval', function (): void {
+test('student leave remains pending manual employee review after coach approval', function (): void {
     $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
@@ -52,14 +51,14 @@ test('student leave auto approval is idempotent after coach approval', function 
     $leave = StudentLeaveRequest::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $student->student->id]);
     $coachToken = $coach->createToken('phase-9b-workflow')->plainTextToken;
 
-    $this->withToken($coachToken)->postJson('/api/v1/pwa/coach/student-leaves/' . $leave->id . '/approve')->assertOk();
-    $leave->update(['auto_approve_at' => now()->subMinute()]);
-    (new AutoApproveStudentLeave($leave->id))->handle();
-    expect($leave->refresh()->status)->toBe('approved');
+    $this->withToken($coachToken)
+        ->postJson('/api/v1/pwa/coach/student-leaves/' . $leave->id . '/approve')
+        ->assertOk()
+        ->assertJsonPath('data.status', 'coach_approved')
+        ->assertJsonPath('data.auto_approve_at', null);
 
-    $leave->update(['status' => 'rejected']);
-    (new AutoApproveStudentLeave($leave->id))->handle();
-    expect($leave->refresh()->status)->toBe('rejected');
+    expect($leave->refresh()->status)->toBe('coach_approved')
+        ->and($leave->auto_approve_at)->toBeNull();
 });
 
 test('leave APIs return S3 URLs and image attachments are stored as webp', function (): void {
