@@ -6,12 +6,17 @@ use App\Exceptions\ApiException;
 use App\Models\Role;
 use App\Models\Student;
 use App\Models\User;
+use App\Support\UsernameGenerator;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 final class ReviewStudentRegistration
 {
+    public function __construct(
+        private readonly UsernameGenerator $usernameGenerator,
+    ) {}
+
     public function __invoke(Student $student, User $admin, string $decision): Student
     {
         if ($admin->tenant_id === null || (string) $student->tenant_id !== (string) $admin->tenant_id) {
@@ -73,23 +78,47 @@ final class ReviewStudentRegistration
             ]);
 
             if ($decision === 'accept' && $record->user_id === null) {
-                $account = User::query()->create([
-                    'tenant_id' => $admin->tenant_id,
-                    'email' => 'student.' . Str::lower(Str::random(12)) . '@student.local',
-                    'password' => Hash::make(Str::random(32)),
-                    'is_active' => true,
-                ]);
-
-                $role = Role::query()
-                    ->where('tenant_id', $admin->tenant_id)
-                    ->where('code', 'siswa')
-                    ->firstOrFail();
-
-                $account->roles()->syncWithoutDetaching([$role->id]);
+                $account = $this->createStudentAccount($admin->tenant_id, $record);
                 $record->update(['user_id' => $account->id]);
             }
 
             return $record->refresh();
         });
+    }
+
+    private function createStudentAccount(string $tenantId, Student $student): User
+    {
+        $role = Role::query()
+            ->where('tenant_id', $tenantId)
+            ->where('code', 'siswa')
+            ->firstOrFail();
+
+        for ($attempt = 0; $attempt < 20; $attempt++) {
+            $username = $this->usernameGenerator->generate($tenantId, $student->name);
+
+            try {
+                $account = DB::transaction(fn (): User => User::query()->create([
+                    'tenant_id' => $tenantId,
+                    'username' => $username,
+                    'email' => null,
+                    'password' => $student->birth_date?->format('dmy'),
+                    'is_active' => true,
+                ]));
+            } catch (QueryException $exception) {
+                if ($this->usernameGenerator->isCollision($exception)) {
+                    continue;
+                }
+
+                throw $exception;
+            }
+
+            $account->roles()->syncWithoutDetaching([$role->id]);
+
+            return $account;
+        }
+
+        throw ValidationException::withMessages([
+            'name' => 'Username otomatis tidak dapat dibuat. Silakan coba lagi.',
+        ]);
     }
 }

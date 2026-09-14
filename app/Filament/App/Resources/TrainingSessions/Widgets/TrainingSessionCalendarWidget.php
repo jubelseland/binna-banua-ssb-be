@@ -54,6 +54,55 @@ class TrainingSessionCalendarWidget extends CalendarWidget
 
     public ?string $selectedSquadId = null;
 
+    public ?string $notificationSessionId = null;
+
+    public ?string $notificationDate = null;
+
+    public function mount(): void
+    {
+        $user = auth()->user();
+        $sessionId = request()->query('notification_session_id');
+
+        if (! $user instanceof User || ! is_string($sessionId) || blank($sessionId)) {
+            return;
+        }
+
+        $session = TrainingSession::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->with('squad')
+            ->whereKey($sessionId)
+            ->first();
+
+        if (! $session instanceof TrainingSession || ! TrainingSessionResource::canView($session)) {
+            return;
+        }
+
+        $this->notificationSessionId = (string) $session->getKey();
+        $this->notificationDate = $session->session_date?->toDateString();
+        $this->selectedSquadId = $session->squad_id;
+        $this->selectedAgeClassId = $session->squad?->age_class_id;
+    }
+
+    public function openSessionFromNotification(string $sessionId): void
+    {
+        $user = auth()->user();
+        abort_unless($user instanceof User, 403);
+
+        $session = TrainingSession::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->with('squad')
+            ->whereKey($sessionId)
+            ->firstOrFail();
+        abort_unless(TrainingSessionResource::canView($session), 403);
+
+        $this->notificationSessionId = (string) $session->getKey();
+        $this->notificationDate = $session->session_date?->toDateString();
+        $this->selectedSquadId = $session->squad_id;
+        $this->selectedAgeClassId = $session->squad?->age_class_id;
+        $this->setEventRecord($session);
+        $this->mountAction('sessionDetails');
+    }
+
     protected function onEventClick(EventClickInfo $info, Model $event, ?string $action = null): void
     {
         abort_unless($event instanceof TrainingSession && TrainingSessionResource::canView($event), 403);

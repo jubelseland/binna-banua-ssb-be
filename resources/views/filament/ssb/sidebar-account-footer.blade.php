@@ -33,7 +33,7 @@
 
             <div class="ssb-sidebar-user-card__meta">
                 <p class="ssb-sidebar-user-card__name">{{ $user?->student?->name ?? $user?->employee?->full_name ?? $user?->email }}</p>
-                <p class="ssb-sidebar-user-card__sub">{{ $user?->email }}</p>
+                <p class="ssb-sidebar-user-card__sub">{{ $user?->username ?? $user?->email }}</p>
             </div>
         </div>
 

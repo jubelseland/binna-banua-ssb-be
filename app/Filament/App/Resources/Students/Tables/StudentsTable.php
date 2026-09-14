@@ -33,6 +33,10 @@ class StudentsTable
                     ->label('Nama')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('user.username')
+                    ->label('Username')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('nisn')
                     ->label('NISN')
                     ->searchable()

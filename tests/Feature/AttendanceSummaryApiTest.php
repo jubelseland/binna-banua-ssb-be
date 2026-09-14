@@ -9,6 +9,8 @@ use App\Models\Squad;
 use App\Models\StudentAttendanceEntry;
 use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
+use App\Models\TournamentRoster;
+use App\Models\TournamentTeam;
 use App\Models\TrainingSession;
 use App\Models\User;
 
@@ -48,6 +50,30 @@ test('student attendance summary counts expected sessions and missing attendance
         ->assertJsonPath('data.attended', 1)
         ->assertJsonPath('data.absent', 1)
         ->assertJsonPath('data.percentage', 50);
+});
+
+test('student attendance summary counts tournament sessions', function (): void {
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $student = $studentUser->student;
+    $team = TournamentTeam::factory()->create(['tenant_id' => $this->tenant->id]);
+    TournamentRoster::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'tournament_team_id' => $team->id,
+        'student_id' => $student->id,
+        'assigned_by' => $studentUser->id,
+    ]);
+    TrainingSession::factory()->forTournamentTeam()->create([
+        'tenant_id' => $this->tenant->id,
+        'tournament_team_id' => $team->id,
+        'session_date' => '2026-09-10',
+        'status' => TrainingSession::STATUS_COMPLETED,
+    ]);
+
+    $this->withToken($studentUser->createToken('attendance-summary')->plainTextToken)
+        ->getJson('/api/v1/pwa/student/attendance/summary?from=2026-09-01&until=2026-09-11')
+        ->assertOk()
+        ->assertJsonPath('data.total', 1)
+        ->assertJsonPath('data.absent', 1);
 });
 
 test('coach attendance summary counts assigned sessions and missing check-in as absent', function (): void {
@@ -116,4 +142,33 @@ test('employee and custom role attendance summary uses weekdays and approved lea
         ->assertJsonPath('data.absent', 1)
         ->assertJsonPath('data.attended', 3)
         ->assertJsonPath('data.percentage', 75);
+});
+
+test('employee attendance summary excludes Sundays', function (): void {
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $employee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'join_date' => '2026-09-05',
+    ]);
+    $role = Role::factory()->create(['tenant_id' => $this->tenant->id, 'is_system' => false]);
+    $user->roles()->attach($role->id);
+
+    foreach (['2026-09-05', '2026-09-06', '2026-09-07'] as $date) {
+        EmployeeAttendanceEntry::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'employee_id' => $employee->id,
+            'attendance_date' => $date,
+            'status' => 'present',
+        ]);
+    }
+
+    $this->withToken($user->createToken('attendance-summary')->plainTextToken)
+        ->withHeader('X-Active-Actor', 'employee')
+        ->getJson('/api/v1/pwa/employee/attendance/summary?from=2026-09-05&until=2026-09-07')
+        ->assertOk()
+        ->assertJsonPath('data.total', 2)
+        ->assertJsonPath('data.attended', 2)
+        ->assertJsonPath('data.absent', 0)
+        ->assertJsonPath('data.percentage', 100);
 });

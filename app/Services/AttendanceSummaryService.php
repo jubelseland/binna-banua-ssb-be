@@ -26,9 +26,14 @@ final class AttendanceSummaryService
             ->whereDate('session_date', '>=', $range['from']->toDateString())
             ->whereDate('session_date', '<=', $range['until']->toDateString())
             ->where('status', '!=', TrainingSession::STATUS_CANCELLED)
-            ->whereHas('squad.memberships', fn(Builder $membership): Builder => $membership
-                ->where('student_id', $student->id)
-                ->where('status', 'active'))
+            ->where(function (Builder $query) use ($student): void {
+                $query
+                    ->whereHas('squad.memberships', fn (Builder $membership): Builder => $membership
+                        ->where('student_id', $student->id)
+                        ->where('status', 'active'))
+                    ->orWhereHas('tournamentTeam.rosters', fn (Builder $roster): Builder => $roster
+                        ->where('student_id', $student->id));
+            })
             ->pluck('id');
         $statuses = StudentAttendanceEntry::query()
             ->where('tenant_id', $student->tenant_id)
@@ -56,10 +61,10 @@ final class AttendanceSummaryService
             ->where(function (Builder $query) use ($coach): void {
                 $query
                     ->where('coach_profile_id', $coach->id)
-                    ->orWhereHas('squad.coachAssignments', fn(Builder $assignment): Builder => $assignment
+                    ->orWhereHas('squad.coachAssignments', fn (Builder $assignment): Builder => $assignment
                         ->where('coach_profile_id', $coach->id)
                         ->where('is_active', true))
-                    ->orWhereHas('tournamentTeam.squad.coachAssignments', fn(Builder $assignment): Builder => $assignment
+                    ->orWhereHas('tournamentTeam.squad.coachAssignments', fn (Builder $assignment): Builder => $assignment
                         ->where('coach_profile_id', $coach->id)
                         ->where('is_active', true));
             })
@@ -96,7 +101,7 @@ final class AttendanceSummaryService
             ->whereDate('attendance_date', '>=', $effectiveFrom->toDateString())
             ->whereDate('attendance_date', '<=', $range['until']->toDateString())
             ->get(['attendance_date', 'status'])
-            ->keyBy(fn(EmployeeAttendanceEntry $entry): string => $entry->attendance_date->toDateString());
+            ->keyBy(fn (EmployeeAttendanceEntry $entry): string => $entry->attendance_date->toDateString());
         $approvedLeaves = EmployeeLeaveRequest::query()
             ->where('tenant_id', $employee->tenant_id)
             ->where('employee_id', $employee->id)
@@ -107,40 +112,21 @@ final class AttendanceSummaryService
         $statuses = [];
         $cursor = $effectiveFrom;
 
-        // untuk weekday
-
-        // while ($cursor->lessThanOrEqualTo($range['until'])) {
-        //     if ($cursor->isWeekday()) {
-        //         $date = $cursor->toDateString();
-        //         $entry = $entries->get($date);
-
-        //         if ($entry !== null) {
-        //             $statuses[] = $entry->status;
-        //         } elseif ($approvedLeaves->contains(fn (EmployeeLeaveRequest $leave): bool => $date >= $leave->start_date->toDateString() && $date <= $leave->end_date->toDateString())) {
-        //             $statuses[] = 'excused';
-        //         } else {
-        //             $statuses[] = 'absent';
-        //         }
-        //     }
-
-        //     $cursor = $cursor->addDay();
-        // }
-
-        //  untuk all day
         while ($cursor->lessThanOrEqualTo($range['until'])) {
-            $date = $cursor->toDateString();
-            $entry = $entries->get($date);
+            if (! $cursor->isSunday()) {
+                $date = $cursor->toDateString();
+                $entry = $entries->get($date);
 
-            if ($entry !== null) {
-                $statuses[] = $entry->status;
-            } elseif ($approvedLeaves->contains(
-                fn (EmployeeLeaveRequest $leave): bool =>
-                $date >= $leave->start_date->toDateString()
-                    && $date <= $leave->end_date->toDateString()
-            )) {
-                $statuses[] = 'excused';
-            } else {
-                $statuses[] = 'absent';
+                if ($entry !== null) {
+                    $statuses[] = $entry->status;
+                } elseif ($approvedLeaves->contains(
+                    fn (EmployeeLeaveRequest $leave): bool => $date >= $leave->start_date->toDateString()
+                        && $date <= $leave->end_date->toDateString()
+                )) {
+                    $statuses[] = 'excused';
+                } else {
+                    $statuses[] = 'absent';
+                }
             }
 
             $cursor = $cursor->addDay();
@@ -211,6 +197,6 @@ final class AttendanceSummaryService
     /** @param list<string> $statuses @param list<string> $expected */
     private function countStatuses(array $statuses, array $expected): int
     {
-        return count(array_filter($statuses, static fn(string $status): bool => in_array($status, $expected, true)));
+        return count(array_filter($statuses, static fn (string $status): bool => in_array($status, $expected, true)));
     }
 }

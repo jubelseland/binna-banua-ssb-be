@@ -58,12 +58,27 @@ final class CancelMarketplaceOrder
             return $order->refresh();
         });
 
+        $buyer->loadMissing('student');
+        $buyerName = $buyer->student?->name ?? $buyer->getFilamentName();
+        $order->loadMissing('orderItems');
+        $itemSummary = $order->orderItems
+            ->map(fn ($item): string => ($item->product_name_snapshot['id'] ?? 'Produk') . ' x' . $item->quantity)
+            ->implode(', ');
+
         $this->notifications->createForUsers(
             $this->notifications->admins((string) $buyer->tenant_id),
             'marketplace_order_cancelled',
-            ['id' => 'Pesanan dibatalkan', 'en' => 'Order cancelled'],
-            ['id' => 'Pesanan ' . $order->order_number . ' telah dibatalkan oleh siswa.', 'en' => 'Order ' . $order->order_number . ' was cancelled by the student.'],
-            ['order_id' => (string) $order->id, 'order_number' => $order->order_number, 'status' => $order->status],
+            ['id' => 'Pesanan dibatalkan · ' . $buyerName, 'en' => 'Order cancelled · ' . $buyerName],
+            ['id' => 'Siswa ' . $buyerName . ' membatalkan pesanan ' . $order->order_number . '.', 'en' => 'Student ' . $buyerName . ' cancelled order ' . $order->order_number . '.'],
+            [
+                'order_id' => (string) $order->id,
+                'order_number' => $order->order_number,
+                'status' => $order->status,
+                'subject_name' => $buyerName,
+                'subject_label' => 'Siswa/pemesan',
+                'order_items' => $itemSummary,
+                'context' => 'Pesanan dibatalkan oleh siswa.',
+            ],
             $order,
         );
 

@@ -40,12 +40,22 @@ final class ReviewStudentLeaveByAdmin
 
         $student = $record->load('student.user')->student;
         if ($student?->user instanceof User) {
+            $studentName = $student->name;
+            $adminName = $admin->getFilamentName();
             $this->notifications->create(
                 $student->user,
                 'student_leave_admin_reviewed',
-                ['id' => 'Keputusan izin siswa', 'en' => 'Student leave decision'],
-                ['id' => 'Pengajuan izin Anda ' . ($approve ? 'disetujui' : 'ditolak') . ' Admin.', 'en' => 'Your leave request was ' . ($approve ? 'approved' : 'rejected') . ' by the administrator.'],
-                ['student_leave_id' => (string) $record->id, 'status' => $record->status],
+                ['id' => 'Keputusan izin siswa · ' . $studentName, 'en' => 'Student leave decision · ' . $studentName],
+                ['id' => 'Pengajuan izin ' . $studentName . ' ' . ($approve ? 'disetujui' : 'ditolak') . ' Admin.', 'en' => 'Leave request for ' . $studentName . ' was ' . ($approve ? 'approved' : 'rejected') . ' by the administrator.'],
+                [
+                    'student_leave_id' => (string) $record->id,
+                    'status' => $record->status,
+                    'subject_name' => $studentName,
+                    'subject_label' => 'Siswa',
+                    'leave_period' => 'Periode izin: ' . $record->start_date?->toDateString() . ' sampai ' . $record->end_date?->toDateString() . '.',
+                    'actor_name' => $adminName,
+                    'actor_label' => 'Admin reviewer',
+                ],
                 $record,
             );
         }
