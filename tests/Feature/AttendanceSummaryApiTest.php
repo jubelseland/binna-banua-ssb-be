@@ -52,6 +52,8 @@ test('student attendance summary counts expected sessions and missing attendance
         ->assertJsonPath('data.total', 2)
         ->assertJsonPath('data.attended', 1)
         ->assertJsonPath('data.absent', 1)
+        ->assertJsonMissingPath('data.late')
+        ->assertJsonMissingPath('data.late_sessions')
         ->assertJsonPath('data.percentage', 50);
 });
 
@@ -132,6 +134,8 @@ test('student attendance summary supports training period raport fields', functi
         ->assertJsonPath('data.permission_sessions', 1)
         ->assertJsonPath('data.sick_sessions', 1)
         ->assertJsonPath('data.unrecorded_sessions', 0)
+        ->assertJsonMissingPath('data.late')
+        ->assertJsonMissingPath('data.late_sessions')
         ->assertJsonPath('data.attendance_percentage', 40)
         ->assertJsonPath('data.effective_percentage', 66.7)
         ->assertJsonPath('data.percentage', 66.7);
