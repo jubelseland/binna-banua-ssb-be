@@ -1,20 +1,22 @@
 meta {
-  name: Student Attendance Summary
+  name: Student Attendance Summary Berdasarkan Periode
   type: http
   seq: 30
 }
 
 get {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/student/attendance/summary?period=this_month
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/attendance/summary?training_period_id={{trainingPeriodId}}
   body: none
   auth: none
 }
 
 params:query {
-  period: this_month
+  training_period_id: {{trainingPeriodId}}
+  ~period: this_month
   ~period: last_2_months
   ~period: last_3_months
-  ~period: training_period&training_period_id={{trainingPeriodId}}
+  ~period: last_4_months
+  ~period: training_period
 }
 
 headers {

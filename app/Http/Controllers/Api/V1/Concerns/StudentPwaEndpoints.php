@@ -327,7 +327,7 @@ trait StudentPwaEndpoints
     {
         [$user, $student] = $this->studentActor($request);
         $filters = $request->validate([
-            'period' => ['sometimes', Rule::in(['this_month', 'last_2_months', 'last_3_months', 'training_period'])],
+            'period' => ['sometimes', Rule::in(['this_month', 'last_2_months', 'last_3_months', 'last_4_months', 'training_period'])],
             'training_period_id' => ['sometimes', 'uuid'],
             'from' => ['sometimes', 'date'],
             'until' => ['sometimes', 'date', 'after_or_equal:from'],
