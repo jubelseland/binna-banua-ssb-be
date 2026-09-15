@@ -84,6 +84,111 @@ test('student attendance summary counts tournament sessions', function (): void 
         ->assertJsonPath('data.absent', 1);
 });
 
+test('student attendance summary keeps attendance history after changing squads', function (): void {
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $student = $studentUser->student;
+    $trainingPeriod = TrainingPeriod::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'start_date' => '2026-09-01',
+        'end_date' => '2026-09-30',
+    ]);
+    $oldSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $newSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $oldSquad->id,
+        'starts_at' => '2026-09-01',
+        'ends_at' => '2026-09-15',
+        'status' => StudentSquadMembership::STATUS_ENDED,
+    ]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $newSquad->id,
+        'starts_at' => '2026-09-15',
+        'status' => StudentSquadMembership::STATUS_ACTIVE,
+    ]);
+    $oldSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $trainingPeriod->id,
+        'squad_id' => $oldSquad->id,
+        'session_date' => '2026-09-10',
+        'status' => TrainingSession::STATUS_COMPLETED,
+    ]);
+    $newSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $trainingPeriod->id,
+        'squad_id' => $newSquad->id,
+        'session_date' => '2026-09-16',
+        'status' => TrainingSession::STATUS_COMPLETED,
+    ]);
+    foreach ([$oldSession, $newSession] as $session) {
+        StudentAttendanceEntry::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'training_session_id' => $session->id,
+            'student_id' => $student->id,
+            'recorded_by' => $studentUser->id,
+            'status' => 'hadir',
+        ]);
+    }
+
+    $this->withToken($studentUser->createToken('attendance-history')->plainTextToken)
+        ->getJson('/api/v1/pwa/student/attendance/summary?training_period_id=' . $trainingPeriod->id)
+        ->assertOk()
+        ->assertJsonPath('data.total_sessions', 2)
+        ->assertJsonPath('data.present_sessions', 2);
+});
+
+test('student attendance summary applies month filters inside the selected training period', function (): void {
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $student = $studentUser->student;
+    $today = TenantTimezone::todayForUser($studentUser);
+    $trainingPeriod = TrainingPeriod::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'start_date' => $today->copy()->subMonths(6)->startOfMonth()->toDateString(),
+        'end_date' => $today->copy()->addMonth()->endOfMonth()->toDateString(),
+    ]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+        'starts_at' => $trainingPeriod->start_date,
+    ]);
+    $oldSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $trainingPeriod->id,
+        'squad_id' => $squad->id,
+        'session_date' => $today->copy()->startOfMonth()->subMonths(2)->addDays(5)->toDateString(),
+        'status' => TrainingSession::STATUS_COMPLETED,
+    ]);
+    $recentSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $trainingPeriod->id,
+        'squad_id' => $squad->id,
+        'session_date' => $today->copy()->startOfMonth()->subMonth()->addDays(5)->toDateString(),
+        'status' => TrainingSession::STATUS_COMPLETED,
+    ]);
+    foreach ([$oldSession, $recentSession] as $session) {
+        StudentAttendanceEntry::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'training_session_id' => $session->id,
+            'student_id' => $student->id,
+            'recorded_by' => $studentUser->id,
+            'status' => 'hadir',
+        ]);
+    }
+
+    $this->withToken($studentUser->createToken('attendance-month-filter')->plainTextToken)
+        ->getJson('/api/v1/pwa/student/attendance/summary?period=last_2_months&training_period_id=' . $trainingPeriod->id)
+        ->assertOk()
+        ->assertJsonPath('data.period.type', 'last_2_months')
+        ->assertJsonPath('data.period.training_period_id', $trainingPeriod->id)
+        ->assertJsonPath('data.total_sessions', 1)
+        ->assertJsonPath('data.present_sessions', 1);
+});
+
 test('student attendance summary supports training period raport fields', function (): void {
     $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $student = $studentUser->student;

@@ -35,7 +35,12 @@ final class AttendanceSummaryService
                 $query
                     ->whereHas('squad.memberships', fn (Builder $membership): Builder => $membership
                         ->where('student_id', $student->id)
-                        ->where('status', 'active'))
+                        ->whereColumn('student_squad_memberships.starts_at', '<=', 'training_sessions.session_date')
+                        ->where(function (Builder $membershipDates): void {
+                            $membershipDates
+                                ->whereNull('student_squad_memberships.ends_at')
+                                ->orWhereColumn('student_squad_memberships.ends_at', '>=', 'training_sessions.session_date');
+                        }))
                     ->orWhereHas('tournamentTeam.rosters', fn (Builder $roster): Builder => $roster
                         ->where('student_id', $student->id));
             })
@@ -229,8 +234,10 @@ final class AttendanceSummaryService
         $selectedPeriod = $period ?? (filled($trainingPeriodId) ? 'training_period' : null);
         $periodName = null;
         $resolvedTrainingPeriodId = null;
+        $trainingPeriodFrom = null;
+        $trainingPeriodUntil = null;
 
-        if ($selectedPeriod === 'training_period') {
+        if ($selectedPeriod === 'training_period' || filled($trainingPeriodId)) {
             $trainingPeriodQuery = TrainingPeriod::query()->where('tenant_id', $user->tenant_id);
 
             if (filled($trainingPeriodId)) {
@@ -245,21 +252,32 @@ final class AttendanceSummaryService
                 throw new ApiException('TRAINING_PERIOD_NOT_FOUND', 'Periode latihan tidak ditemukan', 422);
             }
 
-            $rangeFrom = CarbonImmutable::parse($trainingPeriod->start_date->toDateString(), $timezone)->startOfDay();
-            $rangeUntil = CarbonImmutable::parse($trainingPeriod->end_date->toDateString(), $timezone)->startOfDay();
+            $trainingPeriodFrom = CarbonImmutable::parse($trainingPeriod->start_date->toDateString(), $timezone)->startOfDay();
+            $trainingPeriodUntil = CarbonImmutable::parse($trainingPeriod->end_date->toDateString(), $timezone)->startOfDay();
             $periodName = $trainingPeriod->name;
             $resolvedTrainingPeriodId = (string) $trainingPeriod->id;
+        }
+
+        if ($selectedPeriod === 'training_period') {
+            $rangeFrom = $trainingPeriodFrom;
+            $rangeUntil = $trainingPeriodUntil;
         } else {
             $rangeFrom = filled($from)
                 ? CarbonImmutable::parse($from, $timezone)->startOfDay()
                 : match ($selectedPeriod) {
                     'last_2_months' => $today->startOfMonth()->subMonths(1),
                     'last_3_months' => $today->startOfMonth()->subMonths(2),
+                    'last_4_months' => $today->startOfMonth()->subMonths(3),
                     default => $today->startOfMonth(),
                 };
             $rangeUntil = filled($until)
                 ? CarbonImmutable::parse($until, $timezone)->startOfDay()
                 : $today;
+
+            if ($trainingPeriodFrom !== null && $trainingPeriodUntil !== null) {
+                $rangeFrom = $rangeFrom->lessThan($trainingPeriodFrom) ? $trainingPeriodFrom : $rangeFrom;
+                $rangeUntil = $rangeUntil->greaterThan($trainingPeriodUntil) ? $trainingPeriodUntil : $rangeUntil;
+            }
         }
 
         $type = $selectedPeriod ?? (filled($from) || filled($until) ? 'custom' : 'this_month');
