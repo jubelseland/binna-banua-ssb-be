@@ -10,9 +10,15 @@ get {
   auth: none
 }
 
+params:query {
+  period: this_month
+  ~period: last_2_months
+  ~period: last_3_months
+  ~period: training_period&training_period_id={{trainingPeriodId}}
+}
+
 headers {
   Accept: application/json
   Authorization: Bearer {{token}}
   X-Active-Actor: student
 }
-

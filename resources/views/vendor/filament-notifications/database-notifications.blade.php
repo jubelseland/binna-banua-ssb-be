@@ -82,14 +82,16 @@
                     </div>
 
                     @if ($unreadNotificationsCount && $this->markAllNotificationsAsReadAction?->isVisible())
-                        <button
-                            type="button"
-                            wire:click="markAllNotificationsAsRead"
-                            wire:loading.attr="disabled"
-                            class="ssb-notification-header__read-all"
-                        >
-                            Tandai semua dibaca
-                        </button>
+                        <div class="ssb-notification-header__actions">
+                            <button
+                                type="button"
+                                wire:click="markAllNotificationsAsRead"
+                                wire:loading.attr="disabled"
+                                class="ssb-notification-header__read-all"
+                            >
+                                Tandai semua dibaca
+                            </button>
+                        </div>
                     @endif
                 </div>
             </x-slot>

@@ -24,8 +24,17 @@ class ManageFinanceBills extends ManageTenantRecords
                     $user = auth()->user();
                     abort_unless($user instanceof User, 403);
 
-                    app(CreateFinanceBill::class)($user, $data);
-                    Notification::make()->success()->title('Tagihan diterbitkan')->send();
+                    $recipientType = $data['recipient_type'] ?? CreateFinanceBill::TARGET_INDIVIDUAL;
+
+                    if ($recipientType === CreateFinanceBill::TARGET_INDIVIDUAL) {
+                        app(CreateFinanceBill::class)($user, $data);
+                        Notification::make()->success()->title('Tagihan diterbitkan')->send();
+
+                        return;
+                    }
+
+                    $bills = app(CreateFinanceBill::class)->createMany($user, $data);
+                    Notification::make()->success()->title($bills->count() . ' tagihan diterbitkan')->send();
                 }),
         ];
     }

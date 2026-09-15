@@ -16,6 +16,7 @@ use App\Models\MarketplaceProductVariantSize;
 use App\Models\Role;
 use App\Models\Scholarship;
 use App\Models\Squad;
+use App\Models\Student;
 use App\Models\StudentFeeOverride;
 use App\Models\StudentScholarship;
 use App\Models\StudentSquadMembership;
@@ -68,6 +69,61 @@ test('finance billing precedence and historical snapshots are preserved', functi
     $override->update(['amount' => 999]);
     expect((float) $overrideBill->refresh()->original_amount)->toBe(400.0)
         ->and((float) $overrideBill->amount_due)->toBe(400.0);
+});
+
+test('finance bills can be issued to all students, an age group, or a class', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $billType = BillType::factory()->create(['tenant_id' => $this->tenant->id, 'default_amount' => 100]);
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
+    $otherAgeClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
+    $class = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
+    $otherClass = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $otherAgeClass->id]);
+    $allStudents = User::factory()->count(3)->asStudent()->create(['tenant_id' => $this->tenant->id]);
+
+    $allBills = app(CreateFinanceBill::class)->createMany($admin, [
+        'recipient_type' => CreateFinanceBill::TARGET_ALL,
+        'bill_type_id' => $billType->id,
+        'title' => 'Iuran semua siswa',
+    ]);
+
+    expect($allBills)->toHaveCount(Student::query()->where('tenant_id', $this->tenant->id)->count())
+        ->and(FinanceBill::query()->where('title', 'Iuran semua siswa')->count())->toBe($allBills->count());
+
+    StudentSquadMembership::query()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $allStudents[0]->student->id,
+        'squad_id' => $class->id,
+        'starts_at' => now()->toDateString(),
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+    StudentSquadMembership::query()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $allStudents[1]->student->id,
+        'squad_id' => $otherClass->id,
+        'starts_at' => now()->toDateString(),
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+
+    $ageBills = app(CreateFinanceBill::class)->createMany($admin, [
+        'recipient_type' => CreateFinanceBill::TARGET_AGE_CLASS,
+        'age_class_id' => $ageClass->id,
+        'bill_type_id' => $billType->id,
+        'title' => 'Iuran kelompok usia',
+    ]);
+    $classBills = app(CreateFinanceBill::class)->createMany($admin, [
+        'recipient_type' => CreateFinanceBill::TARGET_SQUAD,
+        'squad_id' => $class->id,
+        'bill_type_id' => $billType->id,
+        'title' => 'Iuran kelas',
+    ]);
+
+    expect($ageBills)->toHaveCount(1)
+        ->and($ageBills->first()->student_id)->toBe($allStudents[0]->student->id)
+        ->and($classBills)->toHaveCount(1)
+        ->and($classBills->first()->student_id)->toBe($allStudents[0]->student->id);
 });
 
 test('finance payment attempts settle in parts and remain idempotent', function (): void {

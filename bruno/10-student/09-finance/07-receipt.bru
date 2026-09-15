@@ -1,11 +1,11 @@
 meta {
-  name: Student Attendance Summary - Last 3 Months
+  name: Student Bill Receipt
   type: http
-  seq: 33
+  seq: 51
 }
 
 get {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/student/attendance/summary?period=last_3_months
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/bills/{{billId}}/receipt
   body: none
   auth: none
 }

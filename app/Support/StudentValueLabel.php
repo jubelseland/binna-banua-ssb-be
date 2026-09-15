@@ -33,7 +33,7 @@ final class StudentValueLabel
         'draft' => 'Draf', 'scheduled' => 'Terjadwal', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan',
         'pending' => 'Menunggu', 'submitted' => 'Diajukan', 'coach_approved' => 'Disetujui Pelatih',
         'approved' => 'Disetujui', 'auto_approved' => 'Disetujui otomatis', 'rejected' => 'Ditolak',
-        'active' => 'Aktif', 'inactive' => 'Tidak aktif', 'issued' => 'Terbit', 'paid' => 'Lunas',
+        'active' => 'Aktif', 'inactive' => 'Tidak aktif', 'issued' => 'Terbit', 'overdue' => 'Jatuh tempo', 'paid' => 'Lunas',
         'partially_paid' => 'Sebagian dibayar', 'reported' => 'Dilaporkan', 'monitoring' => 'Pemantauan',
         'referred' => 'Dirujuk', 'recovered' => 'Pulih', 'closed' => 'Ditutup', 'planned' => 'Direncanakan',
         'ongoing' => 'Berlangsung', 'present' => 'Hadir', 'absent' => 'Tidak hadir',
