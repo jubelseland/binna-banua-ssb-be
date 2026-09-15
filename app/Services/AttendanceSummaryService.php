@@ -51,7 +51,7 @@ final class AttendanceSummaryService
             'late' => ['terlambat'],
             'excused' => ['izin', 'sakit'],
             'absent' => ['alpa'],
-        ], $sessions->count() - $statuses->count());
+        ], $sessions->count() - $statuses->count(), includeLate: false);
     }
 
     /** @return array<string, mixed> */
@@ -279,7 +279,7 @@ final class AttendanceSummaryService
      * @param  array{present: list<string>, late: list<string>, excused: list<string>, absent: list<string>}  $statusMap
      * @return array<string, mixed>
      */
-    private function summary(array $range, int $total, array $statuses, array $statusMap, int $missing = 0): array
+    private function summary(array $range, int $total, array $statuses, array $statusMap, int $missing = 0, bool $includeLate = true): array
     {
         $present = $this->countStatuses($statuses, $statusMap['present']);
         $late = $this->countStatuses($statuses, $statusMap['late']);
@@ -292,7 +292,7 @@ final class AttendanceSummaryService
         $percentage = $eligible > 0 ? round(($attended / $eligible) * 100, 1) : 0.0;
         $attendancePercentage = $total > 0 ? round(($attended / $total) * 100, 1) : 0.0;
 
-        return [
+        $summary = [
             'period' => [
                 'type' => $range['type'],
                 'name' => $range['name'],
@@ -313,8 +313,6 @@ final class AttendanceSummaryService
             'attended_sessions' => $attended,
             'present' => $present,
             'present_sessions' => $present,
-            'late' => $late,
-            'late_sessions' => $late,
             'excused' => $excused,
             'excused_sessions' => $excused,
             'permission_sessions' => $this->countStatuses($statuses, ['izin']),
@@ -323,6 +321,13 @@ final class AttendanceSummaryService
             'alpha_sessions' => $alpha,
             'unrecorded_sessions' => $unrecorded,
         ];
+
+        if ($includeLate) {
+            $summary['late'] = $late;
+            $summary['late_sessions'] = $late;
+        }
+
+        return $summary;
     }
 
     /** @param list<string> $statuses @param list<string> $expected */
