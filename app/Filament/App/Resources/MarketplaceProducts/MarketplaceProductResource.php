@@ -124,11 +124,12 @@ class MarketplaceProductResource extends TenantResource
                                 ->helperText('Dipakai jika harga ukuran tidak diisi.')
                                 ->columnSpan(1),
                             TextInput::make('stock_quantity')
-                                ->label('Stok produk tanpa varian')
+                                ->label('Stok dasar')
                                 ->numeric()
                                 ->integer()
                                 ->minValue(0)
                                 ->default(0)
+                                ->helperText('Digunakan saat produk tidak memiliki varian.')
                                 ->columnSpan(1),
                             Toggle::make('is_active')
                                 ->label('Status aktif')
@@ -206,13 +207,13 @@ class MarketplaceProductResource extends TenantResource
                         ->implode(', ') ?: '-')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('stock_quantity')
-                    ->label('Stok tanpa varian')
+                    ->label('Stok dasar')
                     ->numeric()
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->sortable(),
                 TextColumn::make('variant_sizes_sum_stock_quantity')
                     ->label('Total stok varian')
-                    ->numeric()
+                    ->state(fn (MarketplaceProduct $record): string => static::variantStockColumnState($record))
+                    ->color(fn (MarketplaceProduct $record): ?string => static::variantStockColumnColor($record))
                     ->sortable(),
                 TextColumn::make('is_active')
                     ->label('Status')
@@ -228,10 +229,12 @@ class MarketplaceProductResource extends TenantResource
                     ->url(fn (MarketplaceProduct $record): string => static::getUrl('edit', ['record' => $record]))
                     ->visible(fn (MarketplaceProduct $record): bool => static::canEdit($record)),
                 Action::make('addProductStock')
-                    ->label('Tambah Stok Produk')
+                    ->label('Tambah Stok Dasar')
                     ->icon(Heroicon::OutlinedArchiveBox)
                     ->iconButton()
-                    ->tooltip('Tambah stok produk tanpa varian')
+                    ->tooltip('Tambah stok dasar')
+                    ->badge(fn (MarketplaceProduct $record): string => static::stockActionBadge((int) $record->stock_quantity))
+                    ->badgeColor(fn (MarketplaceProduct $record): string => static::stockActionBadgeColor((int) $record->stock_quantity))
                     ->schema([
                         Placeholder::make('current_stock')
                             ->label('Stok saat ini')
@@ -256,6 +259,8 @@ class MarketplaceProductResource extends TenantResource
                     ->icon(Heroicon::OutlinedArchiveBox)
                     ->iconButton()
                     ->tooltip('Tambah stok per varian')
+                    ->badge(fn (MarketplaceProduct $record): ?string => static::variantStockActionBadge($record))
+                    ->badgeColor(fn (MarketplaceProduct $record): string => static::variantStockActionBadgeColor($record))
                     ->schema(fn (MarketplaceProduct $record): array => [
                         Select::make('variant_size_id')
                             ->label('Varian dan ukuran')
@@ -510,6 +515,54 @@ class MarketplaceProductResource extends TenantResource
         return $stock === null
             ? 'Stok tidak ditemukan'
             : number_format((int) $stock, 0, ',', '.') . ' pcs';
+    }
+
+    private static function stockActionBadge(int $stock): string
+    {
+        return number_format($stock, 0, ',', '.');
+    }
+
+    private static function stockActionBadgeColor(int $stock): string
+    {
+        return $stock === 0 ? 'info' : 'gray';
+    }
+
+    private static function variantStockActionBadge(MarketplaceProduct $record): ?string
+    {
+        if ($record->variants->isEmpty()) {
+            return null;
+        }
+
+        return static::stockActionBadge((int) $record->variant_sizes_sum_stock_quantity);
+    }
+
+    private static function variantStockActionBadgeColor(MarketplaceProduct $record): string
+    {
+        if ($record->variants->isEmpty()) {
+            return 'gray';
+        }
+
+        return static::stockActionBadgeColor((int) $record->variant_sizes_sum_stock_quantity);
+    }
+
+    private static function variantStockColumnState(MarketplaceProduct $record): string
+    {
+        if ($record->variants->isEmpty()) {
+            return 'Tidak ada varian';
+        }
+
+        $stock = (int) $record->variant_sizes_sum_stock_quantity;
+
+        return $stock === 0 ? 'Stok habis' : static::stockActionBadge($stock);
+    }
+
+    private static function variantStockColumnColor(MarketplaceProduct $record): ?string
+    {
+        if ($record->variants->isEmpty()) {
+            return 'gray';
+        }
+
+        return (int) $record->variant_sizes_sum_stock_quantity === 0 ? 'info' : null;
     }
 
     private static function canUpdateStock(MarketplaceProduct $record): bool

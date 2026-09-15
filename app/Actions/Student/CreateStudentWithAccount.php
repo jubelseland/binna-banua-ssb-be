@@ -49,6 +49,7 @@ final class CreateStudentWithAccount
                 'tenant_id' => $tenantId,
                 'user_id' => $user?->getKey(),
                 'nik' => $this->nullableString($data['nik'] ?? null),
+                'nationality' => $data['nationality'] ?? Student::NATIONALITY_WNI,
                 'nisn' => $this->nullableString($data['nisn'] ?? null),
                 'name' => trim((string) $data['name']),
                 'birth_date' => $data['birth_date'] ?? null,

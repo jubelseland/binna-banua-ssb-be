@@ -21,6 +21,7 @@ use App\Support\TenantTimezone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 final class TenantDashboardQuery
 {
@@ -393,8 +394,8 @@ final class TenantDashboardQuery
             ]))
             ->take(6)
             ->map(fn (Notification $notification): array => [
-                'title' => $notification->title_id ?? 'Pembaruan data',
-                'detail' => $notification->message_id ?? '',
+                'title' => $this->plainText($notification->title_id) ?: 'Pembaruan data',
+                'detail' => $this->plainText($notification->message_id),
                 'time' => $notification->created_at?->diffForHumans() ?? '-',
                 'color' => $this->notificationActivityColor($notification),
             ])
@@ -443,7 +444,7 @@ final class TenantDashboardQuery
 
         $announcement = Announcement::query()->where('tenant_id', $tenantId)->latest('created_at')->first();
         if ($announcement?->created_at !== null) {
-            $activities->push(['title' => 'Pengumuman diperbarui', 'detail' => $announcement->translated('title'), 'color' => 'primary', 'occurred_at' => $announcement->created_at]);
+            $activities->push(['title' => 'Pengumuman diperbarui', 'detail' => $this->plainText($announcement->translated('title')), 'color' => 'primary', 'occurred_at' => $announcement->created_at]);
         }
 
         $order = MarketplaceOrder::query()->where('tenant_id', $tenantId)->latest('created_at')->first();
@@ -462,6 +463,18 @@ final class TenantDashboardQuery
             ])
             ->values()
             ->all();
+    }
+
+    private function plainText(?string $value): string
+    {
+        if (blank($value)) {
+            return '';
+        }
+
+        $decodedValue = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $valueWithSeparators = preg_replace('/<\s*\/?(?:br|p|div|h[1-6]|li|blockquote)[^>]*>/iu', "\n", $decodedValue) ?? $decodedValue;
+
+        return Str::of(strip_tags($valueWithSeparators))->squish()->toString();
     }
 
     private function statusLabel(string $status): string

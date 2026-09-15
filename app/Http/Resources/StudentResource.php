@@ -25,6 +25,8 @@ class StudentResource extends JsonResource
             'tenant_id' => (string) $this->tenant_id,
             'user_id' => $this->user_id === null ? null : (string) $this->user_id,
             'nik' => $this->nik,
+            'nationality' => Student::nationalityLabel($this->nationality),
+            'nationality_code' => $this->nationality,
             'nisn' => $this->nisn,
             'name' => $this->name,
             'birth_date' => $this->formatDate($this->birth_date),

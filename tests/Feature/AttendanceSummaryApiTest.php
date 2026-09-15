@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\CoachAttendanceEntry;
+use App\Models\CoachSquadAssignment;
 use App\Models\Employee;
 use App\Models\EmployeeAttendanceEntry;
 use App\Models\EmployeeLeaveRequest;
@@ -11,8 +12,10 @@ use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\TournamentRoster;
 use App\Models\TournamentTeam;
+use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Support\TenantTimezone;
 
 beforeEach(function (): void {
     $this->seed();
@@ -76,6 +79,64 @@ test('student attendance summary counts tournament sessions', function (): void 
         ->assertJsonPath('data.absent', 1);
 });
 
+test('student attendance summary supports training period raport fields', function (): void {
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $student = $studentUser->student;
+    $today = TenantTimezone::todayForUser($studentUser);
+    $trainingPeriod = TrainingPeriod::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Periode Raport 2026',
+        'start_date' => $today->copy()->subMonth()->startOfMonth()->toDateString(),
+        'end_date' => $today->copy()->addMonth()->endOfMonth()->toDateString(),
+    ]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+        'starts_at' => $trainingPeriod->start_date,
+    ]);
+    foreach (['hadir', 'terlambat', 'izin', 'sakit', 'alpa'] as $status) {
+        $session = TrainingSession::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'training_period_id' => $trainingPeriod->id,
+            'squad_id' => $squad->id,
+            'session_date' => $today->toDateString(),
+            'status' => TrainingSession::STATUS_COMPLETED,
+        ]);
+        StudentAttendanceEntry::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'training_session_id' => $session->id,
+            'student_id' => $student->id,
+            'recorded_by' => $studentUser->id,
+            'status' => $status,
+        ]);
+    }
+    TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => null,
+        'squad_id' => $squad->id,
+        'session_date' => $today->toDateString(),
+        'status' => TrainingSession::STATUS_COMPLETED,
+    ]);
+
+    $this->withToken($studentUser->createToken('attendance-raport')->plainTextToken)
+        ->getJson('/api/v1/pwa/student/attendance/summary?period=training_period&training_period_id=' . $trainingPeriod->id)
+        ->assertOk()
+        ->assertJsonPath('data.period.type', 'training_period')
+        ->assertJsonPath('data.period.name', 'Periode Raport 2026')
+        ->assertJsonPath('data.period.training_period_id', $trainingPeriod->id)
+        ->assertJsonPath('data.total_sessions', 5)
+        ->assertJsonPath('data.attended_sessions', 2)
+        ->assertJsonPath('data.alpha_sessions', 1)
+        ->assertJsonPath('data.permission_sessions', 1)
+        ->assertJsonPath('data.sick_sessions', 1)
+        ->assertJsonPath('data.unrecorded_sessions', 0)
+        ->assertJsonPath('data.attendance_percentage', 40)
+        ->assertJsonPath('data.effective_percentage', 66.7)
+        ->assertJsonPath('data.percentage', 66.7);
+});
+
 test('coach attendance summary counts assigned sessions and missing check-in as absent', function (): void {
     $coachUser = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
     $coach = $coachUser->coachProfile;
@@ -99,6 +160,55 @@ test('coach attendance summary counts assigned sessions and missing check-in as 
         ->assertJsonPath('data.late', 1)
         ->assertJsonPath('data.absent', 1)
         ->assertJsonPath('data.percentage', 50);
+});
+
+test('coach squad attendance summary counts present students for the selected date', function (): void {
+    $coachUser = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    CoachSquadAssignment::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'coach_profile_id' => $coachUser->coachProfile->id,
+        'squad_id' => $squad->id,
+    ]);
+    $students = User::factory()->asStudent()->count(4)->create(['tenant_id' => $this->tenant->id]);
+    $tenantId = $this->tenant->id;
+    $students->each(function (User $studentUser) use ($squad, $tenantId): void {
+        StudentSquadMembership::factory()->create([
+            'tenant_id' => $tenantId,
+            'student_id' => $studentUser->student->id,
+            'squad_id' => $squad->id,
+            'starts_at' => '2026-09-15',
+        ]);
+    });
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => $squad->id,
+        'session_date' => '2026-09-15',
+        'status' => TrainingSession::STATUS_COMPLETED,
+    ]);
+    foreach ([['student' => 0, 'status' => 'hadir'], ['student' => 1, 'status' => 'hadir'], ['student' => 2, 'status' => 'terlambat']] as $attendance) {
+        StudentAttendanceEntry::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'training_session_id' => $session->id,
+            'student_id' => $students[$attendance['student']]->student->id,
+            'recorded_by' => $coachUser->id,
+            'status' => $attendance['status'],
+        ]);
+    }
+
+    $this->withToken($coachUser->createToken('squad-attendance-summary')->plainTextToken)
+        ->getJson('/api/v1/pwa/coach/squads/' . $squad->id . '/attendance/summary?date=2026-09-15')
+        ->assertOk()
+        ->assertJsonPath('data.squad_id', $squad->id)
+        ->assertJsonPath('data.session_id', $session->id)
+        ->assertJsonPath('data.attendance_available', true)
+        ->assertJsonPath('data.total_students', 4)
+        ->assertJsonPath('data.present', 3)
+        ->assertJsonPath('data.absent', 1)
+        ->assertJsonPath('data.percentage', 75)
+        ->assertJsonPath('data.breakdown.hadir', 2)
+        ->assertJsonPath('data.breakdown.terlambat', 1)
+        ->assertJsonPath('data.breakdown.unrecorded', 1);
 });
 
 test('employee and custom role attendance summary uses weekdays and approved leave', function (): void {

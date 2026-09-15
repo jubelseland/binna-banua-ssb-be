@@ -7,6 +7,7 @@ use App\Models\Injury;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\InjuryService;
+use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -72,6 +73,13 @@ class InjuryResource extends TenantResource
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('category')->label('Kategori cedera')->searchable(),
                 TextColumn::make('detail')->label('Keterangan')->limit(50)->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('image_path')
+                    ->label('Gambar')
+                    ->formatStateUsing(fn (?string $state): string => filled($state) ? 'Tersedia' : '-')
+                    ->icon(fn (?string $state): ?Heroicon => filled($state) ? Heroicon::OutlinedPhoto : null)
+                    ->color(fn (?string $state): string => filled($state) ? 'info' : 'gray')
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')->label('Tanggal laporan')->date()->sortable(),
                 TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
             ])
@@ -82,6 +90,14 @@ class InjuryResource extends TenantResource
             ->filtersFormColumns(1)
             ->filtersFormWidth(Width::Small)
             ->recordActions([
+                Action::make('viewImage')
+                    ->label('Lihat gambar')
+                    ->icon(Heroicon::OutlinedEye)
+                    ->iconButton()
+                    ->tooltip('Lihat gambar cedera')
+                    ->url(fn (Injury $record): ?string => ImageStorage::temporaryUrl($record->image_path))
+                    ->openUrlInNewTab()
+                    ->visible(fn (Injury $record): bool => static::canView($record) && filled($record->image_path)),
                 Action::make('approve')
                     ->label('Setujui')
                     ->color('success')

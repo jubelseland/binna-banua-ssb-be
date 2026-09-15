@@ -497,6 +497,25 @@ trait ApiControllerSupport
         return $payload;
     }
 
+    protected function injuryImageUrls(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        $payload = array_map($this->injuryImageUrls(...), $payload);
+
+        if (array_key_exists('image_path', $payload)) {
+            $path = $payload['image_path'];
+            $payload['image_url'] = is_string($path) && filled($path)
+                ? ImageStorage::temporaryUrl($path)
+                : null;
+            unset($payload['image_path']);
+        }
+
+        return $payload;
+    }
+
     protected function paginateOrGet(Builder $query, Request $request): mixed
     {
         return $request->filled('per_page') || $request->filled('page') ? $query->paginate(min((int) $request->input('per_page', 15), 100))->toArray() : $query->get()->toArray();
