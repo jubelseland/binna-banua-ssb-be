@@ -5,6 +5,7 @@ namespace App\Actions\Finance;
 use App\Exceptions\ApiException;
 use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
+use App\Models\Student;
 use App\Models\User;
 use App\Services\NotificationService;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -35,6 +36,15 @@ final class CreateFinancePaymentAttempt
                     return $existing;
                 }
 
+                if (in_array($bill->status, ['paid', 'cancelled'], true)) {
+                    throw new ApiException('BILL_NOT_PAYABLE', 'Tagihan tidak dapat dibayar pada status saat ini', 422);
+                }
+
+                $outstanding = max((float) $bill->amount_due - (float) $bill->payments()->sum('amount_paid'), 0);
+                if ((float) $data['amount'] > $outstanding) {
+                    throw new ApiException('AMOUNT_EXCEEDS_OUTSTANDING', 'Nominal pembayaran melebihi sisa tagihan', 422);
+                }
+
                 return FinancePaymentAttempt::query()->create([
                     'tenant_id' => $user->tenant_id,
                     'finance_bill_id' => $bill->id,
@@ -48,7 +58,8 @@ final class CreateFinancePaymentAttempt
 
             if ($attempt->wasRecentlyCreated) {
                 $bill->loadMissing('student');
-                $studentName = $bill->student?->name ?? $user->getFilamentName();
+                $student = $bill->getRelation('student');
+                $studentName = $student instanceof Student ? $student->name : $user->getFilamentName();
                 $amount = 'Rp ' . number_format((float) $attempt->amount, 0, ',', '.');
 
                 $this->notifications->createForUsers(

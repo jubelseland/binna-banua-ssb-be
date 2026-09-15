@@ -43,9 +43,14 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/student/injuries', [StudentController::class, 'studentInjuries']);
             Route::get('/student/injuries/{injury}', [StudentController::class, 'studentInjury']);
             Route::post('/student/injuries', [StudentController::class, 'storeStudentInjury']);
+            Route::get('/student/bills/summary', [StudentController::class, 'studentBillsSummary'])->name('api.student.bills.summary');
             Route::get('/student/bills', [StudentController::class, 'studentBills']);
             Route::get('/student/bills/{bill}', [StudentController::class, 'studentBill']);
+            Route::get('/student/bills/{bill}/payments', [StudentController::class, 'studentBillPayments']);
+            Route::get('/student/bills/{bill}/receipt', [StudentController::class, 'studentBillReceipt'])->name('api.student.bills.receipt');
+            Route::get('/student/bills/{bill}/receipt/download', [StudentController::class, 'downloadStudentBillReceipt'])->name('api.student.bills.receipt.download');
             Route::post('/student/bills/{bill}/payment-attempts', [StudentController::class, 'storeBillPaymentAttempt']);
+            Route::get('/student/payment-history', [StudentController::class, 'studentPaymentHistory']);
         });
     });
 });

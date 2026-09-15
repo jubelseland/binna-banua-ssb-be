@@ -55,14 +55,15 @@ final class AttendanceSummaryService
     }
 
     /** @return array<string, mixed> */
-    public function coach(User $user, CoachProfile $coach, ?string $from = null, ?string $until = null): array
+    public function coach(User $user, CoachProfile $coach, ?string $from = null, ?string $until = null, ?string $period = null, ?string $trainingPeriodId = null): array
     {
-        $range = $this->range($user, $from, $until);
+        $range = $this->range($user, $from, $until, $period, $trainingPeriodId);
         $sessions = TrainingSession::query()
             ->where('tenant_id', $coach->tenant_id)
             ->whereDate('session_date', '>=', $range['from']->toDateString())
             ->whereDate('session_date', '<=', $range['until']->toDateString())
             ->where('status', '!=', TrainingSession::STATUS_CANCELLED)
+            ->when($range['training_period_id'] !== null, fn (Builder $query): Builder => $query->where('training_period_id', $range['training_period_id']))
             ->where(function (Builder $query) use ($coach): void {
                 $query
                     ->where('coach_profile_id', $coach->id)

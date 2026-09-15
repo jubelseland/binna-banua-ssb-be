@@ -4,9 +4,14 @@ namespace App\Http\Controllers\Api\V1\Concerns;
 
 use App\Actions\Attendance\ScanStudentAttendanceQr;
 use App\Actions\Finance\CreateFinancePaymentAttempt;
+use App\Exceptions\ApiException;
+use App\Http\Resources\FinanceBillResource;
+use App\Http\Resources\FinancePaymentAttemptResource;
+use App\Http\Resources\FinancePaymentResource;
 use App\Http\Resources\SquadResource;
 use App\Http\Resources\StudentTeamMemberResource;
 use App\Models\FinanceBill;
+use App\Models\FinancePayment;
 use App\Models\Injury;
 use App\Models\PlayerAchievement;
 use App\Models\PlayerReport;
@@ -18,6 +23,7 @@ use App\Models\Tournament;
 use App\Models\TournamentMatch;
 use App\Models\TrainingSession;
 use App\Services\AttendanceSummaryService;
+use App\Services\FinanceBillReceiptService;
 use App\Services\InjuryService;
 use App\Services\LeaveSubmissionService;
 use App\Services\StudentDocumentService;
@@ -27,6 +33,7 @@ use App\Support\StudentValueLabel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 
 trait StudentPwaEndpoints
@@ -587,27 +594,153 @@ trait StudentPwaEndpoints
     public function studentBills(Request $request): JsonResponse
     {
         [, $student] = $this->studentActor($request);
-        $query = FinanceBill::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->with('payments');
+        $data = $request->validate(['status' => ['nullable', Rule::in(['issued', 'partially_paid', 'paid', 'overdue', 'cancelled'])]]);
+        $query = $this->studentBillsQuery($student)
+            ->when($data['status'] ?? null, fn (Builder $billQuery, string $status): Builder => $billQuery->where('status', $status))
+            ->with(['student', 'billType'])
+            ->withSum('payments', 'amount_paid')
+            ->latest('issued_at');
 
-        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
+        if ($request->filled('per_page') || $request->filled('page')) {
+            $paginator = $query->paginate(min((int) $request->input('per_page', 15), 100));
+
+            return $this->success(
+                FinanceBillResource::collection($paginator)->resolve($request),
+                'Berhasil',
+                200,
+                ['current_page' => $paginator->currentPage(), 'per_page' => $paginator->perPage(), 'total' => $paginator->total(), 'last_page' => $paginator->lastPage()],
+                ['first' => $paginator->url(1), 'last' => $paginator->url($paginator->lastPage()), 'prev' => $paginator->previousPageUrl(), 'next' => $paginator->nextPageUrl()],
+            );
+        }
+
+        return $this->success(FinanceBillResource::collection($query->get())->resolve($request));
+    }
+
+    public function studentBillsSummary(Request $request): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $bills = $this->studentBillsQuery($student)->withSum('payments', 'amount_paid')->get(['id', 'amount_due', 'status']);
+        $statusCounts = array_fill_keys(['issued', 'partially_paid', 'paid', 'overdue', 'cancelled'], 0);
+        $totalAmount = 0.0;
+        $totalPaid = 0.0;
+        $totalOutstanding = 0.0;
+
+        foreach ($bills as $bill) {
+            $status = (string) $bill->status;
+            if (array_key_exists($status, $statusCounts)) {
+                $statusCounts[$status]++;
+            }
+            $amountDue = (float) $bill->amount_due;
+            $paidAmount = (float) $bill->payments_sum_amount_paid;
+            $totalAmount += $amountDue;
+            $totalPaid += $paidAmount;
+            if (in_array($status, ['issued', 'partially_paid', 'overdue'], true)) {
+                $totalOutstanding += max($amountDue - $paidAmount, 0);
+            }
+        }
+
+        return $this->success([
+            'total_bills' => $bills->count(),
+            'total_amount' => round($totalAmount, 2),
+            'total_paid' => round($totalPaid, 2),
+            'total_outstanding' => round($totalOutstanding, 2),
+            'status_counts' => $statusCounts,
+        ]);
     }
 
     public function studentBill(Request $request, string $bill): JsonResponse
     {
         [, $student] = $this->studentActor($request);
-        $record = FinanceBill::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->whereKey($bill)->with('payments')->first();
+        $record = $this->studentBillsQuery($student)
+            ->whereKey($bill)
+            ->with(['student', 'billType', 'payments.paymentAttempt', 'paymentAttempts.payment'])
+            ->withSum('payments', 'amount_paid')
+            ->first();
 
         if ($record === null) {
             throw $this->notFound('Tagihan tidak ditemukan');
         }
 
-        return $this->success(StudentValueLabel::payload($record->toArray()));
+        return $this->success((new FinanceBillResource($record))->resolve($request));
+    }
+
+    public function studentBillPayments(Request $request, string $bill): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $billRecord = $this->studentBillsQuery($student)->whereKey($bill)->first();
+
+        if ($billRecord === null) {
+            throw $this->notFound('Tagihan tidak ditemukan');
+        }
+
+        $query = FinancePayment::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->where('finance_bill_id', $billRecord->id)
+            ->with('paymentAttempt')
+            ->latest('paid_at');
+
+        return $this->financePaymentsResponse($query, $request);
+    }
+
+    public function studentPaymentHistory(Request $request): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $query = FinancePayment::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->whereHas('financeBill', fn (Builder $billQuery): Builder => $billQuery->where('student_id', $student->id))
+            ->with(['paymentAttempt', 'financeBill'])
+            ->latest('paid_at');
+
+        return $this->financePaymentsResponse($query, $request);
+    }
+
+    public function studentBillReceipt(Request $request, string $bill): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $billRecord = $this->studentBillsQuery($student)->whereKey($bill)->first();
+
+        if ($billRecord === null) {
+            throw $this->notFound('Tagihan tidak ditemukan');
+        }
+
+        if ($billRecord->status !== 'paid') {
+            throw new ApiException('RECEIPT_NOT_AVAILABLE', 'Kwitansi tersedia setelah tagihan lunas', 422);
+        }
+
+        return $this->success([
+            'receipt_number' => app(FinanceBillReceiptService::class)->receiptNumber($billRecord),
+            'bill' => (new FinanceBillResource($billRecord->loadSum('payments', 'amount_paid')))->resolve($request),
+            'receipt_url' => route('api.student.bills.receipt', ['bill' => $billRecord->id]),
+            'download_url' => route('api.student.bills.receipt.download', ['bill' => $billRecord->id]),
+            'download_format' => 'html',
+            'download_note' => 'File HTML siap cetak ke PDF dari browser.',
+        ]);
+    }
+
+    public function downloadStudentBillReceipt(Request $request, string $bill): Response
+    {
+        [$user, $student] = $this->studentActor($request);
+        $billRecord = $this->studentBillsQuery($student)->whereKey($bill)->first();
+
+        if ($billRecord === null) {
+            throw $this->notFound('Tagihan tidak ditemukan');
+        }
+
+        if ($billRecord->status !== 'paid') {
+            throw new ApiException('RECEIPT_NOT_AVAILABLE', 'Kwitansi tersedia setelah tagihan lunas', 422);
+        }
+
+        $html = view('finance.bills.receipt', app(FinanceBillReceiptService::class)->viewData($billRecord, $user))->render();
+
+        return response($html)
+            ->header('Content-Type', 'text/html; charset=UTF-8')
+            ->header('Content-Disposition', 'attachment; filename="kwitansi-' . app(FinanceBillReceiptService::class)->receiptNumber($billRecord) . '.html"');
     }
 
     public function storeBillPaymentAttempt(Request $request, string $bill): JsonResponse
     {
         [$user, $student] = $this->studentActor($request);
-        $billRecord = FinanceBill::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->whereKey($bill)->first();
+        $billRecord = $this->studentBillsQuery($student)->whereKey($bill)->first();
 
         if ($billRecord === null) {
             throw $this->notFound('Tagihan tidak ditemukan');
@@ -616,6 +749,33 @@ trait StudentPwaEndpoints
         $data = $request->validate(['amount' => ['required', 'numeric', 'gt:0'], 'channel' => ['required', 'string', 'max:30'], 'idempotency_key' => ['required', 'string', 'max:120']]);
         $attempt = app(CreateFinancePaymentAttempt::class)($user, $billRecord, $data);
 
-        return $this->success(StudentValueLabel::payload($attempt->toArray()), 'Permintaan pembayaran berhasil dibuat', 201);
+        return $this->success((new FinancePaymentAttemptResource($attempt))->resolve($request), 'Permintaan pembayaran berhasil dibuat', 201);
+    }
+
+    /** @return Builder<FinanceBill> */
+    protected function studentBillsQuery(Student $student): Builder
+    {
+        return FinanceBill::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->where('student_id', $student->id)
+            ->whereIn('status', ['issued', 'partially_paid', 'paid', 'overdue', 'cancelled']);
+    }
+
+    /** @param Builder<FinancePayment> $query */
+    protected function financePaymentsResponse(Builder $query, Request $request): JsonResponse
+    {
+        if ($request->filled('per_page') || $request->filled('page')) {
+            $paginator = $query->paginate(min((int) $request->input('per_page', 15), 100));
+
+            return $this->success(
+                FinancePaymentResource::collection($paginator)->resolve($request),
+                'Berhasil',
+                200,
+                ['current_page' => $paginator->currentPage(), 'per_page' => $paginator->perPage(), 'total' => $paginator->total(), 'last_page' => $paginator->lastPage()],
+                ['first' => $paginator->url(1), 'last' => $paginator->url($paginator->lastPage()), 'prev' => $paginator->previousPageUrl(), 'next' => $paginator->nextPageUrl()],
+            );
+        }
+
+        return $this->success(FinancePaymentResource::collection($query->get())->resolve($request));
     }
 }

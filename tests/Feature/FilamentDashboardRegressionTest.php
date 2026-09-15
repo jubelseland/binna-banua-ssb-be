@@ -124,6 +124,20 @@ test('modal state suppresses the active sidebar emphasis', function (): void {
         ->toContain('full viewport, independent of sidebar state');
 });
 
+test('bulk notification read action stays in the notification header', function (): void {
+    $view = file_get_contents(base_path('resources/views/vendor/filament-notifications/database-notifications.blade.php'));
+    $headerEnd = strpos($view, '</x-slot>', strpos($view, '<x-slot name="header">'));
+    $notificationList = strpos($view, 'class="fi-no-notifications"');
+
+    expect($view)
+        ->toContain('<div class="ssb-notification-header__actions">')
+        ->toContain('wire:click="markAllNotificationsAsRead"')
+        ->and($headerEnd)->toBeInt()
+        ->and($notificationList)->toBeInt()
+        ->and(strpos($view, 'wire:click="markAllNotificationsAsRead"'))->toBeLessThan($headerEnd)
+        ->and(substr($view, $notificationList))->not->toContain('markAllNotificationsAsRead');
+});
+
 test('module modals cover the sidebar with a full application layer', function (): void {
     $theme = file_get_contents(base_path('resources/css/filament/ssb/theme.css'));
 

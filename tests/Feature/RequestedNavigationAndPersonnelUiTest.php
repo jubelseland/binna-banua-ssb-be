@@ -191,6 +191,7 @@ test('achievement, report, and billing forms expose only the required fields', f
     expect(array_intersect(['name', 'is_active'], $componentNames(AchievementTypeResource::formComponents())))->toHaveCount(2)
         ->and(array_intersect(['average_score'], $componentNames(PlayerReportResource::formComponents())))->toBe([])
         ->and(array_intersect(['period_key'], $componentNames(FinanceBillResource::createFormComponents())))->toBe([])
+        ->and(array_intersect(['recipient_type', 'age_class_id', 'squad_id'], $componentNames(FinanceBillResource::createFormComponents())))->toHaveCount(3)
         ->and(array_intersect(['name', 'code', 'default_amount', 'billing_cycle'], $componentNames(BillTypeResource::formComponents())))->toHaveCount(4);
 });
 

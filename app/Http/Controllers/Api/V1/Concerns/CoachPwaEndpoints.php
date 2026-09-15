@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Validation\Rule;
 
 trait CoachPwaEndpoints
 {
@@ -204,11 +205,20 @@ trait CoachPwaEndpoints
     {
         [$user, $coach] = $this->coachActor($request);
         $filters = $request->validate([
+            'period' => ['sometimes', Rule::in(['this_month', 'last_2_months', 'last_3_months', 'training_period'])],
+            'training_period_id' => ['sometimes', 'uuid'],
             'from' => ['sometimes', 'date'],
             'until' => ['sometimes', 'date', 'after_or_equal:from'],
         ]);
 
-        return $this->success(app(AttendanceSummaryService::class)->coach($user, $coach, $filters['from'] ?? null, $filters['until'] ?? null));
+        return $this->success(app(AttendanceSummaryService::class)->coach(
+            $user,
+            $coach,
+            $filters['from'] ?? null,
+            $filters['until'] ?? null,
+            $filters['period'] ?? null,
+            $filters['training_period_id'] ?? null,
+        ));
     }
 
     public function openStudentAttendance(Request $request, string $session): JsonResponse

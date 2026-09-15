@@ -162,6 +162,49 @@ test('coach attendance summary counts assigned sessions and missing check-in as 
         ->assertJsonPath('data.percentage', 50);
 });
 
+test('coach attendance summary supports the active training period', function (): void {
+    $coachUser = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
+    $coach = $coachUser->coachProfile;
+    $today = TenantTimezone::todayForUser($coachUser);
+    $trainingPeriod = TrainingPeriod::factory()->active()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Periode Aktif Coach',
+        'start_date' => $today->copy()->subMonths(3)->startOfMonth()->toDateString(),
+        'end_date' => $today->copy()->endOfMonth()->toDateString(),
+    ]);
+    $sessions = TrainingSession::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $trainingPeriod->id,
+        'coach_profile_id' => $coach->id,
+        'session_date' => $today->toDateString(),
+        'status' => TrainingSession::STATUS_COMPLETED,
+    ]);
+    TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => null,
+        'coach_profile_id' => $coach->id,
+        'session_date' => $trainingPeriod->start_date->copy()->subDay()->toDateString(),
+        'status' => TrainingSession::STATUS_COMPLETED,
+    ]);
+    CoachAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $sessions->first()->id,
+        'coach_profile_id' => $coach->id,
+        'status' => 'present',
+    ]);
+
+    $this->withToken($coachUser->createToken('active-period-summary')->plainTextToken)
+        ->getJson('/api/v1/pwa/coach/attendance/summary?period=training_period')
+        ->assertOk()
+        ->assertJsonPath('data.period.type', 'training_period')
+        ->assertJsonPath('data.period.name', 'Periode Aktif Coach')
+        ->assertJsonPath('data.period.training_period_id', $trainingPeriod->id)
+        ->assertJsonPath('data.period.from', $trainingPeriod->start_date->toDateString())
+        ->assertJsonPath('data.total', 2)
+        ->assertJsonPath('data.present', 1)
+        ->assertJsonPath('data.absent', 1);
+});
+
 test('coach squad attendance summary counts present students for the selected date', function (): void {
     $coachUser = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);

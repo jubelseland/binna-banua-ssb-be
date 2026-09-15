@@ -1,11 +1,11 @@
 meta {
-  name: Student Attendance Summary - Current Month
+  name: Student Bill Payment History
   type: http
-  seq: 31
+  seq: 49
 }
 
 get {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/student/attendance/summary?period=this_month
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/bills/{{billId}}/payments
   body: none
   auth: none
 }
