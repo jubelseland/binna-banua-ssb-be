@@ -51,7 +51,7 @@ final class AttendanceSummaryService
             'late' => ['terlambat'],
             'excused' => ['izin', 'sakit'],
             'absent' => ['alpa'],
-        ], $sessions->count() - $statuses->count(), includeLate: false);
+        ], $sessions->count() - $statuses->count(), includeLate: false, includeFormatted: false);
     }
 
     /** @return array<string, mixed> */
@@ -279,8 +279,15 @@ final class AttendanceSummaryService
      * @param  array{present: list<string>, late: list<string>, excused: list<string>, absent: list<string>}  $statusMap
      * @return array<string, mixed>
      */
-    private function summary(array $range, int $total, array $statuses, array $statusMap, int $missing = 0, bool $includeLate = true): array
-    {
+    private function summary(
+        array $range,
+        int $total,
+        array $statuses,
+        array $statusMap,
+        int $missing = 0,
+        bool $includeLate = true,
+        bool $includeFormatted = true,
+    ): array {
         $present = $this->countStatuses($statuses, $statusMap['present']);
         $late = $this->countStatuses($statuses, $statusMap['late']);
         $excused = $this->countStatuses($statuses, $statusMap['excused']);
@@ -291,6 +298,12 @@ final class AttendanceSummaryService
         $eligible = max(0, $total - $excused);
         $percentage = $eligible > 0 ? round(($attended / $eligible) * 100, 1) : 0.0;
         $attendancePercentage = $total > 0 ? round(($attended / $total) * 100, 1) : 0.0;
+        $permission = $this->countStatuses($statuses, ['izin']);
+        $sick = $this->countStatuses($statuses, ['sakit']);
+        $permissionPercentage = $this->percentage($permission, $total);
+        $sickPercentage = $this->percentage($sick, $total);
+        $alphaPercentage = $this->percentage($alpha, $total);
+        $unrecordedPercentage = $this->percentage($unrecorded, $total);
 
         $summary = [
             'period' => [
@@ -301,11 +314,8 @@ final class AttendanceSummaryService
                 'until' => $range['until']->toDateString(),
             ],
             'percentage' => $percentage,
-            'percentage_formatted' => number_format($percentage, 1, '.', '') . '%',
             'attendance_percentage' => $attendancePercentage,
-            'attendance_percentage_formatted' => number_format($attendancePercentage, 1, '.', '') . '%',
             'effective_percentage' => $percentage,
-            'effective_percentage_formatted' => number_format($percentage, 1, '.', '') . '%',
             'total' => $total,
             'total_sessions' => $total,
             'eligible' => $eligible,
@@ -315,16 +325,30 @@ final class AttendanceSummaryService
             'present_sessions' => $present,
             'excused' => $excused,
             'excused_sessions' => $excused,
-            'permission_sessions' => $this->countStatuses($statuses, ['izin']),
-            'sick_sessions' => $this->countStatuses($statuses, ['sakit']),
+            'permission_sessions' => $permission,
+            'permission_percentage' => $permissionPercentage,
+            'sick_sessions' => $sick,
+            'sick_percentage' => $sickPercentage,
             'absent' => $absent,
             'alpha_sessions' => $alpha,
+            'alpha_percentage' => $alphaPercentage,
             'unrecorded_sessions' => $unrecorded,
+            'unrecorded_percentage' => $unrecordedPercentage,
         ];
 
         if ($includeLate) {
             $summary['late'] = $late;
             $summary['late_sessions'] = $late;
+        }
+
+        if ($includeFormatted) {
+            $summary['percentage_formatted'] = $this->formatPercentage($percentage);
+            $summary['attendance_percentage_formatted'] = $this->formatPercentage($attendancePercentage);
+            $summary['effective_percentage_formatted'] = $this->formatPercentage($percentage);
+            $summary['permission_percentage_formatted'] = $this->formatPercentage($permissionPercentage);
+            $summary['sick_percentage_formatted'] = $this->formatPercentage($sickPercentage);
+            $summary['alpha_percentage_formatted'] = $this->formatPercentage($alphaPercentage);
+            $summary['unrecorded_percentage_formatted'] = $this->formatPercentage($unrecordedPercentage);
         }
 
         return $summary;
@@ -334,5 +358,15 @@ final class AttendanceSummaryService
     private function countStatuses(array $statuses, array $expected): int
     {
         return count(array_filter($statuses, static fn (string $status): bool => in_array($status, $expected, true)));
+    }
+
+    private function percentage(int $count, int $total): float
+    {
+        return $total > 0 ? round(($count / $total) * 100, 1) : 0.0;
+    }
+
+    private function formatPercentage(float $percentage): string
+    {
+        return number_format($percentage, 1, '.', '') . '%';
     }
 }
