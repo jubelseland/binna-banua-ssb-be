@@ -1,0 +1,17 @@
+meta {
+  name: Student Attendance Summary - Last 2 Months
+  type: http
+  seq: 32
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/attendance/summary?period=last_2_months
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}

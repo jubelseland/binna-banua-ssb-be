@@ -54,6 +54,11 @@ class StudentForm
                                     modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
                                 )
                                 ->validationMessages(['unique' => 'NIK sudah digunakan oleh siswa lain.']),
+                            Select::make('nationality')
+                                ->label('Kewarganegaraan')
+                                ->options(Student::nationalityOptions())
+                                ->default(Student::NATIONALITY_WNI)
+                                ->required(),
                             TextInput::make('nisn')
                                 ->label('NISN')
                                 ->maxLength(32)

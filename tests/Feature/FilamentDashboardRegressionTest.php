@@ -83,6 +83,30 @@ test('dashboard activity prioritizes notifications delivered to the acting user'
     ]);
 });
 
+test('dashboard activity renders rich notification content as plain text', function (): void {
+    $tenant = Tenant::factory()->create();
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+
+    Notification::factory()->create([
+        'tenant_id' => $tenant->id,
+        'user_id' => $user->id,
+        'type' => 'announcement',
+        'title' => ['id' => '<strong>Pengumuman baru</strong>', 'en' => 'New announcement'],
+        'message' => ['id' => '<h2>KANG AYISS</h2><p>BACKEND &amp; DEVELOPER</p>', 'en' => 'Backend developer'],
+        'created_at' => now(),
+    ]);
+
+    $activity = app(TenantDashboardQuery::class)->for($user)['activities'][0];
+
+    expect($activity)
+        ->toMatchArray([
+            'title' => 'Pengumuman baru',
+            'detail' => 'KANG AYISS BACKEND & DEVELOPER',
+        ])
+        ->not->toContain('<strong>')
+        ->not->toContain('<h2>');
+});
+
 test('modal state suppresses the active sidebar emphasis', function (): void {
     $theme = file_get_contents(base_path('resources/css/filament/ssb/theme.css'));
 

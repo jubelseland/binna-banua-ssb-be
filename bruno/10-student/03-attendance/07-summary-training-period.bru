@@ -1,0 +1,17 @@
+meta {
+  name: Student Attendance Summary - Training Period
+  type: http
+  seq: 34
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/attendance/summary?period=training_period&training_period_id={{trainingPeriodId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}

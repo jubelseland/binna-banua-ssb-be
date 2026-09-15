@@ -7,7 +7,9 @@ use App\Models\CoachProfile;
 use App\Models\Injury;
 use App\Models\Student;
 use App\Models\User;
+use App\Support\ImageStorage;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
 final class InjuryService
@@ -16,7 +18,7 @@ final class InjuryService
         private readonly NotificationService $notifications,
     ) {}
 
-    /** @param array{category: string, detail: string} $data */
+    /** @param array{category: string, detail: string, image?: UploadedFile|null} $data */
     public function submit(User $user, Student $student, array $data): Injury
     {
         if ((string) $student->user_id !== (string) $user->id || (string) $student->tenant_id !== (string) $user->tenant_id) {
@@ -28,6 +30,9 @@ final class InjuryService
             'student_id' => $student->id,
             'category' => $data['category'],
             'detail' => $data['detail'],
+            'image_path' => ($data['image'] ?? null) instanceof UploadedFile
+                ? ImageStorage::storeWithVisibility($data['image'], 'injuries/images', 'private')
+                : null,
             'status' => Injury::STATUS_PENDING,
         ]);
 

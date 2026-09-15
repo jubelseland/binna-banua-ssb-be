@@ -32,7 +32,7 @@ trait CoachPwaEndpoints
         [$user, $coach] = $this->coachActor($request);
         $query = Injury::query()->where('tenant_id', $user->tenant_id)->whereHas('student.squadMemberships', fn (Builder $membership): Builder => $membership->where('status', 'active')->whereHas('squad.coachAssignments', fn (Builder $assignment): Builder => $assignment->where('coach_profile_id', $coach->id)->where('is_active', true)))->with(['student', 'reviewedBy']);
 
-        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
+        return $this->success($this->injuryImageUrls(StudentValueLabel::payload($this->paginateOrGet($query, $request))));
     }
 
     public function coachInjury(Request $request, string $injury): JsonResponse
@@ -44,7 +44,7 @@ trait CoachPwaEndpoints
         }
         app(InjuryService::class)->ensureCoachCanAccess($user, $record, $coach);
 
-        return $this->success(StudentValueLabel::payload($record->toArray()));
+        return $this->success($this->injuryImageUrls(StudentValueLabel::payload($record->toArray())));
     }
 
     public function reviewCoachInjury(Request $request, string $injury, string $status): JsonResponse
@@ -58,7 +58,7 @@ trait CoachPwaEndpoints
         $data = $request->validate(['note' => ['nullable', 'string', 'max:5000']]);
         $record = app(InjuryService::class)->review($user, $record, $status, $data['note'] ?? null);
 
-        return $this->success(StudentValueLabel::payload($record->toArray()), 'Status cedera berhasil diperbarui');
+        return $this->success($this->injuryImageUrls(StudentValueLabel::payload($record->toArray())), 'Status cedera berhasil diperbarui');
     }
 
     public function approveCoachInjury(Request $request, string $injury): JsonResponse
@@ -339,6 +339,17 @@ trait CoachPwaEndpoints
             ->values();
 
         return $this->success(StudentTeamMemberResource::collection($students)->resolve());
+    }
+
+    public function coachSquadAttendanceSummary(Request $request, string $squad): JsonResponse
+    {
+        [$user] = $this->coachActor($request);
+        $record = $this->coachSquadRecord($request, $squad);
+        $filters = $request->validate([
+            'date' => ['sometimes', 'date'],
+        ]);
+
+        return $this->success(app(AttendanceSummaryService::class)->coachSquad($user, $record, $filters['date'] ?? null));
     }
 
     public function coachStudentLeaves(Request $request): JsonResponse

@@ -47,7 +47,7 @@ class StudentDocumentsRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('document_type')
                     ->label('Jenis dokumen')
-                    ->state(fn (StudentDocument $record): ?string => StudentDocument::documentTypeLabel($record->document_type))
+                    ->state(fn (StudentDocument $record): ?string => StudentDocument::documentTypeLabel($record->document_type, $record->student?->nationality))
                     ->badge(),
                 TextColumn::make('original_name')
                     ->label('File')
@@ -112,7 +112,7 @@ class StudentDocumentsRelationManager extends RelationManager
         $uploadedTypes = $student instanceof Student
             ? $student->documents()->pluck('document_type')->all()
             : [];
-        $options = collect(StudentDocument::documentTypeOptions())
+        $options = collect(StudentDocument::documentTypeOptions($student?->nationality))
             ->map(fn (string $label, string $type): string => in_array($type, $uploadedTypes, true)
                 ? $label . ' (File sudah ter-upload)'
                 : $label)

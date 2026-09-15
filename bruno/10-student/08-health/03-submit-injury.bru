@@ -6,7 +6,7 @@ meta {
 
 post {
   url: {{baseUrl}}{{apiBasePath}}/pwa/student/injuries
-  body: json
+  body: multipartForm
   auth: none
 }
 
@@ -17,9 +17,8 @@ headers {
   X-Active-Actor: student
 }
 
-body:json {
-  {
-    "category": "Cedera kaki",
-    "detail": "Kaki terasa sakit setelah latihan."
-  }
+body:multipart-form {
+  category: Cedera kaki
+  detail: Kaki terasa sakit setelah latihan.
+  image: @file(./injury-image.jpg)
 }

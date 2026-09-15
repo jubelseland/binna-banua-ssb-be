@@ -153,3 +153,13 @@ test('announcement image attachments use the private s3 webp pipeline', function
     Storage::disk('s3')->assertExists($announcement->attachment_path);
     expect(Storage::disk('s3')->mimeType($announcement->attachment_path))->toBe('image/webp');
 });
+
+test('announcement attachments reject documents', function (): void {
+    Storage::fake('s3');
+
+    expect(fn (): mixed => app(CreateAnnouncement::class)($this->admin, [
+        'title_id' => 'Dengan Dokumen',
+        'content_id' => 'Isi',
+        'attachment_path' => UploadedFile::fake()->create('announcement.pdf', 10, 'application/pdf'),
+    ]))->toThrow(ApiException::class);
+});

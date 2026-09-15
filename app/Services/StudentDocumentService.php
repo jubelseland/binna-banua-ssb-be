@@ -101,7 +101,7 @@ final class StudentDocumentService
 
     private function ensureDocumentTypeAvailable(Student $student, mixed $documentType, ?StudentDocument $except = null): void
     {
-        if (! is_string($documentType) || ! array_key_exists($documentType, StudentDocument::documentTypeOptions())) {
+        if (! StudentDocument::isSupportedType($documentType, $student->nationality)) {
             throw new ApiException('DOCUMENT_TYPE_INVALID', 'Jenis dokumen tidak tersedia', 422);
         }
 
@@ -117,7 +117,9 @@ final class StudentDocumentService
 
     private function ensureDocumentTypeUnchanged(StudentDocument $document, mixed $documentType): void
     {
-        if (! is_string($documentType) || ! array_key_exists($documentType, StudentDocument::documentTypeOptions())) {
+        if (! is_string($documentType)
+            || (! StudentDocument::isSupportedType($documentType, $document->student?->nationality)
+                && $documentType !== $document->document_type)) {
             throw new ApiException('DOCUMENT_TYPE_INVALID', 'Jenis dokumen tidak tersedia', 422);
         }
 

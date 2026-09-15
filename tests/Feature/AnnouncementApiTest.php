@@ -75,7 +75,7 @@ test('announcement API lists and shows only active announcements sent to the aut
             'target_id' => $studentRole->id,
         ]])
         ->assertJsonPath('data.0.attachment_path', fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'http'))
-        ->assertJsonCount(2, 'data');
+        ->assertJsonCount(1, 'data');
 
     $this->withToken($token)
         ->getJson('/api/v1/pwa/announcements/' . $announcement->id)
@@ -90,4 +90,21 @@ test('announcement API lists and shows only active announcements sent to the aut
     $this->withToken($token)
         ->getJson('/api/v1/pwa/announcements/' . $notForRecipient->id)
         ->assertNotFound();
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/announcements/' . $expired->id)
+        ->assertNotFound();
+
+    $expired->update(['expires_at' => now()->addDay()]);
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/announcements')
+        ->assertOk()
+        ->assertJsonCount(2, 'data')
+        ->assertJsonPath('data.1.id', $expired->id);
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/announcements/' . $expired->id)
+        ->assertOk()
+        ->assertJsonPath('data.id', $expired->id);
 });

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Student;
 use App\Models\StudentDocument;
 use App\Models\Tenant;
 use App\Models\User;
@@ -71,14 +72,16 @@ test('student can upload, list, update, view, and download own documents', funct
         ->assertHeader('content-disposition', 'attachment; filename=akta-baru.pdf');
 });
 
-test('student documents accept only the two WNI and two WNA document types', function (): void {
+test('WNI student documents expose the required and optional upload types', function (): void {
     Storage::fake('s3');
 
     expect(StudentDocument::documentTypeOptions())->toEqual([
         StudentDocument::TYPE_FAMILY_CARD => 'Kartu Keluarga',
         StudentDocument::TYPE_BIRTH_CERTIFICATE => 'Akta Kelahiran',
-        StudentDocument::TYPE_PASSPORT => 'Passport',
-        StudentDocument::TYPE_FOREIGN_BIRTH_CERTIFICATE => 'Birth Certificate',
+        StudentDocument::TYPE_NISN => 'NISN',
+        StudentDocument::TYPE_LATEST_DIPLOMA => 'Ijazah Terakhir',
+        StudentDocument::TYPE_KIA => 'KIA',
+        StudentDocument::TYPE_BPJS_TK => 'BPJS TK',
     ]);
 
     $this->withToken($this->token)
@@ -91,25 +94,57 @@ test('student documents accept only the two WNI and two WNA document types', fun
 
     $this->withToken($this->token)
         ->post('/api/v1/pwa/student/documents', [
-            'document_type' => StudentDocument::TYPE_PASSPORT,
-            'file' => UploadedFile::fake()->create('passport.pdf', 100, 'application/pdf'),
+            'document_type' => StudentDocument::TYPE_NISN,
+            'file' => UploadedFile::fake()->create('nisn.pdf', 100, 'application/pdf'),
         ])
         ->assertCreated();
 
     $this->withToken($this->token)
         ->post('/api/v1/pwa/student/documents', [
-            'document_type' => StudentDocument::TYPE_PASSPORT,
-            'file' => UploadedFile::fake()->create('passport-2.pdf', 100, 'application/pdf'),
+            'document_type' => StudentDocument::TYPE_NISN,
+            'file' => UploadedFile::fake()->create('nisn-2.pdf', 100, 'application/pdf'),
         ])
         ->assertStatus(422)
         ->assertJsonPath('error_code', 'DOCUMENT_TYPE_EXISTS');
+});
+
+test('WNA student documents expose English KITAS and passport types', function (): void {
+    Storage::fake('s3');
+    $this->studentUser->student->update(['nationality' => Student::NATIONALITY_WNA]);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/student/documents/types')
+        ->assertOk()
+        ->assertJsonPath('data.0.document_type_code', StudentDocument::TYPE_KITAS)
+        ->assertJsonPath('data.0.document_type', 'KITAS')
+        ->assertJsonPath('data.0.is_required', true)
+        ->assertJsonPath('data.1.document_type_code', StudentDocument::TYPE_PASSPORT)
+        ->assertJsonPath('data.1.document_type_labels.en', 'Passport')
+        ->assertJsonPath('data.2.document_type_code', StudentDocument::TYPE_LATEST_DIPLOMA)
+        ->assertJsonPath('data.2.document_type', 'Latest Diploma')
+        ->assertJsonPath('data.2.is_required', false);
+
+    $this->withToken($this->token)
+        ->post('/api/v1/pwa/student/documents', [
+            'document_type' => StudentDocument::TYPE_FAMILY_CARD,
+            'file' => UploadedFile::fake()->create('kk.pdf', 100, 'application/pdf'),
+        ])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('document_type');
+
+    $this->withToken($this->token)
+        ->post('/api/v1/pwa/student/documents', [
+            'document_type' => StudentDocument::TYPE_KITAS,
+            'file' => UploadedFile::fake()->create('kitas.pdf', 100, 'application/pdf'),
+        ])
+        ->assertCreated();
 });
 
 test('student can get document type options with upload state and document id', function (): void {
     $uploadedDocument = StudentDocument::factory()->create([
         'tenant_id' => $this->tenant->id,
         'student_id' => $this->studentUser->student->id,
-        'document_type' => StudentDocument::TYPE_PASSPORT,
+        'document_type' => StudentDocument::TYPE_NISN,
     ]);
 
     $this->withToken($this->token)
@@ -117,9 +152,10 @@ test('student can get document type options with upload state and document id', 
         ->assertOk()
         ->assertJsonPath('data.0.document_type_code', StudentDocument::TYPE_FAMILY_CARD)
         ->assertJsonPath('data.0.is_uploaded', false)
-        ->assertJsonPath('data.2.document_type_code', StudentDocument::TYPE_PASSPORT)
-        ->assertJsonPath('data.2.document_type', 'Passport')
-        ->assertJsonPath('data.2.document_type_labels.en', 'Passport')
+        ->assertJsonPath('data.2.document_type_code', StudentDocument::TYPE_NISN)
+        ->assertJsonPath('data.2.document_type', 'NISN')
+        ->assertJsonPath('data.2.document_type_labels.en', 'NISN')
+        ->assertJsonPath('data.2.is_required', true)
         ->assertJsonPath('data.2.is_uploaded', true)
         ->assertJsonPath('data.2.document_id', $uploadedDocument->id);
 });
