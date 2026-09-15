@@ -7,6 +7,7 @@ use App\Repositories\Contracts\UserRepositoryInterface;
 use App\Support\EmailNormalizer;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 
 class EloquentUserRepository implements UserRepositoryInterface
 {
@@ -40,12 +41,13 @@ class EloquentUserRepository implements UserRepositoryInterface
     {
         $login = str_contains($login, '@')
             ? (EmailNormalizer::normalize($login) ?? '')
-            : trim($login);
+            : Str::lower(trim($login));
 
         return $this->authQuery()
             ->where(function (Builder $query) use ($login): void {
                 $query
                     ->where('email', $login)
+                    ->orWhere('username', $login)
                     ->orWhereHas('student', function (Builder $studentQuery) use ($login): void {
                         $studentQuery->where('nisn', $login);
                     });

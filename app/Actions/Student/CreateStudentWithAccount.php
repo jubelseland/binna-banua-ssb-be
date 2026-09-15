@@ -6,13 +6,21 @@ use App\Models\Role;
 use App\Models\Student;
 use App\Models\User;
 use App\Support\EmailNormalizer;
+use App\Support\UsernameGenerator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class CreateStudentWithAccount
 {
+    public function __construct(
+        private readonly UsernameGenerator $usernameGenerator,
+    ) {}
+
     /**
      * @param  array<string, mixed>  $data
      */
@@ -41,6 +49,7 @@ final class CreateStudentWithAccount
                 'tenant_id' => $tenantId,
                 'user_id' => $user?->getKey(),
                 'nik' => $this->nullableString($data['nik'] ?? null),
+                'nationality' => $data['nationality'] ?? Student::NATIONALITY_WNI,
                 'nisn' => $this->nullableString($data['nisn'] ?? null),
                 'name' => trim((string) $data['name']),
                 'birth_date' => $data['birth_date'] ?? null,
@@ -151,33 +160,54 @@ final class CreateStudentWithAccount
      */
     private function createAccount(string $tenantId, array $data): User
     {
-        $email = EmailNormalizer::normalize($data['account_email'] ?? null) ?? '';
-        $password = (string) ($data['account_password'] ?? '');
+        $email = EmailNormalizer::normalize($data['account_email'] ?? null);
+        $password = $this->nullableString($data['account_password'] ?? null);
+        $name = trim((string) ($data['name'] ?? ''));
+        $birthDate = $data['birth_date'] ?? null;
 
-        if ($email === '') {
-            throw ValidationException::withMessages(['account_email' => 'Email akun wajib diisi.']);
-        }
-
-        if ($password === '') {
-            throw ValidationException::withMessages(['account_password' => 'Kata sandi akun wajib diisi.']);
-        }
-
-        if (User::query()->where('tenant_id', $tenantId)->where('email', $email)->exists()) {
+        if ($email !== null && User::query()->where('tenant_id', $tenantId)->where('email', $email)->exists()) {
             throw ValidationException::withMessages(['account_email' => 'Email akun sudah digunakan.']);
         }
 
         $role = $this->studentRole($tenantId);
 
-        $user = User::query()->create([
-            'tenant_id' => $tenantId,
-            'email' => $email,
-            'password' => $password,
-            'is_active' => true,
+        if ($name === '' || $birthDate === null) {
+            throw ValidationException::withMessages(['name' => 'Nama dan tanggal lahir siswa wajib diisi untuk membuat akun.']);
+        }
+
+        $password ??= Carbon::parse($birthDate)->format('dmy');
+
+        for ($attempt = 0; $attempt < 20; $attempt++) {
+            $username = $this->usernameGenerator->generate($tenantId, $name);
+
+            try {
+                $user = DB::transaction(fn (): User => User::query()->create([
+                    'tenant_id' => $tenantId,
+                    'username' => $username,
+                    'email' => $email,
+                    'password' => $password,
+                    'is_active' => true,
+                ]));
+            } catch (QueryException $exception) {
+                if ($this->usernameGenerator->isCollision($exception)) {
+                    continue;
+                }
+
+                if ($this->isDuplicateEmailException($exception)) {
+                    throw ValidationException::withMessages(['account_email' => 'Email akun sudah digunakan.']);
+                }
+
+                throw $exception;
+            }
+
+            $user->roles()->syncWithoutDetaching([$role->getKey()]);
+
+            return $user;
+        }
+
+        throw ValidationException::withMessages([
+            'name' => 'Username otomatis tidak dapat dibuat. Silakan coba lagi.',
         ]);
-
-        $user->roles()->syncWithoutDetaching([$role->getKey()]);
-
-        return $user;
     }
 
     private function studentRole(string $tenantId): Role
@@ -230,5 +260,14 @@ final class CreateStudentWithAccount
         $value = is_string($value) ? trim($value) : $value;
 
         return filled($value) ? (string) $value : null;
+    }
+
+    private function isDuplicateEmailException(QueryException $exception): bool
+    {
+        $sqlState = $exception->errorInfo[0] ?? null;
+        $message = Str::lower($exception->getMessage());
+
+        return in_array($sqlState, ['23000', '23505'], true)
+            && str_contains($message, 'email');
     }
 }

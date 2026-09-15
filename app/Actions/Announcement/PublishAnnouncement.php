@@ -20,7 +20,7 @@ final class PublishAnnouncement
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mempublikasikan announcement', 403);
         }
 
-        return DB::transaction(function () use ($announcement): Announcement {
+        return DB::transaction(function () use ($announcement, $publisher): Announcement {
             $announcement = Announcement::query()
                 ->whereKey($announcement->getKey())
                 ->lockForUpdate()
@@ -32,6 +32,7 @@ final class PublishAnnouncement
 
             $announcement->load('targets');
             $announcement->update(['status' => 'published', 'published_at' => now()]);
+            $publisherName = $publisher->getFilamentName();
 
             foreach ($this->recipients($announcement) as $recipient) {
                 Notification::query()->create([
@@ -40,6 +41,12 @@ final class PublishAnnouncement
                     'type' => 'announcement',
                     'title' => $announcement->translationPayload('title'),
                     'message' => $announcement->translationPayload('content'),
+                    'data' => [
+                        'announcement_id' => (string) $announcement->id,
+                        'status' => $announcement->status,
+                        'actor_name' => $publisherName,
+                        'actor_label' => 'Penerbit',
+                    ],
                     'source_type' => Announcement::class,
                     'source_id' => $announcement->id,
                     'created_at' => now(),

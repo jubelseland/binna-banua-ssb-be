@@ -250,6 +250,36 @@ function handleMaterialPointerOut(mouseEvent) {
     }
 }
 
+function openNotificationSession(root, attempt = 0) {
+    const sessionId = root?.dataset?.notificationSessionId
+    const sessionDate = root?.dataset?.notificationDate
+    const calendarData = root?._x_dataStack?.[0] ?? window.Alpine?.$data(root)
+
+    if (! sessionId || root.dataset.notificationSessionOpened === 'true') {
+        return
+    }
+
+    if (! calendarData?.calendar || ! calendarData.$wire) {
+        if (attempt < 60) {
+            requestAnimationFrame(() => openNotificationSession(root, attempt + 1))
+        }
+
+        return
+    }
+
+    root.dataset.notificationSessionOpened = 'true'
+
+    if (sessionDate && typeof calendarData.calendar.gotoDate === 'function') {
+        calendarData.calendar.gotoDate(sessionDate)
+    }
+
+    calendarData.$wire.openSessionFromNotification(sessionId)
+}
+
+function syncNotificationSessionTargets() {
+    document.querySelectorAll(calendarSelector).forEach((root) => openNotificationSession(root))
+}
+
 function openSessionForDate(mouseEvent) {
     const target = pointerElement(mouseEvent)
     const root = getCalendarRoot(target)
@@ -286,3 +316,6 @@ document.addEventListener('pointerout', handleMaterialPointerOut)
 window.addEventListener('resize', hideMaterialPopover)
 window.addEventListener('scroll', hideMaterialPopover, true)
 document.addEventListener('livewire:navigated', hideMaterialPopover)
+document.addEventListener('livewire:navigated', syncNotificationSessionTargets)
+document.addEventListener('DOMContentLoaded', syncNotificationSessionTargets)
+setTimeout(syncNotificationSessionTargets, 0)

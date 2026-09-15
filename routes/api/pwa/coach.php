@@ -28,6 +28,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/coach/squads', [CoachController::class, 'coachSquads']);
             Route::get('/coach/squads/{squad}', [CoachController::class, 'coachSquad']);
             Route::get('/coach/squads/{squad}/students', [CoachController::class, 'coachSquadStudents']);
+            Route::get('/coach/squads/{squad}/attendance/summary', [CoachController::class, 'coachSquadAttendanceSummary']);
             Route::get('/coach/injuries', [CoachController::class, 'coachInjuries']);
             Route::get('/coach/injuries/{injury}', [CoachController::class, 'coachInjury']);
             Route::post('/coach/injuries/{injury}/approve', [CoachController::class, 'approveCoachInjury']);

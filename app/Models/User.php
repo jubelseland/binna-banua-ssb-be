@@ -27,7 +27,7 @@ class User extends Authenticatable implements FilamentUser, HasName, HasTenants
     use HasUuids;
     use Notifiable;
 
-    protected $fillable = ['tenant_id', 'email', 'password', 'is_active', 'last_login_at'];
+    protected $fillable = ['tenant_id', 'username', 'email', 'password', 'is_active', 'last_login_at'];
 
     protected $hidden = ['password', 'remember_token'];
 

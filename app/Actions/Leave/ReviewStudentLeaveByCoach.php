@@ -48,18 +48,51 @@ final class ReviewStudentLeaveByCoach
             return $record->refresh();
         });
 
+        $coach->loadMissing('employee');
         $student = $record->load('student.user')->student;
+        $studentName = $student?->name ?? 'Siswa tidak diketahui';
+        $coachName = $coach->employee?->full_name ?? $coach->getFilamentName();
+        $leavePeriod = 'Periode izin: ' . $record->start_date?->toDateString() . ' sampai ' . $record->end_date?->toDateString() . '.';
         if ($student?->user instanceof User) {
             $status = $approve ? 'disetujui Coach' : 'ditolak Coach';
             $this->notifications->create(
                 $student->user,
                 'student_leave_coach_reviewed',
-                ['id' => 'Status izin siswa diperbarui', 'en' => 'Student leave status updated'],
-                ['id' => 'Pengajuan izin Anda ' . $status . '.', 'en' => 'Your leave request was ' . ($approve ? 'approved' : 'rejected') . ' by the coach.'],
-                ['student_leave_id' => (string) $record->id, 'status' => $record->status],
+                ['id' => 'Status izin siswa · ' . $studentName, 'en' => 'Student leave status · ' . $studentName],
+                ['id' => 'Pengajuan izin Anda ' . $status . ' oleh Coach ' . $coachName . '.', 'en' => 'Your leave request was ' . ($approve ? 'approved' : 'rejected') . ' by Coach ' . $coachName . '.'],
+                [
+                    'student_leave_id' => (string) $record->id,
+                    'status' => $record->status,
+                    'subject_name' => $studentName,
+                    'subject_label' => 'Siswa',
+                    'leave_period' => $leavePeriod,
+                    'actor_name' => $coachName,
+                    'actor_label' => 'Coach reviewer',
+                    'context' => $leavePeriod,
+                ],
                 $record,
             );
         }
+
+        $this->notifications->createForUsers(
+            $this->notifications->studentLeaveAdminReviewers((string) $record->tenant_id),
+            'student_leave_coach_reviewed',
+            $approve
+                ? ['id' => 'Izin siswa menunggu Admin · ' . $studentName, 'en' => 'Student leave awaiting Admin · ' . $studentName]
+                : ['id' => 'Izin siswa ditolak Coach · ' . $studentName, 'en' => 'Student leave rejected by Coach · ' . $studentName],
+            ['id' => 'Siswa ' . $studentName . ' direview oleh Coach ' . $coachName . ' dengan status ' . $record->status . '. ' . $leavePeriod, 'en' => 'Student ' . $studentName . ' was reviewed by Coach ' . $coachName . ' with status ' . $record->status . '. ' . $leavePeriod],
+            [
+                'student_leave_id' => (string) $record->id,
+                'status' => $record->status,
+                'subject_name' => $studentName,
+                'subject_label' => 'Siswa',
+                'leave_period' => $leavePeriod,
+                'actor_name' => $coachName,
+                'actor_label' => 'Coach reviewer',
+                'context' => $leavePeriod,
+            ],
+            $record,
+        );
 
         return $record;
     }

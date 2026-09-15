@@ -419,7 +419,7 @@ trait AdminPwaEndpoints
         $user = $this->employeePermission($request, 'injury.view');
         $query = Injury::query()->where('tenant_id', $user->tenant_id)->with(['student', 'reviewedBy']);
 
-        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
+        return $this->success($this->injuryImageUrls(StudentValueLabel::payload($this->paginateOrGet($query, $request))));
     }
 
     public function adminInjury(Request $request, string $injury): JsonResponse
@@ -430,7 +430,7 @@ trait AdminPwaEndpoints
             throw $this->notFound('Data cedera tidak ditemukan');
         }
 
-        return $this->success(StudentValueLabel::payload($record->toArray()));
+        return $this->success($this->injuryImageUrls(StudentValueLabel::payload($record->toArray())));
     }
 
     public function approveAdminInjury(Request $request, string $injury): JsonResponse
@@ -453,6 +453,6 @@ trait AdminPwaEndpoints
         $data = $request->validate(['note' => ['nullable', 'string', 'max:5000']]);
         $record = app(InjuryService::class)->review($user, $record, $status, $data['note'] ?? null);
 
-        return $this->success(StudentValueLabel::payload($record->toArray()), 'Status cedera berhasil diperbarui');
+        return $this->success($this->injuryImageUrls(StudentValueLabel::payload($record->toArray())), 'Status cedera berhasil diperbarui');
     }
 }

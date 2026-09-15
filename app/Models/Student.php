@@ -13,12 +13,30 @@ use LogicException;
 
 class Student extends Model
 {
+    public const NATIONALITY_WNI = 'wni';
+
+    public const NATIONALITY_WNA = 'wna';
+
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'user_id', 'nik', 'nisn', 'name', 'birth_date', 'birth_place', 'religion', 'gender', 'address', 'phone', 'photo_path', 'join_date', 'registration_status', 'registration_submitted_at', 'registration_reviewed_at', 'registration_reviewed_by', 'registration_notes', 'player_status'];
+    protected $fillable = ['tenant_id', 'user_id', 'nik', 'nationality', 'nisn', 'name', 'birth_date', 'birth_place', 'religion', 'gender', 'address', 'phone', 'photo_path', 'join_date', 'registration_status', 'registration_submitted_at', 'registration_reviewed_at', 'registration_reviewed_by', 'registration_notes', 'player_status'];
 
     protected $casts = ['birth_date' => 'date', 'join_date' => 'date', 'registration_submitted_at' => 'datetime', 'registration_reviewed_at' => 'datetime'];
+
+    /** @return array<string, string> */
+    public static function nationalityOptions(): array
+    {
+        return [
+            self::NATIONALITY_WNI => 'WNI',
+            self::NATIONALITY_WNA => 'WNA',
+        ];
+    }
+
+    public static function nationalityLabel(?string $nationality): ?string
+    {
+        return $nationality === null ? null : (self::nationalityOptions()[$nationality] ?? $nationality);
+    }
 
     protected ?string $oldPhotoPathPendingDeletion = null;
 

@@ -54,6 +54,11 @@ class StudentForm
                                     modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
                                 )
                                 ->validationMessages(['unique' => 'NIK sudah digunakan oleh siswa lain.']),
+                            Select::make('nationality')
+                                ->label('Kewarganegaraan')
+                                ->options(Student::nationalityOptions())
+                                ->default(Student::NATIONALITY_WNI)
+                                ->required(),
                             TextInput::make('nisn')
                                 ->label('NISN')
                                 ->maxLength(32)
@@ -193,7 +198,6 @@ class StudentForm
                         ->email()
                         ->mutateStateForValidationUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
                         ->dehydrateStateUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
-                        ->required(fn (Get $get): bool => $get('account_mode') === 'create')
                         ->visible(fn (Get $get): bool => $get('account_mode') === 'create')
                         ->maxLength(150)
                         ->unique(
@@ -204,12 +208,12 @@ class StudentForm
                         )
                         ->validationMessages(['unique' => 'Email akun sudah digunakan.']),
                     TextInput::make('account_password')
-                        ->label('Kata sandi akun')
+                        ->label('Kata sandi akun (opsional)')
                         ->password()
                         ->revealable()
-                        ->required(fn (Get $get): bool => $get('account_mode') === 'create')
                         ->visible(fn (Get $get): bool => $get('account_mode') === 'create')
-                        ->minLength(8)
+                        ->helperText('Jika dikosongkan, sistem memakai tanggal lahir dengan format DDMMYY.')
+                        ->minLength(6)
                         ->maxLength(150),
                 ])
                 ->columnSpanFull(),
@@ -253,6 +257,10 @@ class StudentForm
                         }
                     }),
             )
+            ->getOptionLabelFromRecordUsing(fn (User $record): string => collect([
+                $record->username,
+                $record->email,
+            ])->filter()->implode(' / ') ?: 'Akun siswa')
             ->searchable()
             ->preload()
             ->nullable()

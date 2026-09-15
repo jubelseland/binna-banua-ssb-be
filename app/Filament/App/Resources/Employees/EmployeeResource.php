@@ -292,14 +292,20 @@ class EmployeeResource extends TenantResource
                 fn (Builder $query, ?Employee $record): Builder => $query
                     ->where('tenant_id', auth()->user()?->tenant_id)
                     ->whereDoesntHave('student')
-                    ->whereNotExists(function (QueryBuilder $roleQuery): void {
-                        $roleQuery
-                            ->selectRaw('1')
-                            ->from('user_roles')
-                            ->join('roles', 'roles.id', '=', 'user_roles.role_id')
-                            ->whereColumn('user_roles.user_id', 'users.id')
-                            ->where('roles.tenant_id', auth()->user()?->tenant_id)
-                            ->where('roles.code', 'admin');
+                    ->where(function (Builder $query) use ($record): void {
+                        $query->whereNotExists(function (QueryBuilder $roleQuery): void {
+                            $roleQuery
+                                ->selectRaw('1')
+                                ->from('user_roles')
+                                ->join('roles', 'roles.id', '=', 'user_roles.role_id')
+                                ->whereColumn('user_roles.user_id', 'users.id')
+                                ->where('roles.tenant_id', auth()->user()?->tenant_id)
+                                ->where('roles.code', 'admin');
+                        });
+
+                        if ($record?->user_id !== null) {
+                            $query->orWhereKey($record->user_id);
+                        }
                     })
                     ->where(function (Builder $query) use ($record): void {
                         $query->whereDoesntHave('employee');
@@ -344,7 +350,8 @@ class EmployeeResource extends TenantResource
             ->searchable()
             ->preload()
             ->live()
-            ->required()
+            ->visible(fn (Get $get): bool => ! static::accountHasAdminRole($get('user_id')))
+            ->required(fn (Get $get): bool => ! static::accountHasAdminRole($get('user_id')))
             ->validationMessages(['required' => 'Peran Official wajib dipilih.'])
             ->afterStateUpdated(function (Set $set, Get $get, ?string $state): void {
                 if (blank($get('employee_number')) && filled($state)) {
@@ -354,6 +361,27 @@ class EmployeeResource extends TenantResource
             ->createOptionForm(static::roleCreateFormComponents())
             ->createOptionUsing(fn (array $data): string => static::createRoleOption($data))
             ->helperText('Gunakan role Pelatih untuk coach. Staff menggunakan role custom sesuai tugasnya; akses modul diatur kemudian di Peran & Izin.');
+    }
+
+    private static function accountHasAdminRole(mixed $userId): bool
+    {
+        if (blank($userId)) {
+            return false;
+        }
+
+        return User::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->whereKey($userId)
+            ->whereExists(function (QueryBuilder $roleQuery): void {
+                $roleQuery
+                    ->selectRaw('1')
+                    ->from('user_roles')
+                    ->join('roles', 'roles.id', '=', 'user_roles.role_id')
+                    ->whereColumn('user_roles.user_id', 'users.id')
+                    ->where('roles.tenant_id', auth()->user()?->tenant_id)
+                    ->where('roles.code', 'admin');
+            })
+            ->exists();
     }
 
     public static function nextEmployeeNumber(?string $roleId = null): string

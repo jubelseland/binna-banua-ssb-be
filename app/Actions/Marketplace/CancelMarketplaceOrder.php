@@ -8,13 +8,18 @@ use App\Models\MarketplaceOrderItem;
 use App\Models\MarketplaceProduct;
 use App\Models\MarketplaceProductVariantSize;
 use App\Models\User;
+use App\Services\NotificationService;
 use Illuminate\Support\Facades\DB;
 
 final class CancelMarketplaceOrder
 {
+    public function __construct(
+        private readonly NotificationService $notifications,
+    ) {}
+
     public function __invoke(User $buyer, string $orderId): MarketplaceOrder
     {
-        return DB::transaction(function () use ($buyer, $orderId): MarketplaceOrder {
+        $order = DB::transaction(function () use ($buyer, $orderId): MarketplaceOrder {
             $order = MarketplaceOrder::query()
                 ->where('tenant_id', $buyer->tenant_id)
                 ->where('buyer_user_id', $buyer->id)
@@ -52,5 +57,31 @@ final class CancelMarketplaceOrder
 
             return $order->refresh();
         });
+
+        $buyer->loadMissing('student');
+        $buyerName = $buyer->student?->name ?? $buyer->getFilamentName();
+        $order->loadMissing('orderItems');
+        $itemSummary = $order->orderItems
+            ->map(fn ($item): string => ($item->product_name_snapshot['id'] ?? 'Produk') . ' x' . $item->quantity)
+            ->implode(', ');
+
+        $this->notifications->createForUsers(
+            $this->notifications->admins((string) $buyer->tenant_id),
+            'marketplace_order_cancelled',
+            ['id' => 'Pesanan dibatalkan · ' . $buyerName, 'en' => 'Order cancelled · ' . $buyerName],
+            ['id' => 'Siswa ' . $buyerName . ' membatalkan pesanan ' . $order->order_number . '.', 'en' => 'Student ' . $buyerName . ' cancelled order ' . $order->order_number . '.'],
+            [
+                'order_id' => (string) $order->id,
+                'order_number' => $order->order_number,
+                'status' => $order->status,
+                'subject_name' => $buyerName,
+                'subject_label' => 'Siswa/pemesan',
+                'order_items' => $itemSummary,
+                'context' => 'Pesanan dibatalkan oleh siswa.',
+            ],
+            $order,
+        );
+
+        return $order;
     }
 }

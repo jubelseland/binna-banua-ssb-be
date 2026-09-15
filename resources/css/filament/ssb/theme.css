@@ -2021,105 +2021,36 @@
         color: #94a3b8;
     }
 
-    .ssb-notification-detail {
-        position: fixed;
-        inset: 0;
-        z-index: 100;
-        display: grid;
-        place-items: center;
-        padding: 1rem;
+    /* Keep the current page context visible, but make the sidebar inactive while a modal owns focus. */
+    .fi-panel-ssb:has(.fi-modal-open:not([data-fi-modal-id="database-notifications"])) .fi-main-sidebar {
+        pointer-events: none;
+        filter: grayscale(0.15) saturate(0.7);
+        opacity: 0.58;
+        transition:
+            filter 160ms ease,
+            opacity 160ms ease;
     }
 
-    .ssb-notification-detail__backdrop {
-        position: absolute;
-        inset: 0;
-        border: 0;
-        background: rgb(15 23 42 / 0.48);
-        cursor: pointer;
+    /* Lift the modal's stacking context above the sidebar before positioning its overlay. */
+    .fi-panel-ssb:has(.fi-modal-open:not([data-fi-modal-id="database-notifications"])) .fi-main-ctn {
+        z-index: 31;
     }
 
-    .ssb-notification-detail__panel {
-        position: relative;
-        width: min(100%, 34rem);
-        max-height: min(80dvh, 36rem);
-        overflow: auto;
-        border: 1px solid #e2e8f0;
-        border-radius: 1rem;
-        background: #ffffff;
-        box-shadow: 0 24px 60px rgb(15 23 42 / 0.2);
+    .fi-panel-ssb:has(.fi-modal-open:not([data-fi-modal-id="database-notifications"])) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+        border-color: transparent;
+        background-color: transparent;
+        box-shadow: none;
+        color: inherit;
     }
 
-    .ssb-notification-detail__header {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 1rem;
-        padding: 1.1rem 1.25rem 0.85rem;
-        border-bottom: 1px solid #f1f5f9;
+    .fi-panel-ssb:has(.fi-modal-open:not([data-fi-modal-id="database-notifications"])) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn::before,
+    .fi-panel-ssb:has(.fi-modal-open:not([data-fi-modal-id="database-notifications"])) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn::after {
+        display: none;
     }
 
-    .ssb-notification-detail__eyebrow {
-        margin: 0 0 0.2rem;
-        color: #64748b;
-        font-size: 0.7rem;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-    }
-
-    .ssb-notification-detail__header h2 {
-        margin: 0;
-        color: #0f172a;
-        font-size: 1rem;
-        font-weight: 700;
-        line-height: 1.35;
-    }
-
-    .ssb-notification-detail__close {
-        display: inline-flex;
-        flex: none;
-        width: 2rem;
-        height: 2rem;
-        align-items: center;
-        justify-content: center;
-        border: 0;
-        border-radius: 0.5rem;
-        background: transparent;
-        color: #64748b;
-        cursor: pointer;
-    }
-
-    .ssb-notification-detail__close:hover {
-        background: #f1f5f9;
-        color: #0f172a;
-    }
-
-    .ssb-notification-detail__date,
-    .ssb-notification-detail__message {
-        display: block;
-        margin-inline: 1.25rem;
-    }
-
-    .ssb-notification-detail__date {
-        margin-top: 1rem;
-        color: #94a3b8;
-        font-size: 0.75rem;
-    }
-
-    .ssb-notification-detail__message {
-        margin-top: 0.6rem;
-        color: #334155;
-        font-size: 0.875rem;
-        line-height: 1.55;
-        white-space: pre-wrap;
-    }
-
-    .ssb-notification-detail__footer {
-        display: flex;
-        justify-content: flex-end;
-        margin-top: 1rem;
-        padding: 0.85rem 1.25rem 1rem;
-        border-top: 1px solid #f1f5f9;
+    .fi-panel-ssb:has(.fi-modal-open:not([data-fi-modal-id="database-notifications"])) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-label,
+    .fi-panel-ssb:has(.fi-modal-open:not([data-fi-modal-id="database-notifications"])) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-icon {
+        color: inherit;
     }
 
     [data-fi-modal-id="database-notifications"]
@@ -2138,6 +2069,16 @@
         }
     }
 
+    /* Make every regular module modal own the complete application viewport, including the sidebar. */
+    .fi-panel-ssb
+        [data-fi-modal-id]:not([data-fi-modal-id="database-notifications"]) {
+        position: fixed !important;
+        z-index: 40 !important;
+        inset: 0 !important;
+        width: 100vw;
+        min-height: 100dvh;
+    }
+
     .fi-panel-ssb
         [data-fi-modal-id]:not([data-fi-modal-id="database-notifications"])
         .fi-modal-window {
@@ -2152,17 +2093,11 @@
     }
 
     @media (min-width: 1024px) {
-        /* Center the session modal in the content area instead of over the sidebar. */
+        /* Center the session modal against the full viewport, independent of sidebar state. */
         .fi-panel-ssb
             .fi-modal:has(> .fi-modal-window-ctn > .ssb-training-session-modal)
             > .fi-modal-window-ctn {
-            padding-inline-start: calc(var(--collapsed-sidebar-width) + 1rem);
-        }
-
-        .fi-panel-ssb:has(.fi-sidebar.fi-sidebar-open)
-            .fi-modal:has(> .fi-modal-window-ctn > .ssb-training-session-modal)
-            > .fi-modal-window-ctn {
-            padding-inline-start: calc(var(--sidebar-width) + 1rem);
+            padding-inline: 1rem;
         }
 
         .fi-panel-ssb
@@ -2922,7 +2857,7 @@
     @media (min-width: 1024px) {
         .fi-panel-ssb .fi-main-sidebar {
             position: sticky;
-            z-index: 30;
+            z-index: 5;
             flex: 0 0 var(--sidebar-width);
             min-width: 0;
             overflow: visible;
@@ -3130,7 +3065,7 @@
         /* Keep the mobile sidebar off-canvas so it does not reserve page width. */
         .fi-panel-ssb .fi-main-sidebar {
             position: fixed;
-            z-index: 30;
+            z-index: 5;
             width: var(--sidebar-width);
             max-width: calc(100vw - 1rem);
             flex: none;

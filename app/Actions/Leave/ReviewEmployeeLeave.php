@@ -49,14 +49,29 @@ final class ReviewEmployeeLeave
             return $record->refresh();
         });
 
-        $employeeUser = $record->load('employee.user')->employee?->user;
+        $record->load('employee.user');
+        $employeeName = $record->employee?->full_name ?? 'Official/Pelatih';
+        $adminName = User::query()
+            ->where('tenant_id', $record->tenant_id)
+            ->whereKey($record->reviewed_by)
+            ->first()?->getFilamentName() ?? $admin->getFilamentName();
+        $leavePeriod = 'Periode izin: ' . $record->start_date?->toDateString() . ' sampai ' . $record->end_date?->toDateString() . '.';
+        $employeeUser = $record->employee?->user;
         if ($employeeUser instanceof User) {
             $this->notifications->create(
                 $employeeUser,
                 'employee_leave_reviewed',
-                ['id' => 'Status izin Official', 'en' => 'Employee leave status'],
-                ['id' => 'Pengajuan izin Anda ' . ($approve ? 'disetujui' : 'ditolak') . '.', 'en' => 'Your leave request was ' . ($approve ? 'approved' : 'rejected') . '.'],
-                ['employee_leave_id' => (string) $record->id, 'status' => $record->status],
+                ['id' => 'Status izin Official · ' . $employeeName, 'en' => 'Employee leave status · ' . $employeeName],
+                ['id' => 'Pengajuan izin ' . $employeeName . ' ' . ($approve ? 'disetujui' : 'ditolak') . '.', 'en' => 'Leave request for ' . $employeeName . ' was ' . ($approve ? 'approved' : 'rejected') . '.'],
+                [
+                    'employee_leave_id' => (string) $record->id,
+                    'status' => $record->status,
+                    'subject_name' => $employeeName,
+                    'subject_label' => 'Official/Pelatih',
+                    'leave_period' => $leavePeriod,
+                    'actor_name' => $adminName,
+                    'actor_label' => 'Admin reviewer',
+                ],
                 $record,
             );
         }
