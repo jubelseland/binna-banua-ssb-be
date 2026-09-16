@@ -88,7 +88,7 @@ test('finance bills can be issued to all students, an age group, or a class', fu
     ]);
 
     expect($allBills)->toHaveCount(Student::query()->where('tenant_id', $this->tenant->id)->count())
-        ->and(FinanceBill::query()->where('title', 'Iuran semua siswa')->count())->toBe($allBills->count());
+        ->and(FinanceBill::query()->where('title->id', 'Iuran semua siswa')->count())->toBe($allBills->count());
 
     StudentSquadMembership::query()->create([
         'tenant_id' => $this->tenant->id,

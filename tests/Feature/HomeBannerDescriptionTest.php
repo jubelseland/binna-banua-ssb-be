@@ -21,7 +21,7 @@ test('banner description is stored and returned with an S3 image URL', function 
     HomeBanner::factory()->create([
         'tenant_id' => $tenant->id,
         'image_path' => $path,
-        'description' => '<p>Informasi pendaftaran siswa baru.</p>',
+        'description' => ['id' => '<p>Informasi pendaftaran siswa baru.</p>', 'en' => '<p>Informasi pendaftaran siswa baru.</p>'],
     ]);
 
     $banner = app(PwaHomeQuery::class)->bannersFor($user)[0];
@@ -29,7 +29,10 @@ test('banner description is stored and returned with an S3 image URL', function 
     expect($banner)
         ->toMatchArray([
             'image_path' => url(Storage::disk('s3')->url($path)),
-            'description' => '<p>Informasi pendaftaran siswa baru.</p>',
+            'description' => [
+                'id' => '<p>Informasi pendaftaran siswa baru.</p>',
+                'en' => '<p>Informasi pendaftaran siswa baru.</p>',
+            ],
         ]);
 });
 
@@ -57,7 +60,7 @@ test('banner detail API returns an active banner from the current tenant', funct
         ->getJson('/api/v1/pwa/home/banners/' . $banner->id)
         ->assertOk()
         ->assertJsonPath('data.id', $banner->id)
-        ->assertJsonPath('data.description', '<p>Detail banner.</p>')
+        ->assertJsonPath('data.description.id', '<p>Detail banner.</p>')
         ->assertJsonPath('data.image_path', url(Storage::disk('s3')->url($path)));
 });
 

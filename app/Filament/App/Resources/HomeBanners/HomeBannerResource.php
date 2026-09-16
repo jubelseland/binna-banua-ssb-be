@@ -48,7 +48,7 @@ class HomeBannerResource extends TenantResource
             'directory' => 'home-banners',
             'required' => true,
         ],
-        'description' => 'textarea',
+        'description_id' => 'textarea',
         'sort_order' => 'number',
         'is_active' => 'boolean',
     ];
@@ -73,7 +73,7 @@ class HomeBannerResource extends TenantResource
                 'required' => true,
             ]),
             RichEditorStorage::configure(
-                RichEditor::make('description')->label('Deskripsi')->nullable()->columnSpanFull(),
+                RichEditor::make('description_id')->label('Deskripsi')->nullable()->columnSpanFull(),
                 'rich-editor/home-banners',
             ),
             TextInput::make('sort_order')
@@ -96,8 +96,9 @@ class HomeBannerResource extends TenantResource
                 ->label('Gambar banner')
                 ->disk('s3')
                 ->visibility('public'),
-            TextColumn::make('description')
+            TextColumn::make('description_id')
                 ->label('Deskripsi')
+                ->state(fn (HomeBanner $record): ?string => $record->description_id)
                 ->html()
                 ->limit(80)
                 ->toggleable(isToggledHiddenByDefault: true),

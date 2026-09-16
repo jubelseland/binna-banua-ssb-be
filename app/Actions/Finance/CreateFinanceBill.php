@@ -34,6 +34,7 @@ final class CreateFinanceBill
     public function __invoke(User $user, array $data): FinanceBill
     {
         $this->assertCanCreate($user);
+        $data = $this->normalizeTranslatedAttributes($data);
 
         $bill = DB::transaction(function () use ($user, $data): FinanceBill {
             $student = $this->studentQuery($user, $data)->first();
@@ -58,6 +59,7 @@ final class CreateFinanceBill
     public function createMany(User $user, array $data): Collection
     {
         $this->assertCanCreate($user);
+        $data = $this->normalizeTranslatedAttributes($data);
 
         $students = $this->studentQuery($user, $data)->get();
 
@@ -203,12 +205,31 @@ final class CreateFinanceBill
                 $user,
                 'finance_bill_issued',
                 ['id' => 'Tagihan baru', 'en' => 'New bill'],
-                ['id' => 'Tagihan baru telah diterbitkan: ' . $bill->title . '.', 'en' => 'A new bill has been issued: ' . $bill->title . '.'],
+                ['id' => 'Tagihan baru telah diterbitkan: ' . $bill->title_id . '.', 'en' => 'A new bill has been issued: ' . $bill->title_id . '.'],
                 ['finance_bill_id' => (string) $bill->id, 'status' => $bill->status, 'amount_due' => (string) $bill->amount_due],
                 $bill,
             );
         }
 
         return $bill;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function normalizeTranslatedAttributes(array $data): array
+    {
+        foreach (['title', 'notes'] as $attribute) {
+            $localizedAttribute = $attribute . '_id';
+
+            if (array_key_exists($localizedAttribute, $data) && ! array_key_exists($attribute, $data)) {
+                $data[$attribute] = $data[$localizedAttribute];
+            }
+
+            unset($data[$localizedAttribute]);
+        }
+
+        return $data;
     }
 }

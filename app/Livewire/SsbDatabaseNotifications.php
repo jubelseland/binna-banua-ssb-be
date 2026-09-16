@@ -314,7 +314,7 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
         $formattedAmount = is_numeric($amount) ? 'Rp ' . number_format((float) $amount, 0, ',', '.') : null;
         $data['subject_name'] ??= $studentName;
         $data['subject_label'] ??= 'Siswa';
-        $data['bill_title'] ??= $bill?->title;
+        $data['bill_title'] ??= $bill?->title_id;
         $data['amount'] ??= $formattedAmount;
         $data['context'] ??= 'Tagihan: ' . ($data['bill_title'] ?? '-') . '; Nominal: ' . ($data['amount'] ?? '-') . '.';
         $title = $this->appendTitleContext($title, (string) ($data['subject_name'] ?? 'Pembayaran'));

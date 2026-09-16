@@ -376,9 +376,9 @@ class TrainingSessionCalendarWidget extends CalendarWidget
                     'start_time',
                     'end_time',
                     'location',
-                    'training_focus',
-                    'training_focus_description',
-                    'notes',
+                    'training_focus_id',
+                    'training_focus_description_id',
+                    'notes_id',
                 ])
             )
             ->visible(

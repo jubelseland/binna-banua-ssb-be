@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasTranslatedAttributes;
 use App\Models\Concerns\ManagesRichEditorAttachments;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -13,17 +14,56 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class TrainingScheduleTemplate extends Model
 {
     use HasFactory;
+    use HasTranslatedAttributes;
     use HasUuids;
     use ManagesRichEditorAttachments;
 
-    protected $fillable = ['tenant_id', 'training_period_id', 'squad_id', 'tournament_team_id', 'coach_profile_id', 'day_of_week', 'start_time', 'end_time', 'starts_on', 'ends_on', 'location', 'training_focus', 'training_focus_description', 'is_active'];
+    protected $fillable = ['tenant_id', 'training_period_id', 'squad_id', 'tournament_team_id', 'coach_profile_id', 'day_of_week', 'start_time', 'end_time', 'starts_on', 'ends_on', 'location', 'training_focus', 'training_focus_id', 'training_focus_description', 'training_focus_description_id', 'is_active'];
 
-    protected $casts = ['day_of_week' => 'integer', 'starts_on' => 'date', 'ends_on' => 'date', 'is_active' => 'boolean'];
+    protected $casts = ['training_focus' => 'array', 'training_focus_description' => 'array', 'day_of_week' => 'integer', 'starts_on' => 'date', 'ends_on' => 'date', 'is_active' => 'boolean'];
 
     /** @return list<string> */
     protected static function richEditorAttachmentAttributes(): array
     {
         return ['training_focus_description'];
+    }
+
+    /** @return array<string, string> */
+    protected static function translatedAttributeFormats(): array
+    {
+        return ['training_focus_description' => 'html'];
+    }
+
+    /** @param string|array{id?: string|null, en?: string|null}|null $value */
+    public function setTrainingFocusAttribute(string | array | null $value): void
+    {
+        $this->setTranslatedAttribute('training_focus', $value);
+    }
+
+    public function getTrainingFocusIdAttribute(): ?string
+    {
+        return $this->translated('training_focus');
+    }
+
+    public function setTrainingFocusIdAttribute(?string $value): void
+    {
+        $this->setTranslatedAttribute('training_focus', $value);
+    }
+
+    /** @param string|array{id?: string|null, en?: string|null}|null $value */
+    public function setTrainingFocusDescriptionAttribute(string | array | null $value): void
+    {
+        $this->setTranslatedAttribute('training_focus_description', $value);
+    }
+
+    public function getTrainingFocusDescriptionIdAttribute(): ?string
+    {
+        return $this->translated('training_focus_description');
+    }
+
+    public function setTrainingFocusDescriptionIdAttribute(?string $value): void
+    {
+        $this->setTranslatedAttribute('training_focus_description', $value);
     }
 
     public function tenant(): BelongsTo
