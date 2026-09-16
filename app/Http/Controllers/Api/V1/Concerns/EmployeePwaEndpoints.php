@@ -135,7 +135,7 @@ trait EmployeePwaEndpoints
     public function employeeCheckIn(Request $request): JsonResponse
     {
         [$user, $employee] = $this->employeeOnlyActor($request);
-        $this->ensureWeekday($user);
+        $this->ensureEmployeeAttendanceDay($user);
         $date = $this->localNow($user)->toDateString();
         $entry = EmployeeAttendanceEntry::query()
             ->where('tenant_id', $user->tenant_id)
@@ -163,12 +163,20 @@ trait EmployeePwaEndpoints
             'check_in_radius_snapshot' => $this->radius($user),
             'check_in_selfie_path' => $this->selfiePath($request),
         ])->save();
-        app(NotificationService::class)->createForUsers(
-            app(NotificationService::class)->admins((string) $user->tenant_id),
+        $notifications = app(NotificationService::class);
+        $notifications->createForUsers(
+            $notifications->admins((string) $user->tenant_id),
             'employee_check_in',
-            ['id' => 'Employee check-in', 'en' => 'Employee check-in'],
-            ['id' => $employee->full_name . ' berhasil check-in.', 'en' => $employee->full_name . ' checked in successfully.'],
-            ['employee_attendance_id' => (string) $entry->id, 'employee_id' => (string) $employee->id],
+            ['id' => 'Official check-in · ' . $employee->full_name, 'en' => 'Official check-in · ' . $employee->full_name],
+            ['id' => 'Official/Pelatih ' . $employee->full_name . ' berhasil check-in pada ' . $date . '.', 'en' => 'Official/Coach ' . $employee->full_name . ' checked in on ' . $date . '.'],
+            [
+                'employee_attendance_id' => (string) $entry->id,
+                'employee_id' => (string) $employee->id,
+                'actor_name' => $employee->full_name,
+                'actor_label' => 'Official/Pelatih',
+                'attendance_date' => $date,
+                'status' => $entry->status,
+            ],
             $entry,
         );
 
@@ -178,7 +186,7 @@ trait EmployeePwaEndpoints
     public function employeeCheckOut(Request $request): JsonResponse
     {
         [$user, $employee] = $this->employeeOnlyActor($request);
-        $this->ensureWeekday($user);
+        $this->ensureEmployeeAttendanceDay($user);
         $date = $this->localNow($user)->toDateString();
         $entry = EmployeeAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id)->whereDate('attendance_date', $date)->first();
         if ($entry === null) {
@@ -190,12 +198,20 @@ trait EmployeePwaEndpoints
         $data = $this->attendanceInput($request);
         $distance = $this->validateLocation($user, $data);
         $entry->update(['check_out_at' => now(), 'check_out_latitude' => $data['latitude'], 'check_out_longitude' => $data['longitude'], 'check_out_distance_meters' => $distance, 'check_out_radius_snapshot' => $this->radius($user), 'check_out_selfie_path' => $this->selfiePath($request)]);
-        app(NotificationService::class)->createForUsers(
-            app(NotificationService::class)->admins((string) $user->tenant_id),
+        $notifications = app(NotificationService::class);
+        $notifications->createForUsers(
+            $notifications->admins((string) $user->tenant_id),
             'employee_check_out',
-            ['id' => 'Employee check-out', 'en' => 'Employee check-out'],
-            ['id' => $employee->full_name . ' berhasil check-out.', 'en' => $employee->full_name . ' checked out successfully.'],
-            ['employee_attendance_id' => (string) $entry->id, 'employee_id' => (string) $employee->id],
+            ['id' => 'Official check-out · ' . $employee->full_name, 'en' => 'Official check-out · ' . $employee->full_name],
+            ['id' => 'Official/Pelatih ' . $employee->full_name . ' berhasil check-out pada ' . $date . '.', 'en' => 'Official/Coach ' . $employee->full_name . ' checked out on ' . $date . '.'],
+            [
+                'employee_attendance_id' => (string) $entry->id,
+                'employee_id' => (string) $employee->id,
+                'actor_name' => $employee->full_name,
+                'actor_label' => 'Official/Pelatih',
+                'attendance_date' => $date,
+                'status' => $entry->status,
+            ],
             $entry,
         );
 

@@ -14,6 +14,6 @@ class InjuryFactory extends Factory
 
     public function definition(): array
     {
-        return ['tenant_id' => Tenant::factory(), 'student_id' => Student::factory(), 'category' => 'Cedera kaki', 'detail' => 'Kaki terasa sakit setelah latihan.', 'status' => 'pending', 'reviewed_by' => null, 'reviewed_at' => null, 'review_note' => null];
+        return ['tenant_id' => Tenant::factory(), 'student_id' => Student::factory(), 'category' => 'Cedera kaki', 'detail' => 'Kaki terasa sakit setelah latihan.', 'image_path' => null, 'status' => 'pending', 'reviewed_by' => null, 'reviewed_at' => null, 'review_note' => null];
     }
 }

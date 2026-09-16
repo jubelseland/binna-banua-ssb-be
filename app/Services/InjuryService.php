@@ -7,7 +7,9 @@ use App\Models\CoachProfile;
 use App\Models\Injury;
 use App\Models\Student;
 use App\Models\User;
+use App\Support\ImageStorage;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
 final class InjuryService
@@ -16,7 +18,7 @@ final class InjuryService
         private readonly NotificationService $notifications,
     ) {}
 
-    /** @param array{category: string, detail: string} $data */
+    /** @param array{category: string, detail: string, image?: UploadedFile|null} $data */
     public function submit(User $user, Student $student, array $data): Injury
     {
         if ((string) $student->user_id !== (string) $user->id || (string) $student->tenant_id !== (string) $user->tenant_id) {
@@ -28,15 +30,27 @@ final class InjuryService
             'student_id' => $student->id,
             'category' => $data['category'],
             'detail' => $data['detail'],
+            'image_path' => ($data['image'] ?? null) instanceof UploadedFile
+                ? ImageStorage::storeWithVisibility($data['image'], 'injuries/images', 'private')
+                : null,
             'status' => Injury::STATUS_PENDING,
         ]);
 
         $this->notifications->createForUsers(
             $this->notifications->admins((string) $user->tenant_id),
             'student_injury_submitted',
-            ['id' => 'Laporan cedera baru', 'en' => 'New injury report'],
-            ['id' => $student->name . ' mengirim laporan cedera.', 'en' => $student->name . ' submitted an injury report.'],
-            ['injury_id' => (string) $injury->id, 'student_id' => (string) $student->id, 'status' => $injury->status],
+            ['id' => 'Laporan cedera · ' . $student->name, 'en' => 'Injury report · ' . $student->name],
+            ['id' => 'Siswa ' . $student->name . ' mengirim laporan cedera kategori ' . $injury->category . '.', 'en' => 'Student ' . $student->name . ' submitted an injury report in the ' . $injury->category . ' category.'],
+            [
+                'injury_id' => (string) $injury->id,
+                'student_id' => (string) $student->id,
+                'status' => $injury->status,
+                'subject_name' => $student->name,
+                'subject_label' => 'Siswa',
+                'injury_category' => $injury->category,
+                'injury_detail' => $injury->detail,
+                'context' => 'Kategori cedera: ' . $injury->category . '; Detail: ' . $injury->detail . '.',
+            ],
             $injury,
         );
 

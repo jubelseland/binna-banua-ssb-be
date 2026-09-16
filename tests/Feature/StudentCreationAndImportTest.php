@@ -40,9 +40,23 @@ test('creating a student can create a siswa account and assign its role', functi
     $account = $student->user;
 
     expect($account)->toBeInstanceOf(User::class)
+        ->and($account->username)->toMatch('/^admin\.junior\d{5}$/')
         ->and($account->email)->toBe('junior@example.com')
         ->and($account->hasRole('siswa'))->toBeTrue()
         ->and(Hash::check('password123', $account->password))->toBeTrue();
+});
+
+test('creating a student can generate an account without email or password', function (): void {
+    $student = app(CreateStudentWithAccount::class)($this->admin, [
+        'name' => 'Siswa Otomatis',
+        'birth_date' => '2012-05-20',
+        'account_mode' => 'create',
+    ]);
+
+    expect($student->user)->not->toBeNull()
+        ->and($student->user->username)->toMatch('/^siswa\.otomatis\d{5}$/')
+        ->and($student->user->email)->toBeNull()
+        ->and(Hash::check('200512', $student->user->password))->toBeTrue();
 });
 
 test('creating a student can link an existing available siswa account', function (): void {
@@ -119,7 +133,6 @@ test('student import reports duplicate and required fields with clear messages',
                 'Diajukan',
                 'Menunggu',
                 'duplicate.student@example.com',
-                'password123',
             ]];
         }
 
@@ -217,7 +230,7 @@ test('student import template is downloadable for an administrator', function ()
             'tempat_lahir',
             'agama',
             'no_telp',
-            'email_akun *',
+            'email_akun',
         )
         ->and($sheets[1]->array())->toHaveCount(7);
 
@@ -245,8 +258,7 @@ test('student import creates students and accounts from the template columns', f
                 '2026-09-01',
                 'Diajukan',
                 'Menunggu',
-                'Raka.Import@Example.COM',
-                'password123',
+                null,
             ]];
         }
 
@@ -271,8 +283,15 @@ test('student import creates students and accounts from the template columns', f
         ->and($student->religion)->toBe('islam')
         ->and($student->phone)->toBe('08123456789')
         ->and($student->user)->not->toBeNull()
-        ->and($student->user->email)->toBe('raka.import@example.com')
+        ->and($student->user->username)->toMatch('/^raka\.import\d{5}$/')
+        ->and($student->user->email)->toBeNull()
+        ->and(Hash::check('150713', $student->user->password))->toBeTrue()
         ->and($student->user->hasRole('siswa'))->toBeTrue();
+
+    $this->postJson('/api/v1/auth/login', [
+        'username' => $student->user->username,
+        'password' => '150713',
+    ])->assertOk();
 });
 
 test('example', function () {

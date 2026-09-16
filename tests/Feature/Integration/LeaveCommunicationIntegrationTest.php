@@ -6,7 +6,6 @@ use App\Actions\Leave\ReviewEmployeeLeave;
 use App\Actions\Leave\ReviewStudentLeaveByAdmin;
 use App\Actions\Leave\ReviewStudentLeaveByCoach;
 use App\Exceptions\ApiException;
-use App\Jobs\AutoApproveStudentLeave;
 use App\Models\AgeClass;
 use App\Models\CoachSquadAssignment;
 use App\Models\Employee;
@@ -29,7 +28,7 @@ beforeEach(function (): void {
     $this->admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
 });
 
-test('student leave lifecycle is idempotent and rejection wins over a later auto-approve job', function (): void {
+test('student leave lifecycle is idempotent across manual reviews', function (): void {
     $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
@@ -48,12 +47,6 @@ test('student leave lifecycle is idempotent and rejection wins over a later auto
     expect($approved->status)->toBe('approved')->and($approved->approval_source)->toBe('admin');
     expect(fn (): mixed => app(ReviewStudentLeaveByAdmin::class)($adminApprove->refresh(), $this->admin, true))->toThrow(ApiException::class);
 
-    $auto = StudentLeaveRequest::factory()->coachApproved()->create(['tenant_id' => $this->tenant->id, 'student_id' => $student->student->id, 'auto_approve_at' => now()->subMinute()]);
-    $auto->update(['status' => 'rejected']);
-    (new AutoApproveStudentLeave($auto->id))->handle();
-    (new AutoApproveStudentLeave($auto->id))->handle();
-
-    expect($auto->refresh()->status)->toBe('rejected');
 });
 
 test('admin can approve a submitted student leave directly with review notes', function (): void {
@@ -159,4 +152,14 @@ test('announcement image attachments use the private s3 webp pipeline', function
 
     Storage::disk('s3')->assertExists($announcement->attachment_path);
     expect(Storage::disk('s3')->mimeType($announcement->attachment_path))->toBe('image/webp');
+});
+
+test('announcement attachments reject documents', function (): void {
+    Storage::fake('s3');
+
+    expect(fn (): mixed => app(CreateAnnouncement::class)($this->admin, [
+        'title_id' => 'Dengan Dokumen',
+        'content_id' => 'Isi',
+        'attachment_path' => UploadedFile::fake()->create('announcement.pdf', 10, 'application/pdf'),
+    ]))->toThrow(ApiException::class);
 });

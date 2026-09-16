@@ -24,11 +24,7 @@
         "
         :heading="$hasNotifications ? null : __('filament-notifications::database.modal.empty.heading')"
         :icon="$hasNotifications ? null : \Filament\Support\Icons\Heroicon::OutlinedBellSlash"
-        :icon-alias="
-            $hasNotifications
-            ? null
-            : \Filament\Notifications\View\NotificationsIconAlias::DATABASE_MODAL_EMPTY_STATE
-        "
+        :icon-alias="$hasNotifications ? null : \Filament\Notifications\View\NotificationsIconAlias::DATABASE_MODAL_EMPTY_STATE"
         :icon-color="$hasNotifications ? null : 'gray'"
         id="database-notifications"
         slide-over
@@ -52,10 +48,7 @@
             <x-slot name="header">
                 <div class="ssb-notification-header">
                     <div class="ssb-notification-header__start">
-                        <h3
-                            id="database-notifications.heading"
-                            class="fi-modal-heading"
-                        >
+                        <h3 id="database-notifications.heading" class="fi-modal-heading">
                             <span class="ssb-notification-header__label">
                                 {{ __('filament-notifications::database.modal.heading') }}
                             </span>
@@ -89,14 +82,16 @@
                     </div>
 
                     @if ($unreadNotificationsCount && $this->markAllNotificationsAsReadAction?->isVisible())
-                        <button
-                            type="button"
-                            wire:click="markAllNotificationsAsRead"
-                            wire:loading.attr="disabled"
-                            class="ssb-notification-header__read-all"
-                        >
-                            Tandai semua dibaca
-                        </button>
+                        <div class="ssb-notification-header__actions">
+                            <button
+                                type="button"
+                                wire:click="markAllNotificationsAsRead"
+                                wire:loading.attr="disabled"
+                                class="ssb-notification-header__read-all"
+                            >
+                                Tandai semua dibaca
+                            </button>
+                        </div>
                     @endif
                 </div>
             </x-slot>
@@ -118,9 +113,23 @@
                             </span>
                         @endif
 
-                        <div class="ssb-db-notification-content">
-                            {{ $this->getNotification($notification)->inline() }}
-                        </div>
+                        @if ($notification instanceof \App\Models\Notification)
+                            <div
+                                role="button"
+                                tabindex="0"
+                                wire:click="openNotification('{{ $notification->getKey() }}')"
+                                x-on:keydown.enter="$wire.openNotification('{{ $notification->getKey() }}')"
+                                x-on:keydown.space.prevent="$wire.openNotification('{{ $notification->getKey() }}')"
+                                class="ssb-db-notification-content ssb-db-notification-link"
+                                aria-label="Buka notifikasi"
+                            >
+                                {{ $this->getNotification($notification)->inline() }}
+                            </div>
+                        @else
+                            <div class="ssb-db-notification-content">
+                                {{ $this->getNotification($notification)->inline() }}
+                            </div>
+                        @endif
 
                         <div class="ssb-db-notification-actions">
                             @if ($notification->unread())
@@ -163,12 +172,7 @@
                         window.addEventListener('EchoLoaded', () => {
                             window.Echo.private(@js($broadcastChannel)).listen(
                                 '.database-notifications.sent',
-                                () => {
-                                    setTimeout(
-                                        () => $wire.call('$refresh'),
-                                        500,
-                                    )
-                                },
+                                () => setTimeout(() => $wire.call('$refresh'), 500),
                             )
                         })
 

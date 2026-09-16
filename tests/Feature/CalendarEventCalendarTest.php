@@ -55,14 +55,19 @@ test('clicking a training session opens its edit form beside session actions and
     ]);
     $session = $sessions->first();
 
-    Livewire::actingAs($this->admin)
+    $component = Livewire::actingAs($this->admin)
         ->test(TrainingSessionCalendarWidget::class)
         ->call('onEventClickJs', ($this->sessionClickData)($session))
         ->assertActionMounted('sessionDetails')
         ->assertMountedActionModalSee('Ubah Data Sesi')
         ->assertMountedActionModalSee('Aksi Sesi')
         ->assertMountedActionModalSee('Mulai Sesi / Buka Absensi')
-        ->assertSchemaStateSet(['location' => 'Lapangan lama'], 'mountedActionSchema0')
+        ->assertSchemaStateSet(['location' => 'Lapangan lama'], 'mountedActionSchema0');
+
+    expect($component->instance()->getMountedAction()->getExtraModalWindowAttributes()['class'])
+        ->toContain('ssb-training-session-modal');
+
+    $component
         ->fillForm(['location' => 'Lapangan baru'])
         ->callMountedAction()
         ->assertHasNoErrors()
@@ -70,6 +75,27 @@ test('clicking a training session opens its edit form beside session actions and
 
     expect($session->refresh()->location)->toBe('Lapangan baru')
         ->and($sessions->last()->refresh()->location)->toBe('Lapangan lama');
+});
+
+test('notification deep link selects the session filters and opens the existing session modal', function (): void {
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => $squad->id,
+        'training_period_id' => null,
+        'session_date' => '2026-09-20',
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(TrainingSessionCalendarWidget::class)
+        ->call('openSessionFromNotification', $session->id)
+        ->assertSet('selectedAgeClassId', (string) $squad->age_class_id)
+        ->assertSet('selectedSquadId', (string) $squad->id)
+        ->assertSet('notificationDate', '2026-09-20')
+        ->assertActionMounted('sessionDetails')
+        ->assertMountedActionModalSee('Ubah Data Sesi');
+
+    expect($component->instance()->getEventRecord()?->getKey())->toBe($session->getKey());
 });
 
 test('session side action opens confirmation and cancels without saving the edit form', function (): void {
@@ -178,6 +204,8 @@ test('theme css imports guava calendar assets', function (): void {
         ->toContain('vendor/guava/calendar/resources/css/theme.css')
         ->toContain('vendor/guava/calendar/resources/**/*')
         ->toContain('ssb-training-session-material-popover')
+        ->toContain('ssb-training-session-modal')
+        ->toContain('var(--sidebar-width)')
         ->toContain('border-radius: 1rem');
 });
 

@@ -18,6 +18,7 @@ use App\Models\Employee;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
+use Database\Seeders\DevelopmentAdminSeeder;
 use Database\Seeders\PermissionCatalog;
 use Database\Seeders\SystemRoleSeeder;
 
@@ -31,6 +32,30 @@ test('unauthenticated pwa access is rejected', function (): void {
     $this->getJson('/api/v1/pwa/student/me')->assertStatus(401);
 });
 
+test('development admin seeder provisions employee actor for login', function (): void {
+    $this->seed(DevelopmentAdminSeeder::class);
+
+    $developmentTenant = Tenant::query()->where('slug', 'development')->firstOrFail();
+    $admin = User::query()
+        ->where('tenant_id', $developmentTenant->id)
+        ->where('email', env('SSB_DEV_ADMIN_EMAIL', 'demo@gmail.com'))
+        ->firstOrFail();
+
+    expect($admin->employee)->not->toBeNull()
+        ->and($admin->hasRole('admin'))->toBeTrue()
+        ->and($admin->roles()->where('code', 'admin')->value('name'))->toBe('Super Admin')
+        ->and($admin->hasPermission('session.create'))->toBeTrue();
+
+    $this->postJson('/api/v1/auth/login', [
+        'login' => $admin->email,
+        'password' => env('SSB_DEV_ADMIN_PASSWORD', 'password'),
+        'active_actor' => 'employee',
+    ])
+        ->assertOk()
+        ->assertJsonPath('data.active_actor', 'employee')
+        ->assertJsonPath('data.actor_contexts.0', 'employee');
+});
+
 test('admin cannot access student pwa routes', function (): void {
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->sync([Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id')]);
@@ -38,6 +63,39 @@ test('admin cannot access student pwa routes', function (): void {
     $this->withToken($admin->createToken('test')->plainTextToken)
         ->getJson('/api/v1/pwa/student/me')
         ->assertStatus(403);
+});
+
+test('admin can access employee pwa with its seeded employee profile', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    Employee::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $admin->id]);
+    $admin->roles()->sync([Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id')]);
+
+    $this->withToken($admin->createToken('admin-employee-pwa')->plainTextToken)
+        ->withHeaders(['X-Active-Actor' => 'employee'])
+        ->getJson('/api/v1/pwa/employee/sessions')
+        ->assertOk();
+});
+
+test('admin can access the shared pwa shell', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    Employee::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $admin->id]);
+    $admin->roles()->sync([Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id')]);
+
+    $this->withToken($admin->createToken('admin-shared-pwa')->plainTextToken)
+        ->getJson('/api/v1/pwa/me')
+        ->assertOk()
+        ->assertJsonPath('data.user.id', $admin->id);
+});
+
+test('admin without an employee profile cannot access employee pwa', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->sync([Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id')]);
+
+    $this->withToken($admin->createToken('admin-without-employee')->plainTextToken)
+        ->withHeaders(['X-Active-Actor' => 'employee'])
+        ->getJson('/api/v1/pwa/employee/sessions')
+        ->assertStatus(403)
+        ->assertJsonPath('error_code', 'FORBIDDEN_ROLE');
 });
 
 test('student can access own pwa profile', function (): void {

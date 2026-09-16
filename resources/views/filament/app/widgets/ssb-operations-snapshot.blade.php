@@ -6,9 +6,9 @@
                     <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedChartBarSquare" class="h-6 w-6" />
                 </span>
                 <div>
-                    <span class="ssb-operations-snapshot__eyebrow">Dashboard Utama</span>
-                    <h2>Ringkasan Operasional</h2>
-                    <p>Ringkasan kondisi SSB untuk membantu pengelola mengambil keputusan lebih cepat.</p>
+                    <span class="ssb-operations-snapshot__eyebrow">Dashboard Direksi</span>
+                    <h2>Ringkasan Eksekutif &amp; Operasional</h2>
+                    <p>Data utama SSB, antrean kerja, dan pembaruan terbaru untuk mendukung keputusan Direksi.</p>
                 </div>
             </div>
 
@@ -102,18 +102,21 @@
                 @php
                     $attendanceMax = max(1, max(array_column($attendance['trend'], 'total') ?: [0]));
                 @endphp
-                <div class="ssb-operations-snapshot__chart" aria-label="Grafik tren kehadiran">
+                <div wire:key="dashboard-student-attendance-chart-{{ $range }}" class="ssb-operations-snapshot__chart" aria-label="Grafik tren kehadiran">
                     @forelse ($attendance['trend'] as $point)
+                        @php
+                            $attendancePointTotal = max(1, $point['total']);
+                        @endphp
                         <div class="ssb-operations-snapshot__chart-column"
                             title="{{ $point['label'] }}: {{ $point['rate'] }}">
                             <div class="ssb-operations-snapshot__chart-bar"
                                 style="height: {{ max(4, round(($point['total'] / $attendanceMax) * 100)) }}%">
                                 <span class="is-present"
-                                    style="height: {{ round(($point['present'] / $attendanceMax) * 100, 2) }}%"></span>
+                                    style="height: {{ round(($point['present'] / $attendancePointTotal) * 100, 2) }}%"></span>
                                 <span class="is-late"
-                                    style="height: {{ round(($point['late'] / $attendanceMax) * 100, 2) }}%"></span>
+                                    style="height: {{ round(($point['late'] / $attendancePointTotal) * 100, 2) }}%"></span>
                                 <span class="is-absent"
-                                    style="height: {{ round(($point['absent'] / $attendanceMax) * 100, 2) }}%"></span>
+                                    style="height: {{ round(($point['absent'] / $attendancePointTotal) * 100, 2) }}%"></span>
                             </div>
                             <small>{{ $point['label'] }}</small>
                         </div>
@@ -166,13 +169,16 @@
                         <span><i class="is-late"></i>Terlambat <b>{{ $personnelAttendance['late'] }}</b></span>
                         <span><i class="is-absent"></i>Tidak hadir <b>{{ $personnelAttendance['absent'] }}</b></span>
                     </div>
-                    <div class="ssb-operations-snapshot__chart" aria-label="{{ $personnelChart['aria'] }}">
+                    <div wire:key="dashboard-personnel-attendance-chart-{{ $loop->index }}-{{ $range }}" class="ssb-operations-snapshot__chart" aria-label="{{ $personnelChart['aria'] }}">
                         @forelse ($personnelAttendance['trend'] as $point)
+                            @php
+                                $personnelPointTotal = max(1, $point['total']);
+                            @endphp
                             <div class="ssb-operations-snapshot__chart-column" title="{{ $point['label'] }}: {{ $point['rate'] }}">
                                 <div class="ssb-operations-snapshot__chart-bar" style="height: {{ max(4, round(($point['total'] / $personnelMax) * 100)) }}%">
-                                    <span class="is-present" style="height: {{ round(($point['present'] / $personnelMax) * 100, 2) }}%"></span>
-                                    <span class="is-late" style="height: {{ round(($point['late'] / $personnelMax) * 100, 2) }}%"></span>
-                                    <span class="is-absent" style="height: {{ round(($point['absent'] / $personnelMax) * 100, 2) }}%"></span>
+                                    <span class="is-present" style="height: {{ round(($point['present'] / $personnelPointTotal) * 100, 2) }}%"></span>
+                                    <span class="is-late" style="height: {{ round(($point['late'] / $personnelPointTotal) * 100, 2) }}%"></span>
+                                    <span class="is-absent" style="height: {{ round(($point['absent'] / $personnelPointTotal) * 100, 2) }}%"></span>
                                 </div>
                                 <small>{{ $point['label'] }}</small>
                             </div>
@@ -228,9 +234,9 @@
                         <h3>Tren sesi latihan</h3>
                         <p>Jumlah sesi aktif per {{ $range === 'period' ? 'pekan' : 'hari' }}.</p>
                     </div>
-                    <span class="ssb-operations-snapshot__chart-badge">{{ number_format($sessionAnalytics['total'], 0, ',', '.') }} sesi</span>
+                    <span class="ssb-operations-snapshot__chart-badge">{{ number_format($sessionAnalytics['total'], 0, ',', '.') }} sesi aktif</span>
                 </div>
-                <div class="ssb-operations-snapshot__line-chart" wire:loading.class="is-loading" aria-label="Grafik garis sesi latihan">
+                <div wire:key="dashboard-session-line-chart-{{ $range }}" class="ssb-operations-snapshot__line-chart" wire:loading.class="is-loading" aria-label="Grafik garis sesi latihan">
                     @if ($lineChartPoints !== '')
                         <svg viewBox="0 0 {{ $lineChartWidth }} {{ $lineChartHeight }}" role="img" aria-labelledby="session-line-chart-title">
                             <title id="session-line-chart-title">Tren sesi latihan {{ $rangeLabel }}</title>
@@ -278,7 +284,7 @@
                     </div>
                     <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedChartPie" class="h-5 w-5 text-gray-400" />
                 </div>
-                <div class="ssb-operations-snapshot__pie-chart-layout" wire:loading.class="is-loading">
+                <div wire:key="dashboard-session-status-chart-{{ $range }}" class="ssb-operations-snapshot__pie-chart-layout" wire:loading.class="is-loading">
                     <div class="ssb-operations-snapshot__pie-chart" style="background: {{ $pieBackground }}" role="img" aria-label="Status sesi latihan pada {{ $rangeLabel }}">
                         <div>
                             <strong>{{ number_format($sessionStatusTotal, 0, ',', '.') }}</strong>
@@ -380,8 +386,8 @@
         <section class="ssb-operations-snapshot__panel">
             <div class="ssb-operations-snapshot__panel-header">
                 <div>
-                    <h3>Aktivitas terbaru</h3>
-                    <p>Perubahan terbaru dari modul SSB.</p>
+                    <h3>Pembaruan untuk Direksi</h3>
+                    <p>Perubahan terbaru yang dikirim dari modul SSB dan perlu diketahui.</p>
                 </div>
                 <span class="ssb-operations-snapshot__activity-count">{{ count($activities) }}</span>
             </div>

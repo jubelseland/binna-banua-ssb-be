@@ -14,7 +14,7 @@ class EnsureApiAccess
     /**
      * @param  Closure(Request): Response  $next
      */
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, string ...$parameters): Response
     {
         $user = $request->user();
 
@@ -34,7 +34,10 @@ class EnsureApiAccess
             );
         }
 
-        ApiAccess::assert($user, $request->is('api/v1/pwa/employee', 'api/v1/pwa/employee/*'));
+        $allowAdmin = in_array('allow-admin', $parameters, true)
+            || $request->is('api/v1/pwa/employee', 'api/v1/pwa/employee/*');
+
+        ApiAccess::assert($user, $allowAdmin);
 
         return $next($request);
     }

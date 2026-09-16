@@ -77,6 +77,7 @@ class ListTeams extends SsbListPage implements HasTable
                                 'selected' => 'Pilih Tim tertentu',
                             ])
                             ->default('all')
+                            ->live()
                             ->required(),
                         CheckboxList::make('squads')
                             ->label('Pilih Tim untuk export individu')
@@ -85,6 +86,7 @@ class ListTeams extends SsbListPage implements HasTable
                                 ->pluck('name', 'id')
                                 ->all())
                             ->columns(2)
+                            ->visible(fn (Get $get): bool => $get('scope') === 'selected')
                             ->required(fn (Get $get): bool => $get('scope') === 'selected'),
                     ])
                     ->visible(fn (): bool => SquadResource::canViewAny())

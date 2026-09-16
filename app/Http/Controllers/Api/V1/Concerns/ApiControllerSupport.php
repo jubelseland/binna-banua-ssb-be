@@ -99,7 +99,7 @@ trait ApiControllerSupport
         }
 
         $employee = Employee::query()->where('tenant_id', $user->tenant_id)->where('user_id', $user->id)->first();
-        if ($employee === null || (! $user->hasRole('pelatih') && ! $user->roles()->where('roles.is_system', false)->exists())) {
+        if ($employee === null || (! $user->hasRole('admin') && ! $user->hasRole('pelatih') && ! $user->roles()->where('roles.is_system', false)->exists())) {
             throw new ApiException('FORBIDDEN_ROLE', 'Akun bukan Employee PWA', 403);
         }
 
@@ -146,11 +146,11 @@ trait ApiControllerSupport
         $user = $this->user($request);
         $this->tenant($user);
 
+        [$user] = $this->employeeOnlyActor($request);
+
         if ($user->hasRole('admin')) {
             return $user;
         }
-
-        [$user] = $this->employeeOnlyActor($request);
 
         if (! $user->hasPermission($permission)) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin untuk aksi ini', 403);
@@ -182,9 +182,11 @@ trait ApiControllerSupport
     {
         $user = $this->user($request);
         $this->tenant($user);
-        if ($user->hasRole('admin')) {
-            throw new ApiException('FORBIDDEN_ROLE', 'Akun admin hanya digunakan di Web Tenant', 403);
+
+        if ($user->hasRole('admin') && ! in_array('employee', $this->actorContexts($user), true)) {
+            throw new ApiException('FORBIDDEN_ROLE', 'Akun admin harus memiliki profile Employee untuk mengakses PWA', 403);
         }
+
         $this->requestedActiveActor($request);
 
         return $user;
@@ -397,10 +399,10 @@ trait ApiControllerSupport
             : null;
     }
 
-    protected function ensureWeekday(User $user): void
+    protected function ensureEmployeeAttendanceDay(User $user): void
     {
-        if ($this->localNow($user)->isWeekend()) {
-            throw new ApiException('ATTENDANCE_WEEKDAY_ONLY', 'Absensi Employee hanya pada weekday', 422);
+        if ($this->localNow($user)->isSunday()) {
+            throw new ApiException('ATTENDANCE_WEEKDAY_ONLY', 'Absensi Official hanya dapat dilakukan Senin sampai Sabtu', 422);
         }
     }
 
@@ -477,11 +479,6 @@ trait ApiControllerSupport
         return $number;
     }
 
-    protected function autoApproveDueLeaves(string $tenantId): void
-    {
-        StudentLeaveRequest::query()->where('tenant_id', $tenantId)->where('status', 'coach_approved')->whereNotNull('auto_approve_at')->where('auto_approve_at', '<=', now())->update(['status' => 'approved', 'approval_source' => 'auto', 'admin_reviewed_at' => now()]);
-    }
-
     protected function leaveAttachmentUrls(mixed $payload): mixed
     {
         if (! is_array($payload)) {
@@ -495,6 +492,25 @@ trait ApiControllerSupport
             $payload['attachment_path'] = is_string($path) && filled($path)
                 ? (Str::startsWith($path, ['http://', 'https://', 'data:']) ? $path : DocumentStorage::temporaryUrl($path))
                 : null;
+        }
+
+        return $payload;
+    }
+
+    protected function injuryImageUrls(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        $payload = array_map($this->injuryImageUrls(...), $payload);
+
+        if (array_key_exists('image_path', $payload)) {
+            $path = $payload['image_path'];
+            $payload['image_url'] = is_string($path) && filled($path)
+                ? ImageStorage::temporaryUrl($path)
+                : null;
+            unset($payload['image_path']);
         }
 
         return $payload;

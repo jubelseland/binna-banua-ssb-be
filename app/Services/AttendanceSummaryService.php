@@ -2,13 +2,17 @@
 
 namespace App\Services;
 
+use App\Exceptions\ApiException;
 use App\Models\CoachAttendanceEntry;
 use App\Models\CoachProfile;
 use App\Models\Employee;
 use App\Models\EmployeeAttendanceEntry;
 use App\Models\EmployeeLeaveRequest;
+use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
+use App\Models\StudentSquadMembership;
+use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Support\TenantTimezone;
@@ -18,17 +22,28 @@ use Illuminate\Database\Eloquent\Builder;
 final class AttendanceSummaryService
 {
     /** @return array<string, mixed> */
-    public function student(User $user, Student $student, ?string $from = null, ?string $until = null): array
+    public function student(User $user, Student $student, ?string $from = null, ?string $until = null, ?string $period = null, ?string $trainingPeriodId = null): array
     {
-        $range = $this->range($user, $from, $until);
+        $range = $this->range($user, $from, $until, $period, $trainingPeriodId);
         $sessions = TrainingSession::query()
             ->where('tenant_id', $student->tenant_id)
             ->whereDate('session_date', '>=', $range['from']->toDateString())
             ->whereDate('session_date', '<=', $range['until']->toDateString())
             ->where('status', '!=', TrainingSession::STATUS_CANCELLED)
-            ->whereHas('squad.memberships', fn (Builder $membership): Builder => $membership
-                ->where('student_id', $student->id)
-                ->where('status', 'active'))
+            ->when($range['training_period_id'] !== null, fn (Builder $query): Builder => $query->where('training_period_id', $range['training_period_id']))
+            ->where(function (Builder $query) use ($student): void {
+                $query
+                    ->whereHas('squad.memberships', fn (Builder $membership): Builder => $membership
+                        ->where('student_id', $student->id)
+                        ->whereColumn('student_squad_memberships.starts_at', '<=', 'training_sessions.session_date')
+                        ->where(function (Builder $membershipDates): void {
+                            $membershipDates
+                                ->whereNull('student_squad_memberships.ends_at')
+                                ->orWhereColumn('student_squad_memberships.ends_at', '>=', 'training_sessions.session_date');
+                        }))
+                    ->orWhereHas('tournamentTeam.rosters', fn (Builder $roster): Builder => $roster
+                        ->where('student_id', $student->id));
+            })
             ->pluck('id');
         $statuses = StudentAttendanceEntry::query()
             ->where('tenant_id', $student->tenant_id)
@@ -41,18 +56,19 @@ final class AttendanceSummaryService
             'late' => ['terlambat'],
             'excused' => ['izin', 'sakit'],
             'absent' => ['alpa'],
-        ], $sessions->count() - $statuses->count());
+        ], $sessions->count() - $statuses->count(), includeLate: false, includeFormatted: false);
     }
 
     /** @return array<string, mixed> */
-    public function coach(User $user, CoachProfile $coach, ?string $from = null, ?string $until = null): array
+    public function coach(User $user, CoachProfile $coach, ?string $from = null, ?string $until = null, ?string $period = null, ?string $trainingPeriodId = null): array
     {
-        $range = $this->range($user, $from, $until);
+        $range = $this->range($user, $from, $until, $period, $trainingPeriodId);
         $sessions = TrainingSession::query()
             ->where('tenant_id', $coach->tenant_id)
             ->whereDate('session_date', '>=', $range['from']->toDateString())
             ->whereDate('session_date', '<=', $range['until']->toDateString())
             ->where('status', '!=', TrainingSession::STATUS_CANCELLED)
+            ->when($range['training_period_id'] !== null, fn (Builder $query): Builder => $query->where('training_period_id', $range['training_period_id']))
             ->where(function (Builder $query) use ($coach): void {
                 $query
                     ->where('coach_profile_id', $coach->id)
@@ -76,6 +92,75 @@ final class AttendanceSummaryService
             'excused' => ['excused'],
             'absent' => ['absent'],
         ], $sessions->count() - $statuses->count());
+    }
+
+    /** @return array<string, mixed> */
+    public function coachSquad(User $user, Squad $squad, ?string $date = null): array
+    {
+        $timezone = TenantTimezone::forUser($user);
+        $attendanceDate = filled($date)
+            ? CarbonImmutable::parse($date, $timezone)->startOfDay()
+            : CarbonImmutable::now($timezone)->startOfDay();
+        $studentIds = StudentSquadMembership::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('squad_id', $squad->id)
+            ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+            ->distinct()
+            ->pluck('student_id');
+        $totalStudents = $studentIds->count();
+        $session = TrainingSession::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('squad_id', $squad->id)
+            ->whereDate('session_date', $attendanceDate->toDateString())
+            ->where('status', '!=', TrainingSession::STATUS_CANCELLED)
+            ->orderBy('start_time')
+            ->first();
+        $breakdown = array_fill_keys(StudentAttendanceEntry::statuses(), 0);
+
+        if ($session === null) {
+            return [
+                'squad_id' => (string) $squad->id,
+                'date' => $attendanceDate->toDateString(),
+                'session_id' => null,
+                'attendance_available' => false,
+                'total_students' => $totalStudents,
+                'present' => 0,
+                'absent' => 0,
+                'percentage' => 0.0,
+                'percentage_formatted' => '0.0%',
+                'breakdown' => [...$breakdown, 'unrecorded' => 0],
+            ];
+        }
+
+        $entries = StudentAttendanceEntry::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('training_session_id', $session->id)
+            ->whereIn('student_id', $studentIds)
+            ->get(['student_id', 'status'])
+            ->keyBy('student_id');
+
+        foreach ($entries as $entry) {
+            if (array_key_exists($entry->status, $breakdown)) {
+                $breakdown[$entry->status]++;
+            }
+        }
+
+        $present = $breakdown['hadir'] + $breakdown['terlambat'];
+        $absent = max(0, $totalStudents - $present);
+        $percentage = $totalStudents > 0 ? round(($present / $totalStudents) * 100, 1) : 0.0;
+
+        return [
+            'squad_id' => (string) $squad->id,
+            'date' => $attendanceDate->toDateString(),
+            'session_id' => (string) $session->id,
+            'attendance_available' => true,
+            'total_students' => $totalStudents,
+            'present' => $present,
+            'absent' => $absent,
+            'percentage' => $percentage,
+            'percentage_formatted' => number_format($percentage, 1, '.', '') . '%',
+            'breakdown' => [...$breakdown, 'unrecorded' => max(0, $totalStudents - $entries->count())],
+        ];
     }
 
     /** @return array<string, mixed> */
@@ -108,13 +193,16 @@ final class AttendanceSummaryService
         $cursor = $effectiveFrom;
 
         while ($cursor->lessThanOrEqualTo($range['until'])) {
-            if ($cursor->isWeekday()) {
+            if (! $cursor->isSunday()) {
                 $date = $cursor->toDateString();
                 $entry = $entries->get($date);
 
                 if ($entry !== null) {
                     $statuses[] = $entry->status;
-                } elseif ($approvedLeaves->contains(fn (EmployeeLeaveRequest $leave): bool => $date >= $leave->start_date->toDateString() && $date <= $leave->end_date->toDateString())) {
+                } elseif ($approvedLeaves->contains(
+                    fn (EmployeeLeaveRequest $leave): bool => $date >= $leave->start_date->toDateString()
+                        && $date <= $leave->end_date->toDateString()
+                )) {
                     $statuses[] = 'excused';
                 } else {
                     $statuses[] = 'absent';
@@ -127,6 +215,9 @@ final class AttendanceSummaryService
         return $this->summary([
             'from' => $effectiveFrom,
             'until' => $range['until'],
+            'type' => 'custom',
+            'name' => null,
+            'training_period_id' => null,
         ], count($statuses), $statuses, [
             'present' => ['present'],
             'late' => ['late'],
@@ -135,60 +226,165 @@ final class AttendanceSummaryService
         ]);
     }
 
-    /** @return array{from: CarbonImmutable, until: CarbonImmutable} */
-    private function range(User $user, ?string $from, ?string $until): array
+    /** @return array{from: CarbonImmutable, until: CarbonImmutable, type: string, name: ?string, training_period_id: ?string} */
+    private function range(User $user, ?string $from, ?string $until, ?string $period = null, ?string $trainingPeriodId = null): array
     {
         $timezone = TenantTimezone::forUser($user);
         $today = CarbonImmutable::now($timezone)->startOfDay();
-        $rangeFrom = filled($from)
-            ? CarbonImmutable::parse($from, $timezone)->startOfDay()
-            : $today->startOfMonth();
-        $rangeUntil = filled($until)
-            ? CarbonImmutable::parse($until, $timezone)->startOfDay()
-            : $today;
+        $selectedPeriod = $period ?? (filled($trainingPeriodId) ? 'training_period' : null);
+        $periodName = null;
+        $resolvedTrainingPeriodId = null;
+        $trainingPeriodFrom = null;
+        $trainingPeriodUntil = null;
+
+        if ($selectedPeriod === 'training_period' || filled($trainingPeriodId)) {
+            $trainingPeriodQuery = TrainingPeriod::query()->where('tenant_id', $user->tenant_id);
+
+            if (filled($trainingPeriodId)) {
+                $trainingPeriodQuery->whereKey($trainingPeriodId);
+            } else {
+                $trainingPeriodQuery->where('is_active', true)->orderByDesc('start_date');
+            }
+
+            $trainingPeriod = $trainingPeriodQuery->first();
+
+            if ($trainingPeriod === null) {
+                throw new ApiException('TRAINING_PERIOD_NOT_FOUND', 'Periode latihan tidak ditemukan', 422);
+            }
+
+            $trainingPeriodFrom = CarbonImmutable::parse($trainingPeriod->start_date->toDateString(), $timezone)->startOfDay();
+            $trainingPeriodUntil = CarbonImmutable::parse($trainingPeriod->end_date->toDateString(), $timezone)->startOfDay();
+            $periodName = $trainingPeriod->name;
+            $resolvedTrainingPeriodId = (string) $trainingPeriod->id;
+        }
+
+        if ($selectedPeriod === 'training_period') {
+            $rangeFrom = $trainingPeriodFrom;
+            $rangeUntil = $trainingPeriodUntil;
+        } else {
+            $rangeFrom = filled($from)
+                ? CarbonImmutable::parse($from, $timezone)->startOfDay()
+                : match ($selectedPeriod) {
+                    'last_2_months' => $today->startOfMonth()->subMonths(1),
+                    'last_3_months' => $today->startOfMonth()->subMonths(2),
+                    'last_4_months' => $today->startOfMonth()->subMonths(3),
+                    default => $today->startOfMonth(),
+                };
+            $rangeUntil = filled($until)
+                ? CarbonImmutable::parse($until, $timezone)->startOfDay()
+                : $today;
+
+            if ($trainingPeriodFrom !== null && $trainingPeriodUntil !== null) {
+                $rangeFrom = $rangeFrom->lessThan($trainingPeriodFrom) ? $trainingPeriodFrom : $rangeFrom;
+                $rangeUntil = $rangeUntil->greaterThan($trainingPeriodUntil) ? $trainingPeriodUntil : $rangeUntil;
+            }
+        }
+
+        $type = $selectedPeriod ?? (filled($from) || filled($until) ? 'custom' : 'this_month');
 
         return [
             'from' => $rangeFrom,
             'until' => $rangeUntil->greaterThan($today) ? $today : $rangeUntil,
+            'type' => $type,
+            'name' => $periodName,
+            'training_period_id' => $resolvedTrainingPeriodId,
         ];
     }
 
     /**
-     * @param  array{from: CarbonImmutable, until: CarbonImmutable}  $range
+     * @param  array{from: CarbonImmutable, until: CarbonImmutable, type: string, name: ?string, training_period_id: ?string}  $range
      * @param  list<string>  $statuses
      * @param  array{present: list<string>, late: list<string>, excused: list<string>, absent: list<string>}  $statusMap
      * @return array<string, mixed>
      */
-    private function summary(array $range, int $total, array $statuses, array $statusMap, int $missing = 0): array
-    {
+    private function summary(
+        array $range,
+        int $total,
+        array $statuses,
+        array $statusMap,
+        int $missing = 0,
+        bool $includeLate = true,
+        bool $includeFormatted = true,
+    ): array {
         $present = $this->countStatuses($statuses, $statusMap['present']);
         $late = $this->countStatuses($statuses, $statusMap['late']);
         $excused = $this->countStatuses($statuses, $statusMap['excused']);
-        $absent = $this->countStatuses($statuses, $statusMap['absent']) + max(0, $missing);
+        $alpha = $this->countStatuses($statuses, $statusMap['absent']);
+        $unrecorded = max(0, $missing);
+        $absent = $alpha + $unrecorded;
         $attended = $present + $late;
         $eligible = max(0, $total - $excused);
         $percentage = $eligible > 0 ? round(($attended / $eligible) * 100, 1) : 0.0;
+        $attendancePercentage = $total > 0 ? round(($attended / $total) * 100, 1) : 0.0;
+        $permission = $this->countStatuses($statuses, ['izin']);
+        $sick = $this->countStatuses($statuses, ['sakit']);
+        $permissionPercentage = $this->percentage($permission, $total);
+        $sickPercentage = $this->percentage($sick, $total);
+        $alphaPercentage = $this->percentage($alpha, $total);
+        $unrecordedPercentage = $this->percentage($unrecorded, $total);
 
-        return [
+        $summary = [
             'period' => [
+                'type' => $range['type'],
+                'name' => $range['name'],
+                'training_period_id' => $range['training_period_id'],
                 'from' => $range['from']->toDateString(),
                 'until' => $range['until']->toDateString(),
             ],
             'percentage' => $percentage,
-            'percentage_formatted' => number_format($percentage, 1, '.', '') . '%',
+            'attendance_percentage' => $attendancePercentage,
+            'effective_percentage' => $percentage,
             'total' => $total,
+            'total_sessions' => $total,
             'eligible' => $eligible,
             'attended' => $attended,
+            'attended_sessions' => $attended,
             'present' => $present,
-            'late' => $late,
+            'present_sessions' => $present,
             'excused' => $excused,
+            'excused_sessions' => $excused,
+            'permission_sessions' => $permission,
+            'permission_percentage' => $permissionPercentage,
+            'sick_sessions' => $sick,
+            'sick_percentage' => $sickPercentage,
             'absent' => $absent,
+            'alpha_sessions' => $alpha,
+            'alpha_percentage' => $alphaPercentage,
+            'unrecorded_sessions' => $unrecorded,
+            'unrecorded_percentage' => $unrecordedPercentage,
         ];
+
+        if ($includeLate) {
+            $summary['late'] = $late;
+            $summary['late_sessions'] = $late;
+        }
+
+        if ($includeFormatted) {
+            $summary['percentage_formatted'] = $this->formatPercentage($percentage);
+            $summary['attendance_percentage_formatted'] = $this->formatPercentage($attendancePercentage);
+            $summary['effective_percentage_formatted'] = $this->formatPercentage($percentage);
+            $summary['permission_percentage_formatted'] = $this->formatPercentage($permissionPercentage);
+            $summary['sick_percentage_formatted'] = $this->formatPercentage($sickPercentage);
+            $summary['alpha_percentage_formatted'] = $this->formatPercentage($alphaPercentage);
+            $summary['unrecorded_percentage_formatted'] = $this->formatPercentage($unrecordedPercentage);
+        }
+
+        return $summary;
     }
 
     /** @param list<string> $statuses @param list<string> $expected */
     private function countStatuses(array $statuses, array $expected): int
     {
         return count(array_filter($statuses, static fn (string $status): bool => in_array($status, $expected, true)));
+    }
+
+    private function percentage(int $count, int $total): float
+    {
+        return $total > 0 ? round(($count / $total) * 100, 1) : 0.0;
+    }
+
+    private function formatPercentage(float $percentage): string
+    {
+        return number_format($percentage, 1, '.', '') . '%';
     }
 }

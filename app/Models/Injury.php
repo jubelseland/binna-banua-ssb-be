@@ -18,7 +18,7 @@ class Injury extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'student_id', 'category', 'detail', 'status', 'reviewed_by', 'reviewed_at', 'review_note'];
+    protected $fillable = ['tenant_id', 'student_id', 'category', 'detail', 'image_path', 'status', 'reviewed_by', 'reviewed_at', 'review_note'];
 
     protected $casts = ['reviewed_at' => 'datetime'];
 

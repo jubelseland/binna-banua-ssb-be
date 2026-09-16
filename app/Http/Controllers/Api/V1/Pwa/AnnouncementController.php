@@ -58,9 +58,15 @@ final class AnnouncementController extends ApiController
     private function accessibleAnnouncements(User $user): Builder
     {
         return Announcement::query()
+            ->with('targets')
             ->where('announcements.tenant_id', $user->tenant_id)
             ->where('announcements.status', 'published')
             ->whereNotNull('announcements.published_at')
+            ->where(function (Builder $query): void {
+                $query
+                    ->whereNull('announcements.expires_at')
+                    ->orWhere('announcements.expires_at', '>=', now());
+            })
             ->whereExists(function (QueryBuilder $query) use ($user): void {
                 $query
                     ->selectRaw('1')

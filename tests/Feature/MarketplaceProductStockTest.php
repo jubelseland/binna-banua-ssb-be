@@ -2,6 +2,7 @@
 
 use App\Filament\App\Resources\MarketplaceProducts\MarketplaceProductResource;
 use App\Filament\App\Resources\MarketplaceProducts\Pages\EditMarketplaceProduct;
+use App\Filament\App\Resources\MarketplaceProducts\Pages\ManageMarketplaceProducts;
 use App\Models\MarketplaceProduct;
 use App\Models\MarketplaceProductVariant;
 use App\Models\MarketplaceProductVariantSize;
@@ -51,6 +52,82 @@ test('stock shortcuts add to existing product and variant stock', function (): v
 
 test('marketplace product list no longer exposes a view page', function (): void {
     expect(MarketplaceProductResource::getPages())->not->toHaveKey('view');
+});
+
+test('stock badges distinguish base stock, variants, and empty variant stock', function (): void {
+    $productWithoutVariants = MarketplaceProduct::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'stock_quantity' => 0,
+    ]);
+    $productWithVariants = MarketplaceProduct::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'stock_quantity' => 0,
+    ]);
+    $variant = MarketplaceProductVariant::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_product_id' => $productWithVariants->id,
+    ]);
+    $size = MarketplaceProductVariantSize::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_product_variant_id' => $variant->id,
+        'stock_quantity' => 0,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $component = Livewire::actingAs($this->admin)->test(ManageMarketplaceProducts::class);
+    $listedProducts = $component->instance()->getTableRecords()->keyBy(
+        static fn (MarketplaceProduct $record): string => $record->getKey(),
+    );
+    $actions = collect($component->instance()->getTable()->getRecordActions())->keyBy(
+        static fn (object $action): string => $action->getName(),
+    );
+
+    $productWithoutVariantsRecord = $listedProducts[$productWithoutVariants->getKey()];
+    $productWithVariantsRecord = $listedProducts[$productWithVariants->getKey()];
+    $productStockAction = $actions['addProductStock']->record($productWithVariantsRecord);
+    $variantStockAction = $actions['updateVariantStock']->record($productWithVariantsRecord);
+    $columns = collect($component->instance()->getTable()->getColumns())->keyBy(
+        static fn (object $column): string => $column->getName(),
+    );
+
+    $variantStockColumn = $columns['variant_sizes_sum_stock_quantity']->record($productWithVariantsRecord);
+
+    expect($productStockAction->getBadge())->toBe('0')
+        ->and($productStockAction->getBadgeColor())->toBe('info')
+        ->and($variantStockAction->getBadge())->toBe('0')
+        ->and($variantStockAction->getBadgeColor())->toBe('info')
+        ->and($columns['stock_quantity']->getLabel())->toBe('Stok dasar')
+        ->and($columns['stock_quantity']->isToggledHiddenByDefault())->toBeFalse()
+        ->and($variantStockColumn->getState())->toBe('Stok habis')
+        ->and($variantStockColumn->isBadge())->toBeFalse()
+        ->and($variantStockColumn->getColor('Stok habis'))->toBe('info')
+        ->and($component->html())->toContain('Stok habis')
+        ->and($component->html())->toContain('Tidak ada varian');
+
+    $variantStockAction->record($productWithoutVariantsRecord);
+    $variantStockColumn->clearCachedState();
+    $variantStockColumn->record($productWithoutVariantsRecord);
+
+    expect($variantStockAction->getBadge())->toBeNull()
+        ->and($variantStockAction->getBadgeColor())->toBe('gray')
+        ->and($variantStockColumn->getState())->toBe('Tidak ada varian')
+        ->and($variantStockColumn->isBadge())->toBeFalse();
+
+    $productWithVariants->update(['stock_quantity' => 4]);
+    $size->update(['stock_quantity' => 6]);
+    $listedProduct = MarketplaceProductResource::getEloquentQuery()->whereKey($productWithVariants->getKey())->firstOrFail();
+
+    $productStockAction->record($listedProduct);
+    $variantStockAction->record($listedProduct);
+    $variantStockColumn->clearCachedState();
+    $variantStockColumn->record($listedProduct);
+
+    expect($productStockAction->getBadge())->toBe('4')
+        ->and($productStockAction->getBadgeColor())->toBe('gray')
+        ->and($variantStockAction->getBadge())->toBe('6')
+        ->and($variantStockAction->getBadgeColor())->toBe('gray')
+        ->and($variantStockColumn->getState())->toBe('6');
 });
 
 test('marketplace product query exposes total variant stock under the table column attribute', function (): void {

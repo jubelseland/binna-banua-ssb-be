@@ -25,6 +25,7 @@ final class RegisterStudent
                 'tenant_id' => $tenant->id,
                 'user_id' => null,
                 'nik' => $data['nik'] ?? null,
+                'nationality' => $data['nationality'] ?? Student::NATIONALITY_WNI,
                 'nisn' => $data['nisn'] ?? null,
                 'name' => $data['name'],
                 'birth_date' => $data['birth_date'],
@@ -47,7 +48,7 @@ final class RegisterStudent
                 $file = $document['file'];
                 $documentType = $document['document_type'] ?? null;
 
-                if (! is_string($documentType) || ! array_key_exists($documentType, StudentDocument::documentTypeOptions())) {
+                if (! StudentDocument::isSupportedType($documentType, $student->nationality)) {
                     throw new ApiException('DOCUMENT_TYPE_INVALID', 'Jenis dokumen tidak tersedia', 422);
                 }
 

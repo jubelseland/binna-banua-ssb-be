@@ -5,7 +5,6 @@ namespace App\Actions\Announcement;
 use App\Exceptions\ApiException;
 use App\Models\Announcement;
 use App\Models\User;
-use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -27,11 +26,9 @@ final class CreateAnnouncement
             $attachmentPath = $data['attachment_path'] ?? null;
 
             if ($attachmentPath instanceof UploadedFile) {
-                $attachmentPath = ImageStorage::isImage($attachmentPath)
-                    ? ImageStorage::storeWithVisibility($attachmentPath, 'announcements/attachments', 'private')
-                    : DocumentStorage::store($attachmentPath, 'announcements/attachments');
+                $attachmentPath = ImageStorage::storeWithVisibility($attachmentPath, 'announcements/attachments', 'private');
             } elseif (is_string($attachmentPath) && filled($attachmentPath)) {
-                DocumentStorage::assertManagedPath($attachmentPath, 'announcements/attachments');
+                ImageStorage::assertManagedPath($attachmentPath, 'announcements/attachments');
             }
 
             $announcement = Announcement::query()->create([

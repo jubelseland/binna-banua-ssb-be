@@ -48,9 +48,17 @@ final class LeaveSubmissionService
         $this->notifications->createForUsers(
             $this->notifications->studentReviewers($student),
             'student_leave_submitted',
-            ['id' => 'Pengajuan izin siswa baru', 'en' => 'New student leave request'],
-            ['id' => $student->name . ' mengajukan izin dari ' . $leave->start_date->toDateString() . ' sampai ' . $leave->end_date->toDateString() . '.', 'en' => $student->name . ' submitted a leave request from ' . $leave->start_date->toDateString() . ' to ' . $leave->end_date->toDateString() . '.'],
-            ['student_leave_id' => (string) $leave->id, 'student_id' => (string) $student->id, 'status' => $leave->status],
+            ['id' => 'Pengajuan izin siswa · ' . $student->name, 'en' => 'Student leave request · ' . $student->name],
+            ['id' => 'Siswa ' . $student->name . ' mengajukan izin dari ' . $leave->start_date->toDateString() . ' sampai ' . $leave->end_date->toDateString() . '.', 'en' => 'Student ' . $student->name . ' submitted a leave request from ' . $leave->start_date->toDateString() . ' to ' . $leave->end_date->toDateString() . '.'],
+            [
+                'student_leave_id' => (string) $leave->id,
+                'student_id' => (string) $student->id,
+                'status' => $leave->status,
+                'subject_name' => $student->name,
+                'subject_label' => 'Siswa',
+                'leave_period' => 'Periode izin: ' . $leave->start_date->toDateString() . ' sampai ' . $leave->end_date->toDateString() . '.',
+                'context' => 'Periode izin: ' . $leave->start_date->toDateString() . ' sampai ' . $leave->end_date->toDateString() . '.',
+            ],
             $leave,
         );
 
@@ -88,11 +96,19 @@ final class LeaveSubmissionService
         });
 
         $this->notifications->createForUsers(
-            $this->notifications->admins((string) $user->tenant_id),
+            $this->notifications->employeeLeaveReviewers((string) $user->tenant_id),
             'employee_leave_submitted',
-            ['id' => 'Pengajuan izin Official baru', 'en' => 'New employee leave request'],
-            ['id' => $employee->full_name . ' mengajukan izin.', 'en' => $employee->full_name . ' submitted a leave request.'],
-            ['employee_leave_id' => (string) $leave->id, 'employee_id' => (string) $employee->id, 'status' => $leave->status],
+            ['id' => 'Pengajuan izin Official · ' . $employee->full_name, 'en' => 'Official leave request · ' . $employee->full_name],
+            ['id' => 'Official/Pelatih ' . $employee->full_name . ' mengajukan izin dari ' . $leave->start_date->toDateString() . ' sampai ' . $leave->end_date->toDateString() . '.', 'en' => 'Official/Coach ' . $employee->full_name . ' submitted a leave request from ' . $leave->start_date->toDateString() . ' to ' . $leave->end_date->toDateString() . '.'],
+            [
+                'employee_leave_id' => (string) $leave->id,
+                'employee_id' => (string) $employee->id,
+                'status' => $leave->status,
+                'subject_name' => $employee->full_name,
+                'subject_label' => 'Official/Pelatih',
+                'leave_period' => 'Periode izin: ' . $leave->start_date->toDateString() . ' sampai ' . $leave->end_date->toDateString() . '.',
+                'context' => 'Periode izin: ' . $leave->start_date->toDateString() . ' sampai ' . $leave->end_date->toDateString() . '.',
+            ],
             $leave,
         );
 

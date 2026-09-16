@@ -25,7 +25,7 @@ beforeEach(function (): void {
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
 });
 
-test('student list provides a date range sidebar filter', function (): void {
+test('student list provides a date range modal filter', function (): void {
     $studentInRange = Student::factory()->create([
         'tenant_id' => $this->tenant->id,
         'name' => 'Siswa Dalam Periode',
@@ -48,7 +48,7 @@ test('student list provides a date range sidebar filter', function (): void {
         ->assertCanNotSeeTableRecords([$studentOutsideRange]);
 
     expect($component->instance()->getTable()->getFiltersLayout())
-        ->toBe(FiltersLayout::BeforeContentCollapsible);
+        ->toBe(FiltersLayout::Dropdown);
 });
 
 test('student summary cards follow the active date range filter', function (): void {

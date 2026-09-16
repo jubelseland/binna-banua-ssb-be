@@ -4,6 +4,7 @@ use App\Actions\Employee\CreateEmployeeWithAccount;
 use App\Exports\EmployeeExport;
 use App\Exports\EmployeeImportTemplateExport;
 use App\Filament\App\Resources\Employees\EmployeeResource;
+use App\Filament\App\Resources\Employees\Pages\EditEmployee;
 use App\Filament\App\Resources\Roles\RoleResource;
 use App\Imports\EmployeeImport;
 use App\Models\CoachSquadAssignment;
@@ -14,8 +15,10 @@ use App\Models\Squad;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\EmployeeNumberService;
+use Filament\Facades\Filament;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Excel as ExcelFormat;
@@ -167,6 +170,26 @@ test('employee creation page is full page and shows account and role setup', fun
         ->assertSee('Pilihan akun')
         ->assertSee('Peran Official')
         ->assertSee('Buat akun pengguna baru');
+});
+
+test('editing an admin employee hides the role field and preserves the admin role', function (): void {
+    $employee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $this->admin->id,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(EditEmployee::class, ['record' => $employee->id])
+        ->assertFormSet(['user_id' => $this->admin->id])
+        ->assertFormFieldHidden('role_id')
+        ->fillForm(['full_name' => 'Admin Diperbarui'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($employee->refresh()->full_name)->toBe('Admin Diperbarui')
+        ->and($this->admin->refresh()->roleNames())->toBe(['admin']);
 });
 
 test('employee import template and export are downloadable', function (): void {

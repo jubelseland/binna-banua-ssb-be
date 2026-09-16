@@ -3,7 +3,8 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasTranslatedAttributes;
-use App\Support\DocumentStorage;
+use App\Models\Concerns\ManagesRichEditorAttachments;
+use App\Support\ImageStorage;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -15,6 +16,7 @@ class Announcement extends Model
     use HasFactory;
     use HasTranslatedAttributes;
     use HasUuids;
+    use ManagesRichEditorAttachments;
 
     protected $fillable = ['tenant_id', 'created_by', 'title', 'title_id', 'content', 'content_id', 'attachment_path', 'status', 'published_at', 'expires_at'];
 
@@ -31,12 +33,18 @@ class Announcement extends Model
         });
 
         static::updated(function (Announcement $announcement): void {
-            DocumentStorage::delete($announcement->oldAttachmentPathPendingDeletion);
+            ImageStorage::delete($announcement->oldAttachmentPathPendingDeletion, 'announcements/attachments');
         });
 
         static::deleted(function (Announcement $announcement): void {
-            DocumentStorage::delete($announcement->getRawOriginal('attachment_path'));
+            ImageStorage::delete($announcement->getRawOriginal('attachment_path'), 'announcements/attachments');
         });
+    }
+
+    /** @return list<string> */
+    protected static function richEditorAttachmentAttributes(): array
+    {
+        return ['content'];
     }
 
     /** @param string|array{id?: string|null, en?: string|null}|null $value */

@@ -77,4 +77,14 @@ class MarketplaceCategory extends Model
     {
         return $this->hasMany(MarketplaceProduct::class);
     }
+
+    public function hasProducts(): bool
+    {
+        return $this->products()->exists();
+    }
+
+    public function deletionRestrictionMessage(): string
+    {
+        return 'Kategori tidak dapat dihapus karena masih digunakan oleh produk. Pindahkan atau hapus produk terlebih dahulu.';
+    }
 }

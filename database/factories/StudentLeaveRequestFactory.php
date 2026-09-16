@@ -19,7 +19,7 @@ class StudentLeaveRequestFactory extends Factory
 
     public function coachApproved(): static
     {
-        return $this->state(['status' => 'coach_approved', 'auto_approve_at' => now()->addMinutes(10)]);
+        return $this->state(['status' => 'coach_approved', 'auto_approve_at' => null]);
     }
 
     public function approved(): static

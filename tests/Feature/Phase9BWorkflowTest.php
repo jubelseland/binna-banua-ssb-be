@@ -4,7 +4,6 @@ use App\Actions\Finance\SettleFinancePayment;
 use App\Actions\Leave\ReviewEmployeeLeave;
 use App\Actions\Student\RegisterStudent;
 use App\Actions\Student\ReviewStudentRegistration;
-use App\Jobs\AutoApproveStudentLeave;
 use App\Models\AgeClass;
 use App\Models\AttendanceSetting;
 use App\Models\CoachSquadAssignment;
@@ -43,7 +42,7 @@ test('marketplace order is stock-safe and only its buyer can cancel', function (
     expect($product->refresh()->stock_quantity)->toBe(2);
 });
 
-test('student leave auto approval is idempotent after coach approval', function (): void {
+test('student leave remains pending manual employee review after coach approval', function (): void {
     $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
@@ -52,14 +51,14 @@ test('student leave auto approval is idempotent after coach approval', function 
     $leave = StudentLeaveRequest::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $student->student->id]);
     $coachToken = $coach->createToken('phase-9b-workflow')->plainTextToken;
 
-    $this->withToken($coachToken)->postJson('/api/v1/pwa/coach/student-leaves/' . $leave->id . '/approve')->assertOk();
-    $leave->update(['auto_approve_at' => now()->subMinute()]);
-    (new AutoApproveStudentLeave($leave->id))->handle();
-    expect($leave->refresh()->status)->toBe('approved');
+    $this->withToken($coachToken)
+        ->postJson('/api/v1/pwa/coach/student-leaves/' . $leave->id . '/approve')
+        ->assertOk()
+        ->assertJsonPath('data.status', 'coach_approved')
+        ->assertJsonPath('data.auto_approve_at', null);
 
-    $leave->update(['status' => 'rejected']);
-    (new AutoApproveStudentLeave($leave->id))->handle();
-    expect($leave->refresh()->status)->toBe('rejected');
+    expect($leave->refresh()->status)->toBe('coach_approved')
+        ->and($leave->auto_approve_at)->toBeNull();
 });
 
 test('leave APIs return S3 URLs and image attachments are stored as webp', function (): void {
@@ -181,6 +180,22 @@ test('custom employee uses weekday attendance and cannot use student actor route
     $this->withToken($token)->postJson('/api/v1/pwa/employee/attendance/check-in', ['latitude' => -6.2, 'longitude' => 106.8])->assertOk();
     expect($employee->attendanceEntries()->count())->toBe(1);
     $this->withToken($token)->getJson('/api/v1/pwa/student/me')->assertStatus(403);
+});
+
+test('official cannot check in on Sunday', function (): void {
+    Carbon::setTestNow(Carbon::parse('2026-09-06 08:00:00', 'Asia/Makassar'));
+    AttendanceSetting::factory()->create(['tenant_id' => $this->tenant->id, 'require_selfie' => false]);
+    $employeeUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    Employee::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $employeeUser->id]);
+    $customRole = Role::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'sunday_attendance_staff', 'is_system' => false]);
+    $customRole->users()->attach($employeeUser->id);
+
+    $this->withToken($employeeUser->createToken('sunday-attendance')->plainTextToken)
+        ->postJson('/api/v1/pwa/employee/attendance/check-in', ['latitude' => -6.2, 'longitude' => 106.8])
+        ->assertStatus(422)
+        ->assertJsonPath('error_code', 'ATTENDANCE_WEEKDAY_ONLY');
+
+    Carbon::setTestNow();
 });
 
 test('employee attendance enforces selfie, radius, and one check-in/check-out per day', function (): void {
@@ -305,6 +320,33 @@ test('coach attendance enforces selfie, radius, and one check-in/check-out per s
         ->postJson('/api/v1/pwa/coach/sessions/' . $session->id . '/check-out', ['latitude' => -6.2, 'longitude' => 106.8])
         ->assertStatus(409)
         ->assertJsonPath('error_code', 'ALREADY_CHECKED_OUT');
+});
+
+test('coach attendance remains available for a Sunday session', function (): void {
+    Carbon::setTestNow(Carbon::parse('2026-09-06 08:00:00', 'Asia/Makassar'));
+    AttendanceSetting::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'require_selfie' => false,
+    ]);
+    $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    CoachSquadAssignment::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'coach_profile_id' => $coach->coachProfile->id,
+        'squad_id' => $squad->id,
+    ]);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => $squad->id,
+        'coach_profile_id' => $coach->coachProfile->id,
+        'session_date' => '2026-09-06',
+    ]);
+
+    $this->withToken($coach->createToken('sunday-coach-attendance')->plainTextToken)
+        ->postJson('/api/v1/pwa/coach/sessions/' . $session->id . '/check-in', ['latitude' => -6.2, 'longitude' => 106.8])
+        ->assertOk();
+
+    Carbon::setTestNow();
 });
 
 test('employee attendance accepts either of the two configured locations without an active toggle', function (): void {

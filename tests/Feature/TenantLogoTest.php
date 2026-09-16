@@ -22,7 +22,7 @@ test('shared SSB profile returns the tenant name and public logo URL', function 
         ->getJson('/api/v1/pwa/ssb-profile')
         ->assertOk()
         ->assertJsonPath('data.name', 'SSB Bina Banua')
-        ->assertJsonPath('data.image', Storage::disk('s3')->url($path));
+        ->assertJsonPath('data.image', url(Storage::disk('s3')->url($path)));
 
     expect($path)->toStartWith('tenants/logos/')->toEndWith('.webp');
     Storage::disk('s3')->assertExists($path);

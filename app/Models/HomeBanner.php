@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\ManagesRichEditorAttachments;
 use App\Support\ImageStorage;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,6 +13,7 @@ class HomeBanner extends Model
 {
     use HasFactory;
     use HasUuids;
+    use ManagesRichEditorAttachments;
 
     protected $fillable = ['tenant_id', 'image_path', 'description', 'sort_order', 'is_active'];
 
@@ -34,6 +36,12 @@ class HomeBanner extends Model
         static::deleted(function (HomeBanner $banner): void {
             ImageStorage::delete($banner->getRawOriginal('image_path'), 'home-banners');
         });
+    }
+
+    /** @return list<string> */
+    protected static function richEditorAttachmentAttributes(): array
+    {
+        return ['description'];
     }
 
     public function tenant(): BelongsTo

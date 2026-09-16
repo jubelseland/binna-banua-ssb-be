@@ -118,12 +118,26 @@ final class CreateMarketplaceOrder
             return $order->load(['orderItems.product', 'orderItems.variant', 'orderItems.variantSize']);
         });
 
+        $buyer->loadMissing('student');
+        $buyerName = $buyer->student?->name ?? $buyer->getFilamentName();
+        $itemSummary = $order->orderItems
+            ->map(fn ($item): string => ($item->product_name_snapshot['id'] ?? 'Produk') . ' x' . $item->quantity)
+            ->implode(', ');
+
         $this->notifications->createForUsers(
             $this->notifications->admins((string) $buyer->tenant_id),
             'marketplace_order_created',
-            ['id' => 'Pesanan baru', 'en' => 'New order'],
-            ['id' => 'Ada pesanan baru dengan nomor ' . $order->order_number . '.', 'en' => 'A new order has been placed with number ' . $order->order_number . '.'],
-            ['order_id' => (string) $order->id, 'order_number' => $order->order_number, 'status' => $order->status],
+            ['id' => 'Pesanan baru · ' . $buyerName, 'en' => 'New order · ' . $buyerName],
+            ['id' => 'Siswa ' . $buyerName . ' membuat pesanan ' . $order->order_number . '. Isi pesanan: ' . $itemSummary . '.', 'en' => 'Student ' . $buyerName . ' placed order ' . $order->order_number . '. Order items: ' . $itemSummary . '.'],
+            [
+                'order_id' => (string) $order->id,
+                'order_number' => $order->order_number,
+                'status' => $order->status,
+                'subject_name' => $buyerName,
+                'subject_label' => 'Siswa/pemesan',
+                'order_items' => $itemSummary,
+                'context' => 'Isi pesanan: ' . $itemSummary . '.',
+            ],
             $order,
         );
 

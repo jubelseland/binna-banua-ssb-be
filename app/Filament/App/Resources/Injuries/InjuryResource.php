@@ -7,6 +7,7 @@ use App\Models\Injury;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\InjuryService;
+use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -20,7 +21,6 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -73,16 +73,31 @@ class InjuryResource extends TenantResource
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('category')->label('Kategori cedera')->searchable(),
                 TextColumn::make('detail')->label('Keterangan')->limit(50)->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('image_path')
+                    ->label('Gambar')
+                    ->formatStateUsing(fn (?string $state): string => filled($state) ? 'Tersedia' : '-')
+                    ->icon(fn (?string $state): ?Heroicon => filled($state) ? Heroicon::OutlinedPhoto : null)
+                    ->color(fn (?string $state): string => filled($state) ? 'info' : 'gray')
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')->label('Tanggal laporan')->date()->sortable(),
                 TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
             ])
             ->filters([
                 SelectFilter::make('status')->options(['pending' => 'Menunggu persetujuan', 'approved' => 'Disetujui', 'rejected' => 'Ditolak']),
                 static::dateRangeFilter(),
-            ], FiltersLayout::BeforeContentCollapsible)
+            ])
             ->filtersFormColumns(1)
             ->filtersFormWidth(Width::Small)
             ->recordActions([
+                Action::make('viewImage')
+                    ->label('Lihat gambar')
+                    ->icon(Heroicon::OutlinedEye)
+                    ->iconButton()
+                    ->tooltip('Lihat gambar cedera')
+                    ->url(fn (Injury $record): ?string => ImageStorage::temporaryUrl($record->image_path))
+                    ->openUrlInNewTab()
+                    ->visible(fn (Injury $record): bool => static::canView($record) && filled($record->image_path)),
                 Action::make('approve')
                     ->label('Setujui')
                     ->color('success')
