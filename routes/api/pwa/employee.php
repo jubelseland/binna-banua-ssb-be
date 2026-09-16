@@ -34,6 +34,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/injuries/{injury}', [EmployeeController::class, 'adminInjury']);
             Route::post('/injuries/{injury}/approve', [EmployeeController::class, 'approveAdminInjury']);
             Route::post('/injuries/{injury}/reject', [EmployeeController::class, 'rejectAdminInjury']);
+            Route::get('/leaves/types', [EmployeeController::class, 'employeeLeaveTypes']);
             Route::get('/leaves', [EmployeeController::class, 'employeeLeaves']);
             Route::post('/leaves', [EmployeeController::class, 'storeEmployeeLeave']);
             Route::get('/leaves/{leave}', [EmployeeController::class, 'employeeLeave']);

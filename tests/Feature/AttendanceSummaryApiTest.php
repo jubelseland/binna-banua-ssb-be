@@ -449,3 +449,59 @@ test('employee attendance summary excludes Sundays', function (): void {
         ->assertJsonPath('data.absent', 0)
         ->assertJsonPath('data.percentage', 100);
 });
+
+test('employee attendance summary uses employee leave categories instead of student alpha status', function (): void {
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $employee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'join_date' => '2026-09-01',
+    ]);
+    $role = Role::factory()->create(['tenant_id' => $this->tenant->id, 'is_system' => false]);
+    $user->roles()->attach($role->id);
+
+    EmployeeAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'attendance_date' => '2026-09-01',
+        'status' => 'present',
+    ]);
+    EmployeeAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'attendance_date' => '2026-09-02',
+        'status' => 'late',
+    ]);
+
+    foreach ([
+        ['date' => '2026-09-03', 'type' => EmployeeLeaveRequest::TYPE_SICK],
+        ['date' => '2026-09-04', 'type' => EmployeeLeaveRequest::TYPE_ANNUAL_LEAVE],
+        ['date' => '2026-09-08', 'type' => EmployeeLeaveRequest::TYPE_PERMISSION],
+    ] as $leaveData) {
+        EmployeeLeaveRequest::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'employee_id' => $employee->id,
+            'start_date' => $leaveData['date'],
+            'end_date' => $leaveData['date'],
+            'leave_type' => $leaveData['type'],
+            'status' => 'approved',
+        ]);
+    }
+
+    $this->withToken($user->createToken('employee-category-summary')->plainTextToken)
+        ->withHeader('X-Active-Actor', 'employee')
+        ->getJson('/api/v1/pwa/employee/attendance/summary?from=2026-09-01&until=2026-09-08')
+        ->assertOk()
+        ->assertJsonPath('data.total', 7)
+        ->assertJsonPath('data.present', 1)
+        ->assertJsonPath('data.late', 1)
+        ->assertJsonPath('data.permission_sessions', 1)
+        ->assertJsonPath('data.sick_sessions', 1)
+        ->assertJsonPath('data.annual_leave_sessions', 1)
+        ->assertJsonPath('data.excused', 3)
+        ->assertJsonPath('data.absent', 2)
+        ->assertJsonPath('data.leave_breakdown.sick.label', 'Sakit')
+        ->assertJsonPath('data.leave_breakdown.annual_leave.sessions', 1)
+        ->assertJsonMissingPath('data.alpha_sessions')
+        ->assertJsonMissingPath('data.alpha_percentage');
+});

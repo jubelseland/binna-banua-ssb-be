@@ -13,6 +13,36 @@ beforeEach(function (): void {
     $this->tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
 });
 
+test('employee leave types are available to the employee pwa', function (): void {
+    $admin = superAdminForEmployeeLeavePwa($this->tenant);
+
+    $this->withToken($admin->createToken('employee-leave-types')->plainTextToken)
+        ->withHeaders(['X-Active-Actor' => 'employee'])
+        ->getJson('/api/v1/pwa/employee/leaves/types')
+        ->assertOk()
+        ->assertJsonPath('data.0.code', EmployeeLeaveRequest::TYPE_PERMISSION)
+        ->assertJsonPath('data.0.label', 'Izin')
+        ->assertJsonPath('data.1.code', EmployeeLeaveRequest::TYPE_SICK)
+        ->assertJsonPath('data.2.code', EmployeeLeaveRequest::TYPE_ANNUAL_LEAVE)
+        ->assertJsonCount(3, 'data');
+});
+
+test('employee can submit a categorized leave request', function (): void {
+    $admin = superAdminForEmployeeLeavePwa($this->tenant);
+
+    $this->withToken($admin->createToken('categorized-employee-leave')->plainTextToken)
+        ->withHeaders(['X-Active-Actor' => 'employee'])
+        ->postJson('/api/v1/pwa/employee/leaves', [
+            'leave_type' => EmployeeLeaveRequest::TYPE_SICK,
+            'start_date' => '2030-09-01',
+            'end_date' => '2030-09-02',
+            'reason' => 'Perlu istirahat dan pemeriksaan dokter.',
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.leave_type_code', EmployeeLeaveRequest::TYPE_SICK)
+        ->assertJsonPath('data.leave_type_label', 'Sakit');
+});
+
 function superAdminForEmployeeLeavePwa(Tenant $tenant): User
 {
     $admin = User::factory()->create(['tenant_id' => $tenant->id]);

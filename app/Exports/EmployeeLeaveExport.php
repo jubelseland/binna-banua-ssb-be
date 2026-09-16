@@ -42,11 +42,12 @@ final class EmployeeLeaveExport extends SafeExcelValueBinder implements FromColl
             $leave->reviewedBy?->getAttribute('email'),
             optional($leave->reviewed_at)->format('Y-m-d H:i:s'),
             $leave->review_notes,
+            EmployeeLeaveRequest::typeLabel($leave->leave_type),
         ];
     }
 
     public function headings(): array
     {
-        return ['Official atau pelatih', 'Nomor official', 'Tanggal mulai', 'Tanggal selesai', 'Status', 'Alasan', 'Direview oleh', 'Waktu review', 'Catatan review'];
+        return ['Official atau pelatih', 'Nomor official', 'Tanggal mulai', 'Tanggal selesai', 'Status', 'Alasan', 'Direview oleh', 'Waktu review', 'Catatan review', 'Jenis izin'];
     }
 }

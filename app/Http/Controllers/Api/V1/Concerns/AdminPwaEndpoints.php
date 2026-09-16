@@ -119,6 +119,7 @@ trait AdminPwaEndpoints
             'status' => ['sometimes', 'nullable', 'in:submitted,approved,rejected'],
             'role' => ['sometimes', 'nullable', 'in:official,coach'],
             'employee_id' => ['sometimes', 'nullable', 'uuid'],
+            'leave_type' => ['sometimes', 'nullable', 'in:' . implode(',', EmployeeLeaveRequest::types())],
             'from' => ['sometimes', 'nullable', 'date'],
             'until' => ['sometimes', 'nullable', 'date', 'after_or_equal:from'],
             'search' => ['sometimes', 'nullable', 'string', 'max:150'],
@@ -141,6 +142,10 @@ trait AdminPwaEndpoints
 
         if (filled($filters['employee_id'] ?? null)) {
             $query->where('employee_id', $filters['employee_id']);
+        }
+
+        if (filled($filters['leave_type'] ?? null)) {
+            $query->where('leave_type', $filters['leave_type']);
         }
 
         if (filled($filters['from'] ?? null)) {
@@ -254,6 +259,12 @@ trait AdminPwaEndpoints
 
         $payload['employee_role'] = $isCoach ? 'coach' : 'official';
         $payload['employee_role_label'] = $isCoach ? 'Pelatih' : 'Official';
+        $leaveType = is_string($payload['leave_type'] ?? null)
+            ? $payload['leave_type']
+            : EmployeeLeaveRequest::TYPE_PERMISSION;
+        $payload['leave_type'] = $leaveType;
+        $payload['leave_type_code'] = $leaveType;
+        $payload['leave_type_label'] = EmployeeLeaveRequest::typeLabel($leaveType);
         $payload['attachment_url'] = $payload['attachment_path'] ?? null;
         unset($payload['attachment_path']);
 

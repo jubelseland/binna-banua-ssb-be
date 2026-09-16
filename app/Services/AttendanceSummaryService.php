@@ -188,8 +188,11 @@ final class AttendanceSummaryService
             ->where('status', 'approved')
             ->whereDate('start_date', '<=', $range['until']->toDateString())
             ->whereDate('end_date', '>=', $effectiveFrom->toDateString())
-            ->get(['start_date', 'end_date']);
-        $statuses = [];
+            ->get(['start_date', 'end_date', 'leave_type']);
+        $leaveCounts = array_fill_keys(array_keys(EmployeeLeaveRequest::typeOptions()), 0);
+        $present = 0;
+        $late = 0;
+        $absent = 0;
         $cursor = $effectiveFrom;
 
         while ($cursor->lessThanOrEqualTo($range['until'])) {
@@ -198,32 +201,108 @@ final class AttendanceSummaryService
                 $entry = $entries->get($date);
 
                 if ($entry !== null) {
-                    $statuses[] = $entry->status;
+                    match ($entry->status) {
+                        'present' => $present++,
+                        'late' => $late++,
+                        'excused' => $leaveCounts[EmployeeLeaveRequest::TYPE_PERMISSION]++,
+                        default => $absent++,
+                    };
                 } elseif ($approvedLeaves->contains(
                     fn (EmployeeLeaveRequest $leave): bool => $date >= $leave->start_date->toDateString()
                         && $date <= $leave->end_date->toDateString()
                 )) {
-                    $statuses[] = 'excused';
+                    $leave = $approvedLeaves->first(
+                        fn (EmployeeLeaveRequest $leave): bool => $date >= $leave->start_date->toDateString()
+                            && $date <= $leave->end_date->toDateString(),
+                    );
+                    $leaveType = $leave?->leave_type ?? EmployeeLeaveRequest::TYPE_PERMISSION;
+                    if (! array_key_exists($leaveType, $leaveCounts)) {
+                        $leaveType = EmployeeLeaveRequest::TYPE_PERMISSION;
+                    }
+                    $leaveCounts[$leaveType] = ($leaveCounts[$leaveType] ?? 0) + 1;
                 } else {
-                    $statuses[] = 'absent';
+                    $absent++;
                 }
             }
 
             $cursor = $cursor->addDay();
         }
 
-        return $this->summary([
+        return $this->employeeSummary([
             'from' => $effectiveFrom,
             'until' => $range['until'],
             'type' => 'custom',
             'name' => null,
             'training_period_id' => null,
-        ], count($statuses), $statuses, [
-            'present' => ['present'],
-            'late' => ['late'],
-            'excused' => ['excused'],
-            'absent' => ['absent'],
-        ]);
+        ], $present, $late, $leaveCounts, $absent);
+    }
+
+    /**
+     * @param  array{from: CarbonImmutable, until: CarbonImmutable, type: string, name: ?string, training_period_id: ?string}  $range
+     * @param  array<string, int>  $leaveCounts
+     * @return array<string, mixed>
+     */
+    private function employeeSummary(array $range, int $present, int $late, array $leaveCounts, int $absent): array
+    {
+        $total = $present + $late + $absent + array_sum($leaveCounts);
+        $excused = array_sum($leaveCounts);
+        $attended = $present + $late;
+        $eligible = max(0, $total - $excused);
+        $percentage = $eligible > 0 ? round(($attended / $eligible) * 100, 1) : 0.0;
+        $attendancePercentage = $total > 0 ? round(($attended / $total) * 100, 1) : 0.0;
+        $formatPercentage = fn (float $value): string => number_format($value, 1, '.', '') . '%';
+        $leaveBreakdown = [];
+
+        foreach (EmployeeLeaveRequest::typeOptions() as $type => $label) {
+            $leaveBreakdown[$type] = [
+                'label' => $label,
+                'sessions' => $leaveCounts[$type] ?? 0,
+            ];
+        }
+
+        return [
+            'period' => [
+                'type' => $range['type'],
+                'name' => $range['name'],
+                'training_period_id' => $range['training_period_id'],
+                'from' => $range['from']->toDateString(),
+                'until' => $range['until']->toDateString(),
+            ],
+            'percentage' => $percentage,
+            'attendance_percentage' => $attendancePercentage,
+            'effective_percentage' => $percentage,
+            'total' => $total,
+            'total_sessions' => $total,
+            'total_workdays' => $total,
+            'eligible' => $eligible,
+            'attended' => $attended,
+            'attended_sessions' => $attended,
+            'attended_workdays' => $attended,
+            'present' => $present,
+            'present_sessions' => $present,
+            'present_workdays' => $present,
+            'late' => $late,
+            'late_sessions' => $late,
+            'late_workdays' => $late,
+            'excused' => $excused,
+            'excused_sessions' => $excused,
+            'excused_workdays' => $excused,
+            'leave_breakdown' => $leaveBreakdown,
+            'permission_sessions' => $leaveCounts[EmployeeLeaveRequest::TYPE_PERMISSION] ?? 0,
+            'permission_workdays' => $leaveCounts[EmployeeLeaveRequest::TYPE_PERMISSION] ?? 0,
+            'sick_sessions' => $leaveCounts[EmployeeLeaveRequest::TYPE_SICK] ?? 0,
+            'sick_workdays' => $leaveCounts[EmployeeLeaveRequest::TYPE_SICK] ?? 0,
+            'annual_leave_sessions' => $leaveCounts[EmployeeLeaveRequest::TYPE_ANNUAL_LEAVE] ?? 0,
+            'annual_leave_workdays' => $leaveCounts[EmployeeLeaveRequest::TYPE_ANNUAL_LEAVE] ?? 0,
+            'absent' => $absent,
+            'absent_sessions' => $absent,
+            'absent_workdays' => $absent,
+            'absent_percentage' => $this->percentage($absent, $total),
+            'percentage_formatted' => $formatPercentage($percentage),
+            'attendance_percentage_formatted' => $formatPercentage($attendancePercentage),
+            'effective_percentage_formatted' => $formatPercentage($percentage),
+            'absent_percentage_formatted' => $formatPercentage($this->percentage($absent, $total)),
+        ];
     }
 
     /** @return array{from: CarbonImmutable, until: CarbonImmutable, type: string, name: ?string, training_period_id: ?string} */

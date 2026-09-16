@@ -36,6 +36,8 @@ return [
 
     'google_translate' => [
         'key' => env('GOOGLE_TRANSLATE_API_KEY'),
+        'async' => env('GOOGLE_TRANSLATE_ASYNC', true),
+        'cache_ttl' => (int) env('GOOGLE_TRANSLATE_CACHE_TTL', 86400),
     ],
 
 ];
