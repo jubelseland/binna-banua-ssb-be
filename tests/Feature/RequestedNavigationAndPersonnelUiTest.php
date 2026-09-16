@@ -179,7 +179,9 @@ test('employee leave table exposes review icons and placeholders for nullable da
         ->first(fn (object $component): bool => $component->getName() === 'attachment_path');
 
     expect($attachment->getImagePreviewHeight())->toBe('320px')
-        ->and($attachment->isOpenable())->toBeTrue();
+        ->and($attachment->isOpenable())->toBeTrue()
+        ->and($attachment->isRequired())->toBeFalse()
+        ->and($attachment->getAcceptedFileTypes())->toContain('image/jpeg', 'image/png', 'image/webp');
 });
 
 test('achievement, report, and billing forms expose only the required fields', function (): void {

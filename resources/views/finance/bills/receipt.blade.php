@@ -348,7 +348,7 @@
 
                 <div class="detail-label">Untuk Pembayaran</div>
                 <div class="detail-value">
-                    : {{ $bill->title }}
+                    : {{ $bill->title_id }}
                     @if ($billType?->name)
                         ({{ $billType->name }})
                     @endif

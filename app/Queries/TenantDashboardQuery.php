@@ -434,12 +434,12 @@ final class TenantDashboardQuery
 
         $bill = FinanceBill::query()->where('tenant_id', $tenantId)->with('student')->latest('created_at')->first();
         if ($bill?->created_at !== null) {
-            $activities->push(['title' => 'Tagihan siswa dibuat', 'detail' => sprintf('%s · %s', $bill->student?->name ?? 'Siswa', $bill->title), 'color' => 'info', 'occurred_at' => $bill->created_at]);
+            $activities->push(['title' => 'Tagihan siswa dibuat', 'detail' => sprintf('%s · %s', $bill->student?->name ?? 'Siswa', $bill->title_id), 'color' => 'info', 'occurred_at' => $bill->created_at]);
         }
 
         $payment = FinancePayment::query()->where('tenant_id', $tenantId)->with('financeBill')->latest('paid_at')->first();
         if ($payment?->created_at !== null) {
-            $activities->push(['title' => 'Pembayaran diterima', 'detail' => sprintf('%s · %s', $payment->financeBill?->title ?? 'Tagihan', $this->formatRupiah((float) $payment->amount_paid)), 'color' => 'success', 'occurred_at' => $payment->paid_at ?? $payment->created_at]);
+            $activities->push(['title' => 'Pembayaran diterima', 'detail' => sprintf('%s · %s', $payment->financeBill?->title_id ?? 'Tagihan', $this->formatRupiah((float) $payment->amount_paid)), 'color' => 'success', 'occurred_at' => $payment->paid_at ?? $payment->created_at]);
         }
 
         $announcement = Announcement::query()->where('tenant_id', $tenantId)->latest('created_at')->first();

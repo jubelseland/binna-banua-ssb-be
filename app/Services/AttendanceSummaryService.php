@@ -340,6 +340,24 @@ final class AttendanceSummaryService
         if ($selectedPeriod === 'training_period') {
             $rangeFrom = $trainingPeriodFrom;
             $rangeUntil = $trainingPeriodUntil;
+        } elseif ($trainingPeriodFrom !== null && $trainingPeriodUntil !== null && ! filled($from) && ! filled($until)) {
+            $monthCount = match ($selectedPeriod) {
+                'this_month' => 1,
+                'last_2_months' => 2,
+                'last_3_months' => 3,
+                'last_4_months' => 4,
+                default => null,
+            };
+
+            if ($monthCount !== null) {
+                $rangeFrom = $trainingPeriodFrom->startOfMonth();
+                $rangeUntil = $rangeFrom->addMonthsNoOverflow($monthCount - 1)->endOfMonth();
+                $rangeFrom = $rangeFrom->lessThan($trainingPeriodFrom) ? $trainingPeriodFrom : $rangeFrom;
+                $rangeUntil = $rangeUntil->greaterThan($trainingPeriodUntil) ? $trainingPeriodUntil : $rangeUntil;
+            } else {
+                $rangeFrom = $today->startOfMonth();
+                $rangeUntil = $today;
+            }
         } else {
             $rangeFrom = filled($from)
                 ? CarbonImmutable::parse($from, $timezone)->startOfDay()
@@ -361,9 +379,13 @@ final class AttendanceSummaryService
 
         $type = $selectedPeriod ?? (filled($from) || filled($until) ? 'custom' : 'this_month');
 
+        $resolvedUntil = $trainingPeriodFrom !== null && $trainingPeriodUntil !== null
+            ? $rangeUntil
+            : ($rangeUntil->greaterThan($today) ? $today : $rangeUntil);
+
         return [
             'from' => $rangeFrom,
-            'until' => $rangeUntil->greaterThan($today) ? $today : $rangeUntil,
+            'until' => $resolvedUntil,
             'type' => $type,
             'name' => $periodName,
             'training_period_id' => $resolvedTrainingPeriodId,

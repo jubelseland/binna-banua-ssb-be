@@ -333,6 +333,8 @@ class EmployeeLeaveResource extends TenantResource
                 ->label('Lampiran')
                 ->disk('s3')
                 ->visibility('private')
+                ->nullable()
+                ->helperText('Opsional. Dapat berupa dokumen atau gambar.')
                 ->imagePreviewHeight('320px')
                 ->openable()
                 ->maxSize(DocumentStorage::MAX_SIZE_KB)

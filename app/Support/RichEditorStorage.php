@@ -89,6 +89,12 @@ final class RichEditorStorage
             return [];
         }
 
+        $decoded = json_decode($content, true);
+
+        if (is_array($decoded)) {
+            return self::pathsInContent($decoded);
+        }
+
         preg_match_all('/["\'](rich-editor\/[A-Za-z0-9._\/-]+)["\']/', $content, $matches);
 
         return collect($matches[1] ?? [])

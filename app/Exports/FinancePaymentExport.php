@@ -29,7 +29,7 @@ final class FinancePaymentExport extends SafeExcelValueBinder implements FromCol
             ->get()
             ->map(fn (FinancePayment $payment): array => [
                 $payment->financeBill?->student?->name,
-                $payment->financeBill?->title,
+                $payment->financeBill?->title_id,
                 $payment->paymentAttempt?->provider,
                 $payment->paymentAttempt?->channel,
                 $payment->paymentAttempt?->external_reference,

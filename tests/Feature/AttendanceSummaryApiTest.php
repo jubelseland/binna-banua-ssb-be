@@ -140,14 +140,13 @@ test('student attendance summary keeps attendance history after changing squads'
         ->assertJsonPath('data.present_sessions', 2);
 });
 
-test('student attendance summary applies month filters inside the selected training period', function (): void {
+test('student attendance summary applies cumulative month filters inside the selected training period', function (): void {
     $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $student = $studentUser->student;
-    $today = TenantTimezone::todayForUser($studentUser);
     $trainingPeriod = TrainingPeriod::factory()->create([
         'tenant_id' => $this->tenant->id,
-        'start_date' => $today->copy()->subMonths(6)->startOfMonth()->toDateString(),
-        'end_date' => $today->copy()->addMonth()->endOfMonth()->toDateString(),
+        'start_date' => '2026-09-01',
+        'end_date' => '2026-12-31',
     ]);
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
     StudentSquadMembership::factory()->create([
@@ -160,14 +159,14 @@ test('student attendance summary applies month filters inside the selected train
         'tenant_id' => $this->tenant->id,
         'training_period_id' => $trainingPeriod->id,
         'squad_id' => $squad->id,
-        'session_date' => $today->copy()->startOfMonth()->subMonths(2)->addDays(5)->toDateString(),
+        'session_date' => '2026-09-05',
         'status' => TrainingSession::STATUS_COMPLETED,
     ]);
     $recentSession = TrainingSession::factory()->create([
         'tenant_id' => $this->tenant->id,
         'training_period_id' => $trainingPeriod->id,
         'squad_id' => $squad->id,
-        'session_date' => $today->copy()->startOfMonth()->subMonth()->addDays(5)->toDateString(),
+        'session_date' => '2026-10-05',
         'status' => TrainingSession::STATUS_COMPLETED,
     ]);
     foreach ([$oldSession, $recentSession] as $session) {
@@ -185,8 +184,62 @@ test('student attendance summary applies month filters inside the selected train
         ->assertOk()
         ->assertJsonPath('data.period.type', 'last_2_months')
         ->assertJsonPath('data.period.training_period_id', $trainingPeriod->id)
-        ->assertJsonPath('data.total_sessions', 1)
-        ->assertJsonPath('data.present_sessions', 1);
+        ->assertJsonPath('data.period.from', '2026-09-01')
+        ->assertJsonPath('data.period.until', '2026-10-31')
+        ->assertJsonPath('data.total_sessions', 2)
+        ->assertJsonPath('data.present_sessions', 2);
+});
+
+test('student attendance summary uses each calendar month boundary from the period start', function (): void {
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $student = $studentUser->student;
+    $trainingPeriod = TrainingPeriod::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'start_date' => '2026-09-01',
+        'end_date' => '2026-12-31',
+    ]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+        'starts_at' => '2026-09-01',
+    ]);
+
+    foreach (['2026-09-30', '2026-10-31', '2026-11-30', '2026-12-31'] as $sessionDate) {
+        $session = TrainingSession::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'training_period_id' => $trainingPeriod->id,
+            'squad_id' => $squad->id,
+            'session_date' => $sessionDate,
+            'status' => TrainingSession::STATUS_COMPLETED,
+        ]);
+        StudentAttendanceEntry::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'training_session_id' => $session->id,
+            'student_id' => $student->id,
+            'recorded_by' => $studentUser->id,
+            'status' => 'hadir',
+        ]);
+    }
+
+    $token = $studentUser->createToken('attendance-calendar-months')->plainTextToken;
+    $expectedRanges = [
+        'this_month' => ['2026-09-01', '2026-09-30', 1],
+        'last_2_months' => ['2026-09-01', '2026-10-31', 2],
+        'last_3_months' => ['2026-09-01', '2026-11-30', 3],
+        'last_4_months' => ['2026-09-01', '2026-12-31', 4],
+    ];
+
+    foreach ($expectedRanges as $period => [$from, $until, $total]) {
+        $this->withToken($token)
+            ->getJson('/api/v1/pwa/student/attendance/summary?period=' . $period . '&training_period_id=' . $trainingPeriod->id)
+            ->assertOk()
+            ->assertJsonPath('data.period.from', $from)
+            ->assertJsonPath('data.period.until', $until)
+            ->assertJsonPath('data.total_sessions', $total)
+            ->assertJsonPath('data.present_sessions', $total);
+    }
 });
 
 test('student attendance summary supports training period raport fields', function (): void {
