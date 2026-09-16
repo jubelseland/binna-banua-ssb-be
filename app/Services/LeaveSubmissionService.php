@@ -83,6 +83,7 @@ final class LeaveSubmissionService
             $leave = EmployeeLeaveRequest::query()->create([
                 'tenant_id' => $employee->tenant_id,
                 'employee_id' => $employee->id,
+                'leave_type' => $data['leave_type'] ?? EmployeeLeaveRequest::TYPE_PERMISSION,
                 'start_date' => $data['start_date'],
                 'end_date' => $data['end_date'],
                 'reason' => $data['reason'],
