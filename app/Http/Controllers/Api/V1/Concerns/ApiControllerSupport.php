@@ -241,7 +241,14 @@ trait ApiControllerSupport
     protected function studentSessionQuery(Student $student): Builder
     {
         return TrainingSession::query()->where('tenant_id', $student->tenant_id)->where(function (Builder $q) use ($student): void {
-            $q->whereHas('squad.memberships', fn (Builder $membership): Builder => $membership->where('student_id', $student->id)->where('status', 'active'))
+            $q->whereHas('squad.memberships', fn (Builder $membership): Builder => $membership
+                ->where('student_id', $student->id)
+                ->whereColumn('student_squad_memberships.starts_at', '<=', 'training_sessions.session_date')
+                ->where(function (Builder $membershipDates): void {
+                    $membershipDates
+                        ->whereNull('student_squad_memberships.ends_at')
+                        ->orWhereColumn('student_squad_memberships.ends_at', '>=', 'training_sessions.session_date');
+                }))
                 ->orWhereHas('tournamentTeam.rosters', fn (Builder $roster): Builder => $roster->where('student_id', $student->id));
         });
     }

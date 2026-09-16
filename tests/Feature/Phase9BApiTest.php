@@ -174,6 +174,38 @@ test('student sessions omit empty coach fields', function (): void {
         ->assertJsonMissingPath('data.tournament_team');
 });
 
+test('student sessions keep sessions from ended squad memberships', function (): void {
+    $tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
+    $student = User::factory()->asStudent()->create(['tenant_id' => $tenant->id]);
+    $squad = Squad::factory()->create(['tenant_id' => $tenant->id]);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $tenant->id,
+        'squad_id' => $squad->id,
+        'session_date' => now()->subDays(7)->toDateString(),
+        'training_period_id' => null,
+    ]);
+    $squad->memberships()->create([
+        'tenant_id' => $tenant->id,
+        'student_id' => $student->student->id,
+        'starts_at' => now()->subDays(14)->toDateString(),
+        'ends_at' => now()->subDays(3)->toDateString(),
+        'status' => 'ended',
+        'source' => 'transfer',
+    ]);
+
+    $token = $student->createToken('phase-9b-historical-sessions')->plainTextToken;
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/student/sessions')
+        ->assertOk()
+        ->assertJsonPath('data.0.id', $session->id);
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/student/sessions/' . $session->id)
+        ->assertOk()
+        ->assertJsonPath('data.id', $session->id);
+});
+
 test('coach sessions include the employee full name', function (): void {
     $tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
     $coach = User::factory()->asCoach()->create(['tenant_id' => $tenant->id]);

@@ -55,9 +55,9 @@ class EmployeeLeaveResource extends TenantResource
 
     protected static ?string $updatePermission = 'employee_leave.approve';
 
-    protected static array $formFields = ['employee_id' => ['type' => 'relation', 'model' => 'App\Models\Employee', 'display' => 'full_name'], 'start_date' => 'date', 'end_date' => 'date', 'reason' => 'textarea', 'status' => 'badge', 'review_notes' => 'textarea'];
+    protected static array $formFields = ['employee_id' => ['type' => 'relation', 'model' => 'App\Models\Employee', 'display' => 'full_name'], 'leave_type' => 'select', 'start_date' => 'date', 'end_date' => 'date', 'reason' => 'textarea', 'status' => 'badge', 'review_notes' => 'textarea'];
 
-    protected static array $tableFields = ['employee.full_name' => 'text', 'start_date' => 'date', 'end_date' => 'date', 'status' => 'badge', 'review_notes' => 'text'];
+    protected static array $tableFields = ['employee.full_name' => 'text', 'leave_type' => 'badge', 'start_date' => 'date', 'end_date' => 'date', 'status' => 'badge', 'review_notes' => 'text'];
 
     protected static array $filters = ['status' => ['submitted' => 'Diajukan', 'approved' => 'Disetujui', 'rejected' => 'Ditolak']];
 
@@ -76,6 +76,10 @@ class EmployeeLeaveResource extends TenantResource
                     ->state(fn (EmployeeLeaveRequest $record): string => static::employeeRoleLabel($record))
                     ->badge()
                     ->color(fn (string $state): string => $state === '-' ? 'gray' : 'info'),
+                TextColumn::make('leave_type')
+                    ->label('Jenis')
+                    ->formatStateUsing(fn (?string $state): string => EmployeeLeaveRequest::typeLabel($state))
+                    ->badge(),
                 TextColumn::make('start_date')
                     ->label('Mulai')
                     ->date('d M Y')
@@ -138,6 +142,9 @@ class EmployeeLeaveResource extends TenantResource
                 SelectFilter::make('status')
                     ->label('Status')
                     ->options(static::$filters['status']),
+                SelectFilter::make('leave_type')
+                    ->label('Jenis izin')
+                    ->options(EmployeeLeaveRequest::typeOptions()),
                 static::employeeRoleFilter(),
                 static::dateRangeFilter(),
             ])
@@ -314,6 +321,11 @@ class EmployeeLeaveResource extends TenantResource
                 ->preload()
                 ->visible(fn (): bool => auth()->user()?->hasRole('admin') === true)
                 ->nullable(),
+            Select::make('leave_type')
+                ->label('Jenis izin')
+                ->options(EmployeeLeaveRequest::typeOptions())
+                ->default(EmployeeLeaveRequest::TYPE_PERMISSION)
+                ->required(),
             DatePicker::make('start_date')->label('Mulai')->required(),
             DatePicker::make('end_date')->label('Selesai')->required()->afterOrEqual('start_date'),
             Textarea::make('reason')->label('Alasan')->required()->rows(3),
