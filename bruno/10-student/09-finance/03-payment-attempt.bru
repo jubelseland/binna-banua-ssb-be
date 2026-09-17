@@ -24,3 +24,9 @@ body:json {
     "idempotency_key": "{{paymentIdempotencyKey}}"
   }
 }
+
+docs {
+  Response mengembalikan `invoice_number` dari tagihan terkait. Simpan
+  `idempotency_key` untuk mencegah pengajuan pembayaran ganda; field ini adalah
+  kebutuhan teknis request dan bukan nomor invoice.
+}
