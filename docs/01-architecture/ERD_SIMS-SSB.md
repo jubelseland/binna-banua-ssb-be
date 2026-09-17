@@ -428,14 +428,13 @@ Hanya menyimpan execution history. Preview dihitung realtime dan tidak memiliki 
 | from_reference_year | smallint | NOT NULL |
 | to_reference_year | smallint | NOT NULL |
 | effective_date | date | NOT NULL |
-| idempotency_key | varchar(120) | NOT NULL |
 | executed_by | uuid | FK users, NOT NULL |
 | executed_at | timestamp | NOT NULL |
 | promoted_count | integer | DEFAULT 0 |
 | summary | jsonb | NULL |
 | created_at | timestamp | NOT NULL |
 
-Unique: `(tenant_id, idempotency_key)`.
+Unique: `(tenant_id, effective_date)`.
 
 ---
 
@@ -854,6 +853,21 @@ Tidak ada `tournament_results`.
 
 Unique: `(tenant_id, code)`.
 
+## 15.1.1 `payment_methods`
+
+| Field | Type | Constraint |
+|---|---|---|
+| id | uuid | PK |
+| tenant_id | uuid | FK tenants, NOT NULL |
+| code | varchar(50) | NOT NULL |
+| name | varchar(100) | NOT NULL |
+| sort_order | smallint | DEFAULT 0 |
+| is_active | boolean | DEFAULT true |
+| created_at | timestamp | NOT NULL |
+| updated_at | timestamp | NOT NULL |
+
+Unique: `(tenant_id, code)`.
+
 ## 15.2 `billing_rules`
 
 | Field | Type | Constraint |
@@ -963,9 +977,8 @@ Unique: `(scholarship_id, bill_type_id)`.
 | tenant_id | uuid | FK tenants, NOT NULL |
 | finance_bill_id | uuid | FK finance_bills, NOT NULL |
 | provider | varchar(50) | NOT NULL |
-| channel | varchar(50) | NULL |
+| payment_method_id | uuid | FK ke payment_methods |
 | external_reference | varchar(150) | NULL |
-| idempotency_key | varchar(120) | NOT NULL |
 | amount | decimal(14,2) | NOT NULL |
 | status | varchar(20) | `pending/paid/failed/expired/cancelled`, NOT NULL |
 | expires_at | timestamp | NULL |
@@ -973,9 +986,7 @@ Unique: `(scholarship_id, bill_type_id)`.
 | created_at | timestamp | NOT NULL |
 | updated_at | timestamp | NOT NULL |
 
-Unique: `(tenant_id, idempotency_key)`.
-
-Manual payment dapat memakai `provider=manual`.
+Manual payment dapat memakai `provider=manual`. Satu tagihan hanya dapat memiliki satu payment attempt berstatus pending pada satu waktu.
 
 ## 15.9 `finance_payments`
 
@@ -992,7 +1003,7 @@ Manual payment dapat memakai `provider=manual`.
 | created_at | timestamp | NOT NULL |
 | updated_at | timestamp | NOT NULL |
 
-Provider/channel/reference tidak diduplikasi di sini.
+Provider, metode pembayaran, dan reference pembayaran tersimpan pada payment attempt.
 
 ---
 

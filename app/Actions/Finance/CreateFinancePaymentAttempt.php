@@ -5,11 +5,11 @@ namespace App\Actions\Finance;
 use App\Exceptions\ApiException;
 use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
+use App\Models\PaymentMethod;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\NotificationService;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 final class CreateFinancePaymentAttempt
 {
@@ -17,7 +17,7 @@ final class CreateFinancePaymentAttempt
         private readonly NotificationService $notifications,
     ) {}
 
-    /** @param array{amount: int|float|string, channel: string} $data */
+    /** @param array{amount: int|float|string, payment_method_id: string} $data */
     public function __invoke(User $user, FinanceBill $bill, array $data): FinancePaymentAttempt
     {
         $attempt = DB::transaction(function () use ($user, $bill, $data): FinancePaymentAttempt {
@@ -55,13 +55,22 @@ final class CreateFinancePaymentAttempt
                 throw new ApiException('AMOUNT_EXCEEDS_OUTSTANDING', 'Nominal pembayaran melebihi sisa tagihan', 422);
             }
 
+            $paymentMethodExists = PaymentMethod::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->whereKey($data['payment_method_id'])
+                ->where('is_active', true)
+                ->exists();
+
+            if (! $paymentMethodExists) {
+                throw new ApiException('PAYMENT_METHOD_NOT_AVAILABLE', 'Metode pembayaran tidak tersedia', 422);
+            }
+
             return FinancePaymentAttempt::query()->create([
                 'tenant_id' => $user->tenant_id,
                 'finance_bill_id' => $lockedBill->id,
+                'payment_method_id' => $data['payment_method_id'],
                 'provider' => 'offline',
-                'channel' => $data['channel'],
                 'amount' => $data['amount'],
-                'idempotency_key' => 'internal:' . Str::uuid()->toString(),
                 'status' => 'pending',
             ]);
         });

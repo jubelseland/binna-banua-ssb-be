@@ -510,7 +510,7 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             return null;
         }
 
-        return route($routeName, ['search' => $attempt->idempotency_key]);
+        return route($routeName, ['search' => $attempt->getKey()]);
     }
 
     private function trainingSessionNotificationUrl(SsbNotification $notification): ?string

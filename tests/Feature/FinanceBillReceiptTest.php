@@ -3,6 +3,7 @@
 use App\Models\FinanceBill;
 use App\Models\FinancePayment;
 use App\Models\FinancePaymentAttempt;
+use App\Models\PaymentMethod;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
@@ -28,7 +29,7 @@ test('paid bills can be rendered as receipts using tenant and payment data', fun
     $attempt = FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
         'finance_bill_id' => $bill->id,
-        'channel' => 'transfer',
+        'payment_method_id' => PaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'transfer')->value('id'),
         'external_reference' => 'VA-123456',
         'status' => 'paid',
     ]);
