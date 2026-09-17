@@ -660,7 +660,7 @@ trait StudentPwaEndpoints
         [, $student] = $this->studentActor($request);
         $record = $this->studentBillsQuery($student)
             ->whereKey($bill)
-            ->with(['student', 'billType', 'payments.paymentAttempt', 'paymentAttempts.payment'])
+            ->with(['student', 'billType', 'payments.paymentAttempt', 'paymentAttempts.payment', 'paymentAttempts.financeBill'])
             ->withSum('payments', 'amount_paid')
             ->first();
 
@@ -683,7 +683,7 @@ trait StudentPwaEndpoints
         $query = FinancePayment::query()
             ->where('tenant_id', $student->tenant_id)
             ->where('finance_bill_id', $billRecord->id)
-            ->with('paymentAttempt')
+            ->with(['paymentAttempt', 'financeBill'])
             ->latest('paid_at');
 
         return $this->financePaymentsResponse($query, $request);
@@ -715,6 +715,7 @@ trait StudentPwaEndpoints
         }
 
         return $this->success([
+            'invoice_number' => app(FinanceBillReceiptService::class)->receiptNumber($billRecord),
             'receipt_number' => app(FinanceBillReceiptService::class)->receiptNumber($billRecord),
             'bill' => (new FinanceBillResource($billRecord->loadSum('payments', 'amount_paid')))->resolve($request),
             'receipt_url' => route('api.student.bills.receipt', ['bill' => $billRecord->id]),
@@ -755,6 +756,7 @@ trait StudentPwaEndpoints
 
         $data = $request->validate(['amount' => ['required', 'numeric', 'gt:0'], 'channel' => ['required', 'string', 'max:30'], 'idempotency_key' => ['required', 'string', 'max:120']]);
         $attempt = app(CreateFinancePaymentAttempt::class)($user, $billRecord, $data);
+        $attempt->load('financeBill');
 
         return $this->success((new FinancePaymentAttemptResource($attempt))->resolve($request), 'Permintaan pembayaran berhasil dibuat', 201);
     }

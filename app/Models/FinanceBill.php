@@ -19,6 +19,24 @@ class FinanceBill extends Model
 
     protected $casts = ['title' => 'array', 'notes' => 'array', 'original_amount' => 'decimal:2', 'discount_amount' => 'decimal:2', 'amount_due' => 'decimal:2', 'issued_at' => 'datetime', 'due_date' => 'date'];
 
+    protected static function booted(): void
+    {
+        static::creating(function (FinanceBill $bill): void {
+            if (filled($bill->invoice_number)) {
+                return;
+            }
+
+            $bill->invoice_number = self::invoiceNumberFromId((string) $bill->getKey());
+        });
+    }
+
+    public static function invoiceNumberFromId(string $id): string
+    {
+        $normalizedId = strtoupper(str_replace('-', '', $id));
+
+        return 'INV-' . substr($normalizedId, 0, 8) . '-' . substr($normalizedId, -12);
+    }
+
     /** @param string|array{id?: string|null, en?: string|null}|null $value */
     public function setTitleAttribute(string | array | null $value): void
     {

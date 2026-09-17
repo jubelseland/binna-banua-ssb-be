@@ -52,9 +52,9 @@ class FinanceBillResource extends TenantResource
 
     protected static ?string $updatePermission = 'finance_bill.update';
 
-    protected static array $formFields = ['student_id' => ['type' => 'relation', 'model' => 'Student', 'display' => 'name'], 'bill_type_id' => ['type' => 'relation', 'model' => 'BillType', 'display' => 'name'], 'title_id' => 'text', 'original_amount' => 'number', 'discount_amount' => 'number', 'amount_due' => 'number', 'issued_at' => 'datetime', 'due_date' => 'date', 'status' => 'text', 'notes_id' => 'textarea'];
+    protected static array $formFields = ['invoice_number' => ['type' => 'badge', 'label' => 'Nomor invoice'], 'student_id' => ['type' => 'relation', 'model' => 'Student', 'display' => 'name'], 'bill_type_id' => ['type' => 'relation', 'model' => 'BillType', 'display' => 'name'], 'title_id' => 'text', 'original_amount' => 'number', 'discount_amount' => 'number', 'amount_due' => 'number', 'issued_at' => 'datetime', 'due_date' => 'date', 'status' => 'text', 'notes_id' => 'textarea'];
 
-    protected static array $tableFields = ['student.name' => 'text', 'billType.name' => 'text', 'amount_due' => 'text', 'due_date' => 'date', 'status' => 'badge'];
+    protected static array $tableFields = ['invoice_number' => 'text', 'student.name' => 'text', 'billType.name' => 'text', 'amount_due' => 'text', 'due_date' => 'date', 'status' => 'badge'];
 
     protected static array $filters = ['status' => ['draft' => 'Draf', 'issued' => 'Terbit', 'partially_paid' => 'Sebagian dibayar', 'paid' => 'Lunas', 'overdue' => 'Jatuh tempo', 'cancelled' => 'Dibatalkan']];
 
@@ -62,6 +62,7 @@ class FinanceBillResource extends TenantResource
     {
         return parent::table($table)
             ->columns([
+                TextColumn::make('invoice_number')->label('Nomor invoice')->searchable()->sortable(),
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('billType.name')->label('Jenis tagihan')->searchable()->sortable(),
                 TextColumn::make('title_id')->label('Judul tagihan')->state(fn (FinanceBill $record): ?string => $record->title_id)->searchable(false)->toggleable(isToggledHiddenByDefault: true),

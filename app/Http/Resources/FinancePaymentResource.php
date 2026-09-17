@@ -33,8 +33,10 @@ class FinancePaymentResource extends JsonResource
             'status_code' => $attempt instanceof FinancePaymentAttempt ? $attempt->status : null,
             'channel' => $attempt instanceof FinancePaymentAttempt ? $attempt->channel : null,
             'external_reference' => $attempt instanceof FinancePaymentAttempt ? $attempt->external_reference : null,
+            'invoice_number' => $bill instanceof FinanceBill ? $bill->invoice_number : null,
             'bill' => $bill instanceof FinanceBill ? [
                 'id' => (string) $bill->id,
+                'invoice_number' => $bill->invoice_number,
                 'title' => $bill->title,
                 'status' => StudentValueLabel::status($bill->status),
                 'status_code' => $bill->status,

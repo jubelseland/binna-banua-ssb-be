@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\FinanceBill;
 use App\Models\FinancePayment;
 use App\Models\FinancePaymentAttempt;
 use App\Support\StudentValueLabel;
@@ -14,9 +15,12 @@ class FinancePaymentAttemptResource extends JsonResource
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
+        $bill = $this->relationLoaded('financeBill') ? $this->getRelation('financeBill') : null;
+
         return [
             'id' => (string) $this->id,
             'finance_bill_id' => (string) $this->finance_bill_id,
+            'invoice_number' => $bill instanceof FinanceBill ? $bill->invoice_number : null,
             'provider' => $this->provider,
             'channel' => $this->channel,
             'external_reference' => $this->external_reference,
