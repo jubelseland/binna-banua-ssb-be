@@ -488,7 +488,7 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             str_starts_with($notification->type, 'student_leave_') => 'filament.ssb.resources.student-leaves.index',
             str_starts_with($notification->type, 'employee_leave_') => 'filament.ssb.resources.employee-leaves.index',
             str_starts_with($notification->type, 'student_injury_') => 'filament.ssb.resources.injuries.index',
-            str_starts_with($notification->type, 'finance_') => 'filament.ssb.resources.finance-payments.index',
+            str_starts_with($notification->type, 'finance_') => 'filament.ssb.resources.finance-payment-attempts.index',
             str_starts_with($notification->type, 'marketplace_order_') => 'filament.ssb.resources.marketplace-orders.index',
             $notification->type === 'announcement' => 'filament.ssb.resources.announcements.index',
             default => null,

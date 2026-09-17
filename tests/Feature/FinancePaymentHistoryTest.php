@@ -117,6 +117,8 @@ test('payment verification sidebar lists attempts and can approve them', functio
     expect($attempt->status)->toBe('paid')
         ->and($bill->status)->toBe('partially_paid')
         ->and(FinancePaymentAttemptResource::getNavigationBadge())->toBeNull()
+        ->and(FinancePaymentResource::shouldRegisterNavigation())->toBeFalse()
+        ->and(FinancePaymentAttemptResource::getNavigationLabel())->toBe('Riwayat & Verifikasi Pembayaran')
         ->and($component->instance()->getTable()->getRecordActions())->not->toBeEmpty();
 
     expect(FinancePayment::query()->where('payment_attempt_id', $attempt->id)->exists())->toBeTrue();
