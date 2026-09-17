@@ -44,7 +44,7 @@ class FinanceBillSummaryStats extends ModuleSummaryStats
             $this->stat(
                 'Nominal belum diverifikasi',
                 $this->moneyValue($withoutPaymentAttemptAmount),
-                'Nilai tagihan tanpa payment attempt',
+                'Nilai tagihan yang belum di bayar',
                 Heroicon::OutlinedBanknotes,
                 $withoutPaymentAttemptCount > 0 ? 'warning' : 'success',
             ),
