@@ -1,0 +1,66 @@
+<?php
+
+use App\Filament\App\Resources\PaymentMethods\Pages\ManagePaymentMethods;
+use App\Filament\App\Resources\PaymentMethods\PaymentMethodResource;
+use App\Models\FinanceBill;
+use App\Models\PaymentMethod;
+use App\Models\Role;
+use App\Models\Tenant;
+use App\Models\User;
+use Filament\Facades\Filament;
+use Livewire\Livewire;
+
+beforeEach(function (): void {
+    $this->seed();
+    $this->tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
+});
+
+test('student can list active payment methods for the current tenant', function (): void {
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    PaymentMethod::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('code', 'qris')
+        ->update(['is_active' => false]);
+
+    $this->withToken($student->createToken('payment-methods')->plainTextToken)
+        ->getJson('/api/v1/pwa/student/payment-methods')
+        ->assertOk()
+        ->assertJsonCount(4, 'data')
+        ->assertJsonPath('data.0.code', 'cash')
+        ->assertJsonPath('data.0.name', 'Tunai')
+        ->assertJsonMissing(['code' => 'qris']);
+});
+
+test('payment attempt rejects a payment method from another tenant', function (): void {
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+    ]);
+    $otherTenant = Tenant::factory()->create();
+    $otherMethod = PaymentMethod::factory()->create(['tenant_id' => $otherTenant->id]);
+
+    $this->withToken($student->createToken('payment-method-validation')->plainTextToken)
+        ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
+            'amount' => 100000,
+            'payment_method_id' => $otherMethod->id,
+        ])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['payment_method_id']);
+});
+
+test('admin can manage tenant payment methods from the finance sidebar', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $method = PaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->firstOrFail();
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($admin)
+        ->test(ManagePaymentMethods::class)
+        ->assertCanSeeTableRecords([$method])
+        ->assertTableActionVisible('edit', $method);
+
+    expect(PaymentMethodResource::getNavigationLabel())->toBe('Metode Pembayaran')
+        ->and(PaymentMethodResource::getNavigationGroup())->toBe('Keuangan');
+});

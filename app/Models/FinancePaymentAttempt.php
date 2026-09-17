@@ -13,7 +13,7 @@ class FinancePaymentAttempt extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'finance_bill_id', 'provider', 'channel', 'external_reference', 'idempotency_key', 'amount', 'status', 'expires_at', 'callback_payload'];
+    protected $fillable = ['tenant_id', 'finance_bill_id', 'payment_method_id', 'provider', 'external_reference', 'amount', 'status', 'expires_at', 'callback_payload'];
 
     protected $casts = ['amount' => 'decimal:2', 'expires_at' => 'datetime', 'callback_payload' => 'array'];
 
@@ -25,6 +25,11 @@ class FinancePaymentAttempt extends Model
     public function financeBill(): BelongsTo
     {
         return $this->belongsTo(FinanceBill::class);
+    }
+
+    public function paymentMethod(): BelongsTo
+    {
+        return $this->belongsTo(PaymentMethod::class);
     }
 
     public function payment(): HasOne

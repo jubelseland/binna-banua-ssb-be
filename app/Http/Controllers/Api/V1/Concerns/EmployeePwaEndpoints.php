@@ -299,13 +299,26 @@ trait EmployeePwaEndpoints
         [$user, $employee] = $this->employeeLeaveActor($request);
         $query = EmployeeLeaveRequest::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id);
 
-        return $this->success($this->leaveAttachmentUrls($this->paginateOrGet($query, $request)));
+        return $this->success($this->employeeLeavePayload($this->leaveAttachmentUrls($this->paginateOrGet($query, $request))));
+    }
+
+    public function employeeLeaveTypes(Request $request): JsonResponse
+    {
+        $this->employeeLeaveActor($request);
+
+        return $this->success(collect(EmployeeLeaveRequest::typeOptions())
+            ->map(fn (string $label, string $code): array => [
+                'code' => $code,
+                'label' => $label,
+            ])
+            ->values());
     }
 
     public function storeEmployeeLeave(Request $request): JsonResponse
     {
         [$user, $employee] = $this->employeeLeaveActor($request);
         $data = $request->validate([
+            'leave_type' => ['sometimes', 'string', 'in:' . implode(',', EmployeeLeaveRequest::types())],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'reason' => ['required', 'string'],
@@ -316,7 +329,7 @@ trait EmployeePwaEndpoints
             'employee_id' => $employee->id,
         ]);
 
-        return $this->success($this->leaveAttachmentUrls($leave->toArray()), 'Izin Employee berhasil diajukan', 201);
+        return $this->success($this->employeeLeavePayload($this->leaveAttachmentUrls($leave->toArray())), 'Izin Employee berhasil diajukan', 201);
     }
 
     public function employeeLeave(Request $request, string $leave): JsonResponse
@@ -327,7 +340,7 @@ trait EmployeePwaEndpoints
             throw $this->notFound('Izin Employee tidak ditemukan');
         }
 
-        return $this->success($this->leaveAttachmentUrls($record->toArray()));
+        return $this->success($this->employeeLeavePayload($this->leaveAttachmentUrls($record->toArray())));
     }
 
     public function employeeStudentLeaves(Request $request): JsonResponse
@@ -443,5 +456,44 @@ trait EmployeePwaEndpoints
         }
 
         return $record;
+    }
+
+    protected function employeeLeavePayload(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        if (array_key_exists('data', $payload) && is_array($payload['data'])) {
+            $payload['data'] = array_map(
+                fn (array $item): array => $this->employeeLeaveItemPayload($item),
+                $payload['data'],
+            );
+
+            return $payload;
+        }
+
+        if (array_is_list($payload)) {
+            return array_map(
+                fn (array $item): array => $this->employeeLeaveItemPayload($item),
+                $payload,
+            );
+        }
+
+        return $this->employeeLeaveItemPayload($payload);
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function employeeLeaveItemPayload(array $payload): array
+    {
+        $type = is_string($payload['leave_type'] ?? null)
+            ? $payload['leave_type']
+            : EmployeeLeaveRequest::TYPE_PERMISSION;
+
+        $payload['leave_type'] = $type;
+        $payload['leave_type_code'] = $type;
+        $payload['leave_type_label'] = EmployeeLeaveRequest::typeLabel($type);
+
+        return $payload;
     }
 }

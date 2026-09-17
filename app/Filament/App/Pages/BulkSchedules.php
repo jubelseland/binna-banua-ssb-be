@@ -198,7 +198,7 @@ class BulkSchedules extends Page
         }
 
         return [
-            ...$schedule->only(['day_of_week', 'start_time', 'end_time', 'location', 'training_focus', 'training_focus_description']),
+            ...$schedule->only(['day_of_week', 'start_time', 'end_time', 'location', 'training_focus_id', 'training_focus_description_id']),
             'day_label' => $dayLabel,
         ];
     }
@@ -243,13 +243,13 @@ class BulkSchedules extends Page
                             ->label('Lokasi')
                             ->placeholder('Contoh: Lapangan Utama')
                             ->maxLength(150),
-                        Textarea::make('training_focus')
+                        Textarea::make('training_focus_id')
                             ->label('Materi')
                             ->placeholder('Contoh: Teknik dasar dan permainan kecil')
                             ->rows(3)
                             ->maxLength(150),
                         RichEditorStorage::configure(
-                            RichEditor::make('training_focus_description')
+                            RichEditor::make('training_focus_description_id')
                                 ->label('Deskripsi materi')
                                 ->nullable()
                                 ->columnSpanFull(),

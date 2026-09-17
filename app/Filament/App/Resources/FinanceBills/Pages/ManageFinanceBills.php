@@ -5,13 +5,23 @@ namespace App\Filament\App\Resources\FinanceBills\Pages;
 use App\Actions\Finance\CreateFinanceBill;
 use App\Filament\App\Resources\FinanceBills\FinanceBillResource;
 use App\Filament\App\Resources\Pages\ManageTenantRecords;
+use App\Filament\App\Widgets\FinanceBillSummaryStats;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
+use Filament\Pages\Concerns\ExposesTableToWidgets;
 
 class ManageFinanceBills extends ManageTenantRecords
 {
+    use ExposesTableToWidgets;
+
     protected static string $resource = FinanceBillResource::class;
+
+    /** @return array<class-string> */
+    protected function getHeaderWidgets(): array
+    {
+        return [FinanceBillSummaryStats::class];
+    }
 
     protected function getHeaderActions(): array
     {
@@ -24,8 +34,17 @@ class ManageFinanceBills extends ManageTenantRecords
                     $user = auth()->user();
                     abort_unless($user instanceof User, 403);
 
-                    app(CreateFinanceBill::class)($user, $data);
-                    Notification::make()->success()->title('Tagihan diterbitkan')->send();
+                    $recipientType = $data['recipient_type'] ?? CreateFinanceBill::TARGET_INDIVIDUAL;
+
+                    if ($recipientType === CreateFinanceBill::TARGET_INDIVIDUAL) {
+                        app(CreateFinanceBill::class)($user, $data);
+                        Notification::make()->success()->title('Tagihan diterbitkan')->send();
+
+                        return;
+                    }
+
+                    $bills = app(CreateFinanceBill::class)->createMany($user, $data);
+                    Notification::make()->success()->title($bills->count() . ' tagihan diterbitkan')->send();
                 }),
         ];
     }

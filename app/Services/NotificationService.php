@@ -122,6 +122,16 @@ class NotificationService
     }
 
     /** @return Collection<int, User> */
+    public function financePaymentReviewers(string $tenantId): Collection
+    {
+        return $this->admins($tenantId)
+            ->merge($this->usersWithPermission($tenantId, 'finance_payment.view'))
+            ->merge($this->usersWithPermission($tenantId, 'finance_payment.record'))
+            ->unique('id')
+            ->values();
+    }
+
+    /** @return Collection<int, User> */
     public function usersWithPermission(string $tenantId, string $permissionCode): Collection
     {
         return User::query()

@@ -6,6 +6,7 @@ use App\Actions\Finance\SettleFinancePayment;
 use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
 use App\Models\User;
+use App\Support\StudentValueLabel;
 use App\Support\TenantTimezone;
 use Filament\Actions\Action;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -39,9 +40,9 @@ class PaymentAttemptsRelationManager extends RelationManager
         return $table
             ->columns([
                 TextColumn::make('external_reference')->label('Referensi'),
-                TextColumn::make('channel')->label('Kanal')->badge(),
+                TextColumn::make('paymentMethod.name')->label('Metode pembayaran')->badge(),
                 TextColumn::make('amount')->label('Nominal')->numeric(),
-                TextColumn::make('status')->label('Status')->badge(),
+                TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
                 TextColumn::make('expires_at')->label('Kadaluarsa')->dateTime()->timezone(fn (): string => TenantTimezone::forUser(auth()->user())),
             ])
             ->recordActions([

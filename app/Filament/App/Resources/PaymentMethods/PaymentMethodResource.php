@@ -1,0 +1,109 @@
+<?php
+
+namespace App\Filament\App\Resources\PaymentMethods;
+
+use App\Filament\App\Resources\PaymentMethods\Pages\ManagePaymentMethods;
+use App\Filament\App\Resources\TenantResource;
+use App\Models\PaymentMethod;
+use BackedEnum;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use UnitEnum;
+
+/**
+ * @extends TenantResource<PaymentMethod>
+ */
+class PaymentMethodResource extends TenantResource
+{
+    protected static ?string $model = PaymentMethod::class;
+
+    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedCreditCard;
+
+    protected static string | UnitEnum | null $navigationGroup = 'Keuangan';
+
+    protected static ?int $navigationSort = 2;
+
+    protected static ?string $navigationLabel = 'Metode Pembayaran';
+
+    protected static ?string $modelLabel = 'Metode Pembayaran';
+
+    protected static ?string $pluralModelLabel = 'Metode Pembayaran';
+
+    protected static string $viewPermission = 'payment_method.view';
+
+    protected static ?string $createPermission = 'payment_method.manage';
+
+    protected static ?string $updatePermission = 'payment_method.manage';
+
+    protected static array $formFields = ['code' => 'text', 'name' => 'text', 'sort_order' => 'number', 'is_active' => 'boolean'];
+
+    protected static array $tableFields = ['code' => 'text', 'name' => 'text', 'sort_order' => 'text', 'is_active' => 'badge'];
+
+    protected static array $filters = [];
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema->components(static::formComponents());
+    }
+
+    /** @return array<int, Component> */
+    public static function formComponents(): array
+    {
+        return [
+            TextInput::make('code')
+                ->label('Kode metode')
+                ->required()
+                ->alphaDash()
+                ->maxLength(50)
+                ->scopedUnique(
+                    PaymentMethod::class,
+                    'code',
+                    ignoreRecord: true,
+                    modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
+                )
+                ->validationMessages(['unique' => 'Kode metode pembayaran sudah digunakan.']),
+            TextInput::make('name')
+                ->label('Nama metode')
+                ->required()
+                ->maxLength(100),
+            TextInput::make('sort_order')
+                ->label('Urutan')
+                ->numeric()
+                ->minValue(0)
+                ->default(0)
+                ->required(),
+            Toggle::make('is_active')
+                ->label('Status aktif')
+                ->default(true),
+        ];
+    }
+
+    public static function table(Table $table): Table
+    {
+        return parent::table($table)->columns([
+            TextColumn::make('code')->label('Kode')->searchable()->sortable(),
+            TextColumn::make('name')->label('Nama metode')->searchable()->sortable(),
+            TextColumn::make('sort_order')->label('Urutan')->sortable(),
+            TextColumn::make('is_active')
+                ->label('Status')
+                ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                ->badge(),
+        ])->recordActions([
+            EditAction::make()->visible(fn (PaymentMethod $record): bool => static::canEdit($record)),
+        ]);
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ManagePaymentMethods::route('/'),
+        ];
+    }
+}

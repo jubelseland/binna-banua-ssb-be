@@ -12,6 +12,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
@@ -126,6 +127,31 @@ class TenantProfile extends EditTenantProfile
                                             ->disabled(fn (): bool => ! $this->canUpdateProfile()),
                                     ])
                                     ->columns(1),
+                                Section::make('Alamat Utama')
+                                    ->description('Alamat resmi SSB yang digunakan pada header dan tanggal kwitansi. Data ini terpisah dari lokasi absensi.')
+                                    ->icon(Heroicon::OutlinedMapPin)
+                                    ->iconSize(IconSize::Small)
+                                    ->schema([
+                                        Textarea::make('main_address')
+                                            ->label('Alamat Lengkap')
+                                            ->placeholder('Jalan, nomor, dan patokan alamat resmi SSB')
+                                            ->rows(3)
+                                            ->nullable()
+                                            ->columnSpanFull(),
+                                        TextInput::make('main_province')
+                                            ->label('Provinsi')
+                                            ->nullable(),
+                                        TextInput::make('main_city')
+                                            ->label('Kota/Kabupaten')
+                                            ->nullable(),
+                                        TextInput::make('main_district')
+                                            ->label('Kecamatan')
+                                            ->nullable(),
+                                        TextInput::make('main_postal_code')
+                                            ->label('Kode Pos')
+                                            ->nullable(),
+                                    ])
+                                    ->columns(2),
                                 Section::make('Informasi Kontak')
                                     ->description('Gunakan kontak aktif untuk kebutuhan komunikasi SSB.')
                                     ->icon(Heroicon::OutlinedPhone)
@@ -436,7 +462,17 @@ class TenantProfile extends EditTenantProfile
         }
 
         if ($this->canUpdateProfile()) {
-            $tenant->update(array_intersect_key($data, array_flip(['name', 'email', 'phone', 'logo_path'])));
+            $tenant->update(array_intersect_key($data, array_flip([
+                'name',
+                'email',
+                'phone',
+                'logo_path',
+                'main_address',
+                'main_province',
+                'main_city',
+                'main_district',
+                'main_postal_code',
+            ])));
         }
 
         $locationCount = max(1, min(self::MAX_ATTENDANCE_LOCATIONS, (int) ($data['attendance_location_count'] ?? 1)));
@@ -472,8 +508,6 @@ class TenantProfile extends EditTenantProfile
                     $primaryLongitude = $longitude;
                 }
             }
-
-            $tenant->update(['address' => $data['location_address']]);
         }
 
         if ($this->canUpdateSettings()) {
