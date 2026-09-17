@@ -33,11 +33,11 @@ class FinancePaymentAttemptResource extends TenantResource
 
     protected static ?int $navigationSort = 3;
 
-    protected static ?string $navigationLabel = 'Verifikasi Pembayaran';
+    protected static ?string $navigationLabel = 'Riwayat & Verifikasi Pembayaran';
 
-    protected static ?string $modelLabel = 'Payment Attempt';
+    protected static ?string $modelLabel = 'Pembayaran';
 
-    protected static ?string $pluralModelLabel = 'Verifikasi Pembayaran';
+    protected static ?string $pluralModelLabel = 'Riwayat & Verifikasi Pembayaran';
 
     protected static string $viewPermission = 'finance_payment.view';
 
@@ -59,12 +59,16 @@ class FinancePaymentAttemptResource extends TenantResource
                 ->label('Status')
                 ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))
                 ->badge(),
-            TextEntry::make('idempotency_key')->label('Idempotency key'),
             TextEntry::make('external_reference')->label('Referensi eksternal')->placeholder('-'),
             TextEntry::make('created_at')
                 ->label('Diajukan pada')
                 ->dateTime()
                 ->timezone(fn (): string => static::tenantTimezone()),
+            TextEntry::make('payment.settled_at')
+                ->label('Diselesaikan pada')
+                ->dateTime()
+                ->timezone(fn (): string => static::tenantTimezone())
+                ->placeholder('-'),
         ]);
     }
 
@@ -89,14 +93,23 @@ class FinancePaymentAttemptResource extends TenantResource
                     ->label('Status')
                     ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))
                     ->badge(),
+                TextColumn::make('external_reference')
+                    ->label('Referensi eksternal')
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')
                     ->label('Diajukan pada')
                     ->dateTime('d M Y, H:i')
                     ->timezone(fn (): string => static::tenantTimezone())
                     ->sortable(),
                 TextColumn::make('idempotency_key')
-                    ->label('Idempotency key')
                     ->searchable()
+                    ->hidden(),
+                TextColumn::make('payment.settled_at')
+                    ->label('Diselesaikan pada')
+                    ->dateTime('d M Y, H:i')
+                    ->timezone(fn (): string => static::tenantTimezone())
+                    ->placeholder('-')
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
@@ -105,6 +118,9 @@ class FinancePaymentAttemptResource extends TenantResource
                     ->options([
                         'pending' => 'Menunggu',
                         'paid' => 'Disetujui',
+                        'failed' => 'Gagal',
+                        'expired' => 'Kedaluwarsa',
+                        'cancelled' => 'Dibatalkan',
                     ]),
             ])
             ->recordActions([
@@ -120,7 +136,7 @@ class FinancePaymentAttemptResource extends TenantResource
                     ->iconButton()
                     ->tooltip('Setujui pembayaran')
                     ->requiresConfirmation()
-                    ->visible(fn (FinancePaymentAttempt $record): bool => $record->status !== 'paid' && self::canSettle())
+                    ->visible(fn (FinancePaymentAttempt $record): bool => $record->status === 'pending' && self::canSettle())
                     ->action(function (FinancePaymentAttempt $record): void {
                         $user = auth()->user();
 
@@ -134,6 +150,14 @@ class FinancePaymentAttemptResource extends TenantResource
                             ->body('Pembayaran berhasil dicatat dan tagihan diperbarui.')
                             ->send();
                     }),
+                Action::make('receipt')
+                    ->label('Kwitansi')
+                    ->icon(Heroicon::OutlinedDocumentText)
+                    ->iconButton()
+                    ->tooltip('Lihat kwitansi')
+                    ->url(fn (FinancePaymentAttempt $record): string => route('finance-bills.receipt', ['bill' => $record->financeBill]))
+                    ->openUrlInNewTab()
+                    ->visible(fn (FinancePaymentAttempt $record): bool => $record->status === 'paid' && $record->financeBill?->status === 'paid' && static::canView($record)),
             ])
             ->poll('10s');
     }
@@ -141,7 +165,7 @@ class FinancePaymentAttemptResource extends TenantResource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
-            ->with(['financeBill.student'])
+            ->with(['financeBill.student', 'payment'])
             ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
             ->latest('created_at');
     }

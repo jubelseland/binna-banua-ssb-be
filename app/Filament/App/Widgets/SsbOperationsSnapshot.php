@@ -5,7 +5,7 @@ namespace App\Filament\App\Widgets;
 use App\Filament\App\Resources\CalendarEvents\CalendarEventResource;
 use App\Filament\App\Resources\EmployeeLeaves\EmployeeLeaveResource;
 use App\Filament\App\Resources\FinanceBills\FinanceBillResource;
-use App\Filament\App\Resources\FinancePayments\FinancePaymentResource;
+use App\Filament\App\Resources\FinancePaymentAttempts\FinancePaymentAttemptResource;
 use App\Filament\App\Resources\Schedules\ScheduleResource;
 use App\Filament\App\Resources\StudentLeaves\StudentLeaveResource;
 use App\Filament\App\Resources\Students\StudentResource;
@@ -89,8 +89,8 @@ class SsbOperationsSnapshot extends Widget
             ],
             [
                 'label' => 'Pembayaran',
-                'description' => 'Lihat riwayat pembayaran',
-                'url' => FinancePaymentResource::getUrl('index'),
+                'description' => 'Lihat riwayat dan verifikasi pembayaran',
+                'url' => FinancePaymentAttemptResource::getUrl('index'),
                 'icon' => Heroicon::OutlinedBanknotes,
             ],
             [

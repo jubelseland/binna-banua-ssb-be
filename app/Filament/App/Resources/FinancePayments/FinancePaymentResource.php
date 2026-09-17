@@ -43,6 +43,11 @@ class FinancePaymentResource extends TenantResource
 
     protected static array $filters = [];
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function table(Table $table): Table
     {
         return parent::table($table)->columns([
