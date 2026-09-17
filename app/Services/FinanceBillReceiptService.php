@@ -75,7 +75,7 @@ final class FinanceBillReceiptService
 
     public function receiptNumber(FinanceBill $bill): string
     {
-        return 'INV-' . strtoupper(substr(str_replace('-', '', (string) $bill->id), 0, 8));
+        return (string) ($bill->invoice_number ?: FinanceBill::invoiceNumberFromId((string) $bill->id));
     }
 
     /** @param Collection<int, FinancePayment> $payments */

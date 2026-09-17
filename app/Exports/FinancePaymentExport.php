@@ -28,6 +28,7 @@ final class FinancePaymentExport extends SafeExcelValueBinder implements FromCol
             ->with(['financeBill.student', 'paymentAttempt'])
             ->get()
             ->map(fn (FinancePayment $payment): array => [
+                $payment->financeBill?->invoice_number,
                 $payment->financeBill?->student?->name,
                 $payment->financeBill?->title_id,
                 $payment->paymentAttempt?->provider,
@@ -43,7 +44,7 @@ final class FinancePaymentExport extends SafeExcelValueBinder implements FromCol
 
     public function headings(): array
     {
-        return ['Nama siswa', 'Tagihan', 'Penyedia', 'Kanal', 'Referensi eksternal', 'Jumlah dibayar', 'Biaya admin', 'Tanggal dibayar', 'Tanggal penyelesaian', 'Status'];
+        return ['Nomor invoice', 'Nama siswa', 'Tagihan', 'Penyedia', 'Kanal', 'Referensi eksternal', 'Jumlah dibayar', 'Biaya admin', 'Tanggal dibayar', 'Tanggal penyelesaian', 'Status'];
     }
 
     private function formatDate(?CarbonInterface $date): ?string

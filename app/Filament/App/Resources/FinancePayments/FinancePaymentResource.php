@@ -39,7 +39,7 @@ class FinancePaymentResource extends TenantResource
 
     protected static array $formFields = ['finance_bill_id' => ['type' => 'relation', 'model' => 'FinanceBill', 'display' => 'title'], 'payment_attempt_id' => ['type' => 'relation', 'model' => 'FinancePaymentAttempt', 'display' => 'external_reference'], 'amount_paid' => 'number', 'fee_amount' => 'number', 'paid_at' => 'datetime', 'settled_at' => 'datetime'];
 
-    protected static array $tableFields = ['financeBill.title' => 'text', 'amount_paid' => 'text', 'paid_at' => 'datetime', 'settled_at' => 'datetime'];
+    protected static array $tableFields = ['financeBill.invoice_number' => 'text', 'financeBill.title' => 'text', 'amount_paid' => 'text', 'paid_at' => 'datetime', 'settled_at' => 'datetime'];
 
     protected static array $filters = [];
 
@@ -51,6 +51,10 @@ class FinancePaymentResource extends TenantResource
     public static function table(Table $table): Table
     {
         return parent::table($table)->columns([
+            TextColumn::make('financeBill.invoice_number')
+                ->label('Nomor invoice')
+                ->searchable()
+                ->sortable(),
             TextColumn::make('financeBill.title')
                 ->label('Tagihan')
                 ->searchable()

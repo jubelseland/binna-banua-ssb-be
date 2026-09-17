@@ -51,6 +51,7 @@ class FinancePaymentAttemptResource extends TenantResource
         return $schema->components([
             TextEntry::make('financeBill.student.name')->label('Siswa'),
             TextEntry::make('financeBill.title')->label('Tagihan'),
+            TextEntry::make('financeBill.invoice_number')->label('Nomor invoice'),
             TextEntry::make('amount')
                 ->label('Nominal')
                 ->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.')),
@@ -84,6 +85,7 @@ class FinancePaymentAttemptResource extends TenantResource
                     ->label('Tagihan')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('financeBill.invoice_number')->label('Nomor invoice')->searchable()->sortable(),
                 TextColumn::make('amount')
                     ->label('Nominal')
                     ->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.'))

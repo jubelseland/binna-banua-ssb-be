@@ -6,6 +6,7 @@ use App\Filament\App\Resources\FinancePaymentAttempts\FinancePaymentAttemptResou
 use App\Filament\App\Resources\FinancePaymentAttempts\Pages\ManageFinancePaymentAttempts;
 use App\Filament\App\Resources\FinancePayments\FinancePaymentResource;
 use App\Filament\App\Resources\FinancePayments\Pages\ManageFinancePayments;
+use App\Filament\App\Widgets\FinancePaymentAttemptSummaryStats;
 use App\Filament\App\Widgets\FinancePaymentSummaryStats;
 use App\Models\FinanceBill;
 use App\Models\FinancePayment;
@@ -123,6 +124,44 @@ test('payment verification sidebar lists attempts and can approve them', functio
 
     expect(FinancePayment::query()->where('payment_attempt_id', $attempt->id)->exists())->toBeTrue();
     expect($studentUser->notifications()->where('type', 'finance_payment_settled')->exists())->toBeTrue();
+});
+
+test('payment verification page shows operational summary cards', function (): void {
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentUser->student->id,
+        'status' => 'issued',
+    ]);
+
+    foreach ([
+        ['amount' => 100000, 'status' => 'pending', 'idempotency_key' => 'summary-pending'],
+        ['amount' => 300000, 'status' => 'paid', 'idempotency_key' => 'summary-paid'],
+        ['amount' => 200000, 'status' => 'failed', 'idempotency_key' => 'summary-failed'],
+    ] as $attemptData) {
+        FinancePaymentAttempt::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'finance_bill_id' => $bill->id,
+            ...$attemptData,
+        ]);
+    }
+
+    $widget = new FinancePaymentAttemptSummaryStats;
+    $stats = (new ReflectionMethod(FinancePaymentAttemptSummaryStats::class, 'getStats'))->invoke($widget);
+    $cards = collect($stats)->keyBy(fn (object $stat): string => $stat->getLabel());
+
+    expect($cards['Total pengajuan']->getValue())->toBe('3')
+        ->and($cards['Menunggu verifikasi']->getValue())->toBe('1')
+        ->and($cards['Menunggu verifikasi']->getDescription())->toBe('Rp100.000 perlu ditinjau')
+        ->and($cards['Disetujui']->getValue())->toBe('1')
+        ->and($cards['Disetujui']->getDescription())->toBe('Rp300.000 berhasil dibayar')
+        ->and($cards['Total nominal']->getValue())->toBe('Rp600.000');
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageFinancePaymentAttempts::class)
+        ->assertSee('Total pengajuan')
+        ->assertSee('Menunggu verifikasi')
+        ->assertSee('Total nominal');
 });
 
 test('new payment attempts notify users who can review finance payments', function (): void {
@@ -250,11 +289,12 @@ test('payment history export applies the selected date range', function (): void
         ],
     ]))->assertOk();
 
-    Excel::assertDownloaded('riwayat-pembayaran.xlsx', function (FinancePaymentExport $export): bool {
+    Excel::assertDownloaded('riwayat-pembayaran.xlsx', function (FinancePaymentExport $export) use ($bill): bool {
         $rows = $export->collection();
 
         return $rows instanceof Collection
             && $rows->count() === 1
-            && $rows->first()[0] === 'Siswa Export Pembayaran';
+            && $rows->first()[0] === $bill->invoice_number
+            && $rows->first()[1] === 'Siswa Export Pembayaran';
     });
 });
