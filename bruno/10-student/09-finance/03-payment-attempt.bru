@@ -20,7 +20,13 @@ headers {
 body:json {
   {
     "amount": 500000,
-    "channel": "transfer",
-    "idempotency_key": "{{paymentIdempotencyKey}}"
+    "channel": "transfer"
   }
+}
+
+docs {
+  Response mengembalikan `invoice_number` dari tagihan terkait. Pengajuan
+  ganda dicegah oleh sistem dengan memeriksa payment attempt aktif pada tagihan.
+  Jika sudah ada pengajuan, API mengembalikan pesan untuk menunggu verifikasi
+  admin.
 }

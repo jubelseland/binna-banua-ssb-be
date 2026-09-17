@@ -24,7 +24,6 @@ class FinancePaymentAttemptResource extends JsonResource
             'provider' => $this->provider,
             'channel' => $this->channel,
             'external_reference' => $this->external_reference,
-            'idempotency_key' => $this->idempotency_key,
             'amount' => (float) $this->amount,
             'status' => StudentValueLabel::status($this->status),
             'status_code' => $this->status,
