@@ -4,6 +4,7 @@ namespace App\Filament\App\Resources\FinancePaymentAttempts;
 
 use App\Actions\Finance\SettleFinancePayment;
 use App\Filament\App\Resources\TenantResource;
+use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
 use App\Models\User;
 use App\Support\StudentValueLabel;
@@ -55,7 +56,7 @@ class FinancePaymentAttemptResource extends TenantResource
             TextEntry::make('amount')
                 ->label('Nominal')
                 ->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.')),
-            TextEntry::make('channel')->label('Kanal')->badge(),
+            TextEntry::make('paymentMethod.name')->label('Metode pembayaran')->badge(),
             TextEntry::make('status')
                 ->label('Status')
                 ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))
@@ -90,7 +91,7 @@ class FinancePaymentAttemptResource extends TenantResource
                     ->label('Nominal')
                     ->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.'))
                     ->sortable(),
-                TextColumn::make('channel')->label('Kanal')->badge(),
+                TextColumn::make('paymentMethod.name')->label('Metode pembayaran')->badge(),
                 TextColumn::make('status')
                     ->label('Status')
                     ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))
@@ -104,7 +105,8 @@ class FinancePaymentAttemptResource extends TenantResource
                     ->dateTime('d M Y, H:i')
                     ->timezone(fn (): string => static::tenantTimezone())
                     ->sortable(),
-                TextColumn::make('idempotency_key')
+                TextColumn::make('id')
+                    ->label('ID pembayaran')
                     ->searchable()
                     ->hidden(),
                 TextColumn::make('payment.settled_at')
@@ -159,7 +161,14 @@ class FinancePaymentAttemptResource extends TenantResource
                     ->tooltip('Lihat kwitansi')
                     ->url(fn (FinancePaymentAttempt $record): string => route('finance-bills.receipt', ['bill' => $record->financeBill]))
                     ->openUrlInNewTab()
-                    ->visible(fn (FinancePaymentAttempt $record): bool => $record->status === 'paid' && $record->financeBill?->status === 'paid' && static::canView($record)),
+                    ->visible(function (FinancePaymentAttempt $record): bool {
+                        $bill = $record->financeBill;
+
+                        return $record->status === 'paid'
+                            && $bill instanceof FinanceBill
+                            && $bill->status === 'paid'
+                            && static::canView($record);
+                    }),
             ])
             ->poll('10s');
     }
@@ -167,7 +176,7 @@ class FinancePaymentAttemptResource extends TenantResource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
-            ->with(['financeBill.student', 'payment'])
+            ->with(['financeBill.student', 'paymentMethod', 'payment'])
             ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
             ->latest('created_at');
     }

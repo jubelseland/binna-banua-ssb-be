@@ -13,6 +13,7 @@ use App\Models\MarketplaceOrder;
 use App\Models\MarketplaceProduct;
 use App\Models\MarketplaceProductVariant;
 use App\Models\MarketplaceProductVariantSize;
+use App\Models\PaymentMethod;
 use App\Models\Role;
 use App\Models\Scholarship;
 use App\Models\Squad;
@@ -133,10 +134,12 @@ test('finance payment attempts settle in parts and reject duplicate pending subm
     $bill = FinanceBill::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $student->student->id, 'original_amount' => 500, 'amount_due' => 500]);
     $studentToken = $student->createToken('phase-12-finance')->plainTextToken;
 
-    $first = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300, 'channel' => 'transfer'])->assertCreated()->json('data');
+    $transferMethodId = (string) PaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'transfer')->value('id');
+    $cashMethodId = (string) PaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->value('id');
+    $first = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300, 'payment_method_id' => $transferMethodId])->assertCreated()->json('data');
     $this->app['auth']->forgetGuards();
     $this->withToken($studentToken)
-        ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300, 'channel' => 'transfer'])
+        ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300, 'payment_method_id' => $transferMethodId])
         ->assertStatus(409)
         ->assertJsonPath('error_code', 'PAYMENT_ALREADY_SUBMITTED')
         ->assertJsonPath('message', 'Anda sudah mengirim pembayaran untuk tagihan ini. Silakan menunggu verifikasi admin.');
@@ -144,7 +147,7 @@ test('finance payment attempts settle in parts and reject duplicate pending subm
     app(SettleFinancePayment::class)($admin, $first['id']);
     app(SettleFinancePayment::class)($admin, $first['id']);
     $this->app['auth']->forgetGuards();
-    $second = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 200, 'channel' => 'cash'])->assertCreated()->json('data');
+    $second = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 200, 'payment_method_id' => $cashMethodId])->assertCreated()->json('data');
     app(SettleFinancePayment::class)($admin, $second['id']);
 
     expect(FinancePayment::query()->where('finance_bill_id', $bill->id)->count())->toBe(2)

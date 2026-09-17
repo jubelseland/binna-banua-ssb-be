@@ -12,6 +12,7 @@ use App\Models\FinanceBill;
 use App\Models\FinancePayment;
 use App\Models\FinancePaymentAttempt;
 use App\Models\Notification;
+use App\Models\PaymentMethod;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Student;
@@ -46,7 +47,6 @@ test('payment history provides a date range sidebar filter and summary cards', f
     $attempt = FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
         'finance_bill_id' => $bill->id,
-        'idempotency_key' => 'payment-history-test',
     ]);
     $inside = FinancePayment::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -100,7 +100,6 @@ test('payment verification sidebar lists attempts and can approve them', functio
         'finance_bill_id' => $bill->id,
         'amount' => 100000,
         'status' => 'pending',
-        'idempotency_key' => 'verification-sidebar-test',
     ]);
 
     $component = Livewire::actingAs($this->admin)
@@ -135,9 +134,9 @@ test('payment verification page shows operational summary cards', function (): v
     ]);
 
     foreach ([
-        ['amount' => 100000, 'status' => 'pending', 'idempotency_key' => 'summary-pending'],
-        ['amount' => 300000, 'status' => 'paid', 'idempotency_key' => 'summary-paid'],
-        ['amount' => 200000, 'status' => 'failed', 'idempotency_key' => 'summary-failed'],
+        ['amount' => 100000, 'status' => 'pending'],
+        ['amount' => 300000, 'status' => 'paid'],
+        ['amount' => 200000, 'status' => 'failed'],
     ] as $attemptData) {
         FinancePaymentAttempt::factory()->create([
             'tenant_id' => $this->tenant->id,
@@ -179,8 +178,7 @@ test('new payment attempts notify users who can review finance payments', functi
 
     $attempt = app(CreateFinancePaymentAttempt::class)($studentUser, $bill, [
         'amount' => 100000,
-        'channel' => 'transfer',
-        'idempotency_key' => 'reviewer-notification-test',
+        'payment_method_id' => (string) PaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'transfer')->value('id'),
     ]);
 
     expect(Notification::query()
@@ -201,7 +199,6 @@ test('payment history shows a receipt action for paid bills', function (): void 
         'tenant_id' => $this->tenant->id,
         'finance_bill_id' => $bill->id,
         'status' => 'paid',
-        'idempotency_key' => 'receipt-history-test',
     ]);
     $payment = FinancePayment::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -218,7 +215,7 @@ test('payment history shows a receipt action for paid bills', function (): void 
 });
 
 test('payment history summary follows the selected date range', function (): void {
-    $createPayment = function (string $idempotencyKey, string $paidAt, int $amountPaid, int $feeAmount, ?string $settledAt): FinancePayment {
+    $createPayment = function (string $paidAt, int $amountPaid, int $feeAmount, ?string $settledAt): FinancePayment {
         $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
         $bill = FinanceBill::factory()->create([
             'tenant_id' => $this->tenant->id,
@@ -227,7 +224,6 @@ test('payment history summary follows the selected date range', function (): voi
         $attempt = FinancePaymentAttempt::factory()->create([
             'tenant_id' => $this->tenant->id,
             'finance_bill_id' => $bill->id,
-            'idempotency_key' => $idempotencyKey,
         ]);
 
         return FinancePayment::factory()->create([
@@ -241,8 +237,8 @@ test('payment history summary follows the selected date range', function (): voi
         ]);
     };
 
-    $createPayment('summary-inside', '2026-09-10 10:00:00', 450000, 5000, '2026-09-10 10:05:00');
-    $createPayment('summary-outside', '2026-10-10 10:00:00', 900000, 10000, null);
+    $createPayment('2026-09-10 10:00:00', 450000, 5000, '2026-09-10 10:05:00');
+    $createPayment('2026-10-10 10:00:00', 900000, 10000, null);
 
     $widget = new FinancePaymentSummaryStats;
     $widget->tableFilters = [
@@ -269,7 +265,6 @@ test('payment history export applies the selected date range', function (): void
     $attempt = FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
         'finance_bill_id' => $bill->id,
-        'idempotency_key' => 'export-payment-history-test',
     ]);
     FinancePayment::factory()->create([
         'tenant_id' => $this->tenant->id,

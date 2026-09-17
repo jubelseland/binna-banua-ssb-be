@@ -8,11 +8,13 @@ use App\Exceptions\ApiException;
 use App\Http\Resources\FinanceBillResource;
 use App\Http\Resources\FinancePaymentAttemptResource;
 use App\Http\Resources\FinancePaymentResource;
+use App\Http\Resources\PaymentMethodResource;
 use App\Http\Resources\SquadResource;
 use App\Http\Resources\StudentTeamMemberResource;
 use App\Models\FinanceBill;
 use App\Models\FinancePayment;
 use App\Models\Injury;
+use App\Models\PaymentMethod;
 use App\Models\PlayerAchievement;
 use App\Models\PlayerReport;
 use App\Models\Student;
@@ -616,6 +618,19 @@ trait StudentPwaEndpoints
         return $this->success(FinanceBillResource::collection($query->get())->resolve($request));
     }
 
+    public function studentPaymentMethods(Request $request): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $methods = PaymentMethod::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+
+        return $this->success(PaymentMethodResource::collection($methods)->resolve($request));
+    }
+
     public function studentBillsSummary(Request $request): JsonResponse
     {
         [, $student] = $this->studentActor($request);
@@ -660,7 +675,7 @@ trait StudentPwaEndpoints
         [, $student] = $this->studentActor($request);
         $record = $this->studentBillsQuery($student)
             ->whereKey($bill)
-            ->with(['student', 'billType', 'payments.paymentAttempt', 'paymentAttempts.payment', 'paymentAttempts.financeBill'])
+            ->with(['student', 'billType', 'payments.paymentAttempt.paymentMethod', 'paymentAttempts.payment', 'paymentAttempts.financeBill', 'paymentAttempts.paymentMethod'])
             ->withSum('payments', 'amount_paid')
             ->first();
 
@@ -683,7 +698,7 @@ trait StudentPwaEndpoints
         $query = FinancePayment::query()
             ->where('tenant_id', $student->tenant_id)
             ->where('finance_bill_id', $billRecord->id)
-            ->with(['paymentAttempt', 'financeBill'])
+            ->with(['paymentAttempt.paymentMethod', 'financeBill'])
             ->latest('paid_at');
 
         return $this->financePaymentsResponse($query, $request);
@@ -695,7 +710,7 @@ trait StudentPwaEndpoints
         $query = FinancePayment::query()
             ->where('tenant_id', $student->tenant_id)
             ->whereHas('financeBill', fn (Builder $billQuery): Builder => $billQuery->where('student_id', $student->id))
-            ->with(['paymentAttempt', 'financeBill'])
+            ->with(['paymentAttempt.paymentMethod', 'financeBill'])
             ->latest('paid_at');
 
         return $this->financePaymentsResponse($query, $request);
@@ -754,9 +769,18 @@ trait StudentPwaEndpoints
             throw $this->notFound('Tagihan tidak ditemukan');
         }
 
-        $data = $request->validate(['amount' => ['required', 'numeric', 'gt:0'], 'channel' => ['required', 'string', 'max:30']]);
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'gt:0'],
+            'payment_method_id' => [
+                'required',
+                'uuid',
+                Rule::exists('payment_methods', 'id')
+                    ->where('tenant_id', $student->tenant_id)
+                    ->where('is_active', true),
+            ],
+        ]);
         $attempt = app(CreateFinancePaymentAttempt::class)($user, $billRecord, $data);
-        $attempt->load('financeBill');
+        $attempt->load(['financeBill', 'paymentMethod']);
 
         return $this->success((new FinancePaymentAttemptResource($attempt))->resolve($request), 'Permintaan pembayaran berhasil dibuat', 201);
     }

@@ -7,6 +7,7 @@ use App\Models\BillType;
 use App\Models\FinanceBill;
 use App\Models\FinancePayment;
 use App\Models\FinancePaymentAttempt;
+use App\Models\PaymentMethod;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentSquadMembership;
@@ -16,7 +17,6 @@ use App\Support\TenantLogoStorage;
 use App\Support\TenantTimezone;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
 
 final class FinanceBillReceiptService
 {
@@ -28,7 +28,7 @@ final class FinanceBillReceiptService
         $billType = BillType::query()->whereKey($bill->bill_type_id)->first();
         $payments = FinancePayment::query()
             ->where('finance_bill_id', $bill->id)
-            ->with('paymentAttempt')
+            ->with('paymentAttempt.paymentMethod')
             ->orderBy('paid_at')
             ->get();
         $membership = StudentSquadMembership::query()
@@ -81,16 +81,14 @@ final class FinanceBillReceiptService
     /** @param Collection<int, FinancePayment> $payments */
     private function paymentMethod(Collection $payments): string
     {
-        $labels = ['cash' => 'Tunai', 'transfer' => 'Transfer Bank', 'qris' => 'QRIS', 'virtual_account' => 'Virtual Account', 'va' => 'Virtual Account'];
-
         return $payments
             ->map(function (FinancePayment $payment): ?string {
                 $attempt = $payment->getRelation('paymentAttempt');
+                $paymentMethod = $attempt instanceof FinancePaymentAttempt ? $attempt->getRelation('paymentMethod') : null;
 
-                return $attempt instanceof FinancePaymentAttempt ? $attempt->channel : null;
+                return $paymentMethod instanceof PaymentMethod ? $paymentMethod->name : null;
             })
             ->filter()
-            ->map(fn (string $channel): string => $labels[$channel] ?? Str::of($channel)->replace('_', ' ')->title()->toString())
             ->unique()
             ->implode(', ') ?: '-';
     }

@@ -48,6 +48,14 @@ class FinancePaymentResource extends TenantResource
         return false;
     }
 
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->with([
+            'financeBill.student',
+            'paymentAttempt.paymentMethod',
+        ]);
+    }
+
     public static function table(Table $table): Table
     {
         return parent::table($table)->columns([
@@ -61,6 +69,10 @@ class FinancePaymentResource extends TenantResource
                 ->sortable(),
             TextColumn::make('financeBill.student.name')
                 ->label('Siswa')
+                ->searchable()
+                ->sortable(),
+            TextColumn::make('paymentAttempt.paymentMethod.name')
+                ->label('Metode pembayaran')
                 ->searchable()
                 ->sortable(),
             TextColumn::make('amount_paid')

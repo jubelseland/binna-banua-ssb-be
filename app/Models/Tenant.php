@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\Schema;
 
 class Tenant extends Model
 {
@@ -33,6 +34,12 @@ class Tenant extends Model
 
     protected static function booted(): void
     {
+        static::created(function (Tenant $tenant): void {
+            if (Schema::hasTable('payment_methods')) {
+                PaymentMethod::seedDefaultsForTenant((string) $tenant->id);
+            }
+        });
+
         static::updating(function (Tenant $tenant): void {
             if ($tenant->isDirty('logo_path')) {
                 $tenant->oldLogoPathPendingDeletion = $tenant->getRawOriginal('logo_path');

@@ -7,6 +7,7 @@ use App\Filament\App\Resources\FinanceBills\Pages\ViewFinanceBill;
 use App\Filament\App\Widgets\FinanceBillSummaryStats;
 use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
+use App\Models\PaymentMethod;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
@@ -21,6 +22,11 @@ beforeEach(function (): void {
 function financeApiToken(User $user): string
 {
     return $user->createToken('finance-api-test')->plainTextToken;
+}
+
+function financePaymentMethodId(string $tenantId, string $code = 'transfer'): string
+{
+    return (string) PaymentMethod::query()->where('tenant_id', $tenantId)->where('code', $code)->value('id');
 }
 
 test('student finance API exposes summary, bills, details, history and receipt download', function (): void {
@@ -64,11 +70,10 @@ test('student finance API exposes summary, bills, details, history and receipt d
     $attempt = $this->withToken($token)
         ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
             'amount' => 500000,
-            'channel' => 'transfer',
+            'payment_method_id' => financePaymentMethodId($this->tenant->id),
         ])
         ->assertCreated()
         ->assertJsonPath('data.invoice_number', $bill->invoice_number)
-        ->assertJsonMissingPath('data.idempotency_key')
         ->assertJsonPath('data.status_code', 'pending')
         ->json('data');
 
@@ -92,7 +97,7 @@ test('student finance API exposes summary, bills, details, history and receipt d
         ->assertOk()
         ->assertJsonPath('data.0.finance_bill_id', $bill->id)
         ->assertJsonPath('data.0.invoice_number', $bill->invoice_number)
-        ->assertJsonPath('data.0.channel', 'transfer');
+        ->assertJsonPath('data.0.payment_method.code', 'transfer');
 
     $this->app['auth']->forgetGuards();
     $this->withToken($token)
@@ -209,7 +214,7 @@ test('student finance API rejects overpayment and hides receipts before settleme
     $this->withToken($token)
         ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
             'amount' => 100001,
-            'channel' => 'transfer',
+            'payment_method_id' => financePaymentMethodId($this->tenant->id),
         ])
         ->assertStatus(422)
         ->assertJsonPath('error_code', 'AMOUNT_EXCEEDS_OUTSTANDING');
@@ -232,7 +237,7 @@ test('student finance API rejects a second payment for a paid bill', function ()
     $this->withToken(financeApiToken($student))
         ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
             'amount' => 100000,
-            'channel' => 'transfer',
+            'payment_method_id' => financePaymentMethodId($this->tenant->id),
         ])
         ->assertStatus(409)
         ->assertJsonPath('error_code', 'BILL_ALREADY_PAID')

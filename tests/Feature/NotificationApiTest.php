@@ -111,7 +111,6 @@ test('payment notification opens the payment verification table', function (): v
     $attempt = FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
         'finance_bill_id' => $bill->id,
-        'idempotency_key' => 'notification-payment-attempt',
     ]);
     $notification = Notification::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -126,7 +125,7 @@ test('payment notification opens the payment verification table', function (): v
     $component = Livewire::actingAs($user)->test(SsbDatabaseNotifications::class);
 
     expect($component->instance()->getNotificationUrl($notification))
-        ->toBe(route('filament.ssb.resources.finance-payment-attempts.index', ['search' => $attempt->idempotency_key]));
+        ->toBe(route('filament.ssb.resources.finance-payment-attempts.index', ['search' => $attempt->getKey()]));
 });
 
 test('web notification inbox keeps read notifications and paginates older records', function (): void {
