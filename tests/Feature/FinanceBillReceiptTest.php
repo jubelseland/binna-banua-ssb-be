@@ -40,7 +40,12 @@ test('paid bills can be rendered as receipts using tenant and payment data', fun
     ]);
     $this->tenant->update([
         'name' => 'FC Binna Banua',
-        'address' => 'Banjarmasin',
+        'address' => 'Alamat Lokasi Absensi Lama',
+        'main_address' => 'Jl. Utama No. 10',
+        'main_province' => 'Kalimantan Selatan',
+        'main_city' => 'Banjarmasin',
+        'main_district' => 'Banjarmasin Tengah',
+        'main_postal_code' => '70111',
         'phone' => '0511-3256789',
     ]);
 
@@ -48,6 +53,8 @@ test('paid bills can be rendered as receipts using tenant and payment data', fun
         ->get(route('finance-bills.receipt', ['bill' => $bill]))
         ->assertOk()
         ->assertSee('FC Binna Banua')
+        ->assertSee('Jl. Utama No. 10, Banjarmasin Tengah, Banjarmasin, Kalimantan Selatan, 70111')
+        ->assertDontSee('Alamat Lokasi Absensi Lama')
         ->assertSee('Iuran Latihan Januari 2026')
         ->assertSee('Rp 350.000,00')
         ->assertSee('Transfer Bank')

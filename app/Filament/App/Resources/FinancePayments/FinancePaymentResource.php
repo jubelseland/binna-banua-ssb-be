@@ -3,8 +3,10 @@
 namespace App\Filament\App\Resources\FinancePayments;
 
 use App\Filament\App\Resources\TenantResource;
+use App\Models\FinanceBill;
 use App\Models\FinancePayment;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
@@ -14,6 +16,9 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
+/**
+ * @extends TenantResource<FinancePayment>
+ */
 class FinancePaymentResource extends TenantResource
 {
     protected static ?string $model = FinancePayment::class;
@@ -22,7 +27,7 @@ class FinancePaymentResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Keuangan';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 5;
 
     protected static ?string $navigationLabel = 'Riwayat Pembayaran';
 
@@ -71,6 +76,20 @@ class FinancePaymentResource extends TenantResource
             ])
             ->filtersFormColumns(1)
             ->filtersFormWidth(Width::Medium)
+            ->recordActions([
+                Action::make('receipt')
+                    ->label('Kwitansi')
+                    ->icon(Heroicon::OutlinedDocumentText)
+                    ->iconButton()
+                    ->tooltip('Lihat kwitansi')
+                    ->url(fn (FinancePayment $record): string => route('finance-bills.receipt', ['bill' => $record->financeBill]))
+                    ->openUrlInNewTab()
+                    ->visible(function (FinancePayment $record): bool {
+                        $bill = $record->financeBill;
+
+                        return $bill instanceof FinanceBill && $bill->status === 'paid' && static::canView($record);
+                    }),
+            ])
             ->poll('10s');
     }
 
@@ -84,10 +103,14 @@ class FinancePaymentResource extends TenantResource
             ])
             ->columns(2)
             ->query(fn (Builder $query, array $data): Builder => static::applyDateRangeFilter($query, $data))
-            ->indicateUsing(fn (array $data): array => static::dateRangeIndicators($data));
+            ->indicateUsing(fn (array $data): array => self::dateRangeIndicators($data));
     }
 
-    /** @param array<string, mixed>|string|null $dateFrom */
+    /**
+     * @param  Builder<FinancePayment>  $query
+     * @param  array<string, mixed>|string|null  $dateFrom
+     * @return Builder<FinancePayment>
+     */
     public static function applyDateRangeFilter(Builder $query, array | string | null $dateFrom, ?string $dateUntil = null): Builder
     {
         if (is_array($dateFrom)) {
@@ -103,7 +126,10 @@ class FinancePaymentResource extends TenantResource
             ->when($bounds['until'] !== null, fn (Builder $paymentQuery): Builder => $paymentQuery->where('paid_at', '<=', $bounds['until']));
     }
 
-    /** @return array<int, string> */
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<int, string>
+     */
     private static function dateRangeIndicators(array $data): array
     {
         $from = $data['date_from'] ?? null;
