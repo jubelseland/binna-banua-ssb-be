@@ -14,7 +14,20 @@ class Tenant extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['name', 'slug', 'address', 'phone', 'email', 'logo_path', 'status'];
+    protected $fillable = [
+        'name',
+        'slug',
+        'address',
+        'main_address',
+        'main_province',
+        'main_city',
+        'main_district',
+        'main_postal_code',
+        'phone',
+        'email',
+        'logo_path',
+        'status',
+    ];
 
     protected ?string $oldLogoPathPendingDeletion = null;
 

@@ -105,12 +105,13 @@ test('web notification bell reads app notifications and opens the related module
     expect($linkedNotification->refresh()->read_at)->not->toBeNull();
 });
 
-test('payment notification opens the related bill detail', function (): void {
+test('payment notification opens the payment verification table', function (): void {
     $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create(['tenant_id' => $this->tenant->id]);
     $attempt = FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
         'finance_bill_id' => $bill->id,
+        'idempotency_key' => 'notification-payment-attempt',
     ]);
     $notification = Notification::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -125,7 +126,7 @@ test('payment notification opens the related bill detail', function (): void {
     $component = Livewire::actingAs($user)->test(SsbDatabaseNotifications::class);
 
     expect($component->instance()->getNotificationUrl($notification))
-        ->toBe(route('filament.ssb.resources.finance-bills.view', ['record' => $bill]));
+        ->toBe(route('filament.ssb.resources.finance-payment-attempts.index', ['search' => $attempt->idempotency_key]));
 });
 
 test('web notification inbox keeps read notifications and paginates older records', function (): void {

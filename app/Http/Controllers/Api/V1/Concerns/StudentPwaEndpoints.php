@@ -645,6 +645,13 @@ trait StudentPwaEndpoints
             'total_paid' => round($totalPaid, 2),
             'total_outstanding' => round($totalOutstanding, 2),
             'status_counts' => $statusCounts,
+            'status_labels' => array_combine(
+                array_keys($statusCounts),
+                array_map(
+                    fn (string $status): ?string => StudentValueLabel::status($status),
+                    array_keys($statusCounts),
+                ),
+            ),
         ]);
     }
 

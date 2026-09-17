@@ -1,16 +1,22 @@
 <?php
 
+use App\Actions\Finance\CreateFinancePaymentAttempt;
 use App\Exports\FinancePaymentExport;
+use App\Filament\App\Resources\FinancePaymentAttempts\FinancePaymentAttemptResource;
+use App\Filament\App\Resources\FinancePaymentAttempts\Pages\ManageFinancePaymentAttempts;
 use App\Filament\App\Resources\FinancePayments\FinancePaymentResource;
 use App\Filament\App\Resources\FinancePayments\Pages\ManageFinancePayments;
 use App\Filament\App\Widgets\FinancePaymentSummaryStats;
 use App\Models\FinanceBill;
 use App\Models\FinancePayment;
 use App\Models\FinancePaymentAttempt;
+use App\Models\Notification;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\User;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Support\Enums\Width;
 use Illuminate\Support\Collection;
@@ -78,6 +84,96 @@ test('payment history provides a date range sidebar filter and summary cards', f
         ->toBe(Width::Medium)
         ->and($component->instance()->getTable()->getFilters()['date_range']->getColumns())
         ->toBe(2);
+});
+
+test('payment verification sidebar lists attempts and can approve them', function (): void {
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentUser->student->id,
+        'amount_due' => 500000,
+        'status' => 'issued',
+    ]);
+    $attempt = FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'amount' => 100000,
+        'status' => 'pending',
+        'idempotency_key' => 'verification-sidebar-test',
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageFinancePaymentAttempts::class)
+        ->assertTableFilterExists('status')
+        ->assertCanSeeTableRecords([$attempt])
+        ->assertTableActionVisible('view', $attempt)
+        ->assertTableActionVisible('approve', $attempt)
+        ->callAction(TestAction::make('approve')->table($attempt))
+        ->assertNotified();
+
+    $attempt->refresh();
+    $bill->refresh();
+
+    expect($attempt->status)->toBe('paid')
+        ->and($bill->status)->toBe('partially_paid')
+        ->and(FinancePaymentAttemptResource::getNavigationBadge())->toBeNull()
+        ->and($component->instance()->getTable()->getRecordActions())->not->toBeEmpty();
+
+    expect(FinancePayment::query()->where('payment_attempt_id', $attempt->id)->exists())->toBeTrue();
+    expect($studentUser->notifications()->where('type', 'finance_payment_settled')->exists())->toBeTrue();
+});
+
+test('new payment attempts notify users who can review finance payments', function (): void {
+    $reviewer = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $reviewerRole = Role::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'finance_reviewer']);
+    $reviewerRole->permissions()->attach(Permission::query()->where('code', 'finance_payment.view')->value('id'));
+    $reviewer->roles()->attach($reviewerRole->id);
+
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentUser->student->id,
+        'status' => 'issued',
+    ]);
+
+    $attempt = app(CreateFinancePaymentAttempt::class)($studentUser, $bill, [
+        'amount' => 100000,
+        'channel' => 'transfer',
+        'idempotency_key' => 'reviewer-notification-test',
+    ]);
+
+    expect(Notification::query()
+        ->where('user_id', $reviewer->id)
+        ->where('type', 'finance_payment_attempt_created')
+        ->whereJsonContains('data->payment_attempt_id', (string) $attempt->id)
+        ->exists())->toBeTrue();
+});
+
+test('payment history shows a receipt action for paid bills', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Siswa Kwitansi']);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'status' => 'paid',
+    ]);
+    $attempt = FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'status' => 'paid',
+        'idempotency_key' => 'receipt-history-test',
+    ]);
+    $payment = FinancePayment::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'payment_attempt_id' => $attempt->id,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageFinancePayments::class)
+        ->assertCanSeeTableRecords([$payment])
+        ->assertTableActionVisible('receipt', $payment)
+        ->assertTableActionShouldOpenUrlInNewTab('receipt', $payment)
+        ->assertTableActionHasUrl('receipt', route('finance-bills.receipt', ['bill' => $bill]), $payment);
 });
 
 test('payment history summary follows the selected date range', function (): void {

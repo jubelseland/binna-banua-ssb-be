@@ -11,6 +11,7 @@ use App\Models\FinanceBill;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\User;
+use App\Support\StudentValueLabel;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -37,7 +38,7 @@ class FinanceBillResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Keuangan';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $navigationLabel = 'Tagihan Siswa';
 
@@ -73,7 +74,7 @@ class FinanceBillResource extends TenantResource
                     ->state(fn (FinanceBill $record): float => max((float) $record->amount_due - (float) ($record->payments_sum_amount_paid ?? 0), 0))
                     ->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.')),
                 TextColumn::make('due_date')->label('Jatuh tempo')->date(),
-                TextColumn::make('status')->label('Status')->badge(),
+                TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
             ])
             ->recordActions([
                 Action::make('editDetails')

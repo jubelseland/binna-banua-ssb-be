@@ -6,7 +6,6 @@ use App\Models\Announcement;
 use App\Models\CoachAttendanceEntry;
 use App\Models\EmployeeAttendanceEntry;
 use App\Models\EmployeeLeaveRequest;
-use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
 use App\Models\Injury;
 use App\Models\MarketplaceOrder;
@@ -505,14 +504,13 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
         }
 
         $attempt = $this->notificationSource($notification, FinancePaymentAttempt::class, 'payment_attempt_id', ['financeBill']);
-        $bill = $attempt?->financeBill;
-        $routeName = 'filament.ssb.resources.finance-bills.view';
+        $routeName = 'filament.ssb.resources.finance-payment-attempts.index';
 
-        if (! $bill instanceof FinanceBill || ! Route::has($routeName)) {
+        if (! $attempt instanceof FinancePaymentAttempt || ! Route::has($routeName)) {
             return null;
         }
 
-        return route($routeName, ['record' => $bill->getKey()]);
+        return route($routeName, ['search' => $attempt->idempotency_key]);
     }
 
     private function trainingSessionNotificationUrl(SsbNotification $notification): ?string

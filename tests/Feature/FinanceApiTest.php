@@ -2,11 +2,14 @@
 
 use App\Actions\Finance\SettleFinancePayment;
 use App\Filament\App\Resources\FinanceBills\FinanceBillResource;
+use App\Filament\App\Resources\FinanceBills\Pages\ManageFinanceBills;
 use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
+use Filament\Facades\Filament;
+use Livewire\Livewire;
 
 beforeEach(function (): void {
     $this->seed();
@@ -39,13 +42,15 @@ test('student finance API exposes summary, bills, details, history and receipt d
         ->assertJsonPath('data.total_amount', 500000)
         ->assertJsonPath('data.total_paid', 0)
         ->assertJsonPath('data.total_outstanding', 500000)
-        ->assertJsonPath('data.status_counts.issued', 1);
+        ->assertJsonPath('data.status_counts.issued', 1)
+        ->assertJsonPath('data.status_labels.issued', 'Terbit');
 
     $this->app['auth']->forgetGuards();
     $this->withToken($token)
         ->getJson('/api/v1/pwa/student/bills')
         ->assertOk()
         ->assertJsonPath('data.0.id', $bill->id)
+        ->assertJsonPath('data.0.status', 'Terbit')
         ->assertJsonPath('data.0.status_code', 'issued')
         ->assertJsonPath('data.0.total_paid', 0)
         ->assertJsonPath('data.0.outstanding_amount', 500000)
@@ -86,13 +91,15 @@ test('student finance API exposes summary, bills, details, history and receipt d
     $this->withToken($token)
         ->getJson('/api/v1/pwa/student/payment-history')
         ->assertOk()
-        ->assertJsonCount(1, 'data');
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.bill.status', 'Lunas');
 
     $this->app['auth']->forgetGuards();
     $this->withToken($token)
         ->getJson('/api/v1/pwa/student/bills/' . $bill->id . '/receipt')
         ->assertOk()
         ->assertJsonPath('data.receipt_number', 'INV-' . strtoupper(substr(str_replace('-', '', $bill->id), 0, 8)))
+        ->assertJsonPath('data.bill.status', 'Lunas')
         ->assertJsonPath('data.download_format', 'html');
 
     $this->app['auth']->forgetGuards();
@@ -102,6 +109,33 @@ test('student finance API exposes summary, bills, details, history and receipt d
         ->assertHeader('Content-Type', 'text/html; charset=UTF-8')
         ->assertHeader('Content-Disposition', 'attachment; filename="kwitansi-INV-' . strtoupper(substr(str_replace('-', '', $bill->id), 0, 8)) . '.html"')
         ->assertSee('LUNAS');
+});
+
+test('finance bills dashboard and API use Indonesian bill status labels', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'status' => 'cancelled',
+    ]);
+    $token = financeApiToken($student);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $component = Livewire::actingAs($admin)->test(ManageFinanceBills::class);
+    $statusColumn = collect($component->instance()->getTable()->getColumns())
+        ->first(fn (object $column): bool => $column->getName() === 'status');
+
+    expect($statusColumn)->not->toBeNull()
+        ->and($statusColumn->formatState($bill->status))->toBe('Dibatalkan');
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/student/bills')
+        ->assertOk()
+        ->assertJsonPath('data.0.status', 'Dibatalkan')
+        ->assertJsonPath('data.0.status_code', 'cancelled');
 });
 
 test('student finance API rejects overpayment and hides receipts before settlement', function (): void {

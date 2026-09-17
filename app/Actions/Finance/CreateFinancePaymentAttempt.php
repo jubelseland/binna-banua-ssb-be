@@ -63,7 +63,7 @@ final class CreateFinancePaymentAttempt
                 $amount = 'Rp ' . number_format((float) $attempt->amount, 0, ',', '.');
 
                 $this->notifications->createForUsers(
-                    $this->notifications->admins((string) $user->tenant_id),
+                    $this->notifications->financePaymentReviewers((string) $user->tenant_id),
                     'finance_payment_attempt_created',
                     ['id' => 'Pembayaran baru · ' . $studentName, 'en' => 'New payment · ' . $studentName],
                     ['id' => 'Siswa ' . $studentName . ' mengirim pembayaran ' . $amount . ' untuk tagihan "' . $bill->title_id . '". Pembayaran menunggu verifikasi Admin.', 'en' => 'Student ' . $studentName . ' submitted a payment of ' . $amount . ' for bill "' . $bill->title_id . '". The payment is awaiting administrator verification.'],

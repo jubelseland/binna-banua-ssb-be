@@ -11,7 +11,6 @@ use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
-use App\Models\TenantLocation;
 use App\Models\User;
 use App\Support\TenantLogoStorage;
 use App\Support\TenantTimezone;
@@ -24,7 +23,7 @@ final class FinanceBillReceiptService
     /** @return array<string, mixed> */
     public function viewData(FinanceBill $bill, User $user): array
     {
-        $tenant = Tenant::query()->whereKey($bill->tenant_id)->with('location')->firstOrFail();
+        $tenant = Tenant::query()->whereKey($bill->tenant_id)->firstOrFail();
         $student = Student::query()->whereKey($bill->student_id)->firstOrFail();
         $billType = BillType::query()->whereKey($bill->bill_type_id)->first();
         $payments = FinancePayment::query()
@@ -42,8 +41,6 @@ final class FinanceBillReceiptService
         $squad = $squadRelation instanceof Squad ? $squadRelation : null;
         $ageClassRelation = $squad?->getRelation('ageClass');
         $ageClass = $ageClassRelation instanceof AgeClass ? $ageClassRelation : null;
-        $locationRelation = $tenant->getRelation('location');
-        $location = $locationRelation instanceof TenantLocation ? $locationRelation : null;
         $lastPayment = $payments->last();
         $paidAt = $lastPayment === null ? $bill->issued_at : $lastPayment->paid_at;
 
@@ -60,9 +57,20 @@ final class FinanceBillReceiptService
             'paymentMethod' => $this->paymentMethod($payments),
             'paymentReference' => $this->paymentReference($payments),
             'paidAt' => $this->formatDate($paidAt, $user),
-            'receiptPlace' => $location?->city ?: $tenant->name,
-            'headerAddress' => $location?->address ?: $tenant->address,
+            'receiptPlace' => $tenant->main_city ?: $tenant->name,
+            'headerAddress' => $this->mainAddress($tenant),
         ];
+    }
+
+    private function mainAddress(Tenant $tenant): ?string
+    {
+        return collect([
+            $tenant->main_address,
+            $tenant->main_district,
+            $tenant->main_city,
+            $tenant->main_province,
+            $tenant->main_postal_code,
+        ])->filter(fn (mixed $part): bool => filled($part))->implode(', ') ?: null;
     }
 
     public function receiptNumber(FinanceBill $bill): string
