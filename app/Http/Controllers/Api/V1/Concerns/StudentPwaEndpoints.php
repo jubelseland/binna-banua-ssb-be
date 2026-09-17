@@ -754,7 +754,7 @@ trait StudentPwaEndpoints
             throw $this->notFound('Tagihan tidak ditemukan');
         }
 
-        $data = $request->validate(['amount' => ['required', 'numeric', 'gt:0'], 'channel' => ['required', 'string', 'max:30'], 'idempotency_key' => ['required', 'string', 'max:120']]);
+        $data = $request->validate(['amount' => ['required', 'numeric', 'gt:0'], 'channel' => ['required', 'string', 'max:30']]);
         $attempt = app(CreateFinancePaymentAttempt::class)($user, $billRecord, $data);
         $attempt->load('financeBill');
 

@@ -4,6 +4,7 @@ use App\Actions\Finance\SettleFinancePayment;
 use App\Filament\App\Resources\FinanceBills\FinanceBillResource;
 use App\Filament\App\Resources\FinanceBills\Pages\ManageFinanceBills;
 use App\Filament\App\Resources\FinanceBills\Pages\ViewFinanceBill;
+use App\Filament\App\Widgets\FinanceBillSummaryStats;
 use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
 use App\Models\Role;
@@ -64,10 +65,10 @@ test('student finance API exposes summary, bills, details, history and receipt d
         ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
             'amount' => 500000,
             'channel' => 'transfer',
-            'idempotency_key' => 'finance-api-receipt-test',
         ])
         ->assertCreated()
         ->assertJsonPath('data.invoice_number', $bill->invoice_number)
+        ->assertJsonMissingPath('data.idempotency_key')
         ->assertJsonPath('data.status_code', 'pending')
         ->json('data');
 
@@ -152,6 +153,48 @@ test('finance bills dashboard and API use Indonesian bill status labels', functi
         ->assertJsonPath('data.0.status_code', 'cancelled');
 });
 
+test('finance bills dashboard highlights bills without payment attempts', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $unsubmittedBill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'amount_due' => 400000,
+        'original_amount' => 400000,
+        'status' => 'overdue',
+    ]);
+    $submittedBill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'amount_due' => 250000,
+        'original_amount' => 250000,
+        'status' => 'issued',
+    ]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $submittedBill->id,
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($admin);
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $widget = new FinanceBillSummaryStats;
+    $stats = (new ReflectionMethod(FinanceBillSummaryStats::class, 'getStats'))->invoke($widget);
+    $cards = collect($stats)->keyBy(fn (object $stat): string => $stat->getLabel());
+
+    expect($cards['Total tagihan']->getValue())->toBe('2')
+        ->and($cards['Belum masuk verifikasi']->getValue())->toBe('1')
+        ->and($cards['Nominal belum diverifikasi']->getValue())->toBe('Rp400.000')
+        ->and($cards['Jatuh tempo belum dibayar']->getValue())->toBe('1')
+        ->and($cards['Jatuh tempo belum dibayar']->getDescription())->toBe('Rp400.000 perlu ditindaklanjuti');
+
+    Livewire::actingAs($admin)
+        ->test(ManageFinanceBills::class)
+        ->assertSee('Belum masuk verifikasi')
+        ->assertSee('Nominal belum diverifikasi');
+});
+
 test('student finance API rejects overpayment and hides receipts before settlement', function (): void {
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create([
@@ -167,7 +210,6 @@ test('student finance API rejects overpayment and hides receipts before settleme
         ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
             'amount' => 100001,
             'channel' => 'transfer',
-            'idempotency_key' => 'finance-api-overpayment-test',
         ])
         ->assertStatus(422)
         ->assertJsonPath('error_code', 'AMOUNT_EXCEEDS_OUTSTANDING');
@@ -177,6 +219,24 @@ test('student finance API rejects overpayment and hides receipts before settleme
         ->getJson('/api/v1/pwa/student/bills/' . $bill->id . '/receipt')
         ->assertStatus(422)
         ->assertJsonPath('error_code', 'RECEIPT_NOT_AVAILABLE');
+});
+
+test('student finance API rejects a second payment for a paid bill', function (): void {
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'status' => 'paid',
+    ]);
+
+    $this->withToken(financeApiToken($student))
+        ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
+            'amount' => 100000,
+            'channel' => 'transfer',
+        ])
+        ->assertStatus(409)
+        ->assertJsonPath('error_code', 'BILL_ALREADY_PAID')
+        ->assertJsonPath('message', 'Tagihan ini sudah lunas. Tidak perlu mengirim pembayaran lagi.');
 });
 
 test('web finance bill query exposes the same paid total used by the API', function (): void {

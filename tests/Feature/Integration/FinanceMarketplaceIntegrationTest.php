@@ -126,22 +126,25 @@ test('finance bills can be issued to all students, an age group, or a class', fu
         ->and($classBills->first()->student_id)->toBe($allStudents[0]->student->id);
 });
 
-test('finance payment attempts settle in parts and remain idempotent', function (): void {
+test('finance payment attempts settle in parts and reject duplicate pending submissions', function (): void {
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $student->student->id, 'original_amount' => 500, 'amount_due' => 500]);
     $studentToken = $student->createToken('phase-12-finance')->plainTextToken;
 
-    $first = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300, 'channel' => 'transfer', 'idempotency_key' => 'phase-12-payment-1'])->assertCreated()->json('data');
+    $first = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300, 'channel' => 'transfer'])->assertCreated()->json('data');
     $this->app['auth']->forgetGuards();
-    $same = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300, 'channel' => 'transfer', 'idempotency_key' => 'phase-12-payment-1'])->assertCreated()->json('data');
-    expect($same['id'])->toBe($first['id']);
+    $this->withToken($studentToken)
+        ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300, 'channel' => 'transfer'])
+        ->assertStatus(409)
+        ->assertJsonPath('error_code', 'PAYMENT_ALREADY_SUBMITTED')
+        ->assertJsonPath('message', 'Anda sudah mengirim pembayaran untuk tagihan ini. Silakan menunggu verifikasi admin.');
 
     app(SettleFinancePayment::class)($admin, $first['id']);
     app(SettleFinancePayment::class)($admin, $first['id']);
     $this->app['auth']->forgetGuards();
-    $second = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 200, 'channel' => 'cash', 'idempotency_key' => 'phase-12-payment-2'])->assertCreated()->json('data');
+    $second = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 200, 'channel' => 'cash'])->assertCreated()->json('data');
     app(SettleFinancePayment::class)($admin, $second['id']);
 
     expect(FinancePayment::query()->where('finance_bill_id', $bill->id)->count())->toBe(2)
