@@ -130,14 +130,14 @@ API boleh mengembalikan kedua bahasa sekaligus:
 
 Frontend memilih locale. Tidak ada translation table untuk domain tersebut.
 
-## 9. Idempotency & Transaction
+## 9. Duplicate Execution & Transaction
 
-Idempotency wajib pada operation yang berisiko double execution:
+Operation yang berisiko double execution menggunakan validasi bisnis dan constraint database:
 
-- promotion execution;
-- Finance payment attempt/callback;
-- Student attendance QR unique insert;
-- Marketplace create order protection sesuai request strategy.
+- promotion execution dibatasi satu kali per tenant dan tanggal efektif;
+- Finance payment attempt dibatasi satu pengajuan pending untuk satu tagihan;
+- Student attendance QR menggunakan execution history;
+- Marketplace create order menggunakan validasi status dan stok.
 
 Database transaction wajib untuk:
 

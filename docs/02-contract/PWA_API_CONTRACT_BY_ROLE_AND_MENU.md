@@ -146,7 +146,8 @@ Read-only.
 |---|---|---|
 | GET | `/student/bills` | Own bills |
 | GET | `/student/bills/{bill}` | Own bill + confirmed payments |
-| POST | `/student/bills/{bill}/payment-attempts` | Bila channel payment Student digunakan |
+| GET | `/student/payment-methods` | Daftar metode pembayaran aktif untuk tenant siswa |
+| POST | `/student/bills/{bill}/payment-attempts` | Mengirim pembayaran dengan `amount` dan `payment_method_id` |
 
 Finance payment mengikuti Finance domain, bukan Marketplace.
 

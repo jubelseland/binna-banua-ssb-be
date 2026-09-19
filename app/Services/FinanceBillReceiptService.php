@@ -7,29 +7,28 @@ use App\Models\BillType;
 use App\Models\FinanceBill;
 use App\Models\FinancePayment;
 use App\Models\FinancePaymentAttempt;
+use App\Models\PaymentMethod;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
-use App\Models\TenantLocation;
 use App\Models\User;
 use App\Support\TenantLogoStorage;
 use App\Support\TenantTimezone;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
 
 final class FinanceBillReceiptService
 {
     /** @return array<string, mixed> */
     public function viewData(FinanceBill $bill, User $user): array
     {
-        $tenant = Tenant::query()->whereKey($bill->tenant_id)->with('location')->firstOrFail();
+        $tenant = Tenant::query()->whereKey($bill->tenant_id)->firstOrFail();
         $student = Student::query()->whereKey($bill->student_id)->firstOrFail();
         $billType = BillType::query()->whereKey($bill->bill_type_id)->first();
         $payments = FinancePayment::query()
             ->where('finance_bill_id', $bill->id)
-            ->with('paymentAttempt')
+            ->with('paymentAttempt.paymentMethod')
             ->orderBy('paid_at')
             ->get();
         $membership = StudentSquadMembership::query()
@@ -42,8 +41,6 @@ final class FinanceBillReceiptService
         $squad = $squadRelation instanceof Squad ? $squadRelation : null;
         $ageClassRelation = $squad?->getRelation('ageClass');
         $ageClass = $ageClassRelation instanceof AgeClass ? $ageClassRelation : null;
-        $locationRelation = $tenant->getRelation('location');
-        $location = $locationRelation instanceof TenantLocation ? $locationRelation : null;
         $lastPayment = $payments->last();
         $paidAt = $lastPayment === null ? $bill->issued_at : $lastPayment->paid_at;
 
@@ -60,29 +57,38 @@ final class FinanceBillReceiptService
             'paymentMethod' => $this->paymentMethod($payments),
             'paymentReference' => $this->paymentReference($payments),
             'paidAt' => $this->formatDate($paidAt, $user),
-            'receiptPlace' => $location?->city ?: $tenant->name,
-            'headerAddress' => $location?->address ?: $tenant->address,
+            'receiptPlace' => $tenant->main_city ?: $tenant->name,
+            'headerAddress' => $this->mainAddress($tenant),
         ];
+    }
+
+    private function mainAddress(Tenant $tenant): ?string
+    {
+        return collect([
+            $tenant->main_address,
+            $tenant->main_district,
+            $tenant->main_city,
+            $tenant->main_province,
+            $tenant->main_postal_code,
+        ])->filter(fn (mixed $part): bool => filled($part))->implode(', ') ?: null;
     }
 
     public function receiptNumber(FinanceBill $bill): string
     {
-        return 'INV-' . strtoupper(substr(str_replace('-', '', (string) $bill->id), 0, 8));
+        return (string) ($bill->invoice_number ?: FinanceBill::invoiceNumberFromId((string) $bill->id));
     }
 
     /** @param Collection<int, FinancePayment> $payments */
     private function paymentMethod(Collection $payments): string
     {
-        $labels = ['cash' => 'Tunai', 'transfer' => 'Transfer Bank', 'qris' => 'QRIS', 'virtual_account' => 'Virtual Account', 'va' => 'Virtual Account'];
-
         return $payments
             ->map(function (FinancePayment $payment): ?string {
                 $attempt = $payment->getRelation('paymentAttempt');
+                $paymentMethod = $attempt instanceof FinancePaymentAttempt ? $attempt->getRelation('paymentMethod') : null;
 
-                return $attempt instanceof FinancePaymentAttempt ? $attempt->channel : null;
+                return $paymentMethod instanceof PaymentMethod ? $paymentMethod->name : null;
             })
             ->filter()
-            ->map(fn (string $channel): string => $labels[$channel] ?? Str::of($channel)->replace('_', ' ')->title()->toString())
             ->unique()
             ->implode(', ') ?: '-';
     }

@@ -22,6 +22,7 @@ class FinanceBillResource extends JsonResource
 
         return [
             'id' => (string) $this->id,
+            'invoice_number' => $this->invoice_number,
             'tenant_id' => (string) $this->tenant_id,
             'student_id' => (string) $this->student_id,
             'bill_type_id' => (string) $this->bill_type_id,

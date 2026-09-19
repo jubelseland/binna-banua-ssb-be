@@ -371,6 +371,8 @@ test('tenant profile navigation is marked active on the profile page', function 
         ->assertSee('aria-selected', false)
         ->assertSeeInOrder(['Profil SSB', 'Pengaturan Absensi', 'Pengaturan Umum'])
         ->assertSee('Informasi Kontak')
+        ->assertSee('Alamat Utama')
+        ->assertSee('Alamat Lengkap')
         ->assertDontSee('Kontak & Lokasi')
         ->assertSee('Informasi Lokasi SSB')
         ->assertSee('Titik Lokasi 1')

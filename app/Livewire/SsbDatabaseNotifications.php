@@ -6,7 +6,6 @@ use App\Models\Announcement;
 use App\Models\CoachAttendanceEntry;
 use App\Models\EmployeeAttendanceEntry;
 use App\Models\EmployeeLeaveRequest;
-use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
 use App\Models\Injury;
 use App\Models\MarketplaceOrder;
@@ -314,7 +313,7 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
         $formattedAmount = is_numeric($amount) ? 'Rp ' . number_format((float) $amount, 0, ',', '.') : null;
         $data['subject_name'] ??= $studentName;
         $data['subject_label'] ??= 'Siswa';
-        $data['bill_title'] ??= $bill?->title;
+        $data['bill_title'] ??= $bill?->title_id;
         $data['amount'] ??= $formattedAmount;
         $data['context'] ??= 'Tagihan: ' . ($data['bill_title'] ?? '-') . '; Nominal: ' . ($data['amount'] ?? '-') . '.';
         $title = $this->appendTitleContext($title, (string) ($data['subject_name'] ?? 'Pembayaran'));
@@ -489,7 +488,7 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             str_starts_with($notification->type, 'student_leave_') => 'filament.ssb.resources.student-leaves.index',
             str_starts_with($notification->type, 'employee_leave_') => 'filament.ssb.resources.employee-leaves.index',
             str_starts_with($notification->type, 'student_injury_') => 'filament.ssb.resources.injuries.index',
-            str_starts_with($notification->type, 'finance_') => 'filament.ssb.resources.finance-payments.index',
+            str_starts_with($notification->type, 'finance_') => 'filament.ssb.resources.finance-payment-attempts.index',
             str_starts_with($notification->type, 'marketplace_order_') => 'filament.ssb.resources.marketplace-orders.index',
             $notification->type === 'announcement' => 'filament.ssb.resources.announcements.index',
             default => null,
@@ -505,14 +504,13 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
         }
 
         $attempt = $this->notificationSource($notification, FinancePaymentAttempt::class, 'payment_attempt_id', ['financeBill']);
-        $bill = $attempt?->financeBill;
-        $routeName = 'filament.ssb.resources.finance-bills.view';
+        $routeName = 'filament.ssb.resources.finance-payment-attempts.index';
 
-        if (! $bill instanceof FinanceBill || ! Route::has($routeName)) {
+        if (! $attempt instanceof FinancePaymentAttempt || ! Route::has($routeName)) {
             return null;
         }
 
-        return route($routeName, ['record' => $bill->getKey()]);
+        return route($routeName, ['search' => $attempt->getKey()]);
     }
 
     private function trainingSessionNotificationUrl(SsbNotification $notification): ?string

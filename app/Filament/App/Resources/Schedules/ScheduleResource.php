@@ -111,12 +111,12 @@ class ScheduleResource extends TenantResource
                 ->label('Lokasi')
                 ->maxLength(150)
                 ->visible(fn (Get $get): bool => ! static::scheduleExistsForForm($get, $preventConfiguredDay)),
-            Textarea::make('training_focus')
+            Textarea::make('training_focus_id')
                 ->label('Materi')
                 ->rows(3)
                 ->visible(fn (Get $get): bool => ! static::scheduleExistsForForm($get, $preventConfiguredDay)),
             RichEditorStorage::configure(
-                RichEditor::make('training_focus_description')
+                RichEditor::make('training_focus_description_id')
                     ->label('Deskripsi materi')
                     ->nullable()
                     ->visible(fn (Get $get): bool => ! static::scheduleExistsForForm($get, $preventConfiguredDay))
@@ -140,7 +140,12 @@ class ScheduleResource extends TenantResource
                 TextColumn::make('start_time')->label('Mulai')->sortable(),
                 TextColumn::make('end_time')->label('Selesai')->sortable(),
                 TextColumn::make('location')->label('Lokasi')->searchable()->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('training_focus_description')->label('Deskripsi materi')->limit(80)->html()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('training_focus_description_id')
+                    ->label('Deskripsi materi')
+                    ->state(fn (TrainingScheduleTemplate $record): ?string => $record->training_focus_description_id)
+                    ->limit(80)
+                    ->html()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('is_active')
                     ->label('Status')
                     ->badge()
@@ -159,7 +164,7 @@ class ScheduleResource extends TenantResource
 
                         return [
                             ...$record->only([
-                                'training_period_id', 'squad_id', 'day_of_week', 'start_time', 'end_time', 'location', 'training_focus', 'training_focus_description', 'is_active',
+                                'training_period_id', 'squad_id', 'day_of_week', 'start_time', 'end_time', 'location', 'training_focus_id', 'training_focus_description_id', 'is_active',
                             ]),
                             'active_period_label' => static::periodLabel($record->trainingPeriod),
                         ];

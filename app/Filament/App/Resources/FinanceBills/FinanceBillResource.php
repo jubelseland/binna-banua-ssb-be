@@ -11,6 +11,7 @@ use App\Models\FinanceBill;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\User;
+use App\Support\StudentValueLabel;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -37,7 +38,7 @@ class FinanceBillResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Keuangan';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $navigationLabel = 'Tagihan Siswa';
 
@@ -51,9 +52,9 @@ class FinanceBillResource extends TenantResource
 
     protected static ?string $updatePermission = 'finance_bill.update';
 
-    protected static array $formFields = ['student_id' => ['type' => 'relation', 'model' => 'Student', 'display' => 'name'], 'bill_type_id' => ['type' => 'relation', 'model' => 'BillType', 'display' => 'name'], 'title' => 'text', 'original_amount' => 'number', 'discount_amount' => 'number', 'amount_due' => 'number', 'issued_at' => 'datetime', 'due_date' => 'date', 'status' => 'text', 'notes' => 'textarea'];
+    protected static array $formFields = ['invoice_number' => ['type' => 'badge', 'label' => 'Nomor invoice'], 'student_id' => ['type' => 'relation', 'model' => 'Student', 'display' => 'name'], 'bill_type_id' => ['type' => 'relation', 'model' => 'BillType', 'display' => 'name'], 'title_id' => 'text', 'original_amount' => 'number', 'discount_amount' => 'number', 'amount_due' => 'number', 'issued_at' => 'datetime', 'due_date' => 'date', 'status' => 'text', 'notes_id' => 'textarea'];
 
-    protected static array $tableFields = ['student.name' => 'text', 'billType.name' => 'text', 'amount_due' => 'text', 'due_date' => 'date', 'status' => 'badge'];
+    protected static array $tableFields = ['invoice_number' => 'text', 'student.name' => 'text', 'billType.name' => 'text', 'amount_due' => 'text', 'due_date' => 'date', 'status' => 'badge'];
 
     protected static array $filters = ['status' => ['draft' => 'Draf', 'issued' => 'Terbit', 'partially_paid' => 'Sebagian dibayar', 'paid' => 'Lunas', 'overdue' => 'Jatuh tempo', 'cancelled' => 'Dibatalkan']];
 
@@ -61,9 +62,10 @@ class FinanceBillResource extends TenantResource
     {
         return parent::table($table)
             ->columns([
+                TextColumn::make('invoice_number')->label('Nomor invoice')->searchable()->sortable(),
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('billType.name')->label('Jenis tagihan')->searchable()->sortable(),
-                TextColumn::make('title')->label('Judul tagihan')->searchable()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('title_id')->label('Judul tagihan')->state(fn (FinanceBill $record): ?string => $record->title_id)->searchable(false)->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('amount_due')->label('Jumlah tagihan')->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.')),
                 TextColumn::make('payments_sum_amount_paid')
                     ->label('Sudah dibayar')
@@ -73,7 +75,7 @@ class FinanceBillResource extends TenantResource
                     ->state(fn (FinanceBill $record): float => max((float) $record->amount_due - (float) ($record->payments_sum_amount_paid ?? 0), 0))
                     ->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.')),
                 TextColumn::make('due_date')->label('Jatuh tempo')->date(),
-                TextColumn::make('status')->label('Status')->badge(),
+                TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
             ])
             ->recordActions([
                 Action::make('editDetails')
@@ -82,11 +84,11 @@ class FinanceBillResource extends TenantResource
                     ->iconButton()
                     ->tooltip('Edit tagihan')
                     ->schema([
-                        TextInput::make('title')->label('Judul')->required()->maxLength(200),
+                        TextInput::make('title_id')->label('Judul')->required()->maxLength(200),
                         DatePicker::make('due_date')->label('Jatuh tempo')->nullable(),
-                        Textarea::make('notes')->label('Catatan')->rows(3),
+                        Textarea::make('notes_id')->label('Catatan')->rows(3),
                     ])
-                    ->fillForm(fn (FinanceBill $record): array => $record->only(['title', 'due_date', 'notes']))
+                    ->fillForm(fn (FinanceBill $record): array => $record->only(['title_id', 'due_date', 'notes_id']))
                     ->visible(fn (FinanceBill $record): bool => ! in_array($record->status, ['paid', 'cancelled'], true) && static::canEdit($record))
                     ->action(function (FinanceBill $record, array $data): void {
                         abort_unless(static::canEdit($record), 403);
@@ -178,9 +180,9 @@ class FinanceBillResource extends TenantResource
                 ->searchable()
                 ->preload()
                 ->required(),
-            TextInput::make('title')->label('Judul')->required()->maxLength(200),
+            TextInput::make('title_id')->label('Judul')->required()->maxLength(200),
             DatePicker::make('due_date')->label('Jatuh tempo')->nullable(),
-            Textarea::make('notes')->label('Catatan')->rows(3),
+            Textarea::make('notes_id')->label('Catatan')->rows(3),
         ];
     }
 

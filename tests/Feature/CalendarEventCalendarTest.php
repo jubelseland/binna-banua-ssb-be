@@ -17,6 +17,7 @@ use App\Services\TrainingSessionService;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Guava\Calendar\Enums\Context;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -98,6 +99,108 @@ test('notification deep link selects the session filters and opens the existing 
     expect($component->instance()->getEventRecord()?->getKey())->toBe($session->getKey());
 });
 
+test('clicking a selected calendar date creates a custom session for that team', function (): void {
+    $period = TrainingPeriod::factory()->active()->create([
+        'tenant_id' => $this->tenant->id,
+        'start_date' => '2026-01-01',
+        'end_date' => '2026-12-31',
+    ]);
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'is_active' => true,
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'is_active' => true,
+    ]);
+
+    $dateClickData = [
+        'date' => '2026-09-15T00:00:00.000Z',
+        'dateStr' => '2026-09-15',
+        'allDay' => true,
+        'tzOffset' => 420,
+        'view' => [
+            'type' => 'dayGridMonth',
+            'title' => 'September 2026',
+            'currentStart' => '2026-09-01',
+            'currentEnd' => '2026-10-01',
+            'activeStart' => '2026-08-31',
+            'activeEnd' => '2026-10-05',
+        ],
+    ];
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(TrainingSessionCalendarWidget::class)
+        ->set('selectedAgeClassId', (string) $ageClass->id)
+        ->set('selectedSquadId', (string) $squad->id)
+        ->call('onDateClickJs', $dateClickData)
+        ->assertActionMounted('createSession')
+        ->assertSchemaStateSet([
+            'squad_id' => (string) $squad->id,
+            'training_period_id' => (string) $period->id,
+            'session_date' => '2026-09-15',
+        ], 'mountedActionSchema0')
+        ->fillForm([
+            'start_time' => '17:00',
+            'end_time' => '19:00',
+            'location' => 'Lapangan custom',
+            'training_focus_id' => 'Latihan tambahan',
+        ])
+        ->callMountedAction()
+        ->assertHasNoErrors()
+        ->assertNotified('Jadwal custom berhasil dibuat');
+
+    $component
+        ->call('onDateClickJs', $dateClickData)
+        ->assertNotified('Sesi sudah tersedia');
+
+    expect($component->instance()->getMountedAction())->toBeNull();
+
+    $session = TrainingSession::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('squad_id', $squad->id)
+        ->whereDate('session_date', '2026-09-15')
+        ->whereNull('schedule_template_id')
+        ->firstOrFail();
+
+    expect($session->training_focus_id)->toBe('Latihan tambahan')
+        ->and(TrainingSession::query()
+            ->where('tenant_id', $this->tenant->id)
+            ->where('squad_id', $squad->id)
+            ->whereDate('session_date', '2026-09-15')
+            ->count())->toBe(1);
+});
+
+test('calendar event clicks cannot resolve a session from another selected team', function (): void {
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'is_active' => true,
+    ]);
+    $selectedSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'is_active' => true,
+    ]);
+    $otherSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'is_active' => true,
+    ]);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => $otherSquad->id,
+        'training_period_id' => null,
+    ]);
+
+    expect(fn (): mixed => Livewire::actingAs($this->admin)
+        ->test(TrainingSessionCalendarWidget::class)
+        ->set('selectedAgeClassId', (string) $ageClass->id)
+        ->set('selectedSquadId', (string) $selectedSquad->id)
+        ->call('onEventClickJs', ($this->sessionClickData)($session)))
+        ->toThrow(ModelNotFoundException::class);
+});
+
 test('session side action opens confirmation and cancels without saving the edit form', function (): void {
     $session = TrainingSession::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -142,10 +245,10 @@ test('completed training session opens read only details without session mutatio
 test('training session click cannot open another tenants session', function (): void {
     $session = TrainingSession::factory()->create();
 
-    Livewire::actingAs($this->admin)
+    expect(fn (): mixed => Livewire::actingAs($this->admin)
         ->test(TrainingSessionCalendarWidget::class)
-        ->call('onEventClickJs', ($this->sessionClickData)($session))
-        ->assertNotFound();
+        ->call('onEventClickJs', ($this->sessionClickData)($session)))
+        ->toThrow(ModelNotFoundException::class);
 });
 
 test('training session edit validates the end time before saving', function (): void {
@@ -249,7 +352,9 @@ test('manajemen jadwal renders an age class and squad calendar', function (): vo
 
     expect($view)
         ->toContain('data-training-session-calendar')
+        ->toContain('wire:key="training-session-calendar-')
         ->toContain('x-data="calendar({')
+        ->toContain('dateClickEnabled: @js(')
         ->toContain('wire:poll.10s="refreshRecords"')
         ->toContain('hasEventClickContextMenu: false')
         ->not->toContain('x-on:click.capture')
@@ -257,11 +362,11 @@ test('manajemen jadwal renders an age class and squad calendar', function (): vo
 
     expect($calendarScript)
         ->toContain('showMaterialPopover')
-        ->toContain("document.addEventListener('click', openSessionForDate, true)")
         ->toContain('calendarData?.calendar?.getView?.()')
         ->toContain("document.addEventListener('contextmenu', openSessionContextMenu, true)")
         ->toContain("contextMenu.loadActions('eventClick', data, eventElement)")
         ->toContain('contextMenu.openMenu(mouseEvent, eventElement)')
+        ->toContain('if (! eventElement || ! root.contains(eventElement))')
         ->not->toContain("setAttribute('title', 'Materi: '");
 
     $calendarEvent = $session->toCalendarEvent();
