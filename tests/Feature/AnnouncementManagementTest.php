@@ -147,6 +147,10 @@ test('create announcement form hides status input and table shows indonesian sta
         ->toBeInstanceOf(FileUpload::class)
         ->and($viewComponents->first(fn (object $c): bool => $c->getName() === 'attachment_path')->getAcceptedFileTypes())
         ->toBe(ImageStorage::acceptedMimeTypes())
+        ->and($viewComponents->first(fn (object $c): bool => $c->getName() === 'attachment_path')->isPreviewable())
+        ->toBeFalse()
+        ->and($viewComponents->first(fn (object $c): bool => $c->getName() === 'attachment_path')->shouldFetchFileInformation())
+        ->toBeTrue()
         ->and($viewComponents->first(fn (object $c): bool => $c->getName() === 'attachment_path')->getMaxSize())
         ->toBe(ImageStorage::MAX_SIZE_KB);
 

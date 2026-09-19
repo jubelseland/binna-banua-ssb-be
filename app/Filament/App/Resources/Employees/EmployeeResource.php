@@ -271,7 +271,7 @@ class EmployeeResource extends TenantResource
                             ->image()
                             ->disk('s3')
                             ->visibility('private')
-                            ->fetchFileInformation(false)
+                            ->previewable(false)
                             ->maxSize(ImageStorage::MAX_SIZE_KB)
                             ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
                             ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => EmployeePhotoStorage::store($file))

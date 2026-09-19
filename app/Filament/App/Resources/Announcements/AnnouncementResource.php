@@ -159,6 +159,7 @@ class AnnouncementResource extends TenantResource
                 ->disk('s3')
                 ->visibility('private')
                 ->image()
+                ->previewable(false)
                 ->maxSize(ImageStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => static::storeAttachment($file))

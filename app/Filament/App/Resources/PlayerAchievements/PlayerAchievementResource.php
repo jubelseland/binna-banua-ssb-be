@@ -100,6 +100,7 @@ class PlayerAchievementResource extends TenantResource
                 ->image()
                 ->disk('s3')
                 ->visibility('private')
+                ->previewable(false)
                 ->maxSize(ImageStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => ImageStorage::storeWithVisibility($file, 'students/certificates', 'private'))

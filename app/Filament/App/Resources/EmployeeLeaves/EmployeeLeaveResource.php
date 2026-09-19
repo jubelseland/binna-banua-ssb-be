@@ -334,6 +334,7 @@ class EmployeeLeaveResource extends TenantResource
                 ->disk('s3')
                 ->visibility('private')
                 ->nullable()
+                ->previewable(false)
                 ->helperText('Opsional. Dapat berupa dokumen atau gambar.')
                 ->imagePreviewHeight('320px')
                 ->openable()

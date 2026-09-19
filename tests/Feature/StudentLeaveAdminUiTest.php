@@ -104,6 +104,7 @@ test('student leave details are read-only and show attachments in the view modal
 
     expect($components['attachment_path'])
         ->toBeInstanceOf(FileUpload::class)
+        ->and($components['attachment_path']->isPreviewable())->toBeFalse()
         ->and($components['attachment_path']->isOpenable())->toBeTrue()
         ->and($components['attachment_path']->getMaxSize())->toBe(DocumentStorage::MAX_SIZE_KB);
 
