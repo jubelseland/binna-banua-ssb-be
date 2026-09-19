@@ -56,6 +56,7 @@ class MarketplaceQrisResource extends TenantResource
                 ->image()
                 ->disk('s3')
                 ->visibility('public')
+                ->previewable(false)
                 ->directory('marketplace/qris')
                 ->maxSize(ImageStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())

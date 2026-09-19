@@ -66,6 +66,25 @@ class EloquentTrainingSessionRepository implements TrainingSessionRepositoryInte
             ->first();
     }
 
+    public function findCustomForOwnerAndDate(string $tenantId, ?string $squadId, ?string $tournamentTeamId, string $date): ?TrainingSession
+    {
+        $query = TrainingSession::query()
+            ->withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->whereNull('schedule_template_id')
+            ->whereDate('session_date', $date);
+
+        if ($squadId !== null) {
+            return $query->where('squad_id', $squadId)->first();
+        }
+
+        if ($tournamentTeamId !== null) {
+            return $query->where('tournament_team_id', $tournamentTeamId)->first();
+        }
+
+        return null;
+    }
+
     /** @return Collection<int, TrainingSession> */
     public function forSquadsInRange(string $tenantId, array $squadIds, string $from, string $to): Collection
     {

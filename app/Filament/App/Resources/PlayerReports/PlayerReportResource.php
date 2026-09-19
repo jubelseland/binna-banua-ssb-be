@@ -65,6 +65,7 @@ class PlayerReportResource extends TenantResource
                 ->label('File rapor')
                 ->disk('s3')
                 ->visibility('private')
+                ->previewable(false)
                 ->maxSize(DocumentStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, 'students/reports'))

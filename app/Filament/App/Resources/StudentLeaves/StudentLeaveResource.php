@@ -110,6 +110,7 @@ class StudentLeaveResource extends TenantResource
                 ->disk('s3')
                 ->visibility('private')
                 ->imagePreviewHeight('320px')
+                ->previewable(false)
                 ->openable()
                 ->maxSize(DocumentStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())

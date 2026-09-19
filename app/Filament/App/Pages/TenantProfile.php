@@ -119,7 +119,7 @@ class TenantProfile extends EditTenantProfile
                                             ->image()
                                             ->disk('s3')
                                             ->visibility('public')
-                                            ->fetchFileInformation(false)
+                                            ->previewable(false)
                                             ->maxSize(ImageStorage::MAX_SIZE_KB)
                                             ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
                                             ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => TenantLogoStorage::store($file))
