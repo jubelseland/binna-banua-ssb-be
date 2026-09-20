@@ -31,6 +31,7 @@ use Illuminate\Database\Eloquent\Model;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
+/** @extends TenantResource<PlayerAchievement> */
 class PlayerAchievementResource extends TenantResource
 {
     protected static ?string $model = PlayerAchievement::class;
@@ -163,6 +164,7 @@ class PlayerAchievementResource extends TenantResource
             : DocumentStorage::temporaryUrl($path);
     }
 
+    /** @return Builder<PlayerAchievement> */
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery();

@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Model;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
+/** @extends TenantResource<PlayerReport> */
 class PlayerReportResource extends TenantResource
 {
     protected static ?string $model = PlayerReport::class;
@@ -132,11 +133,21 @@ class PlayerReportResource extends TenantResource
             ->preload();
     }
 
+    /**
+     * @param  Builder<PlayerReport>  $query
+     * @return Builder<PlayerReport>
+     */
+    public static function applyPeriodFilter(Builder $query, ?string $periodId): Builder
+    {
+        return $query->when(filled($periodId), fn (Builder $reportQuery): Builder => $reportQuery->where('player_reports.training_period_id', $periodId));
+    }
+
     protected static function recordIsAccessible(Model $record): bool
     {
         return static::getEloquentQuery()->whereKey($record->getKey())->exists();
     }
 
+    /** @return Builder<PlayerReport> */
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery();

@@ -10,6 +10,7 @@ use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Concerns\ExposesTableToWidgets;
+use Filament\Support\Icons\Heroicon;
 
 class ManageFinanceBills extends ManageTenantRecords
 {
@@ -26,6 +27,11 @@ class ManageFinanceBills extends ManageTenantRecords
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('exportFinanceBills')
+                ->label('Export Excel')
+                ->icon(Heroicon::OutlinedArrowDownTray)
+                ->url(fn (): string => route('finance-bills.export', ['filters' => $this->getExportFilters()]), shouldOpenInNewTab: true)
+                ->visible(fn (): bool => FinanceBillResource::canViewAny()),
             Action::make('createBill')
                 ->label('Buat Tagihan')
                 ->schema(FinanceBillResource::createFormComponents())
@@ -46,6 +52,20 @@ class ManageFinanceBills extends ManageTenantRecords
                     $bills = app(CreateFinanceBill::class)->createMany($user, $data);
                     Notification::make()->success()->title($bills->count() . ' tagihan diterbitkan')->send();
                 }),
+        ];
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    protected function getExportFilters(): array
+    {
+        if (blank(data_get($this->tableFilters, 'status.value'))) {
+            return [];
+        }
+
+        return [
+            'status' => [
+                'value' => data_get($this->tableFilters, 'status.value'),
+            ],
         ];
     }
 }

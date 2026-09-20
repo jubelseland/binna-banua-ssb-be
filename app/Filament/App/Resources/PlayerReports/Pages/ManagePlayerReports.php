@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\PlayerReportService;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
+use Filament\Support\Icons\Heroicon;
 
 class ManagePlayerReports extends ManageTenantRecords
 {
@@ -16,6 +17,11 @@ class ManagePlayerReports extends ManageTenantRecords
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('exportReports')
+                ->label('Export Excel')
+                ->icon(Heroicon::OutlinedArrowDownTray)
+                ->url(fn (): string => route('player-reports.export', ['filters' => $this->getExportFilters()]), shouldOpenInNewTab: true)
+                ->visible(fn (): bool => PlayerReportResource::canViewAny()),
             Action::make('createReport')
                 ->label('Upload Rapor')
                 ->schema(PlayerReportResource::formComponents())
@@ -27,5 +33,15 @@ class ManagePlayerReports extends ManageTenantRecords
                     Notification::make()->success()->title('Rapor berhasil diunggah')->send();
                 }),
         ];
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    protected function getExportFilters(): array
+    {
+        $periodId = data_get($this->tableFilters, 'training_period_id.value');
+
+        return filled($periodId)
+            ? ['training_period_id' => ['value' => $periodId]]
+            : [];
     }
 }
