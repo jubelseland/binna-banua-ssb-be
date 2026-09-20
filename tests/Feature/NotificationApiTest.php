@@ -105,6 +105,19 @@ test('web notification bell reads app notifications and opens the related module
     expect($linkedNotification->refresh()->read_at)->not->toBeNull();
 });
 
+test('web notification bell caps unread counts above ninety-nine', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $component = Livewire::actingAs($user)->test(SsbDatabaseNotifications::class);
+    $trigger = $component->instance()->getTrigger();
+    $rendered = $trigger?->with(['unreadNotificationsCount' => 150])->render();
+
+    expect($rendered)
+        ->toContain('99+')
+        ->not->toContain('>150<');
+});
+
 test('payment notification opens the payment verification table', function (): void {
     $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create(['tenant_id' => $this->tenant->id]);

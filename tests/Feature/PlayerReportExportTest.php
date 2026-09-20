@@ -76,6 +76,8 @@ test('data rapor export applies the selected academic period', function (): void
 
         return $rows instanceof Collection
             && $rows->count() === 1
+            && $export->headings() === ['Nama siswa', 'Periode rapor', 'Nama file', 'Tipe file', 'Ukuran file (byte)', 'Tanggal upload']
+            && count($rows->first()) === 6
             && $rows->first()[0] === $selectedReport->student->name;
     });
 });

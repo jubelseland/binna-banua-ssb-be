@@ -281,7 +281,61 @@ test('kalender page is calendar-first without header tambah button', function ()
         ->assertDontSee('Tambah Event');
 });
 
-test('calendar event maps to all-day guava event with exclusive end', function (): void {
+test('clicking one calendar cell creates an event for that cell only', function (): void {
+    $dateClickData = [
+        'date' => '2026-09-15T00:00:00.000Z',
+        'dateStr' => '2026-09-15',
+        'allDay' => true,
+        'tzOffset' => 420,
+        'view' => [
+            'type' => 'dayGridMonth',
+            'title' => 'September 2026',
+            'currentStart' => '2026-09-01',
+            'currentEnd' => '2026-10-01',
+            'activeStart' => '2026-08-31',
+            'activeEnd' => '2026-10-05',
+        ],
+    ];
+
+    Livewire::actingAs($this->admin)
+        ->test(CalendarEventCalendarWidget::class)
+        ->call('onDateClickJs', $dateClickData)
+        ->assertActionMounted('createCalendarEvent')
+        ->assertSchemaStateSet([
+            'start_date' => '2026-09-15',
+            'end_date' => '2026-09-15',
+        ], 'mountedActionSchema0');
+});
+
+test('dragging calendar cells creates an event for the selected inclusive range', function (): void {
+    $dateSelectData = [
+        'start' => '2026-09-15T00:00:00.000Z',
+        'startStr' => '2026-09-15',
+        'end' => '2026-09-17T00:00:00.000Z',
+        'endStr' => '2026-09-17',
+        'allDay' => true,
+        'tzOffset' => 420,
+        'view' => [
+            'type' => 'dayGridMonth',
+            'title' => 'September 2026',
+            'currentStart' => '2026-09-01',
+            'currentEnd' => '2026-10-01',
+            'activeStart' => '2026-08-31',
+            'activeEnd' => '2026-10-05',
+        ],
+    ];
+
+    Livewire::actingAs($this->admin)
+        ->test(CalendarEventCalendarWidget::class)
+        ->call('onDateSelectJs', $dateSelectData)
+        ->assertActionMounted('createCalendarEvent')
+        ->assertSchemaStateSet([
+            'start_date' => '2026-09-15',
+            'end_date' => '2026-09-16',
+        ], 'mountedActionSchema0');
+});
+
+test('calendar event maps to all-day guava event with its inclusive end date', function (): void {
     $event = CalendarEvent::factory()->create([
         'tenant_id' => $this->tenant->id,
         'title' => 'Libur Nasional',
@@ -296,7 +350,7 @@ test('calendar event maps to all-day guava event with exclusive end', function (
     expect($calendarEvent->getTitle())->toBe('Libur Nasional')
         ->and($calendarEvent->getAllDay())->toBeTrue()
         ->and($calendarEvent->getStart()->toDateString())->toBe('2026-09-10')
-        ->and($calendarEvent->getEnd()->toDateString())->toBe('2026-09-13')
+        ->and($calendarEvent->getEnd()->toDateString())->toBe('2026-09-12')
         ->and($calendarEvent->getBackgroundColor())->toBe('#dc2626');
 });
 

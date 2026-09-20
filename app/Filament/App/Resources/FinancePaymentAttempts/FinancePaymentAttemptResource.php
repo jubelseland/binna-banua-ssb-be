@@ -173,6 +173,7 @@ class FinancePaymentAttemptResource extends TenantResource
             ->poll('10s');
     }
 
+    /** @return Builder<FinancePaymentAttempt> */
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()

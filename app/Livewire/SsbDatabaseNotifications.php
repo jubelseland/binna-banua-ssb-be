@@ -18,6 +18,7 @@ use Filament\Notifications\Notification as FilamentNotification;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Pagination\Paginator;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -28,6 +29,11 @@ use Illuminate\Support\Str;
 class SsbDatabaseNotifications extends BaseDatabaseNotifications
 {
     private const NOTIFICATIONS_PER_PAGE = 20;
+
+    public function getTrigger(): ?View
+    {
+        return view('filament.ssb.database-notifications-trigger');
+    }
 
     public function getNotificationsQuery(): Builder | Relation
     {
