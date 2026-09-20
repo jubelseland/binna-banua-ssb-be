@@ -71,6 +71,7 @@ test('personnel and academic resources use the requested labels', function (): v
         ->and(AgeClassResource::getNavigationGroup())->toBe('Siswa')
         ->and(ListTeams::getNavigationGroup())->toBe('Siswa')
         ->and(StudentResource::getNavigationGroup())->toBe('Siswa')
+        ->and(InjuryResource::getNavigationGroup())->toBe('Siswa')
         ->and(StudentResource::getNavigationLabel())->toBe('Data Siswa')
         ->and(CalendarEventResource::getNavigationGroup())->toBe('Latihan')
         ->and(MarketplaceCategoryResource::getNavigationLabel())->toBe('Kategori Produk')
@@ -222,7 +223,7 @@ test('marketplace and banner forms expose user-friendly fields', function (): vo
     expect($categoryHiddenNames)->toEqual(['name', 'icon'])
         ->and($categorySection)->toBeInstanceOf(Section::class)
         ->and(array_intersect(['name_id', 'sort_order'], $categoryDirectFieldNames))->toBe([])
-        ->and($productSections)->toHaveCount(4)
+        ->and($productSections)->toHaveCount(5)
         ->and(array_intersect(['image_path', 'sort_order', 'is_active'], $componentNames(HomeBannerResource::formComponents())))->toHaveCount(3);
 
     expect(file_get_contents(base_path('resources/css/filament/ssb/theme.css')))
@@ -281,7 +282,7 @@ test('marketplace product form manages variants and stores product images on s3'
         fn (object $component): bool => $component instanceof Section,
     ));
 
-    expect($sections)->toHaveCount(4)
+    expect($sections)->toHaveCount(5)
         ->and(array_map(
             static fn (object $component): string => $component->getName(),
             MarketplaceProductResource::variantFormComponents(),
@@ -389,11 +390,11 @@ test('short guide covers the current navigation flow and page context', function
         ->not->toContain("title: '13.");
 
     expect($provider)
+        ->not->toContain("NavigationGroup::make('Kesehatan')")
         ->toContain("'id' => 'ssb-tour-personel'")
         ->toContain("'id' => 'ssb-tour-siswa'")
         ->toContain("'id' => 'ssb-tour-latihan'")
         ->toContain("'id' => 'ssb-tour-turnamen'")
-        ->toContain("'id' => 'ssb-tour-kesehatan'")
         ->toContain("'id' => 'ssb-tour-rapor-prestasi'")
         ->toContain("'id' => 'ssb-tour-keuangan'")
         ->toContain("'id' => 'ssb-tour-toko-merchandise'")

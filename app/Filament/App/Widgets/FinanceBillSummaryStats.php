@@ -28,24 +28,18 @@ class FinanceBillSummaryStats extends ModuleSummaryStats
         $withoutPaymentAttempt = (clone $query)->whereDoesntHave('paymentAttempts');
         $overdueWithoutPaymentAttempt = (clone $withoutPaymentAttempt)->where('status', 'overdue');
         $withoutPaymentAttemptCount = $withoutPaymentAttempt->count();
-        $withoutPaymentAttemptAmount = (clone $withoutPaymentAttempt)->sum('amount_due');
         $overdueWithoutPaymentAttemptCount = $overdueWithoutPaymentAttempt->count();
         $overdueWithoutPaymentAttemptAmount = (clone $overdueWithoutPaymentAttempt)->sum('amount_due');
+        $paidBillCount = (clone $query)->where('status', 'paid')->count();
 
         return [
             $this->stat('Total tagihan', $this->countValue((clone $query)->count()), 'Seluruh data tagihan', Heroicon::OutlinedRectangleStack, 'primary'),
+            $this->stat('Yang Sudah Bayar Tagihan', $this->countValue($paidBillCount), 'Tagihan yang sudah lunas', Heroicon::OutlinedCheckCircle, 'success'),
             $this->stat(
-                'Belum masuk verifikasi',
+                'Belum bayar Tagihan',
                 $this->countValue($withoutPaymentAttemptCount),
                 'Belum ada pengajuan pembayaran',
                 Heroicon::OutlinedClock,
-                $withoutPaymentAttemptCount > 0 ? 'warning' : 'success',
-            ),
-            $this->stat(
-                'Nominal belum diverifikasi',
-                $this->moneyValue($withoutPaymentAttemptAmount),
-                'Nilai tagihan yang belum di bayar',
-                Heroicon::OutlinedBanknotes,
                 $withoutPaymentAttemptCount > 0 ? 'warning' : 'success',
             ),
             $this->stat(

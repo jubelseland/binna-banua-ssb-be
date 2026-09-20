@@ -181,6 +181,18 @@ test('finance bills dashboard highlights bills without payment attempts', functi
         'finance_bill_id' => $submittedBill->id,
         'status' => 'pending',
     ]);
+    $paidBill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'amount_due' => 300000,
+        'original_amount' => 300000,
+        'status' => 'paid',
+    ]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $paidBill->id,
+        'status' => 'paid',
+    ]);
 
     $this->actingAs($admin);
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
@@ -188,16 +200,17 @@ test('finance bills dashboard highlights bills without payment attempts', functi
     $stats = (new ReflectionMethod(FinanceBillSummaryStats::class, 'getStats'))->invoke($widget);
     $cards = collect($stats)->keyBy(fn (object $stat): string => $stat->getLabel());
 
-    expect($cards['Total tagihan']->getValue())->toBe('2')
-        ->and($cards['Belum masuk verifikasi']->getValue())->toBe('1')
-        ->and($cards['Nominal belum diverifikasi']->getValue())->toBe('Rp400.000')
+    expect($cards['Total tagihan']->getValue())->toBe('3')
+        ->and($cards['Yang Sudah Bayar Tagihan']->getValue())->toBe('1')
+        ->and($cards['Belum bayar Tagihan']->getValue())->toBe('1')
         ->and($cards['Jatuh tempo belum dibayar']->getValue())->toBe('1')
         ->and($cards['Jatuh tempo belum dibayar']->getDescription())->toBe('Rp400.000 perlu ditindaklanjuti');
 
     Livewire::actingAs($admin)
         ->test(ManageFinanceBills::class)
-        ->assertSee('Belum masuk verifikasi')
-        ->assertSee('Nominal belum diverifikasi');
+        ->assertSee('Belum bayar Tagihan')
+        ->assertSee('Yang Sudah Bayar Tagihan');
+        ->assertDontSee('Nominal belum diverifikasi');
 });
 
 test('student finance API rejects overpayment and hides receipts before settlement', function (): void {

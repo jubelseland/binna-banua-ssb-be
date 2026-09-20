@@ -136,6 +136,11 @@ test('bulk notification read action stays in the notification header', function 
         ->and($notificationList)->toBeInt()
         ->and(strpos($view, 'wire:click="markAllNotificationsAsRead"'))->toBeLessThan($headerEnd)
         ->and(substr($view, $notificationList))->not->toContain('markAllNotificationsAsRead');
+
+    expect(file_get_contents(base_path('resources/css/filament/ssb/theme.css')))
+        ->toContain('grid-template-columns: minmax(0, 1fr) auto;')
+        ->toContain('grid-column: 2;')
+        ->toContain('justify-self: end;');
 });
 
 test('module modals cover the sidebar with a full application layer', function (): void {

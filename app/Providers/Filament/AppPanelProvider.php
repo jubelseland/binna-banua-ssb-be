@@ -115,9 +115,6 @@ class AppPanelProvider extends PanelProvider
                 NavigationGroup::make('Turnamen')
                     ->icon(Heroicon::OutlinedTrophy)
                     ->extraSidebarAttributes(['id' => 'ssb-tour-turnamen']),
-                NavigationGroup::make('Kesehatan')
-                    ->icon(Heroicon::OutlinedHeart)
-                    ->extraSidebarAttributes(['id' => 'ssb-tour-kesehatan']),
                 NavigationGroup::make('Rapor & Prestasi')
                     ->icon(Heroicon::OutlinedAcademicCap)
                     ->extraSidebarAttributes(['id' => 'ssb-tour-rapor-prestasi']),
