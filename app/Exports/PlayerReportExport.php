@@ -32,7 +32,7 @@ final class PlayerReportExport extends SafeExcelValueBinder implements FromColle
 
     public function headings(): array
     {
-        return ['Nama siswa', 'Periode rapor', 'Nilai rata-rata', 'Nama file', 'Tipe file', 'Ukuran file (byte)', 'Tanggal upload'];
+        return ['Nama siswa', 'Periode rapor', 'Nama file', 'Tipe file', 'Ukuran file (byte)', 'Tanggal upload'];
     }
 
     /** @return array<int, mixed> */
@@ -44,7 +44,6 @@ final class PlayerReportExport extends SafeExcelValueBinder implements FromColle
         return [
             $report->student?->name,
             $report->trainingPeriod?->name,
-            $report->average_score,
             $report->original_name,
             $report->mime_type,
             $report->file_size,

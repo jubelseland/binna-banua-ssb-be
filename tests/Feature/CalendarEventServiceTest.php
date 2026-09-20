@@ -39,7 +39,9 @@ test('creating holiday calendar event cancels scheduled sessions in range', func
     ]);
 
     expect($event->affects_training)->toBeTrue()
-        ->and($session->fresh()->status)->toBe(TrainingSession::STATUS_CANCELLED);
+        ->and($session->fresh()->status)->toBe(TrainingSession::STATUS_CANCELLED)
+        ->and($session->fresh()->notes['id'])->toBe('Dilewati karena Libur SSB')
+        ->and($session->fresh()->notes['en'])->toBeString()->not->toBeEmpty();
 });
 
 test('holiday calendar event cancels scheduled sessions even when training toggle is off', function (): void {

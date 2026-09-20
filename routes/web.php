@@ -6,6 +6,7 @@ use App\Http\Controllers\EmployeeImportTemplateController;
 use App\Http\Controllers\EmployeeLeaveExportController;
 use App\Http\Controllers\FinanceBillExportController;
 use App\Http\Controllers\FinanceBillReceiptController;
+use App\Http\Controllers\FinancePaymentAttemptExportController;
 use App\Http\Controllers\FinancePaymentExportController;
 use App\Http\Controllers\GlobalSquadStudentImportTemplateController;
 use App\Http\Controllers\InjuryExportController;
@@ -38,6 +39,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('app/employee-attendances/export', EmployeeAttendanceExportController::class)->name('employee-attendances.export');
     Route::get('app/employee-leaves/export', EmployeeLeaveExportController::class)->name('employee-leaves.export');
     Route::get('app/finance-bills-export', FinanceBillExportController::class)->name('finance-bills.export');
+    Route::get('app/finance-payment-attempts/export', FinancePaymentAttemptExportController::class)->name('finance-payment-attempts.export');
     Route::get('app/finance-payments/export', FinancePaymentExportController::class)->name('finance-payments.export');
     Route::get('app/finance-bills/{bill}/receipt', FinanceBillReceiptController::class)->name('finance-bills.receipt');
     Route::get('app/student-attendances/export', StudentAttendanceExportController::class)->name('student-attendances.export');
