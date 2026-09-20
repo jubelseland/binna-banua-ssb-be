@@ -47,7 +47,7 @@ class EmployeeLeaveResource extends TenantResource
 
     protected static ?string $modelLabel = 'Izin Official & Pelatih';
 
-    protected static ?string $pluralModelLabel = 'Izin Official & Pelatih';
+    protected static ?string $pluralModelLabel = 'Izin dan Cuti Official & Pelatih';
 
     protected static string $viewPermission = 'employee_leave.view';
 

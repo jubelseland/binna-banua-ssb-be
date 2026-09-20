@@ -89,7 +89,7 @@ const navigationTourSteps = [
         selector: '#ssb-tour-siswa',
         title: '3. Siswa',
         description:
-            'Kelola Kelompok Usia, Data Siswa, Data Tim, Manajemen Tim, Absensi Siswa, dan Izin Siswa.',
+            'Kelola Kelompok Usia, Data Siswa, Data Tim, Manajemen Tim, Absensi Siswa, Izin Siswa, dan Cedera.',
     },
     {
         selector: '#ssb-tour-latihan',
@@ -98,38 +98,32 @@ const navigationTourSteps = [
             'Kelola Periode Akademik, Kalender, Buat Jadwal, dan Manajemen Jadwal untuk mengatur latihan.',
     },
     {
-        selector: '#ssb-tour-kesehatan',
-        title: '5. Kesehatan',
-        description:
-            'Gunakan menu Cedera untuk melihat dan menindaklanjuti laporan cedera siswa.',
-    },
-    {
         selector: '#ssb-tour-rapor-prestasi',
-        title: '6. Rapor & Prestasi',
+        title: '5. Rapor & Prestasi',
         description:
             'Kelola Jenis Prestasi, Data Prestasi, dan Data Rapor siswa.',
     },
     {
         selector: '#ssb-tour-keuangan',
-        title: '7. Keuangan',
+        title: '6. Keuangan',
         description:
             'Kelola Jenis Tagihan, Data Beasiswa, Tagihan Siswa, Riwayat Pembayaran, dan Penerima Beasiswa.',
     },
     {
         selector: '#ssb-tour-toko-merchandise',
-        title: '8. Toko Merchandise',
+        title: '7. Toko Merchandise',
         description:
             'Kelola Kategori Produk, Data Produk, Riwayat Pesanan, dan QRIS Marketplace.',
     },
     {
         selector: '#ssb-tour-manajemen-konten',
-        title: '9. Manajemen Konten',
+        title: '8. Manajemen Konten',
         description:
             'Kelola Banner Beranda dan Data Pengumuman.',
     },
     {
         selector: '#ssb-tour-akun-akses',
-        title: '10. Akun & Akses',
+        title: '9. Akun & Akses',
         description:
             'Kelola Peran & Izin dan Data Pengguna sesuai tanggung jawab masing-masing.',
     },
@@ -327,7 +321,7 @@ const pageTourDefinitions = [
     },
     {
         matches: (path) => path.includes('/app/injuries') || path.includes('/app/injury-referrals'),
-        title: 'Kesehatan',
+        title: 'Cedera',
         description:
             'Catat cedera siswa dan kelola proses rujukan agar tindak lanjut kesehatan terdokumentasi.',
         steps: listPageSteps('data kesehatan'),

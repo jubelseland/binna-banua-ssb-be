@@ -71,6 +71,7 @@ test('personnel and academic resources use the requested labels', function (): v
         ->and(AgeClassResource::getNavigationGroup())->toBe('Siswa')
         ->and(ListTeams::getNavigationGroup())->toBe('Siswa')
         ->and(StudentResource::getNavigationGroup())->toBe('Siswa')
+        ->and(InjuryResource::getNavigationGroup())->toBe('Siswa')
         ->and(StudentResource::getNavigationLabel())->toBe('Data Siswa')
         ->and(CalendarEventResource::getNavigationGroup())->toBe('Latihan')
         ->and(MarketplaceCategoryResource::getNavigationLabel())->toBe('Kategori Produk')
@@ -389,11 +390,11 @@ test('short guide covers the current navigation flow and page context', function
         ->not->toContain("title: '13.");
 
     expect($provider)
+        ->not->toContain("NavigationGroup::make('Kesehatan')")
         ->toContain("'id' => 'ssb-tour-personel'")
         ->toContain("'id' => 'ssb-tour-siswa'")
         ->toContain("'id' => 'ssb-tour-latihan'")
         ->toContain("'id' => 'ssb-tour-turnamen'")
-        ->toContain("'id' => 'ssb-tour-kesehatan'")
         ->toContain("'id' => 'ssb-tour-rapor-prestasi'")
         ->toContain("'id' => 'ssb-tour-keuangan'")
         ->toContain("'id' => 'ssb-tour-toko-merchandise'")

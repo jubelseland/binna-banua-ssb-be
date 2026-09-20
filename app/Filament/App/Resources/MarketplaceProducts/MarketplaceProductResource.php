@@ -14,6 +14,7 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -27,10 +28,13 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\RawJs;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
@@ -172,20 +176,90 @@ class MarketplaceProductResource extends TenantResource
     }
 
     /** @return array<string, string> */
-    private static function categoryOptions(): array
+    private static function categoryOptions(bool $activeOnly = true): array
     {
         $user = auth()->user();
         $tenantId = $user instanceof User ? $user->getAttribute('tenant_id') : null;
 
         return MarketplaceCategory::query()
             ->where('tenant_id', $tenantId)
-            ->where('is_active', true)
+            ->when($activeOnly, fn (Builder $query): Builder => $query->where('is_active', true))
             ->orderBy('sort_order')
             ->orderBy('created_at')
             ->orderBy('id')
             ->get()
-            ->mapWithKeys(fn (MarketplaceCategory $category): array => [$category->getKey() => $category->name_id])
+            ->mapWithKeys(fn (MarketplaceCategory $category): array => [(string) $category->getKey() => $category->name_id ?? ''])
             ->all();
+    }
+
+    public static function dateRangeFilter(): Filter
+    {
+        return Filter::make('date_range')
+            ->label('Rentang tanggal dibuat')
+            ->schema([
+                DatePicker::make('date_from')->label('Dari tanggal')->native(false),
+                DatePicker::make('date_until')->label('Sampai tanggal')->native(false)->afterOrEqual('date_from'),
+            ])
+            ->columns(2)
+            ->query(fn (Builder $query, array $data): Builder => static::applyDateRangeFilter($query, $data))
+            ->indicateUsing(fn (array $data): array => static::dateRangeIndicators($data));
+    }
+
+    /**
+     * @param  Builder<MarketplaceProduct>  $query
+     * @param  array<string, mixed>|string|null  $dateFrom
+     * @return Builder<MarketplaceProduct>
+     */
+    public static function applyDateRangeFilter(Builder $query, array | string | null $dateFrom, ?string $dateUntil = null): Builder
+    {
+        if (is_array($dateFrom)) {
+            $data = $dateFrom;
+            $dateFrom = $data['date_from'] ?? $data['from'] ?? null;
+            $dateUntil = $data['date_until'] ?? $data['until'] ?? null;
+        }
+
+        $bounds = static::tenantUtcDateBounds($dateFrom, $dateUntil);
+
+        return $query
+            ->when($bounds['from'] !== null, fn (Builder $productQuery): Builder => $productQuery->where('marketplace_products.created_at', '>=', $bounds['from']))
+            ->when($bounds['until'] !== null, fn (Builder $productQuery): Builder => $productQuery->where('marketplace_products.created_at', '<=', $bounds['until']));
+    }
+
+    /**
+     * @param  Builder<MarketplaceProduct>  $query
+     * @return Builder<MarketplaceProduct>
+     */
+    public static function applyCategoryFilter(Builder $query, ?string $categoryId): Builder
+    {
+        return $query->when(filled($categoryId), fn (Builder $productQuery): Builder => $productQuery->where('marketplace_products.marketplace_category_id', $categoryId));
+    }
+
+    /**
+     * @param  Builder<MarketplaceProduct>  $query
+     * @return Builder<MarketplaceProduct>
+     */
+    public static function applyStatusFilter(Builder $query, ?string $status): Builder
+    {
+        return $query->when(
+            in_array($status, ['active', 'inactive'], true),
+            fn (Builder $productQuery): Builder => $productQuery->where('marketplace_products.is_active', $status === 'active'),
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<int, string>
+     */
+    public static function dateRangeIndicators(array $data): array
+    {
+        $from = $data['date_from'] ?? null;
+        $until = $data['date_until'] ?? null;
+
+        if (blank($from) && blank($until)) {
+            return [];
+        }
+
+        return ['Dibuat: ' . ($from ?: 'awal') . ' s/d ' . ($until ?: 'akhir')];
     }
 
     public static function table(Table $table): Table
@@ -230,6 +304,22 @@ class MarketplaceProductResource extends TenantResource
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
                     ->badge(),
             ])
+            ->filters([
+                SelectFilter::make('category')
+                    ->label('Kategori')
+                    ->options(fn (): array => static::categoryOptions(false))
+                    ->query(fn (Builder $query, array $data): Builder => static::applyCategoryFilter($query, $data['value'] ?? null)),
+                SelectFilter::make('status')
+                    ->label('Status')
+                    ->options([
+                        'active' => 'Aktif',
+                        'inactive' => 'Nonaktif',
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => static::applyStatusFilter($query, $data['value'] ?? null)),
+                static::dateRangeFilter(),
+            ])
+            ->filtersFormColumns(1)
+            ->filtersFormWidth(Width::Medium)
             ->recordActions([
                 Action::make('editProduct')
                     ->label('Edit Produk')
