@@ -5,6 +5,7 @@ namespace App\Filament\App\Resources\MarketplaceProducts;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceProduct;
+use App\Models\MarketplaceProductSize;
 use App\Models\MarketplaceProductVariant;
 use App\Models\MarketplaceProductVariantSize;
 use App\Models\User;
@@ -74,6 +75,23 @@ class MarketplaceProductResource extends TenantResource
     public static function formComponents(): array
     {
         return [
+            Section::make('Harga dasar produk')
+                ->description('Harga dasar digunakan jika harga pada ukuran produk atau varian tidak diisi.')
+                ->schema([
+                    Grid::make(['default' => 1, 'md' => 2])
+                        ->schema([
+                            self::moneyInput('price', 'Harga dasar')
+                                ->required()
+                                ->helperText('Dipakai jika harga ukuran tidak diisi.')
+                                ->columnSpan(1),
+                            Toggle::make('is_active')
+                                ->label('Status aktif')
+                                ->default(true)
+                                ->columnSpan(1),
+                        ])
+                        ->columnSpanFull(),
+                ])
+                ->columnSpanFull(),
             Section::make('Informasi produk')
                 ->description('Lengkapi identitas dan kategori produk yang akan ditampilkan di toko.')
                 ->schema([
@@ -91,6 +109,15 @@ class MarketplaceProductResource extends TenantResource
                                 ->placeholder('Contoh: Jersey Latihan SSB')
                                 ->required()
                                 ->maxLength(200)
+                                ->columnSpan(1),
+                            TextInput::make('sku')
+                                ->label('SKU produk utama')
+                                ->default(fn (): string => MarketplaceProduct::generateUniqueSku())
+                                ->required()
+                                ->maxLength(100)
+                                ->regex('/^SKU-[A-Z0-9-]+-[A-Z0-9]{12}$/')
+                                ->unique(table: MarketplaceProduct::class, column: 'sku', ignoreRecord: true)
+                                ->helperText('SKU dibuat otomatis dan dapat disesuaikan.')
                                 ->columnSpan(1),
                             Textarea::make('description_id')
                                 ->label('Deskripsi produk')
@@ -114,36 +141,16 @@ class MarketplaceProductResource extends TenantResource
                         ->columnSpanFull(),
                 ])
                 ->columnSpanFull(),
-            Section::make('Harga dan stok')
-                ->description('Atur harga dasar dan stok produk jika produk tidak menggunakan ukuran varian.')
-                ->schema([
-                    Grid::make(['default' => 1, 'md' => 3])
-                        ->schema([
-                            self::moneyInput('price', 'Harga dasar')
-                                ->required()
-                                ->helperText('Dipakai jika harga ukuran tidak diisi.')
-                                ->columnSpan(1),
-                            TextInput::make('stock_quantity')
-                                ->label('Stok dasar')
-                                ->numeric()
-                                ->integer()
-                                ->minValue(0)
-                                ->default(0)
-                                ->helperText('Digunakan saat produk tidak memiliki varian.')
-                                ->columnSpan(1),
-                            Toggle::make('is_active')
-                                ->label('Status aktif')
-                                ->default(true)
-                                ->columnSpan(1),
-                        ])
-                        ->columnSpanFull(),
-                ])
+            Section::make('Ukuran dan stok produk utama')
+                ->description('Pilih ukuran produk utama. Gunakan All Size jika produk tidak membedakan ukuran.')
+                ->schema(static::productSizeFormComponents())
                 ->columnSpanFull(),
             Section::make('Varian produk')
                 ->description('Tambahkan varian, SKU, gambar, ukuran, harga, dan stok. Semua bagian varian dapat dibuka atau ditutup.')
                 ->schema([
                     Repeater::make('variants')
                         ->relationship()
+                        ->defaultItems(0)
                         ->schema(fn (Get $get): array => self::variantFormComponents($get->string('../name_id', true)))
                         ->mutateRelationshipDataBeforeCreateUsing(function (array $data): array {
                             $user = auth()->user();
@@ -208,6 +215,9 @@ class MarketplaceProductResource extends TenantResource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('stock_quantity')
                     ->label('Stok dasar')
+                    ->state(fn (MarketplaceProduct $record): int => $record->sizes->isNotEmpty()
+                        ? (int) $record->sizes->sum('stock_quantity')
+                        : (int) $record->stock_quantity)
                     ->numeric()
                     ->sortable(),
                 TextColumn::make('variant_sizes_sum_stock_quantity')
@@ -304,6 +314,95 @@ class MarketplaceProductResource extends TenantResource
     }
 
     /** @return array<int, Component> */
+    public static function productSizeFormComponents(): array
+    {
+        return [
+            CheckboxList::make('size_selection')
+                ->label('Pilih ukuran')
+                ->options(self::sizeOptions())
+                ->columns(4)
+                ->live()
+                ->dehydrated(false)
+                ->afterStateHydrated(function (CheckboxList $component, Get $get, ?MarketplaceProduct $record): void {
+                    $selectedSizes = [];
+
+                    foreach ($get('sizes') ?? [] as $existingSize) {
+                        if (is_array($existingSize) && is_string($existingSize['size'] ?? null)) {
+                            $selectedSizes[] = $existingSize['size'];
+                        }
+                    }
+
+                    if ($selectedSizes === [] && $record instanceof MarketplaceProduct) {
+                        $selectedSizes = $record->sizes()->pluck('size')->all();
+                    }
+
+                    $component->state(self::normalizeSelectedSizes($selectedSizes));
+                })
+                ->afterStateUpdated(function (Set $set, Get $get, ?array $state): void {
+                    $selectedSizes = self::normalizeSelectedSizes($state ?? []);
+                    $existingSizes = [];
+
+                    foreach ($get('sizes') ?? [] as $existingSize) {
+                        if (is_array($existingSize) && is_string($existingSize['size'] ?? null)) {
+                            $existingSizes[$existingSize['size']] = $existingSize;
+                        }
+                    }
+
+                    $set('size_selection', $selectedSizes);
+                    $set('sizes', array_map(function (string $size) use ($existingSizes): array {
+                        return [
+                            'size' => $size,
+                            'price' => $existingSizes[$size]['price'] ?? null,
+                            'stock_quantity' => $existingSizes[$size]['stock_quantity'] ?? 0,
+                            'is_active' => $existingSizes[$size]['is_active'] ?? true,
+                        ];
+                    }, $selectedSizes));
+                })
+                ->columnSpanFull(),
+            Repeater::make('sizes')
+                ->label('Harga dan stok per ukuran')
+                ->relationship()
+                ->mutateRelationshipDataBeforeCreateUsing(function (array $data): array {
+                    $user = auth()->user();
+                    $tenantId = $user instanceof User ? $user->getAttribute('tenant_id') : null;
+
+                    abort_unless(is_string($tenantId) && $tenantId !== '', 403);
+
+                    return [...$data, 'tenant_id' => $tenantId];
+                })
+                ->schema([
+                    TextInput::make('size')
+                        ->label('Ukuran')
+                        ->readOnly()
+                        ->dehydrated()
+                        ->required(),
+                    self::moneyInput('price', 'Harga ukuran')
+                        ->formatStateUsing(function (mixed $state, ?MarketplaceProductSize $record): mixed {
+                            $rawPrice = $record?->getRawOriginal('price');
+
+                            return filled($rawPrice) ? number_format((float) $rawPrice, 0, ',', '.') : null;
+                        })
+                        ->helperText('Kosongkan untuk memakai harga dasar.'),
+                    TextInput::make('stock_quantity')
+                        ->label('Stok ukuran')
+                        ->numeric()
+                        ->integer()
+                        ->minValue(0)
+                        ->default(0)
+                        ->required(),
+                    Toggle::make('is_active')
+                        ->label('Ukuran aktif')
+                        ->default(true),
+                ])
+                ->columns(2)
+                ->columnSpanFull()
+                ->minItems(1)
+                ->required()
+                ->itemLabel(fn (array $state): string => $state['size'] ?? 'Ukuran baru'),
+        ];
+    }
+
+    /** @return array<int, Component> */
     public static function variantFormComponents(?string $productName = null): array
     {
         return [
@@ -350,9 +449,10 @@ class MarketplaceProductResource extends TenantResource
                         $selectedSizes = $record->sizes()->pluck('size')->all();
                     }
 
-                    $component->state($selectedSizes);
+                    $component->state(self::normalizeSelectedSizes($selectedSizes));
                 })
                 ->afterStateUpdated(function (Set $set, Get $get, ?array $state): void {
+                    $selectedSizes = self::normalizeSelectedSizes($state ?? []);
                     $existingSizes = [];
 
                     foreach ($get('sizes') ?? [] as $existingSize) {
@@ -361,6 +461,7 @@ class MarketplaceProductResource extends TenantResource
                         }
                     }
 
+                    $set('size_selection', $selectedSizes);
                     $set('sizes', array_map(function (string $size) use ($existingSizes): array {
                         return [
                             'size' => $size,
@@ -368,7 +469,7 @@ class MarketplaceProductResource extends TenantResource
                             'stock_quantity' => $existingSizes[$size]['stock_quantity'] ?? 0,
                             'is_active' => $existingSizes[$size]['is_active'] ?? true,
                         ];
-                    }, $state ?? []));
+                    }, $selectedSizes));
                 })
                 ->columnSpanFull(),
             Repeater::make('sizes')
@@ -421,7 +522,7 @@ class MarketplaceProductResource extends TenantResource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
-            ->with('variants')
+            ->with(['sizes', 'variants'])
             ->withSum('variantSizes', 'stock_quantity');
     }
 
@@ -471,6 +572,16 @@ class MarketplaceProductResource extends TenantResource
             'XXXL' => 'XXXL',
             'ALL_SIZE' => 'All Size',
         ];
+    }
+
+    /** @param array<int, string> $sizes */
+    private static function normalizeSelectedSizes(array $sizes): array
+    {
+        $sizes = array_values(array_unique(array_filter($sizes, static fn (mixed $size): bool => is_string($size) && $size !== '')));
+
+        return in_array('ALL_SIZE', $sizes, true)
+            ? ['ALL_SIZE']
+            : $sizes;
     }
 
     public static function getPages(): array

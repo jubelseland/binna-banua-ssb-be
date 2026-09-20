@@ -222,7 +222,7 @@ test('marketplace and banner forms expose user-friendly fields', function (): vo
     expect($categoryHiddenNames)->toEqual(['name', 'icon'])
         ->and($categorySection)->toBeInstanceOf(Section::class)
         ->and(array_intersect(['name_id', 'sort_order'], $categoryDirectFieldNames))->toBe([])
-        ->and($productSections)->toHaveCount(4)
+        ->and($productSections)->toHaveCount(5)
         ->and(array_intersect(['image_path', 'sort_order', 'is_active'], $componentNames(HomeBannerResource::formComponents())))->toHaveCount(3);
 
     expect(file_get_contents(base_path('resources/css/filament/ssb/theme.css')))
@@ -281,7 +281,7 @@ test('marketplace product form manages variants and stores product images on s3'
         fn (object $component): bool => $component instanceof Section,
     ));
 
-    expect($sections)->toHaveCount(4)
+    expect($sections)->toHaveCount(5)
         ->and(array_map(
             static fn (object $component): string => $component->getName(),
             MarketplaceProductResource::variantFormComponents(),
