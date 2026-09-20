@@ -66,8 +66,10 @@ item saat membuat order dengan `use_cart=true`; tidak ada payment atau pickup
 request. Response produk memuat
 varian aktif dengan `name`, `sku`, `image_path`, dan array `sizes`. Setiap
 ukuran memiliki `id`, `size`, `price`, dan `stock_quantity`; harga ukuran akan
-memakai harga dasar produk bila tidak diisi. Cart dan order varian wajib
-mengirim `variant_id` serta `variant_size_id`.
+memakai harga dasar produk bila tidak diisi. Produk utama memiliki array
+`sizes` langsung di `data`, sedangkan varian tetap berada di `data.variants`.
+Untuk cart dan order, varian mengirim `variant_id` serta `variant_size_id`,
+sedangkan produk utama mengirim `product_size_id`.
 
 Pengajuan izin hanya dapat dilakukan satu kali per hari untuk setiap siswa,
 employee, dan coach. Pengajuan kedua pada hari yang sama mengembalikan HTTP

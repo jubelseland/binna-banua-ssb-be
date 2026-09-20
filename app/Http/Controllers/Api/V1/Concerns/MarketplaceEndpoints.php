@@ -65,30 +65,40 @@ trait MarketplaceEndpoints
 
         $query->when($request->filled('category_id'), fn (Builder $productQuery): Builder => $productQuery->where('marketplace_category_id', $request->string('category_id')));
         $query->when($request->filled('min_price'), fn (Builder $productQuery): Builder => $productQuery->where(function (Builder $priceQuery) use ($request): void {
-            $priceQuery->whereHas('variants', fn (Builder $variantQuery): Builder => $variantQuery->where('is_active', true)->whereHas('sizes', fn (Builder $sizeQuery): Builder => $sizeQuery->where('is_active', true)->where(function (Builder $effectivePriceQuery) use ($request): void {
-                $effectivePriceQuery->where('price', '>=', $request->input('min_price'))->orWhereNull('price')->whereHas('variant.product', fn (Builder $productQuery): Builder => $productQuery->where('price', '>=', $request->input('min_price')));
-            })))
+            $priceQuery->whereHas('sizes', fn (Builder $sizeQuery): Builder => $sizeQuery->where('is_active', true)->where(function (Builder $effectivePriceQuery) use ($request): void {
+                $effectivePriceQuery->where('price', '>=', $request->input('min_price'))->orWhereNull('price')->whereHas('product', fn (Builder $productQuery): Builder => $productQuery->where('price', '>=', $request->input('min_price')));
+            }))
+                ->orWhereHas('variants', fn (Builder $variantQuery): Builder => $variantQuery->where('is_active', true)->whereHas('sizes', fn (Builder $sizeQuery): Builder => $sizeQuery->where('is_active', true)->where(function (Builder $effectivePriceQuery) use ($request): void {
+                    $effectivePriceQuery->where('price', '>=', $request->input('min_price'))->orWhereNull('price')->whereHas('variant.product', fn (Builder $productQuery): Builder => $productQuery->where('price', '>=', $request->input('min_price')));
+                })))
                 ->orWhere(function (Builder $legacyPriceQuery) use ($request): void {
                     $legacyPriceQuery
+                        ->whereDoesntHave('sizes')
                         ->whereDoesntHave('variants', fn (Builder $variantQuery): Builder => $variantQuery->where('is_active', true))
                         ->where('price', '>=', $request->input('min_price'));
                 });
         }));
         $query->when($request->filled('max_price'), fn (Builder $productQuery): Builder => $productQuery->where(function (Builder $priceQuery) use ($request): void {
-            $priceQuery->whereHas('variants', fn (Builder $variantQuery): Builder => $variantQuery->where('is_active', true)->whereHas('sizes', fn (Builder $sizeQuery): Builder => $sizeQuery->where('is_active', true)->where(function (Builder $effectivePriceQuery) use ($request): void {
-                $effectivePriceQuery->where('price', '<=', $request->input('max_price'))->orWhereNull('price')->whereHas('variant.product', fn (Builder $productQuery): Builder => $productQuery->where('price', '<=', $request->input('max_price')));
-            })))
+            $priceQuery->whereHas('sizes', fn (Builder $sizeQuery): Builder => $sizeQuery->where('is_active', true)->where(function (Builder $effectivePriceQuery) use ($request): void {
+                $effectivePriceQuery->where('price', '<=', $request->input('max_price'))->orWhereNull('price')->whereHas('product', fn (Builder $productQuery): Builder => $productQuery->where('price', '<=', $request->input('max_price')));
+            }))
+                ->orWhereHas('variants', fn (Builder $variantQuery): Builder => $variantQuery->where('is_active', true)->whereHas('sizes', fn (Builder $sizeQuery): Builder => $sizeQuery->where('is_active', true)->where(function (Builder $effectivePriceQuery) use ($request): void {
+                    $effectivePriceQuery->where('price', '<=', $request->input('max_price'))->orWhereNull('price')->whereHas('variant.product', fn (Builder $productQuery): Builder => $productQuery->where('price', '<=', $request->input('max_price')));
+                })))
                 ->orWhere(function (Builder $legacyPriceQuery) use ($request): void {
                     $legacyPriceQuery
+                        ->whereDoesntHave('sizes')
                         ->whereDoesntHave('variants', fn (Builder $variantQuery): Builder => $variantQuery->where('is_active', true))
                         ->where('price', '<=', $request->input('max_price'));
                 });
         }));
         $query->when($request->boolean('in_stock'), function (Builder $productQuery): void {
             $productQuery->where(function (Builder $stockQuery): void {
-                $stockQuery->where(function (Builder $baseStockQuery): void {
-                    $baseStockQuery->whereDoesntHave('variants', fn (Builder $variantQuery): Builder => $variantQuery->where('is_active', true))->where('stock_quantity', '>', 0);
-                })->orWhereHas('variants.sizes', fn (Builder $sizeQuery): Builder => $sizeQuery->where('is_active', true)->where('stock_quantity', '>', 0));
+                $stockQuery->whereHas('sizes', fn (Builder $sizeQuery): Builder => $sizeQuery->where('is_active', true)->where('stock_quantity', '>', 0))
+                    ->orWhereHas('variants.sizes', fn (Builder $sizeQuery): Builder => $sizeQuery->where('is_active', true)->where('stock_quantity', '>', 0))
+                    ->orWhere(function (Builder $baseStockQuery): void {
+                        $baseStockQuery->whereDoesntHave('sizes')->whereDoesntHave('variants', fn (Builder $variantQuery): Builder => $variantQuery->where('is_active', true))->where('stock_quantity', '>', 0);
+                    });
             });
         });
 
@@ -170,7 +180,7 @@ trait MarketplaceEndpoints
     {
         $user = $this->buyer($request);
         $data = $request->validated();
-        $cart = app(MarketplaceCartService::class)->addItem($user, $data['product_id'], $data['variant_id'] ?? null, $data['variant_size_id'] ?? null, $data['quantity']);
+        $cart = app(MarketplaceCartService::class)->addItem($user, $data['product_id'], $data['variant_id'] ?? null, $data['variant_size_id'] ?? null, $data['product_size_id'] ?? null, $data['quantity']);
 
         return $this->success($cart->toArray(), 'Item ditambahkan ke keranjang', 201);
     }
@@ -199,7 +209,7 @@ trait MarketplaceEndpoints
     public function marketplaceOrders(Request $request): JsonResponse
     {
         $user = $this->buyer($request);
-        $query = MarketplaceOrder::query()->where('tenant_id', $user->tenant_id)->where('buyer_user_id', $user->id)->with(['orderItems.product', 'orderItems.variant', 'orderItems.variantSize']);
+        $query = MarketplaceOrder::query()->where('tenant_id', $user->tenant_id)->where('buyer_user_id', $user->id)->with(['orderItems.product', 'orderItems.variant', 'orderItems.variantSize', 'orderItems.productSize']);
 
         return $this->success($this->marketplaceOrderUrls($this->paginateOrGet($query, $request)));
     }
@@ -207,7 +217,7 @@ trait MarketplaceEndpoints
     public function marketplaceOrder(Request $request, string $order): JsonResponse
     {
         $user = $this->buyer($request);
-        $record = MarketplaceOrder::query()->where('tenant_id', $user->tenant_id)->where('buyer_user_id', $user->id)->whereKey($order)->with(['orderItems.product', 'orderItems.variant', 'orderItems.variantSize'])->first();
+        $record = MarketplaceOrder::query()->where('tenant_id', $user->tenant_id)->where('buyer_user_id', $user->id)->whereKey($order)->with(['orderItems.product', 'orderItems.variant', 'orderItems.variantSize', 'orderItems.productSize'])->first();
 
         if ($record === null) {
             throw $this->notFound('Pesanan tidak ditemukan');
@@ -232,6 +242,7 @@ trait MarketplaceEndpoints
                 'product_id' => $item->marketplace_product_id,
                 'variant_id' => $item->marketplace_product_variant_id,
                 'variant_size_id' => $item->marketplace_product_variant_size_id,
+                'product_size_id' => $item->marketplace_product_size_id,
                 'quantity' => $item->quantity,
             ])->all();
         }
@@ -254,7 +265,11 @@ trait MarketplaceEndpoints
         return MarketplaceProduct::query()
             ->where('tenant_id', $user->tenant_id)
             ->where('is_active', true)
-            ->with(['category', 'variants' => fn (Relation $variantQuery): Relation => $variantQuery->where('is_active', true)->with(['sizes' => fn (Relation $sizeQuery): Relation => $sizeQuery->where('is_active', true)])])
+            ->with([
+                'category',
+                'sizes' => fn (Relation $sizeQuery): Relation => $sizeQuery->where('is_active', true),
+                'variants' => fn (Relation $variantQuery): Relation => $variantQuery->where('is_active', true)->with(['sizes' => fn (Relation $sizeQuery): Relation => $sizeQuery->where('is_active', true)]),
+            ])
             ->withExists(['favorites as is_favorite' => fn (Builder $favoriteQuery): Builder => $favoriteQuery->where('tenant_id', $user->tenant_id)->where('user_id', $user->id)]);
     }
 
@@ -351,8 +366,8 @@ trait MarketplaceEndpoints
     private function orderByMarketplacePrice(Builder $query, string $direction): void
     {
         $query->orderByRaw(
-            "COALESCE((SELECT MIN(COALESCE(marketplace_product_variant_sizes.price, marketplace_products.price)) FROM marketplace_product_variants INNER JOIN marketplace_product_variant_sizes ON marketplace_product_variant_sizes.marketplace_product_variant_id = marketplace_product_variants.id WHERE marketplace_product_variants.marketplace_product_id = marketplace_products.id AND marketplace_product_variants.is_active = ? AND marketplace_product_variant_sizes.is_active = ?), marketplace_products.price) {$direction}",
-            [true, true],
+            "COALESCE((SELECT MIN(COALESCE(marketplace_product_sizes.price, marketplace_products.price)) FROM marketplace_product_sizes WHERE marketplace_product_sizes.marketplace_product_id = marketplace_products.id AND marketplace_product_sizes.is_active = ?), (SELECT MIN(COALESCE(marketplace_product_variant_sizes.price, marketplace_products.price)) FROM marketplace_product_variants INNER JOIN marketplace_product_variant_sizes ON marketplace_product_variant_sizes.marketplace_product_variant_id = marketplace_product_variants.id WHERE marketplace_product_variants.marketplace_product_id = marketplace_products.id AND marketplace_product_variants.is_active = ? AND marketplace_product_variant_sizes.is_active = ?), marketplace_products.price) {$direction}",
+            [true, true, true],
         );
     }
 }
