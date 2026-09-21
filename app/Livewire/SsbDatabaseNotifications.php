@@ -12,6 +12,7 @@ use App\Models\MarketplaceOrder;
 use App\Models\Notification as SsbNotification;
 use App\Models\StudentLeaveRequest;
 use App\Models\TrainingSession;
+use App\Services\NotificationDestinationResolver;
 use App\Services\NotificationService;
 use Filament\Livewire\DatabaseNotifications as BaseDatabaseNotifications;
 use Filament\Notifications\Notification as FilamentNotification;
@@ -461,46 +462,7 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
 
     public function getNotificationUrl(SsbNotification $notification): ?string
     {
-        if ($trainingUrl = $this->trainingSessionNotificationUrl($notification)) {
-            return $trainingUrl;
-        }
-
-        if ($financeUrl = $this->financePaymentNotificationUrl($notification)) {
-            return $financeUrl;
-        }
-
-        $sourceRoutes = [
-            'App\\Models\\Announcement' => 'filament.ssb.resources.announcements.view',
-            'App\\Models\\FinanceBill' => 'filament.ssb.resources.finance-bills.view',
-            'App\\Models\\MarketplaceOrder' => 'filament.ssb.resources.marketplace-orders.view',
-        ];
-
-        if ($notification->source_id !== null && isset($sourceRoutes[$notification->source_type])) {
-            $routeName = $sourceRoutes[$notification->source_type];
-
-            if (Route::has($routeName)) {
-                return route($routeName, ['record' => $notification->source_id]);
-            }
-        }
-
-        if ($notification->source_type === TrainingSession::class) {
-            $routeName = 'filament.ssb.resources.training-sessions.index';
-
-            return Route::has($routeName) ? route($routeName) : null;
-        }
-
-        $routeName = match (true) {
-            str_starts_with($notification->type, 'training_schedule_') => 'filament.ssb.resources.training-sessions.index',
-            str_starts_with($notification->type, 'student_leave_') => 'filament.ssb.resources.student-leaves.index',
-            str_starts_with($notification->type, 'employee_leave_') => 'filament.ssb.resources.employee-leaves.index',
-            str_starts_with($notification->type, 'student_injury_') => 'filament.ssb.resources.injuries.index',
-            str_starts_with($notification->type, 'finance_') => 'filament.ssb.resources.finance-payment-attempts.index',
-            str_starts_with($notification->type, 'marketplace_order_') => 'filament.ssb.resources.marketplace-orders.index',
-            $notification->type === 'announcement' => 'filament.ssb.resources.announcements.index',
-            default => null,
-        };
-
-        return $routeName !== null && Route::has($routeName) ? route($routeName) : null;
+        return app(NotificationDestinationResolver::class)->forFilament($notification);
     }
 
     private function financePaymentNotificationUrl(SsbNotification $notification): ?string

@@ -4,10 +4,12 @@ use App\Http\Controllers\EmployeeAttendanceExportController;
 use App\Http\Controllers\EmployeeExportController;
 use App\Http\Controllers\EmployeeImportTemplateController;
 use App\Http\Controllers\EmployeeLeaveExportController;
+use App\Http\Controllers\FilamentPushTokenController;
 use App\Http\Controllers\FinanceBillExportController;
 use App\Http\Controllers\FinanceBillReceiptController;
 use App\Http\Controllers\FinancePaymentAttemptExportController;
 use App\Http\Controllers\FinancePaymentExportController;
+use App\Http\Controllers\FirebaseMessagingServiceWorkerController;
 use App\Http\Controllers\GlobalSquadStudentImportTemplateController;
 use App\Http\Controllers\InjuryExportController;
 use App\Http\Controllers\MarketplaceOrderExportController;
@@ -25,6 +27,7 @@ use App\Http\Controllers\StudentLeaveExportController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'landing')->name('home');
+Route::get('firebase-messaging-sw.js', FirebaseMessagingServiceWorkerController::class)->name('firebase.messaging.service-worker');
 
 Route::redirect('login-redirect', 'login')->name('login');
 
@@ -33,6 +36,8 @@ Route::middleware('auth')
     ->name('students.import-template');
 
 Route::middleware('auth')->group(function (): void {
+    Route::post('app/push-tokens', [FilamentPushTokenController::class, 'store'])->name('filament.push-tokens.store');
+    Route::delete('app/push-tokens/{registration}', [FilamentPushTokenController::class, 'destroy'])->name('filament.push-tokens.destroy');
     Route::get('app/students/export', StudentExportController::class)->name('students.export');
     Route::get('app/employees/import-template', EmployeeImportTemplateController::class)->name('employees.import-template');
     Route::get('app/employees/export', EmployeeExportController::class)->name('employees.export');

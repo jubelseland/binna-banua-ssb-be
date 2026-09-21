@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Concerns;
 
 use App\Models\UserPushToken;
 use App\Queries\PwaHomeQuery;
+use App\Services\PushRegistrationService;
 use App\Support\TenantLogoStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,8 +48,15 @@ trait SharedPwaEndpoints
     public function markPushToken(Request $request): JsonResponse
     {
         $user = $this->pwaUser($request);
-        $data = $request->validate(['token' => ['required', 'string', 'max:500'], 'platform' => ['required', 'string', 'max:20']]);
-        $token = UserPushToken::query()->updateOrCreate(['tenant_id' => $user->tenant_id, 'user_id' => $user->id, 'token' => $data['token']], ['platform' => $data['platform'], 'is_active' => true, 'last_used_at' => now()]);
+        $data = $request->validate([
+            'token' => ['nullable', 'string', 'max:500', 'required_without:fid'],
+            'fid' => ['nullable', 'string', 'max:500', 'required_without:token'],
+            'platform' => ['required', 'string', 'max:20'],
+        ]);
+        $registrations = app(PushRegistrationService::class);
+        $token = isset($data['fid'])
+            ? $registrations->registerFirebaseInstallation($user, $data['fid'], $data['platform'], UserPushToken::CLIENT_PWA)
+            : $registrations->register($user, $data['token'], $data['platform'], UserPushToken::CLIENT_PWA);
 
         return $this->success($token->toArray());
     }
@@ -56,11 +64,7 @@ trait SharedPwaEndpoints
     public function removePushToken(Request $request, string $token): JsonResponse
     {
         $user = $this->pwaUser($request);
-        $record = UserPushToken::query()->where('tenant_id', $user->tenant_id)->where('user_id', $user->id)->whereKey($token)->first();
-        if ($record === null) {
-            throw $this->notFound('Push token tidak ditemukan');
-        }
-        $record->update(['is_active' => false]);
+        app(PushRegistrationService::class)->deactivateByIdentifier($user, $token, UserPushToken::CLIENT_PWA);
 
         return $this->success(null, 'Push token dinonaktifkan');
     }

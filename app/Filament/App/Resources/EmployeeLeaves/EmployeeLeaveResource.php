@@ -205,7 +205,7 @@ class EmployeeLeaveResource extends TenantResource
     public static function dateRangeFilter(): Filter
     {
         return Filter::make('date_range')
-            ->label('Range tanggal')
+            ->label('Rentang tanggal')
             ->schema([
                 DatePicker::make('date_from')
                     ->label('Dari tanggal')
@@ -356,7 +356,9 @@ class EmployeeLeaveResource extends TenantResource
 
         return app(EmployeeLeaveService::class)
             ->queryForWeb($user)
-            ->with(['employee.user.roles', 'employee.coachProfile', 'reviewedBy']);
+            ->with(['employee.user.roles', 'employee.coachProfile', 'reviewedBy'])
+            ->orderByDesc('employee_leave_requests.created_at')
+            ->orderByDesc('employee_leave_requests.id');
     }
 
     protected static function recordIsAccessible(Model $record): bool
