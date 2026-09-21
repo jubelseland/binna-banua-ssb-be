@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use ParagonIE\ConstantTime\Base64UrlSafe;
@@ -17,7 +18,7 @@ final class PasskeyCeremonyStore
             return;
         }
 
-        Cache::put(
+        $this->cache()->put(
             $this->registrationKey($userId, $challenge),
             $options,
             now()->addMinutes($this->ttl()),
@@ -32,7 +33,7 @@ final class PasskeyCeremonyStore
             return null;
         }
 
-        $options = Cache::pull($this->registrationKey($userId, $challenge));
+        $options = $this->cache()->pull($this->registrationKey($userId, $challenge));
 
         return is_string($options) ? $options : null;
     }
@@ -45,7 +46,7 @@ final class PasskeyCeremonyStore
             return;
         }
 
-        Cache::put(
+        $this->cache()->put(
             $this->authenticationKey($challenge),
             $options,
             now()->addMinutes($this->ttl()),
@@ -57,7 +58,7 @@ final class PasskeyCeremonyStore
         $challenge = $this->challengeFromCredential($credential);
 
         if ($challenge !== null) {
-            $options = Cache::pull($this->authenticationKey($challenge));
+            $options = $this->cache()->pull($this->authenticationKey($challenge));
 
             return is_string($options) ? $options : null;
         }
@@ -90,6 +91,17 @@ final class PasskeyCeremonyStore
     private function ttl(): int
     {
         return max(1, (int) config('passkeys.ceremony_ttl', 5));
+    }
+
+    private function cache(): Repository
+    {
+        $store = (string) config('passkeys.ceremony_cache_store', config('cache.default', 'file'));
+
+        if ($store === 'array') {
+            $store = (string) config('passkeys.ceremony_fallback_cache_store', 'file');
+        }
+
+        return Cache::store($store);
     }
 
     private function challengeFromCredential(string $credential): ?string

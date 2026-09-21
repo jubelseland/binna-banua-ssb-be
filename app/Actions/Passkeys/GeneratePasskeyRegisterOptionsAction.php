@@ -3,10 +3,13 @@
 namespace App\Actions\Passkeys;
 
 use App\Support\PasskeyCeremonyStore;
+use Cose\Algorithms;
 use Spatie\LaravelPasskeys\Actions\GeneratePasskeyRegisterOptionsAction as BaseAction;
 use Spatie\LaravelPasskeys\Models\Concerns\HasPasskeys;
+use Spatie\LaravelPasskeys\Support\Serializer;
 use Webauthn\AuthenticatorSelectionCriteria;
 use Webauthn\PublicKeyCredentialCreationOptions;
+use Webauthn\PublicKeyCredentialParameters;
 
 final class GeneratePasskeyRegisterOptionsAction extends BaseAction
 {
@@ -20,15 +23,27 @@ final class GeneratePasskeyRegisterOptionsAction extends BaseAction
 
     public function execute(HasPasskeys $authenticatable, bool $asJson = true): string | PublicKeyCredentialCreationOptions
     {
-        $options = parent::execute($authenticatable, $asJson);
+        $options = new PublicKeyCredentialCreationOptions(
+            rp: $this->relatedPartyEntity(),
+            user: $this->generateUserEntity($authenticatable),
+            challenge: $this->challenge(),
+            pubKeyCredParams: [
+                PublicKeyCredentialParameters::createPk(Algorithms::COSE_ALGORITHM_ES256),
+                PublicKeyCredentialParameters::createPk(Algorithms::COSE_ALGORITHM_RS256),
+            ],
+            authenticatorSelection: $this->authenticatorSelection(),
+            attestation: PublicKeyCredentialCreationOptions::ATTESTATION_CONVEYANCE_PREFERENCE_NONE,
+        );
 
-        if (! $asJson || ! is_string($options)) {
+        if (! $asJson) {
             return $options;
         }
 
-        $this->ceremonies->putRegistrationOptions($authenticatable->getPassKeyId(), $options);
+        $optionsJson = Serializer::make()->toJson($options);
 
-        return $options;
+        $this->ceremonies->putRegistrationOptions($authenticatable->getPassKeyId(), $optionsJson);
+
+        return $optionsJson;
     }
 
     public function authenticatorSelection(): AuthenticatorSelectionCriteria
