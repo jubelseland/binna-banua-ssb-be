@@ -78,6 +78,13 @@ class EmployeeResource extends TenantResource
         return $schema->components(static::employeeFormComponents());
     }
 
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->orderByDesc('employees.created_at')
+            ->orderByDesc('employees.id');
+    }
+
     public static function table(Table $table): Table
     {
         return $table->columns([

@@ -20,6 +20,7 @@
         "guava/calendar": "^3.0",
         "guzzlehttp/guzzle": "^7.2",
         "intervention/image": "^4.3",
+        "kreait/firebase-php": "8.5",
         "laravel/framework": "^13.0",
         "laravel/octane": "^2.15",
         "laravel/sanctum": "^4.0",
@@ -27,6 +28,7 @@
         "league/flysystem-aws-s3-v3": "^3.32",
         "maatwebsite/excel": "4.0",
         "spatie/laravel-flare": "^2.2",
+        "spatie/laravel-passkeys": "^1.8",
         "squirephp/countries-en": "^3.3",
         "squirephp/currencies-en": "^3.3"
     },

@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Models\Notification;
+use App\Observers\NotificationObserver;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -19,11 +21,16 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Notification::observe(NotificationObserver::class);
         Model::unguard();
         JsonResource::withoutWrapping();
 
         RateLimiter::for('api-login', function (Request $request): Limit {
             return Limit::perMinute(5)->by($request->ip());
+        });
+
+        RateLimiter::for('api-passkey', function (Request $request): Limit {
+            return Limit::perMinute(10)->by($request->ip());
         });
 
         RateLimiter::for('ppdb-public', function (Request $request): Limit {

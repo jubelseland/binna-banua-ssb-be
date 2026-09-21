@@ -47,6 +47,23 @@
     </div>
 
     <div class="ssb-page-toolbar__end">
+        <button
+            id="ssb-enable-push"
+            type="button"
+            class="ssb-toolbar-action"
+            data-ssb-push-enable
+            data-register-url="{{ route('filament.push-tokens.store') }}"
+            data-remove-url="{{ url('app/push-tokens') }}"
+            hidden
+            aria-label="Aktifkan notifikasi browser"
+            title="Aktifkan notifikasi browser"
+        >
+            <x-filament::icon
+                :icon="\Filament\Support\Icons\Heroicon::OutlinedBellAlert"
+                class="h-5 w-5"
+            />
+        </button>
+
         <div id="ssb-tour-help" class="ssb-help-menu">
             <button
                 type="button"
