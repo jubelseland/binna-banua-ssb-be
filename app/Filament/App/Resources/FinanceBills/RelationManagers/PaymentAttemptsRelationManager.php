@@ -14,6 +14,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class PaymentAttemptsRelationManager extends RelationManager
@@ -42,9 +43,23 @@ class PaymentAttemptsRelationManager extends RelationManager
                 TextColumn::make('external_reference')->label('Referensi'),
                 TextColumn::make('paymentMethod.name')->label('Metode pembayaran')->badge(),
                 TextColumn::make('amount')->label('Nominal')->numeric(),
-                TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))
+                    ->badge()
+                    ->color(fn (?string $state): string => match ($state) {
+                        'paid' => 'success',
+                        'pending' => 'warning',
+                        'failed', 'cancelled' => 'danger',
+                        'expired' => 'gray',
+                        default => 'gray',
+                    }),
                 TextColumn::make('expires_at')->label('Kadaluarsa')->dateTime()->timezone(fn (): string => TenantTimezone::forUser(auth()->user())),
             ])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
+                ->orderByDesc('created_at')
+                ->orderByDesc('id'))
             ->recordActions([
                 Action::make('settle')
                     ->label('Settle')

@@ -108,6 +108,15 @@ class MarketplaceProductResource extends TenantResource
                                 ->preload()
                                 ->required()
                                 ->columnSpan(1),
+                            TextInput::make('sort_order')
+                                ->label('Urutan katalog')
+                                ->numeric()
+                                ->integer()
+                                ->minValue(0)
+                                ->default(0)
+                                ->required()
+                                ->helperText('Angka lebih kecil tampil lebih dahulu.')
+                                ->columnSpan(1),
                             TextInput::make('name_id')
                                 ->label('Nama produk')
                                 ->placeholder('Contoh: Jersey Latihan SSB')
@@ -279,6 +288,11 @@ class MarketplaceProductResource extends TenantResource
                     ->label('Kategori')
                     ->state(fn (MarketplaceProduct $record): ?string => $record->category instanceof MarketplaceCategory ? $record->category->name_id : null)
                     ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('sort_order')
+                    ->label('Urutan')
+                    ->numeric()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('variant_skus')
                     ->label('SKU')
                     ->state(fn (MarketplaceProduct $record): string => $record->variants
@@ -302,7 +316,8 @@ class MarketplaceProductResource extends TenantResource
                 TextColumn::make('is_active')
                     ->label('Status')
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
-                    ->badge(),
+                    ->badge()
+                    ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
             ->filters([
                 SelectFilter::make('category')
@@ -613,7 +628,10 @@ class MarketplaceProductResource extends TenantResource
     {
         return parent::getEloquentQuery()
             ->with(['sizes', 'variants'])
-            ->withSum('variantSizes', 'stock_quantity');
+            ->withSum('variantSizes', 'stock_quantity')
+            ->orderBy('marketplace_products.sort_order')
+            ->orderByDesc('marketplace_products.created_at')
+            ->orderByDesc('marketplace_products.id');
     }
 
     private static function moneyInput(string $name, string $label): TextInput

@@ -294,7 +294,10 @@ class TrainingSessionResource extends TenantResource
         }
 
         return app(TrainingSessionService::class)
-            ->queryForWeb($user);
+            ->queryForWeb($user)
+            ->orderByDesc('training_sessions.session_date')
+            ->orderByDesc('training_sessions.start_time')
+            ->orderByDesc('training_sessions.id');
     }
 
     protected static function allowsPermission(string $permission): bool

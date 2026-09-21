@@ -77,7 +77,8 @@ class MarketplaceOrderResource extends TenantResource
                 TextColumn::make('status')
                     ->label('Status pesanan')
                     ->formatStateUsing(fn (string $state): string => static::statusLabels()[$state] ?? $state)
-                    ->badge(),
+                    ->badge()
+                    ->color(fn (?string $state): string => static::statusColor($state)),
                 TextColumn::make('payment_method')
                     ->label('Metode pembayaran')
                     ->formatStateUsing(fn (?string $state): string => static::paymentMethodLabels()[$state] ?? '-')
@@ -166,7 +167,7 @@ class MarketplaceOrderResource extends TenantResource
     public static function dateRangeFilter(): Filter
     {
         return Filter::make('date_range')
-            ->label('Range tanggal')
+            ->label('Rentang tanggal')
             ->schema([
                 DatePicker::make('date_from')->label('Dari tanggal')->native(false),
                 DatePicker::make('date_until')->label('Sampai tanggal')->native(false)->afterOrEqual('date_from'),
@@ -231,6 +232,20 @@ class MarketplaceOrderResource extends TenantResource
     /** @return Builder<MarketplaceOrder> */
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['buyer'])->withCount('orderItems');
+        return parent::getEloquentQuery()
+            ->with(['buyer'])
+            ->withCount('orderItems')
+            ->orderByDesc('marketplace_orders.created_at')
+            ->orderByDesc('marketplace_orders.id');
+    }
+
+    public static function statusColor(?string $status): string
+    {
+        return match ($status) {
+            'completed' => 'success',
+            'pending' => 'warning',
+            'cancelled' => 'danger',
+            default => 'gray',
+        };
     }
 }

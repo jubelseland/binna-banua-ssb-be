@@ -33,6 +33,7 @@ use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -176,9 +177,9 @@ class AnnouncementResource extends TenantResource
                     Select::make('target_type')->label('Target')->options([
                         'all' => 'Semua',
                         'role' => 'Role',
-                        'age_class' => 'Age Class',
-                        'squad' => 'Squad',
-                        'student' => 'Student',
+                        'age_class' => 'Kelompok usia',
+                        'squad' => 'Tim',
+                        'student' => 'Siswa',
                         'employee' => 'Official',
                     ])->required()->live(),
                     Select::make('target_id')->label('Pilih Target')
@@ -315,5 +316,14 @@ class AnnouncementResource extends TenantResource
             'index' => Pages\ManageAnnouncements::route('/'),
             'view' => Pages\ViewAnnouncement::route('/{record}'),
         ];
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->orderByRaw('CASE WHEN published_at IS NULL THEN 1 ELSE 0 END')
+            ->orderByDesc('announcements.published_at')
+            ->orderByDesc('announcements.created_at')
+            ->orderByDesc('announcements.id');
     }
 }

@@ -14,6 +14,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
@@ -72,7 +73,7 @@ class MarketplaceQrisResource extends TenantResource
             ImageColumn::make('photo_qris')->label('Foto QRIS')->disk('s3')->visibility('public')->square()->imageSize(80),
             TextColumn::make('created_at')->label('Dibuat')->dateTime()->timezone(fn (): string => static::tenantTimezone()),
             TextColumn::make('updated_at')->label('Diperbarui')->dateTime()->timezone(fn (): string => static::tenantTimezone()),
-        ]);
+        ])->modifyQueryUsing(fn (Builder $query): Builder => $query->orderByDesc('updated_at')->orderByDesc('id'));
     }
 
     public static function canCreate(): bool

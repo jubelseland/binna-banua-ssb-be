@@ -100,6 +100,28 @@ test('student operation resources apply date ranges to their table queries', fun
         ->and($outsideInjury->exists)->toBeTrue();
 });
 
+test('injury table shows the newest reports first and colors statuses', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $older = Injury::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'created_at' => '2026-09-10 08:00:00',
+        'status' => Injury::STATUS_PENDING,
+    ]);
+    $newer = Injury::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'created_at' => '2026-09-11 08:00:00',
+        'status' => Injury::STATUS_APPROVED,
+    ]);
+
+    expect(InjuryResource::getEloquentQuery()->whereKey([$newer->id, $older->id])->pluck('id')->all())
+        ->toBe([$newer->id, $older->id])
+        ->and(InjuryResource::statusColor(Injury::STATUS_PENDING))->toBe('warning')
+        ->and(InjuryResource::statusColor(Injury::STATUS_APPROVED))->toBe('success')
+        ->and(InjuryResource::statusColor(Injury::STATUS_REJECTED))->toBe('danger');
+});
+
 test('student operation date filters fit the sidebar layout', function (): void {
     foreach ([ManageStudentAttendances::class, ManageStudentLeaves::class, ManageInjuries::class] as $page) {
         $component = Livewire::actingAs($this->admin)

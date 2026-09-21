@@ -2,7 +2,6 @@
 
 namespace App\Providers\Filament;
 
-use App\Filament\App\Pages\ListTeams;
 use App\Filament\App\Pages\ScholarshipStudents;
 use App\Filament\App\Pages\TenantProfile;
 use App\Filament\Pages\Auth\SsbLogin;
@@ -139,7 +138,6 @@ class AppPanelProvider extends PanelProvider
             ->pages([
                 Dashboard::class,
                 TenantProfile::class,
-                ListTeams::class,
                 ScholarshipStudents::class,
             ])
             ->discoverWidgets(in: app_path('Filament/App/Widgets'), for: 'App\\Filament\\App\\Widgets')

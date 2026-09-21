@@ -289,7 +289,10 @@ class StudentLeaveResource extends TenantResource
             });
         }
 
-        return $query->with(['student', 'coachReviewedBy', 'adminReviewedBy']);
+        return $query
+            ->with(['student', 'coachReviewedBy', 'adminReviewedBy'])
+            ->orderByDesc('student_leave_requests.created_at')
+            ->orderByDesc('student_leave_requests.id');
     }
 
     public static function dateRangeFilter(): Filter

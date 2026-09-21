@@ -3,6 +3,7 @@
 use App\Jobs\DispatchNotificationPushes;
 use App\Jobs\SendNotificationPush;
 use App\Models\Notification;
+use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\UserPushToken;
@@ -260,6 +261,55 @@ test('firebase messaging sends new registrations using the FID target field', fu
 
     expect($payload['message']['fid'])->toBe('test-fid')
         ->and($payload['message']['token'] ?? null)->toBeNull();
+});
+
+test('filament embeds firebase web configuration from runtime Laravel config', function (): void {
+    config()->set('services.firebase.web', [
+        'enabled' => true,
+        'api_key' => 'runtime-api-key',
+        'auth_domain' => 'runtime.firebaseapp.com',
+        'project_id' => 'runtime-project',
+        'storage_bucket' => 'runtime.firebasestorage.app',
+        'messaging_sender_id' => '123456789',
+        'app_id' => '1:123456789:web:runtime',
+        'vapid_key' => 'runtime-vapid-key',
+    ]);
+    $role = Role::query()->firstOrCreate(
+        ['tenant_id' => $this->tenant->id, 'code' => 'admin'],
+        ['name' => 'Administrator', 'is_system' => true],
+    );
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $user->roles()->attach($role->id);
+
+    $response = $this->actingAs($user)->get('/app/dashboard')->assertOk();
+
+    $response->assertSee('ssb-firebase-web-config', false)
+        ->assertSee('runtime-project', false)
+        ->assertSee('runtime-vapid-key', false)
+        ->assertSee('data-ssb-push-enable', false)
+        ->assertSee('Aktifkan notifikasi browser', false)
+        ->assertDontSee('FIREBASE_CREDENTIALS', false)
+        ->assertDontSee('private_key', false);
+});
+
+test('firebase messaging service worker uses the same public runtime config', function (): void {
+    config()->set('services.firebase.web', [
+        'enabled' => true,
+        'api_key' => 'runtime-api-key',
+        'auth_domain' => 'runtime.firebaseapp.com',
+        'project_id' => 'runtime-project',
+        'storage_bucket' => 'runtime.firebasestorage.app',
+        'messaging_sender_id' => '123456789',
+        'app_id' => '1:123456789:web:runtime',
+        'vapid_key' => 'runtime-vapid-key',
+    ]);
+
+    $this->get('/firebase-messaging-sw.js')
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/javascript; charset=UTF-8')
+        ->assertSee('runtime-project', false)
+        ->assertDontSee('FIREBASE_CREDENTIALS', false)
+        ->assertDontSee('private_key', false);
 });
 
 test('firebase disabled keeps database notifications working without dispatching push', function (): void {

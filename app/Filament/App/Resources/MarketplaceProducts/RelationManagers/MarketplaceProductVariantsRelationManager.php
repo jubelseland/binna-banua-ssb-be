@@ -16,6 +16,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class MarketplaceProductVariantsRelationManager extends RelationManager
@@ -52,8 +53,16 @@ class MarketplaceProductVariantsRelationManager extends RelationManager
                     ->label('Total stok')
                     ->state(fn (MarketplaceProductVariant $record): int => (int) $record->sizes->sum('stock_quantity'))
                     ->numeric(),
-                TextColumn::make('is_active')->label('Aktif')->badge(),
+                TextColumn::make('is_active')
+                    ->label('Status')
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                    ->badge()
+                    ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->orderByDesc('is_active')
+                ->orderBy('name')
+                ->orderBy('id'))
             ->headerActions([
                 Action::make('createVariant')
                     ->label('Tambah varian')

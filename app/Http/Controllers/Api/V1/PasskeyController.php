@@ -12,6 +12,7 @@ use App\Http\Resources\AuthSessionResource;
 use App\Http\Traits\ApiResponse;
 use App\Models\User;
 use App\Services\AuthService;
+use App\Support\EmailNormalizer;
 use App\Support\PasskeyCeremonyStore;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
@@ -76,11 +77,15 @@ class PasskeyController extends Controller
         return $this->success($this->passkeyPayload($passkey), 'Passkey berhasil didaftarkan', 201);
     }
 
-    public function loginOptions(): JsonResponse
+    public function loginOptions(Request $request): JsonResponse
     {
         $this->ensureEnabled();
+        $user = $this->userForLoginIdentifier($request->input('login'));
 
-        return $this->success($this->decodeOptions($this->authenticationOptionsAction->execute()), 'Opsi login passkey dibuat');
+        return $this->success(
+            $this->decodeOptions($this->authenticationOptionsAction->execute($user)),
+            'Opsi login passkey dibuat',
+        );
     }
 
     public function login(LoginPasskeyRequest $request): JsonResponse
@@ -155,6 +160,19 @@ class PasskeyController extends Controller
         }
 
         return $user;
+    }
+
+    private function userForLoginIdentifier(mixed $login): ?User
+    {
+        if (! is_string($login) || trim($login) === '') {
+            return null;
+        }
+
+        $email = EmailNormalizer::normalize($login);
+
+        return $email === null
+            ? null
+            : User::query()->where('email', $email)->with('passkeys')->first();
     }
 
     /** @return array<string, mixed> */

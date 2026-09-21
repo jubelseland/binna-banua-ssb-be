@@ -6,12 +6,19 @@ meta {
 
 post {
   url: {{baseUrl}}{{apiBasePath}}/auth/passkeys/login/options
-  body: none
+  body: json
   auth: none
 }
 
 headers {
   Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "login": "{{loginEmail}}"
+  }
 }
 
 docs {

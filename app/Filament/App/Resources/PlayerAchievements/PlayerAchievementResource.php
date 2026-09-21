@@ -7,6 +7,7 @@ use App\Models\AchievementType;
 use App\Models\PlayerAchievement;
 use App\Models\Squad;
 use App\Models\Student;
+use App\Models\StudentSquadMembership;
 use App\Models\User;
 use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
@@ -116,6 +117,12 @@ class PlayerAchievementResource extends TenantResource
             ->columns([
                 TextColumn::make('type')->label('Penerima')->formatStateUsing(fn (?string $state): ?string => $state === PlayerAchievement::TYPE_TEAM ? 'Tim' : 'Individu')->badge()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('squad.name')->label('Tim')->placeholder('-')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('age_class')
+                    ->label('Kelompok usia')
+                    ->state(fn (PlayerAchievement $record): string => $record->squad?->ageClass?->name
+                        ?? static::studentAgeClassName($record->student))
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('student.name')->label('Siswa')->placeholder('-')->searchable()->sortable(),
                 TextColumn::make('title')->label('Judul')->searchable()->sortable(),
                 TextColumn::make('achievementType.name')->label('Jenis')->searchable()->toggleable(isToggledHiddenByDefault: true),
@@ -167,7 +174,10 @@ class PlayerAchievementResource extends TenantResource
     /** @return Builder<PlayerAchievement> */
     public static function getEloquentQuery(): Builder
     {
-        $query = parent::getEloquentQuery();
+        $query = parent::getEloquentQuery()->with([
+            'squad.ageClass',
+            'student.squadMemberships.squad.ageClass',
+        ]);
         $user = auth()->user();
 
         if ($user instanceof User && static::isCoachScoped($user)) {
@@ -184,7 +194,10 @@ class PlayerAchievementResource extends TenantResource
             });
         }
 
-        return $query;
+        return $query
+            ->orderByDesc('player_achievements.achievement_date')
+            ->orderByDesc('player_achievements.created_at')
+            ->orderByDesc('player_achievements.id');
     }
 
     public static function getPages(): array
@@ -192,5 +205,19 @@ class PlayerAchievementResource extends TenantResource
         return [
             'index' => Pages\ManagePlayerAchievements::route('/'),
         ];
+    }
+
+    private static function studentAgeClassName(?Student $student): string
+    {
+        if ($student === null) {
+            return '-';
+        }
+
+        $membership = $student->squadMemberships
+            ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+            ->sortByDesc('starts_at')
+            ->first();
+
+        return $membership?->squad?->ageClass?->name ?? '-';
     }
 }
