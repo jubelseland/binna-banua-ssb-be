@@ -51,7 +51,9 @@ class MarketplaceProductVariantsRelationManager extends RelationManager
                     ->state(fn (MarketplaceProductVariant $record): string => $record->sizes->pluck('size')->implode(', ') ?: '-'),
                 TextColumn::make('variant_sizes_sum_stock_quantity')
                     ->label('Total stok')
-                    ->state(fn (MarketplaceProductVariant $record): int => (int) $record->sizes->sum('stock_quantity'))
+                    ->state(fn (MarketplaceProductVariant $record): int => (int) $record->sizes
+                        ->where('is_active', true)
+                        ->sum('stock_quantity'))
                     ->numeric(),
                 TextColumn::make('is_active')
                     ->label('Status')

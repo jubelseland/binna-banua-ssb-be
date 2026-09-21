@@ -3,6 +3,7 @@
 use App\Filament\App\Resources\MarketplaceProducts\MarketplaceProductResource;
 use App\Filament\App\Resources\MarketplaceProducts\Pages\EditMarketplaceProduct;
 use App\Filament\App\Resources\MarketplaceProducts\Pages\ManageMarketplaceProducts;
+use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceProduct;
 use App\Models\MarketplaceProductVariant;
 use App\Models\MarketplaceProductVariantSize;
@@ -119,6 +120,7 @@ test('stock badges distinguish base stock, variants, and empty variant stock', f
 
     expect($productStockAction->getBadge())->toBe('0')
         ->and($productStockAction->getBadgeColor())->toBe('info')
+        ->and($productStockAction->isVisible())->toBeFalse()
         ->and($variantStockAction->getBadge())->toBe('0')
         ->and($variantStockAction->getBadgeColor())->toBe('info')
         ->and($columns['stock_quantity']->getLabel())->toBe('Stok dasar')
@@ -149,6 +151,7 @@ test('stock badges distinguish base stock, variants, and empty variant stock', f
 
     expect($productStockAction->getBadge())->toBe('4')
         ->and($productStockAction->getBadgeColor())->toBe('gray')
+        ->and($productStockAction->isVisible())->toBeFalse()
         ->and($variantStockAction->getBadge())->toBe('6')
         ->and($variantStockAction->getBadgeColor())->toBe('gray')
         ->and($variantStockColumn->getState())->toBe('6');
@@ -169,6 +172,51 @@ test('marketplace product query exposes total variant stock under the table colu
     $listedProduct = MarketplaceProductResource::getEloquentQuery()->whereKey($product->id)->firstOrFail();
 
     expect($listedProduct->variant_sizes_sum_stock_quantity)->toBe(8);
+});
+
+test('variant checkout keeps api and dashboard stock synchronized', function (): void {
+    $buyer = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $product = MarketplaceProduct::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_category_id' => MarketplaceCategory::factory()->create(['tenant_id' => $this->tenant->id])->id,
+        'stock_quantity' => 5,
+    ]);
+    $variant = MarketplaceProductVariant::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_product_id' => $product->id,
+    ]);
+    $size = MarketplaceProductVariantSize::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_product_variant_id' => $variant->id,
+        'stock_quantity' => 4,
+    ]);
+    $token = $buyer->createToken('marketplace-stock-sync')->plainTextToken;
+
+    $orderResponse = $this->withToken($token)
+        ->postJson('/api/v1/pwa/marketplace/orders', [
+            'items' => [[
+                'product_id' => $product->id,
+                'variant_id' => $variant->id,
+                'variant_size_id' => $size->id,
+                'quantity' => 1,
+            ]],
+        ])
+        ->assertCreated();
+
+    expect($orderResponse->json('data.order_items.0.product.stock_quantity'))->toBe(3)
+        ->and($this->withToken($token)
+            ->getJson('/api/v1/pwa/marketplace/products/' . $product->id)
+            ->json('data.stock_quantity'))->toBe(3);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $component = Livewire::actingAs($this->admin)->test(ManageMarketplaceProducts::class);
+    $record = $component->instance()->getTableRecords()->firstWhere('id', $product->id);
+    $columns = collect($component->instance()->getTable()->getColumns())->keyBy(
+        static fn (object $column): string => $column->getName(),
+    );
+
+    expect($columns['stock_quantity']->record($record)->getState())->toBe(3)
+        ->and($columns['variant_sizes_sum_stock_quantity']->record($record)->getState())->toBe('3');
 });
 
 test('variant stock shortcut options include the current stock', function (): void {

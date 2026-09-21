@@ -123,7 +123,7 @@ final class MarketplaceCartService
     /** @return array<int, string> */
     private function cartRelations(): array
     {
-        return ['items.product.category', 'items.productSize', 'items.variant.sizes', 'items.variantSize'];
+        return ['items.product.category', 'items.product.sizes', 'items.product.variants.sizes', 'items.productSize', 'items.variant.sizes', 'items.variantSize'];
     }
 
     private function activeProduct(User $buyer, string $productId): MarketplaceProduct
