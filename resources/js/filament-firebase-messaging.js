@@ -53,18 +53,21 @@ const unlockNotificationAudio = async () => {
 
     if (AudioContext) {
         audioContext ??= new AudioContext()
-
-        if (audioContext.state === 'suspended') {
-            await audioContext.resume()
-        }
     }
 
     const wasMuted = notificationAudio.muted
+    let audioPlayback
 
     try {
         notificationAudio.muted = true
         notificationAudio.currentTime = 0
-        await notificationAudio.play()
+        audioPlayback = notificationAudio.play()
+
+        if (audioContext?.state === 'suspended') {
+            await audioContext.resume()
+        }
+
+        await audioPlayback
         notificationAudio.pause()
         notificationAudio.currentTime = 0
         audioUnlocked = true
