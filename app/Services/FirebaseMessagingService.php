@@ -118,7 +118,7 @@ class FirebaseMessagingService
         $errorCode = collect($details)
             ->filter(fn (mixed $detail): bool => is_array($detail))
             ->map(fn (array $detail): mixed => $detail['errorCode'] ?? null)
-            ->filter(is_string(...))
+            ->filter(fn (mixed $errorCode): bool => is_string($errorCode))
             ->first();
 
         if ($status >= 200 && $status < 300) {

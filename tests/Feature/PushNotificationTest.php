@@ -291,6 +291,64 @@ test('firebase messaging sends new registrations using the FID target field', fu
         ->and($payload['message']['token'] ?? null)->toBeNull();
 });
 
+test('unregistered FID responses deactivate the registration', function (): void {
+    config()->set('services.firebase.enabled', true);
+    config()->set('services.firebase.project_id', 'test-project');
+
+    $handler = HandlerStack::create(new MockHandler([
+        new Response(404, [], json_encode([
+            'error' => [
+                'code' => 404,
+                'message' => 'Requested entity was not found.',
+                'details' => [
+                    ['errorCode' => 'UNREGISTERED'],
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR)),
+    ]));
+    $credentials = new class implements FetchAuthTokenInterface
+    {
+        public function fetchAuthToken(?callable $httpHandler = null): array
+        {
+            return ['access_token' => 'test-access-token'];
+        }
+
+        public function getCacheKey(): string
+        {
+            return 'test-cache-key';
+        }
+
+        public function getLastReceivedToken(): ?array
+        {
+            return ['access_token' => 'test-access-token'];
+        }
+    };
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $notification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+    $registration = UserPushToken::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'token' => null,
+        'firebase_installation_id' => 'stale-fid',
+        'client_type' => UserPushToken::CLIENT_FILAMENT,
+        'is_active' => true,
+    ]);
+    $messaging = new FirebaseMessagingService(
+        app(NotificationDestinationResolver::class),
+        new Client(['handler' => $handler]),
+        $credentials,
+    );
+
+    (new SendNotificationPush($notification->id, $registration->id))
+        ->handle($messaging);
+
+    expect($registration->refresh()->is_active)->toBeFalse()
+        ->and($registration->last_error_code)->toBe('NotFound');
+});
+
 test('filament embeds firebase web configuration from runtime Laravel config', function (): void {
     config()->set('services.firebase.web', [
         'enabled' => true,
