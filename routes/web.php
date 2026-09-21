@@ -16,6 +16,7 @@ use App\Http\Controllers\MarketplaceOrderExportController;
 use App\Http\Controllers\MarketplaceProductExportController;
 use App\Http\Controllers\PlayerAchievementExportController;
 use App\Http\Controllers\PlayerReportExportController;
+use App\Http\Controllers\ScheduleExportController;
 use App\Http\Controllers\ScholarshipStudentExportController;
 use App\Http\Controllers\SquadsStudentExportController;
 use App\Http\Controllers\SquadStudentExportController;
@@ -55,6 +56,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('app/marketplace-products/export', MarketplaceProductExportController::class)->name('marketplace-products.export');
     Route::get('app/player-reports/export', PlayerReportExportController::class)->name('player-reports.export');
     Route::get('app/player-achievements/export', PlayerAchievementExportController::class)->name('player-achievements.export');
+    Route::get('app/schedules/export', ScheduleExportController::class)->name('schedules.export');
     Route::get('app/teams/students/import-template', GlobalSquadStudentImportTemplateController::class)->name('teams.students.global-import-template');
     Route::get('app/teams/students/export', SquadsStudentExportController::class)->name('teams.students.export-all');
     Route::get('app/teams/{squad}/students/import-template', SquadStudentImportTemplateController::class)->name('teams.students.import-template');

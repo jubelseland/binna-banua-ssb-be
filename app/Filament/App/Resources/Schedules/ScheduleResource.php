@@ -28,6 +28,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -152,6 +153,20 @@ class ScheduleResource extends TenantResource
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
                     ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
+            ->filters([
+                SelectFilter::make('squad_id')
+                    ->label('Tim')
+                    ->options(fn (): array => static::squadOptions())
+                    ->query(fn (Builder $query, array $data): Builder => static::applySquadFilter($query, $data['value'] ?? null)),
+                SelectFilter::make('day_of_week')
+                    ->label('Hari')
+                    ->options(static::dayOptions())
+                    ->query(fn (Builder $query, array $data): Builder => static::applyDayFilter($query, $data['value'] ?? null)),
+                SelectFilter::make('is_active')
+                    ->label('Status')
+                    ->options(['1' => 'Aktif', '0' => 'Nonaktif'])
+                    ->query(fn (Builder $query, array $data): Builder => static::applyActiveFilter($query, $data['value'] ?? null)),
+            ])
             ->recordActions([
                 Action::make('editSchedule')
                     ->label('Edit')
@@ -215,7 +230,10 @@ class ScheduleResource extends TenantResource
             });
         }
 
-        return $query;
+        return $query
+            ->orderBy('day_of_week')
+            ->orderBy('start_time')
+            ->orderBy('id');
     }
 
     protected static function recordIsAccessible(Model $record): bool
@@ -345,6 +363,33 @@ class ScheduleResource extends TenantResource
         return $squad->ageClass === null
             ? $squad->name . ' - Kelompok usia belum diatur'
             : sprintf('%s - U%d', $squad->name, $squad->ageClass->age);
+    }
+
+    public static function applySquadFilter(Builder $query, ?string $squadId): Builder
+    {
+        return $query->when(filled($squadId), fn (Builder $scheduleQuery): Builder => $scheduleQuery->where('squad_id', $squadId));
+    }
+
+    public static function applyDayFilter(Builder $query, ?string $dayOfWeek): Builder
+    {
+        return $query->when(filled($dayOfWeek), fn (Builder $scheduleQuery): Builder => $scheduleQuery->where('day_of_week', $dayOfWeek));
+    }
+
+    public static function applyActiveFilter(Builder $query, ?string $active): Builder
+    {
+        return $query->when(filled($active), fn (Builder $scheduleQuery): Builder => $scheduleQuery->where('is_active', $active === '1'));
+    }
+
+    /** @param array<string, mixed> $filters */
+    public static function applyFilters(Builder $query, array $filters): Builder
+    {
+        return static::applyActiveFilter(
+            static::applyDayFilter(
+                static::applySquadFilter($query, data_get($filters, 'squad_id.value')),
+                data_get($filters, 'day_of_week.value'),
+            ),
+            data_get($filters, 'is_active.value'),
+        );
     }
 
     public static function periodLabel(?TrainingPeriod $period): string

@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\Squads;
 
 use App\Filament\App\Resources\TenantResource;
+use App\Models\AgeClass;
 use App\Models\Squad;
 use App\Models\User;
 use App\Services\NameCodeGenerator;
@@ -20,6 +21,7 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -141,6 +143,20 @@ class SquadResource extends TenantResource
                 ->tooltip(fn (Squad $record): ?string => $record->hasRelatedRecords()
                     ? $record->deletionRestrictionMessage()
                     : null),
+        ])->filters([
+            SelectFilter::make('age_class_id')
+                ->label('Kelompok usia')
+                ->options(fn (): array => AgeClass::query()
+                    ->where('tenant_id', auth()->user()?->tenant_id)
+                    ->orderBy('age')
+                    ->orderBy('name')
+                    ->pluck('name', 'id')
+                    ->all())
+                ->query(fn (Builder $query, array $data): Builder => static::applyAgeClassFilter($query, $data['value'] ?? null)),
+            SelectFilter::make('is_active')
+                ->label('Status')
+                ->options(['1' => 'Aktif', '0' => 'Nonaktif'])
+                ->query(fn (Builder $query, array $data): Builder => static::applyActiveFilter($query, $data['value'] ?? null)),
         ])->recordActions([
             Action::make('viewTeam')
                 ->label('Lihat detail')
@@ -246,6 +262,25 @@ class SquadResource extends TenantResource
         return $query
             ->orderByDesc('squads.created_at')
             ->orderByDesc('squads.id');
+    }
+
+    /** @param array<string, mixed> $filters */
+    public static function applyFilters(Builder $query, array $filters): Builder
+    {
+        return static::applyActiveFilter(
+            static::applyAgeClassFilter($query, data_get($filters, 'age_class_id.value')),
+            data_get($filters, 'is_active.value'),
+        );
+    }
+
+    public static function applyAgeClassFilter(Builder $query, ?string $ageClassId): Builder
+    {
+        return $query->when(filled($ageClassId), fn (Builder $squadQuery): Builder => $squadQuery->where('age_class_id', $ageClassId));
+    }
+
+    public static function applyActiveFilter(Builder $query, ?string $active): Builder
+    {
+        return $query->when(filled($active), fn (Builder $squadQuery): Builder => $squadQuery->where('is_active', $active === '1'));
     }
 
     protected static function recordIsAccessible(Model $record): bool
