@@ -212,6 +212,34 @@ test('permanently invalid firebase registration is deactivated', function (): vo
         ->and($registration->last_error_code)->toBe('NotFound');
 });
 
+test('synchronous push credential failures do not break the notification flow', function (): void {
+    config()->set('services.firebase.enabled', true);
+    config()->set('queue.default', 'sync');
+
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $notification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+    $registration = UserPushToken::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'is_active' => true,
+    ]);
+
+    $this->mock(FirebaseMessagingService::class, function ($mock): void {
+        $mock->shouldReceive('send')
+            ->once()
+            ->andThrow(new RuntimeException('Firebase service-account credentials are not readable.'));
+    });
+
+    (new SendNotificationPush($notification->id, $registration->id))
+        ->handle(app(FirebaseMessagingService::class));
+
+    expect($registration->refresh()->is_active)->toBeTrue()
+        ->and($registration->last_error_code)->toBe('RuntimeException');
+});
+
 test('firebase messaging sends new registrations using the FID target field', function (): void {
     config()->set('services.firebase.enabled', true);
     config()->set('services.firebase.project_id', 'test-project');

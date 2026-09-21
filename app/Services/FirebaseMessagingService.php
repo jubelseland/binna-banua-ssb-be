@@ -143,7 +143,7 @@ class FirebaseMessagingService
 
     private function credentials(): FetchAuthTokenInterface
     {
-        $credentials = config('services.firebase.credentials');
+        $credentials = $this->credentialsSource();
         $scope = ['https://www.googleapis.com/auth/firebase.messaging'];
 
         if (filled($credentials)) {
@@ -161,7 +161,7 @@ class FirebaseMessagingService
     {
         $factory = new Factory;
         $projectId = config('services.firebase.project_id');
-        $credentials = config('services.firebase.credentials');
+        $credentials = $this->credentialsSource();
 
         if (filled($credentials)) {
             $credentials = is_string($credentials) && str_starts_with(trim($credentials), '{')
@@ -175,6 +175,17 @@ class FirebaseMessagingService
         }
 
         return $factory->createMessaging();
+    }
+
+    private function credentialsSource(): mixed
+    {
+        $credentials = config('services.firebase.credentials');
+
+        if (is_string($credentials) && ! str_starts_with(trim($credentials), '{') && ! is_readable($credentials)) {
+            throw new \RuntimeException('Firebase service-account credentials are missing or not readable.');
+        }
+
+        return $credentials;
     }
 
     private function safeBody(DatabaseNotification $notification): string
