@@ -115,15 +115,18 @@ test('student finance API exposes summary, bills, details, history and receipt d
         ->assertJsonPath('data.receipt_number', $bill->invoice_number)
         ->assertJsonPath('data.bill.invoice_number', $bill->invoice_number)
         ->assertJsonPath('data.bill.status', 'Lunas')
-        ->assertJsonPath('data.download_format', 'html');
+        ->assertJsonPath('data.download_format', 'pdf');
 
     $this->app['auth']->forgetGuards();
-    $this->withToken($token)
-        ->get('/api/v1/pwa/student/bills/' . $bill->id . '/receipt/download')
+    $downloadResponse = $this->withToken($token)
+        ->get('/api/v1/pwa/student/bills/' . $bill->id . '/receipt/download');
+
+    $downloadResponse
         ->assertOk()
-        ->assertHeader('Content-Type', 'text/html; charset=UTF-8')
-        ->assertHeader('Content-Disposition', 'attachment; filename="kwitansi-' . $bill->invoice_number . '.html"')
-        ->assertSee('LUNAS');
+        ->assertHeader('Content-Type', 'application/pdf')
+        ->assertHeader('Content-Disposition', 'attachment; filename="kwitansi-' . $bill->invoice_number . '.pdf"');
+
+    expect($downloadResponse->getContent())->toStartWith('%PDF');
 });
 
 test('finance bills dashboard and API use Indonesian bill status labels', function (): void {

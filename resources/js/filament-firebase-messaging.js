@@ -51,17 +51,29 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
 const unlockNotificationAudio = async () => {
     const AudioContext = window.AudioContext ?? window.webkitAudioContext
 
-    if (!AudioContext) {
-        return
+    if (AudioContext) {
+        audioContext ??= new AudioContext()
+
+        if (audioContext.state === 'suspended') {
+            await audioContext.resume()
+        }
     }
 
-    audioContext ??= new AudioContext()
+    const wasMuted = notificationAudio.muted
 
-    if (audioContext.state === 'suspended') {
-        await audioContext.resume()
+    try {
+        notificationAudio.muted = true
+        notificationAudio.currentTime = 0
+        await notificationAudio.play()
+        notificationAudio.pause()
+        notificationAudio.currentTime = 0
+        audioUnlocked = true
+    } catch (error) {
+        console.warn('Notification audio unlock failed.', error)
+        audioUnlocked = audioContext?.state === 'running'
+    } finally {
+        notificationAudio.muted = wasMuted
     }
-
-    audioUnlocked = audioContext.state === 'running'
 }
 
 const playGeneratedNotificationSound = () => {
