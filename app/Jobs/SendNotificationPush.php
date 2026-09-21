@@ -13,7 +13,6 @@ use Illuminate\Queue\SerializesModels;
 use Kreait\Firebase\Exception\Messaging\InvalidArgument;
 use Kreait\Firebase\Exception\Messaging\NotFound;
 use Kreait\Firebase\Exception\Messaging\SenderIdMismatch;
-use Kreait\Firebase\Exception\MessagingException;
 use Throwable;
 
 final class SendNotificationPush implements ShouldQueue
@@ -65,10 +64,16 @@ final class SendNotificationPush implements ShouldQueue
             ]);
 
             return;
-        } catch (MessagingException $exception) {
+        } catch (Throwable $exception) {
             $registration->update(['last_error_code' => class_basename($exception)]);
 
-            throw $exception;
+            report($exception);
+
+            if (config('queue.default') !== 'sync') {
+                throw $exception;
+            }
+
+            return;
         }
 
         $registration->update([

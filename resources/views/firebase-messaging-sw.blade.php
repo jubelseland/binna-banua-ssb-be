@@ -35,6 +35,7 @@
             body,
             icon: '/images/logo/bina-banua-favicon.png',
             badge: '/images/logo/bina-banua-favicon.png',
+            silent: false,
             data,
         });
     });

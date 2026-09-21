@@ -36,11 +36,72 @@ const isConfigured = runtimeConfig.enabled === true
     && Boolean(runtimeConfig.removeUrl)
 
 const fidStorageKey = 'ssb-filament-firebase-installation-id'
+const notificationAudio = new Audio('/audio/notifikasi.mp3')
+notificationAudio.preload = 'auto'
+notificationAudio.volume = 0.8
+
 let messaging = null
 let initialized = false
 let pendingUnregister = null
+let audioContext = null
+let audioUnlocked = false
 
 const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content
+
+const unlockNotificationAudio = async () => {
+    const AudioContext = window.AudioContext ?? window.webkitAudioContext
+
+    if (!AudioContext) {
+        return
+    }
+
+    audioContext ??= new AudioContext()
+
+    if (audioContext.state === 'suspended') {
+        await audioContext.resume()
+    }
+
+    audioUnlocked = audioContext.state === 'running'
+}
+
+const playGeneratedNotificationSound = () => {
+    if (!audioContext || audioContext.state !== 'running') {
+        return
+    }
+
+    const oscillator = audioContext.createOscillator()
+    const gain = audioContext.createGain()
+    const now = audioContext.currentTime
+
+    oscillator.type = 'sine'
+    oscillator.frequency.setValueAtTime(880, now)
+    oscillator.frequency.exponentialRampToValueAtTime(660, now + 0.14)
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.exponentialRampToValueAtTime(0.16, now + 0.01)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18)
+
+    oscillator.connect(gain)
+    gain.connect(audioContext.destination)
+    oscillator.start(now)
+    oscillator.stop(now + 0.2)
+}
+
+const playNotificationSound = () => {
+    if (!audioUnlocked) {
+        return
+    }
+
+    if (notificationAudio.readyState > 0) {
+        notificationAudio.currentTime = 0
+        notificationAudio.play().catch(() => {
+            playGeneratedNotificationSound()
+        })
+
+        return
+    }
+
+    playGeneratedNotificationSound()
+}
 
 const setEnableButtonState = ({ visible, active = false, disabled = false }) => {
     if (!enableButton) {
@@ -105,7 +166,7 @@ const uploadFid = async (fid) => {
     }
 
     window.localStorage.setItem(fidStorageKey, fid)
-    setEnableButtonState({ visible: true, active: true, disabled: true })
+    setEnableButtonState({ visible: true, active: true })
 }
 
 const initializeMessaging = async () => {
@@ -133,6 +194,8 @@ const initializeMessaging = async () => {
         onMessage(messaging, (message) => {
             const data = message.data ?? {}
             const notification = new window.FilamentNotification()
+
+            playNotificationSound()
 
             notification
                 .title(data.title ?? 'Notifikasi')
@@ -249,13 +312,17 @@ initialize().catch((error) => {
 if (enableButton) {
     enableButton.addEventListener('click', async () => {
         if (enableButton.dataset.enabled === 'true') {
+            await unlockNotificationAudio()
+
             return
         }
 
         enableButton.disabled = true
+        const audioUnlock = unlockNotificationAudio()
 
         try {
             await registerFid(true)
+            await audioUnlock
         } catch (error) {
             console.error('Firebase Messaging registration failed.', error)
             setEnableButtonState({ visible: true })
