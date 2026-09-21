@@ -126,6 +126,27 @@ test('payment verification sidebar lists attempts and can approve them', functio
     expect($studentUser->notifications()->where('type', 'finance_payment_settled')->exists())->toBeTrue();
 });
 
+test('payment verification sidebar exposes a web PDF receipt action for paid bills', function (): void {
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentUser->student->id,
+        'status' => 'paid',
+    ]);
+    $attempt = FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'status' => 'paid',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageFinancePaymentAttempts::class)
+        ->assertCanSeeTableRecords([$attempt])
+        ->assertTableActionVisible('downloadReceipt', $attempt)
+        ->assertTableActionShouldOpenUrlInNewTab('downloadReceipt', $attempt)
+        ->assertTableActionHasUrl('downloadReceipt', route('finance-bills.receipt.pdf', ['bill' => $bill]), $attempt);
+});
+
 test('payment verification exports attempts with the selected status', function (): void {
     $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create([

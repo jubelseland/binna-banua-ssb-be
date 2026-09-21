@@ -121,6 +121,14 @@ class FinanceBillResource extends TenantResource
                     ->url(fn (FinanceBill $record): string => route('finance-bills.receipt', ['bill' => $record]))
                     ->openUrlInNewTab()
                     ->visible(fn (FinanceBill $record): bool => $record->status === 'paid' && static::canView($record)),
+                Action::make('downloadReceipt')
+                    ->label('Unduh PDF')
+                    ->icon(Heroicon::OutlinedArrowDownTray)
+                    ->iconButton()
+                    ->tooltip('Unduh kwitansi PDF')
+                    ->url(fn (FinanceBill $record): string => route('finance-bills.receipt.pdf', ['bill' => $record]))
+                    ->openUrlInNewTab()
+                    ->visible(fn (FinanceBill $record): bool => $record->status === 'paid' && static::canView($record)),
             ]);
     }
 
