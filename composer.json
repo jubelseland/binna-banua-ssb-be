@@ -9,6 +9,7 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
+        "barryvdh/laravel-dompdf": "3.1.2",
         "charrafimed/global-search-modal": "^5.0",
         "f9webltd/simple-qrcode": "^5.0",
         "fakerphp/faker": "^1.9.1",

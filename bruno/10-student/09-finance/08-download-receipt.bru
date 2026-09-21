@@ -11,13 +11,14 @@ get {
 }
 
 headers {
-  Accept: text/html
+  Accept: application/pdf
   Authorization: Bearer {{token}}
   X-Active-Actor: student
 }
 
 docs {
-  Mengunduh HTML kwitansi yang siap dicetak atau disimpan sebagai PDF.
+  Mengunduh PDF kwitansi. PDF dibuat saat pertama kali diminta, lalu digunakan
+  kembali dari cache berdasarkan versi data kwitansi.
   Nomor pada kwitansi menggunakan `invoice_number` yang sama dengan response
-  endpoint receipt.
+  endpoint receipt. Logo tenant di-embed ke dalam dokumen.
 }

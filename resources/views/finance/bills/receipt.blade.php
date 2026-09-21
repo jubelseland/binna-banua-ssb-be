@@ -68,6 +68,16 @@
             background: #22c55e;
         }
 
+        .download-button {
+            padding: 8px 14px;
+            color: #fff;
+            font-size: 13px;
+            font-weight: 600;
+            text-decoration: none;
+            background: #2563eb;
+            border-radius: 8px;
+        }
+
         .paper {
             position: relative;
             width: 210mm;
@@ -297,13 +307,16 @@
     </style>
 </head>
 <body>
-    <div class="toolbar no-print">
-        <span class="toolbar-title">Kwitansi Pembayaran</span>
-        <span class="toolbar-actions">
-            <button type="button" class="back-button" onclick="window.history.back()">Kembali</button>
-            <button type="button" class="print-button" onclick="window.print()">Cetak / Simpan PDF</button>
-        </span>
-    </div>
+    @if (! ($isPdf ?? false))
+        <div class="toolbar no-print">
+            <span class="toolbar-title">Kwitansi Pembayaran</span>
+            <span class="toolbar-actions">
+                <button type="button" class="back-button" onclick="window.history.back()">Kembali</button>
+                <a href="{{ route('finance-bills.receipt.pdf', ['bill' => $bill]) }}" class="download-button">Unduh PDF</a>
+                <button type="button" class="print-button" onclick="window.print()">Cetak / Simpan PDF</button>
+            </span>
+        </div>
+    @endif
 
     <main class="paper">
         <div class="watermark">{{ $tenant?->name ?? 'SSB' }}</div>
@@ -312,8 +325,8 @@
             <header class="header">
                 <div class="identity">
                     <div class="logo">
-                        @if (filled($logoUrl))
-                            <img src="{{ $logoUrl }}" alt="Logo {{ $tenant?->name ?? 'SSB' }}">
+                        @if (filled($logoDataUri ?: $logoUrl))
+                            <img src="{{ $logoDataUri ?: $logoUrl }}" alt="Logo {{ $tenant?->name ?? 'SSB' }}">
                         @else
                             {{ \Illuminate\Support\Str::limit($tenant?->name ?? 'SSB', 12, '') }}
                         @endif
