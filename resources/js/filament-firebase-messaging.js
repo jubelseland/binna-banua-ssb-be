@@ -224,11 +224,20 @@ const initializeMessaging = async () => {
                 .body(data.body ?? 'Anda memiliki notifikasi baru.')
                 .info()
 
-            if (data.destination) {
-                const destination = new URL(data.destination, window.location.origin)
+            if (data.destination && window.FilamentNotificationAction) {
+                try {
+                    const destination = new URL(data.destination, window.location.origin)
 
-                if (destination.origin === window.location.origin) {
-                    notification.url(destination.href)
+                    if (destination.origin === window.location.origin) {
+                        notification.actions([
+                            new window.FilamentNotificationAction('open')
+                                .label('Buka')
+                                .url(destination.href)
+                                .close(),
+                        ])
+                    }
+                } catch (error) {
+                    console.warn('Invalid Firebase notification destination.', error)
                 }
             }
 
