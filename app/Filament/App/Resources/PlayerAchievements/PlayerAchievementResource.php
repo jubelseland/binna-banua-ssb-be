@@ -26,6 +26,8 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -129,6 +131,32 @@ class PlayerAchievementResource extends TenantResource
                 TextColumn::make('achievement_date')->label('Tanggal')->date()->sortable(),
                 TextColumn::make('rank')->label('Peringkat')->toggleable(isToggledHiddenByDefault: true),
             ])
+            ->filters([
+                SelectFilter::make('type')
+                    ->label('Penerima')
+                    ->options([
+                        PlayerAchievement::TYPE_INDIVIDUAL => 'Individu',
+                        PlayerAchievement::TYPE_TEAM => 'Tim',
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => static::applyTypeFilter($query, $data['value'] ?? null)),
+                SelectFilter::make('squad_id')
+                    ->label('Tim')
+                    ->options(fn (): array => Squad::query()
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->all())
+                    ->query(fn (Builder $query, array $data): Builder => static::applySquadFilter($query, $data['value'] ?? null)),
+                SelectFilter::make('achievement_type_id')
+                    ->label('Jenis prestasi')
+                    ->options(fn (): array => AchievementType::query()
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->all())
+                    ->query(fn (Builder $query, array $data): Builder => static::applyAchievementTypeFilter($query, $data['value'] ?? null)),
+                static::dateRangeFilter(),
+            ])
             ->recordActions([
                 Action::make('viewCertificate')
                     ->label('Lihat sertifikat')
@@ -205,6 +233,60 @@ class PlayerAchievementResource extends TenantResource
         return [
             'index' => Pages\ManagePlayerAchievements::route('/'),
         ];
+    }
+
+    public static function dateRangeFilter(): Filter
+    {
+        return Filter::make('date_range')
+            ->label('Rentang tanggal prestasi')
+            ->schema([
+                DatePicker::make('date_from')->label('Dari tanggal')->native(false),
+                DatePicker::make('date_until')->label('Sampai tanggal')->native(false)->afterOrEqual('date_from'),
+            ])
+            ->columns(2)
+            ->query(fn (Builder $query, array $data): Builder => static::applyDateRangeFilter($query, $data))
+            ->indicateUsing(fn (array $data): array => array_filter([
+                'Dari: ' . ($data['date_from'] ?? null),
+                'Sampai: ' . ($data['date_until'] ?? null),
+            ]));
+    }
+
+    /** @param array<string, mixed> $data */
+    public static function applyDateRangeFilter(Builder $query, array $data): Builder
+    {
+        return $query
+            ->when(filled($data['date_from'] ?? null), fn (Builder $achievementQuery): Builder => $achievementQuery->whereDate('achievement_date', '>=', $data['date_from']))
+            ->when(filled($data['date_until'] ?? null), fn (Builder $achievementQuery): Builder => $achievementQuery->whereDate('achievement_date', '<=', $data['date_until']));
+    }
+
+    public static function applyTypeFilter(Builder $query, ?string $type): Builder
+    {
+        return $query->when(filled($type), fn (Builder $achievementQuery): Builder => $achievementQuery->where('type', $type));
+    }
+
+    public static function applySquadFilter(Builder $query, ?string $squadId): Builder
+    {
+        return $query->when(filled($squadId), fn (Builder $achievementQuery): Builder => $achievementQuery->where('squad_id', $squadId));
+    }
+
+    public static function applyAchievementTypeFilter(Builder $query, ?string $achievementTypeId): Builder
+    {
+        return $query->when(filled($achievementTypeId), fn (Builder $achievementQuery): Builder => $achievementQuery->where('achievement_type_id', $achievementTypeId));
+    }
+
+    /** @param array<string, mixed> $filters */
+    public static function applyFilters(Builder $query, array $filters): Builder
+    {
+        return static::applyDateRangeFilter(
+            static::applyAchievementTypeFilter(
+                static::applySquadFilter(
+                    static::applyTypeFilter($query, data_get($filters, 'type.value')),
+                    data_get($filters, 'squad_id.value'),
+                ),
+                data_get($filters, 'achievement_type_id.value'),
+            ),
+            $filters['date_range'] ?? [],
+        );
     }
 
     private static function studentAgeClassName(?Student $student): string
