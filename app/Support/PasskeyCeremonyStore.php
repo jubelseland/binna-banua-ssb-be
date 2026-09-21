@@ -95,13 +95,7 @@ final class PasskeyCeremonyStore
 
     private function cache(): Repository
     {
-        $store = (string) config('passkeys.ceremony_cache_store', config('cache.default', 'file'));
-
-        if ($store === 'array') {
-            $store = (string) config('passkeys.ceremony_fallback_cache_store', 'file');
-        }
-
-        return Cache::store($store);
+        return Cache::store('file');
     }
 
     private function challengeFromCredential(string $credential): ?string
