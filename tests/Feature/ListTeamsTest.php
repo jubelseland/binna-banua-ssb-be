@@ -5,7 +5,6 @@ use App\Exports\SquadsStudentExport;
 use App\Exports\SquadStudentExport;
 use App\Exports\SquadStudentImportTemplateExport;
 use App\Exports\SquadStudentImportTemplateSheet;
-use App\Filament\App\Pages\ListTeams;
 use App\Filament\App\Resources\Squads\Pages\ManageSquads;
 use App\Filament\App\Resources\Squads\SquadResource;
 use App\Imports\SquadStudentImport;
@@ -39,24 +38,31 @@ beforeEach(function (): void {
     $this->actingAs($this->admin);
 });
 
-test('list tim page is available from the sidebar route', function (): void {
-    $this->get('/app/list-teams')
+test('data tim page is available from the sidebar route', function (): void {
+    $this->get('/app/squads')
         ->assertOk()
-        ->assertSee('Manajemen Tim')
+        ->assertSee('Data Tim')
         ->assertSee('Import Siswa ke Tim')
         ->assertSee('Export Tim')
-        ->assertDontSee('Export Siswa')
-        ->assertDontSee('Assign Siswa');
+        ->assertSee('Buat Data Tim');
 });
 
 test('manajemen tim places export and import actions in the page header', function (): void {
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
 
-    Livewire::actingAs($this->admin)
-        ->test(ListTeams::class)
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageSquads::class)
         ->assertActionExists('exportTeams')
         ->assertActionExists('importStudentsGlobally')
+        ->assertActionExists('create')
         ->assertTableHeaderActionsExistInOrder([]);
+
+    expect($component->instance()->getTable()->getColumn('ageClass.name'))
+        ->not->toBeNull()
+        ->and($component->instance()->getTable()->getColumn('code'))
+        ->not->toBeNull()
+        ->and($component->instance()->getTable()->getColumn('active_members_count'))
+        ->not->toBeNull();
 });
 
 test('list tim links to a detail page that shows its student list', function (): void {

@@ -15,6 +15,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 class HomeBannerResource extends TenantResource
@@ -109,8 +110,9 @@ class HomeBannerResource extends TenantResource
             TextColumn::make('is_active')
                 ->label('Status')
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
-                ->badge(),
-        ]);
+                ->badge()
+                ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
+        ])->modifyQueryUsing(fn (Builder $query): Builder => $query->orderBy('sort_order')->orderBy('id'));
     }
 
     public static function getPages(): array

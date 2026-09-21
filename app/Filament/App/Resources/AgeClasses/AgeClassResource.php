@@ -115,8 +115,9 @@ class AgeClassResource extends TenantResource
             TextColumn::make('is_active')
                 ->label('Status')
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
-                ->badge(),
-        ]);
+                ->badge()
+                ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
+        ])->modifyQueryUsing(fn (Builder $query): Builder => $query->orderBy('age')->orderBy('name')->orderBy('id'));
     }
 
     public static function getPages(): array

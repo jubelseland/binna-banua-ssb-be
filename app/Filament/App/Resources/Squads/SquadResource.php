@@ -50,6 +50,11 @@ class SquadResource extends TenantResource
 
     protected static ?string $deletePermission = 'squad.delete';
 
+    public static function getBreadcrumb(): string
+    {
+        return 'Data Tim';
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
@@ -117,12 +122,14 @@ class SquadResource extends TenantResource
     {
         return parent::table($table)->columns([
             TextColumn::make('name')->label('Nama')->searchable()->sortable(),
-            TextColumn::make('code')->label('Kode')->searchable()->sortable()->toggleable(isToggledHiddenByDefault: true),
-            TextColumn::make('ageClass.name')->label('Kelompok Usia')->searchable()->sortable()->toggleable(isToggledHiddenByDefault: true),
+            TextColumn::make('code')->label('Kode Tim')->searchable()->sortable(),
+            TextColumn::make('ageClass.name')->label('Kelompok Usia')->searchable()->sortable(),
+            TextColumn::make('active_members_count')->label('Siswa Aktif')->badge()->sortable(),
             TextColumn::make('is_active')
                 ->label('Status')
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
-                ->badge(),
+                ->badge()
+                ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             TextColumn::make('deletion_status')
                 ->label('Keterangan')
                 ->state(fn (Squad $record): ?string => $record->hasRelatedRecords()
@@ -135,6 +142,13 @@ class SquadResource extends TenantResource
                     ? $record->deletionRestrictionMessage()
                     : null),
         ])->recordActions([
+            Action::make('viewTeam')
+                ->label('Lihat detail')
+                ->icon(Heroicon::OutlinedEye)
+                ->iconButton()
+                ->tooltip('Lihat detail tim')
+                ->url(fn (Squad $record): string => static::getUrl('management-view', ['record' => $record]))
+                ->visible(fn (Squad $record): bool => static::canView($record)),
             EditAction::make()
                 ->icon(Heroicon::OutlinedPencil)
                 ->iconButton()
@@ -229,7 +243,9 @@ class SquadResource extends TenantResource
                 ->where('coach_profile_id', $coachProfileId));
         }
 
-        return $query;
+        return $query
+            ->orderByDesc('squads.created_at')
+            ->orderByDesc('squads.id');
     }
 
     protected static function recordIsAccessible(Model $record): bool

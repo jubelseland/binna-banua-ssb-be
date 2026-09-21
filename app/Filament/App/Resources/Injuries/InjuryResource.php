@@ -81,7 +81,11 @@ class InjuryResource extends TenantResource
                     ->placeholder('-')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')->label('Tanggal laporan')->date()->sortable(),
-                TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))
+                    ->badge()
+                    ->color(fn (?string $state): string => static::statusColor($state)),
             ])
             ->filters([
                 SelectFilter::make('status')->options(['pending' => 'Menunggu persetujuan', 'approved' => 'Disetujui', 'rejected' => 'Ditolak']),
@@ -146,13 +150,25 @@ class InjuryResource extends TenantResource
             $query->whereHas('student.squadMemberships.squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active()->where('coach_profile_id', $coachProfileId));
         }
 
-        return $query;
+        return $query
+            ->orderByDesc('injuries.created_at')
+            ->orderByDesc('injuries.id');
+    }
+
+    public static function statusColor(?string $status): string
+    {
+        return match ($status) {
+            Injury::STATUS_PENDING => 'warning',
+            Injury::STATUS_APPROVED => 'success',
+            Injury::STATUS_REJECTED => 'danger',
+            default => 'gray',
+        };
     }
 
     public static function dateRangeFilter(): Filter
     {
         return Filter::make('date_range')
-            ->label('Range tanggal')
+            ->label('Rentang tanggal')
             ->schema([
                 DatePicker::make('date_from')->label('Dari tanggal')->native(false),
                 DatePicker::make('date_until')->label('Sampai tanggal')->native(false)->afterOrEqual('date_from'),

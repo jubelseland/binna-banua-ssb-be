@@ -54,6 +54,30 @@ test('marketplace product list no longer exposes a view page', function (): void
     expect(MarketplaceProductResource::getPages())->not->toHaveKey('view');
 });
 
+test('marketplace products follow catalog order and newest creation order', function (): void {
+    $catalogFirst = MarketplaceProduct::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'sort_order' => 1,
+        'created_at' => now()->subDays(3),
+        'updated_at' => now()->subDays(3),
+    ]);
+    $olderSamePosition = MarketplaceProduct::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'sort_order' => 2,
+        'created_at' => now()->subDays(2),
+        'updated_at' => now()->subDays(2),
+    ]);
+    $newerSamePosition = MarketplaceProduct::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'sort_order' => 2,
+        'created_at' => now()->subDay(),
+        'updated_at' => now()->subDay(),
+    ]);
+
+    expect(MarketplaceProductResource::getEloquentQuery()->pluck('id')->all())
+        ->toEqual([$catalogFirst->id, $newerSamePosition->id, $olderSamePosition->id]);
+});
+
 test('stock badges distinguish base stock, variants, and empty variant stock', function (): void {
     $productWithoutVariants = MarketplaceProduct::factory()->create([
         'tenant_id' => $this->tenant->id,

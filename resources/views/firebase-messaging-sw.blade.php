@@ -1,14 +1,19 @@
-(() => {
-    const firebaseConfig = @json([
+@php
+    $firebaseConfig = [
+        'enabled' => (bool) ($firebase['enabled'] ?? false),
         'apiKey' => $firebase['api_key'] ?? null,
         'authDomain' => $firebase['auth_domain'] ?? null,
         'projectId' => $firebase['project_id'] ?? null,
         'storageBucket' => $firebase['storage_bucket'] ?? null,
         'messagingSenderId' => $firebase['messaging_sender_id'] ?? null,
         'appId' => $firebase['app_id'] ?? null,
-    ]);
+    ];
+@endphp
 
-    if (!firebaseConfig.projectId) {
+(() => {
+    const firebaseConfig = @json($firebaseConfig);
+
+    if (!firebaseConfig.enabled || !firebaseConfig.projectId) {
         return;
     }
 

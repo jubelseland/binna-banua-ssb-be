@@ -5,6 +5,7 @@ namespace App\Filament\App\Resources\PlayerReports;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\PlayerReport;
 use App\Models\Student;
+use App\Models\StudentSquadMembership;
 use App\Models\TrainingPeriod;
 use App\Models\User;
 use App\Services\PlayerReportService;
@@ -81,6 +82,16 @@ class PlayerReportResource extends TenantResource
         return $table
             ->columns([
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
+                TextColumn::make('student_squad')
+                    ->label('Tim')
+                    ->state(fn (PlayerReport $record): string => static::studentSquadName($record->student))
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('student_age_class')
+                    ->label('Kelompok usia')
+                    ->state(fn (PlayerReport $record): string => static::studentAgeClassName($record->student))
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('trainingPeriod.name')->label('Periode')->searchable()->sortable(),
                 TextColumn::make('original_name')->label('Nama file'),
             ])
@@ -150,7 +161,9 @@ class PlayerReportResource extends TenantResource
     /** @return Builder<PlayerReport> */
     public static function getEloquentQuery(): Builder
     {
-        $query = parent::getEloquentQuery();
+        $query = parent::getEloquentQuery()->with([
+            'student.squadMemberships.squad.ageClass',
+        ]);
         $user = auth()->user();
 
         if ($user instanceof User && static::isCoachScoped($user)) {
@@ -163,7 +176,13 @@ class PlayerReportResource extends TenantResource
             $query->whereHas('student.squadMemberships.squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active()->where('coach_profile_id', $coachProfileId));
         }
 
-        return $query;
+        return $query
+            ->orderByDesc(
+                TrainingPeriod::select('start_date')
+                    ->whereColumn('training_periods.id', 'player_reports.training_period_id'),
+            )
+            ->orderByDesc('player_reports.created_at')
+            ->orderByDesc('player_reports.id');
     }
 
     public static function getPages(): array
@@ -171,5 +190,33 @@ class PlayerReportResource extends TenantResource
         return [
             'index' => Pages\ManagePlayerReports::route('/'),
         ];
+    }
+
+    private static function studentSquadName(?Student $student): string
+    {
+        if ($student === null) {
+            return '-';
+        }
+
+        $membership = $student->squadMemberships
+            ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+            ->sortByDesc('starts_at')
+            ->first();
+
+        return $membership?->squad?->name ?? '-';
+    }
+
+    private static function studentAgeClassName(?Student $student): string
+    {
+        if ($student === null) {
+            return '-';
+        }
+
+        $membership = $student->squadMemberships
+            ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+            ->sortByDesc('starts_at')
+            ->first();
+
+        return $membership?->squad?->ageClass?->name ?? '-';
     }
 }

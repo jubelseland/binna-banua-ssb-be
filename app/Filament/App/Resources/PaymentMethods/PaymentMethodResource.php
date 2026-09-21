@@ -94,8 +94,9 @@ class PaymentMethodResource extends TenantResource
             TextColumn::make('is_active')
                 ->label('Status')
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
-                ->badge(),
-        ])->recordActions([
+                ->badge()
+                ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
+        ])->modifyQueryUsing(fn (Builder $query): Builder => $query->orderBy('sort_order')->orderBy('name')->orderBy('id'))->recordActions([
             EditAction::make()->visible(fn (PaymentMethod $record): bool => static::canEdit($record)),
         ]);
     }

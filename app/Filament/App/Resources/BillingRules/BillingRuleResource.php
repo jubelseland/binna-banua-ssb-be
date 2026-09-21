@@ -6,6 +6,7 @@ use App\Filament\App\Resources\TenantResource;
 use App\Models\BillingRule;
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 class BillingRuleResource extends TenantResource
@@ -37,6 +38,14 @@ class BillingRuleResource extends TenantResource
     public static function shouldRegisterNavigation(): bool
     {
         return false;
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->orderByDesc('is_active')
+            ->orderByDesc('starts_on')
+            ->orderByDesc('id');
     }
 
     public static function getPages(): array

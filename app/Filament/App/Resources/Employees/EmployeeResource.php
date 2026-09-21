@@ -31,7 +31,6 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -107,7 +106,11 @@ class EmployeeResource extends TenantResource
                 ->color('warning')
                 ->tooltip(fn (Employee $record): ?string => $record->hasRelatedRecords() ? $record->deletionRestrictionMessage() : null)
                 ->toggleable(isToggledHiddenByDefault: true),
-            IconColumn::make('is_active')->label('Aktif')->boolean(),
+            TextColumn::make('is_active')
+                ->label('Status')
+                ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                ->badge()
+                ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
         ])->recordActions([
             Action::make('editEmployee')
                 ->label('Edit')

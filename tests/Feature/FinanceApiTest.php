@@ -209,7 +209,7 @@ test('finance bills dashboard highlights bills without payment attempts', functi
     Livewire::actingAs($admin)
         ->test(ManageFinanceBills::class)
         ->assertSee('Belum bayar Tagihan')
-        ->assertSee('Yang Sudah Bayar Tagihan');
+        ->assertSee('Yang Sudah Bayar Tagihan')
         ->assertDontSee('Nominal belum diverifikasi');
 });
 

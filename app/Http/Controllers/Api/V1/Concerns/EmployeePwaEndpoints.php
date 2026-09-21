@@ -32,7 +32,7 @@ trait EmployeePwaEndpoints
 {
     public function employeeMe(Request $request): JsonResponse
     {
-        [$user, $employee] = $this->employeeOnlyActor($request);
+        [, $employee] = $this->employeeActor($request);
 
         return $this->success(new EmployeeResource($employee));
     }
