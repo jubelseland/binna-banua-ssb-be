@@ -216,6 +216,26 @@ test('finance bills dashboard highlights bills without payment attempts', functi
         ->assertDontSee('Nominal belum diverifikasi');
 });
 
+test('finance bills dashboard exposes a web PDF receipt action for paid bills', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'status' => 'paid',
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($admin)
+        ->test(ManageFinanceBills::class)
+        ->assertCanSeeTableRecords([$bill])
+        ->assertTableActionVisible('downloadReceipt', $bill)
+        ->assertTableActionShouldOpenUrlInNewTab('downloadReceipt', $bill)
+        ->assertTableActionHasUrl('downloadReceipt', route('finance-bills.receipt.pdf', ['bill' => $bill]), $bill);
+});
+
 test('student finance API rejects overpayment and hides receipts before settlement', function (): void {
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create([

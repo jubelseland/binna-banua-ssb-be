@@ -115,6 +115,12 @@ const playNotificationSound = () => {
     playGeneratedNotificationSound()
 }
 
+const refreshDatabaseNotifications = () => {
+    if (window.Livewire && typeof window.Livewire.dispatch === 'function') {
+        window.Livewire.dispatch('databaseNotificationsSent')
+    }
+}
+
 const setEnableButtonState = ({ visible, active = false, disabled = false }) => {
     if (!enableButton) {
         return
@@ -208,6 +214,7 @@ const initializeMessaging = async () => {
             const notification = new window.FilamentNotification()
 
             playNotificationSound()
+            refreshDatabaseNotifications()
 
             notification
                 .title(data.title ?? 'Notifikasi')
