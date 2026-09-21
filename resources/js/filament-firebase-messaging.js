@@ -124,6 +124,90 @@ const refreshDatabaseNotifications = () => {
     }
 }
 
+const notificationChannel = 'BroadcastChannel' in window
+    ? new BroadcastChannel('ssb-firebase-notifications')
+    : null
+const handledNotificationIds = new Set()
+
+const handleNotificationData = (data, { playSound = false } = {}) => {
+    const notificationId = data.notification_id ?? null
+
+    if (notificationId !== null) {
+        if (handledNotificationIds.has(notificationId)) {
+            return
+        }
+
+        handledNotificationIds.add(notificationId)
+
+        if (handledNotificationIds.size > 100) {
+            handledNotificationIds.delete(handledNotificationIds.values().next().value)
+        }
+    }
+
+    if (playSound) {
+        playNotificationSound()
+    }
+
+    refreshDatabaseNotifications()
+
+    if (typeof window.FilamentNotification !== 'function') {
+        return
+    }
+
+    const notification = new window.FilamentNotification()
+
+    notification
+        .title(data.title ?? 'Notifikasi')
+        .body(data.body ?? 'Anda memiliki notifikasi baru.')
+        .info()
+
+    if (data.destination && window.FilamentNotificationAction) {
+        try {
+            const destination = new URL(data.destination, window.location.origin)
+
+            if (destination.origin === window.location.origin) {
+                notification.actions([
+                    new window.FilamentNotificationAction('open')
+                        .label('Buka')
+                        .url(destination.href)
+                        .close(),
+                ])
+            }
+        } catch (error) {
+            console.warn('Invalid Firebase notification destination.', error)
+        }
+    }
+
+    notification.send()
+}
+
+const broadcastNotificationData = (data) => {
+    notificationChannel?.postMessage({
+        type: 'ssb-firebase-notification',
+        data,
+    })
+}
+
+notificationChannel && (notificationChannel.onmessage = (event) => {
+    if (event.data?.type !== 'ssb-firebase-notification') {
+        return
+    }
+
+    handleNotificationData(event.data.data ?? {})
+})
+
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data?.type !== 'ssb-firebase-notification') {
+            return
+        }
+
+        handleNotificationData(event.data.data ?? {}, {
+            playSound: event.data.playSound === true,
+        })
+    })
+}
+
 const setEnableButtonState = ({ visible, active = false, disabled = false }) => {
     if (!enableButton) {
         return
@@ -214,34 +298,9 @@ const initializeMessaging = async () => {
 
         onMessage(messaging, (message) => {
             const data = message.data ?? {}
-            const notification = new window.FilamentNotification()
 
-            playNotificationSound()
-            refreshDatabaseNotifications()
-
-            notification
-                .title(data.title ?? 'Notifikasi')
-                .body(data.body ?? 'Anda memiliki notifikasi baru.')
-                .info()
-
-            if (data.destination && window.FilamentNotificationAction) {
-                try {
-                    const destination = new URL(data.destination, window.location.origin)
-
-                    if (destination.origin === window.location.origin) {
-                        notification.actions([
-                            new window.FilamentNotificationAction('open')
-                                .label('Buka')
-                                .url(destination.href)
-                                .close(),
-                        ])
-                    }
-                } catch (error) {
-                    console.warn('Invalid Firebase notification destination.', error)
-                }
-            }
-
-            notification.send()
+            broadcastNotificationData(data)
+            handleNotificationData(data, { playSound: true })
         })
 
         initialized = true
