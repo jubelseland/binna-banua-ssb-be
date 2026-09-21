@@ -56,12 +56,8 @@ test('identified users receive their registered passkey in login options', funct
         ->toBe(Base64UrlSafe::encodeUnpadded($passkey->data->publicKeyCredentialId));
 });
 
-test('passkey authentication challenges use a non-array cache and are consumed once', function (): void {
-    config([
-        'passkeys.ceremony_cache_store' => 'array',
-        'passkeys.ceremony_fallback_cache_store' => 'file',
-        'passkeys.ceremony_ttl' => 5,
-    ]);
+test('passkey authentication challenges use file cache and are consumed once', function (): void {
+    config(['passkeys.ceremony_ttl' => 5]);
 
     $challenge = Str::random();
     $encodedChallenge = Base64UrlSafe::encodeUnpadded($challenge);
