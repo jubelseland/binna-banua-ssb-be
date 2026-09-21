@@ -197,7 +197,7 @@ test('edit form fills translated product fields and existing image path', functi
         'description_id' => 'Deskripsi produk',
         'image_path' => 'marketplace-products/existing.webp',
     ])
-        ->and($sections)->toHaveCount(4)
+        ->and($sections)->toHaveCount(5)
         ->and($sections)->each->toBeInstanceOf(Section::class);
 
     Filament::setCurrentPanel(Filament::getPanel('ssb'));

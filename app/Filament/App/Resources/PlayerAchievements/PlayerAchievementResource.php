@@ -31,6 +31,7 @@ use Illuminate\Database\Eloquent\Model;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
+/** @extends TenantResource<PlayerAchievement> */
 class PlayerAchievementResource extends TenantResource
 {
     protected static ?string $model = PlayerAchievement::class;
@@ -100,6 +101,7 @@ class PlayerAchievementResource extends TenantResource
                 ->image()
                 ->disk('s3')
                 ->visibility('private')
+                ->previewable(false)
                 ->maxSize(ImageStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => ImageStorage::storeWithVisibility($file, 'students/certificates', 'private'))
@@ -162,6 +164,7 @@ class PlayerAchievementResource extends TenantResource
             : DocumentStorage::temporaryUrl($path);
     }
 
+    /** @return Builder<PlayerAchievement> */
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery();

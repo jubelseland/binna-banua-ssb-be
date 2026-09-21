@@ -7,14 +7,24 @@ test('landing page wires lenis and fade reveals onto each section', function ():
 
     expect($html)
         ->toContain('data-landing')
-        ->toContain('resources/js/landing.js')
+        ->toContain('/build/assets/landing-')
+        ->toContain('images/logo/bina-banua-favicon.png')
         ->toContain('js-landing')
         ->toContain('data-landing-reveal')
         ->toContain('id="fitur"')
         ->toContain('id="untuk-siapa"')
-        ->toContain('id="cara-kerja"');
+        ->toContain('id="cara-kerja"')
+        ->toContain('id="pwa-pelatih-orang-tua"')
+        ->toContain('href="#pwa-pelatih-orang-tua"')
+        ->toContain('id="pwa-download"')
+        ->toContain('href="#pwa-download"')
+        ->toContain('href="https://app-dev.jubelse.com"')
+        ->toContain('viewBox="0 0 512 192.77"')
+        ->toContain('PWA</title>')
+        ->toContain('Unduh aplikasi');
 
     expect(substr_count($html, 'data-landing-reveal'))->toBeGreaterThanOrEqual(8)
+        ->and(substr_count($html, 'href="#pwa-pelatih-orang-tua"'))->toBe(1)
         ->and(file_exists(base_path('resources/js/landing.js')))->toBeTrue()
         ->and(file_exists(base_path('resources/js/landing/smooth-scroll.js')))->toBeTrue()
         ->and(file_exists(base_path('resources/js/landing/section-reveal.js')))->toBeTrue()

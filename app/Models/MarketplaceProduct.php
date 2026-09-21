@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Support\Str;
 
 class MarketplaceProduct extends Model
 {
@@ -19,7 +20,7 @@ class MarketplaceProduct extends Model
     use HasTranslatedAttributes;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'marketplace_category_id', 'name', 'name_id', 'description', 'description_id', 'image_path', 'price', 'stock_quantity', 'is_active'];
+    protected $fillable = ['tenant_id', 'marketplace_category_id', 'name', 'name_id', 'description', 'description_id', 'image_path', 'sku', 'price', 'stock_quantity', 'is_active'];
 
     protected $casts = ['name' => 'array', 'description' => 'array', 'price' => 'decimal:2', 'stock_quantity' => 'integer', 'is_active' => 'boolean', 'is_favorite' => 'boolean'];
 
@@ -30,6 +31,12 @@ class MarketplaceProduct extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (MarketplaceProduct $product): void {
+            if (! filled($product->sku)) {
+                $product->sku = static::generateUniqueSku($product->name_id, (string) $product->tenant_id);
+            }
+        });
+
         static::updating(function (MarketplaceProduct $product): void {
             if ($product->isDirty('image_path')) {
                 $product->oldImagePathPendingDeletion = $product->getRawOriginal('image_path');
@@ -54,6 +61,18 @@ class MarketplaceProduct extends Model
                 ImageStorage::delete($path, 'marketplace-product-variants');
             }
         });
+    }
+
+    public static function generateUniqueSku(?string $productName = null, ?string $tenantId = null): string
+    {
+        $productPrefix = Str::upper(Str::slug($productName ?? 'PRODUCT'));
+        $productPrefix = Str::limit($productPrefix !== '' ? $productPrefix : 'PRODUCT', 80, '');
+
+        do {
+            $sku = 'SKU-' . $productPrefix . '-' . Str::upper(Str::random(12));
+        } while (static::query()->where('tenant_id', $tenantId)->where('sku', $sku)->exists());
+
+        return $sku;
     }
 
     /** @param string|array{id?: string|null, en?: string|null}|null $value */
@@ -110,6 +129,12 @@ class MarketplaceProduct extends Model
     public function variants(): HasMany
     {
         return $this->hasMany(MarketplaceProductVariant::class);
+    }
+
+    /** @return HasMany<MarketplaceProductSize, $this> */
+    public function sizes(): HasMany
+    {
+        return $this->hasMany(MarketplaceProductSize::class, 'marketplace_product_id');
     }
 
     /** @return HasManyThrough<MarketplaceProductVariantSize, MarketplaceProductVariant, $this> */

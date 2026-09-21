@@ -5,6 +5,7 @@ namespace App\Filament\App\Resources\TrainingSessions\Widgets;
 use App\Filament\App\Resources\TrainingSessions\TrainingSessionResource;
 use App\Models\AgeClass;
 use App\Models\Squad;
+use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\AttendanceQrService;
@@ -20,11 +21,13 @@ use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Guava\Calendar\Contracts\HasCalendar;
 use Guava\Calendar\Enums\CalendarViewType;
 use Guava\Calendar\Filament\CalendarWidget;
+use Guava\Calendar\ValueObjects\DateClickInfo;
 use Guava\Calendar\ValueObjects\EventClickInfo;
 use Guava\Calendar\ValueObjects\FetchInfo;
 use Illuminate\Database\Eloquent\Builder;
@@ -38,7 +41,7 @@ class TrainingSessionCalendarWidget extends CalendarWidget
 
     protected CalendarViewType $calendarView = CalendarViewType::DayGridMonth;
 
-    protected bool $dateClickEnabled = false;
+    protected bool $dateClickEnabled = true;
 
     protected bool $eventClickEnabled = true;
 
@@ -101,6 +104,97 @@ class TrainingSessionCalendarWidget extends CalendarWidget
         $this->selectedAgeClassId = $session->squad?->age_class_id;
         $this->setEventRecord($session);
         $this->mountAction('sessionDetails');
+    }
+
+    protected function onDateClick(DateClickInfo $info): void
+    {
+        if (! TrainingSessionResource::canCreate()) {
+            return;
+        }
+
+        if ($this->selectedSquad() === null) {
+            Notification::make()
+                ->warning()
+                ->title('Pilih tim terlebih dahulu')
+                ->body('Pilih kelompok usia dan tim sebelum menambahkan jadwal custom.')
+                ->send();
+
+            return;
+        }
+
+        $user = auth()->user();
+
+        if ($user instanceof User && TrainingSession::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('squad_id', $this->selectedSquadId)
+            ->whereDate('session_date', $info->date->toDateString())
+            ->where('status', TrainingSession::STATUS_SCHEDULED)
+            ->exists()) {
+            Notification::make()
+                ->warning()
+                ->title('Sesi sudah tersedia')
+                ->body('Tim ini sudah memiliki sesi latihan pada tanggal tersebut.')
+                ->send();
+
+            return;
+        }
+
+        $this->mountAction('createSession');
+    }
+
+    public function createSessionAction(): Action
+    {
+        return Action::make('createSession')
+            ->label('Tambah Jadwal Custom')
+            ->modalHeading('Tambah Jadwal Custom')
+            ->modalDescription('Jadwal ini hanya berlaku pada tanggal yang dipilih.')
+            ->modalSubmitActionLabel('Simpan Jadwal')
+            ->schema([
+                Hidden::make('squad_id')
+                    ->required(),
+                Hidden::make('training_period_id'),
+                Placeholder::make('selected_squad_label')
+                    ->label('Tim')
+                    ->content(fn (): string => $this->selectedSquad()?->name ?? '-'),
+                ...TrainingSessionResource::snapshotFormComponents(),
+            ])
+            ->mountUsing(function (Schema $schema): void {
+                $calendarContext = $this->getCalendarContextInfo();
+
+                $schema->fill([
+                    'squad_id' => $this->selectedSquadId,
+                    'training_period_id' => TrainingPeriod::query()
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->where('is_active', true)
+                        ->value('id'),
+                    'session_date' => $calendarContext instanceof DateClickInfo
+                        ? $calendarContext->date->toDateString()
+                        : null,
+                ]);
+            })
+            ->visible(fn (): bool => TrainingSessionResource::canCreate()
+                && $this->selectedSquad() !== null)
+            ->action(function (array $data): void {
+                $user = auth()->user();
+
+                abort_unless(
+                    $user instanceof User
+                    && TrainingSessionResource::canCreate()
+                    && $this->selectedSquad() !== null,
+                    403,
+                );
+
+                $data['squad_id'] = $this->selectedSquadId;
+                $data['tournament_team_id'] = null;
+
+                TrainingSessionResource::runSessionAction(
+                    fn (): TrainingSession => app(TrainingSessionService::class)->create($user, $data),
+                    'Jadwal custom berhasil dibuat',
+                );
+            })
+            ->after(function (HasCalendar $livewire): void {
+                $livewire->refreshRecords();
+            });
     }
 
     protected function onEventClick(EventClickInfo $info, Model $event, ?string $action = null): void
@@ -800,8 +894,21 @@ class TrainingSessionCalendarWidget extends CalendarWidget
                 ->whereRaw('1 = 0');
         }
 
-        return app(TrainingSessionService::class)
+        $query = app(TrainingSessionService::class)
             ->queryForWeb($user);
+
+        if (blank($this->selectedSquadId)) {
+            return $query;
+        }
+
+        return $query
+            ->where('squad_id', $this->selectedSquadId)
+            ->whereHas(
+                'squad',
+                fn (Builder $squadQuery): Builder => $squadQuery
+                    ->where('age_class_id', $this->selectedAgeClassId)
+                    ->where('is_active', true),
+            );
     }
 
     /*

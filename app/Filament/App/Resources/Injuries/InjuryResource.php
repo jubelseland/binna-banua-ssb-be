@@ -34,11 +34,11 @@ class InjuryResource extends TenantResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Kesehatan';
+    protected static string | UnitEnum | null $navigationGroup = 'Siswa';
 
     protected static ?int $navigationSort = 1;
 
-    protected static ?string $navigationLabel = 'Cedera';
+    protected static ?string $navigationLabel = 'Cedera Siswa';
 
     protected static ?string $modelLabel = 'Siswa Cedera';
 

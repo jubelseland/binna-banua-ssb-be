@@ -94,6 +94,20 @@ test('employee numbers are generated from the role with a random six-digit suffi
     expect($employee->employee_number)->toMatch('/^administrasi_\d{6}$/');
 });
 
+test('employee table shows the newest employees first', function (): void {
+    $older = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'created_at' => '2026-09-10 08:00:00',
+    ]);
+    $newer = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'created_at' => '2026-09-11 08:00:00',
+    ]);
+
+    expect(EmployeeResource::getEloquentQuery()->whereKey([$newer->id, $older->id])->pluck('id')->all())
+        ->toBe([$newer->id, $older->id]);
+});
+
 test('creating an employee with the pelatih role supports coach profiles', function (): void {
     $role = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'pelatih')->firstOrFail();
 

@@ -97,6 +97,7 @@ class AppPanelProvider extends PanelProvider
                     'resources/js/ssb-tour.js',
                     'resources/js/ssb-google-map-picker.js',
                     'resources/js/training-session-calendar.js',
+                    'resources/js/filament-firebase-messaging.js',
                 ])->toHtml(),
             )
             ->navigationGroups([
@@ -115,9 +116,6 @@ class AppPanelProvider extends PanelProvider
                 NavigationGroup::make('Turnamen')
                     ->icon(Heroicon::OutlinedTrophy)
                     ->extraSidebarAttributes(['id' => 'ssb-tour-turnamen']),
-                NavigationGroup::make('Kesehatan')
-                    ->icon(Heroicon::OutlinedHeart)
-                    ->extraSidebarAttributes(['id' => 'ssb-tour-kesehatan']),
                 NavigationGroup::make('Rapor & Prestasi')
                     ->icon(Heroicon::OutlinedAcademicCap)
                     ->extraSidebarAttributes(['id' => 'ssb-tour-rapor-prestasi']),

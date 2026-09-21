@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\CalendarEvent;
 use App\Models\CoachAttendanceEntry;
 use App\Models\CoachSquadAssignment;
 use App\Models\Employee;
@@ -8,6 +9,7 @@ use App\Models\EmployeeLeaveRequest;
 use App\Models\Role;
 use App\Models\Squad;
 use App\Models\StudentAttendanceEntry;
+use App\Models\StudentLeaveRequest;
 use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\TournamentRoster;
@@ -501,6 +503,176 @@ test('employee attendance summary excludes Sundays', function (): void {
         ->assertJsonPath('data.attended', 2)
         ->assertJsonPath('data.absent', 0)
         ->assertJsonPath('data.percentage', 100);
+});
+
+test('employee attendance summary excludes holiday calendar dates from workdays and leave', function (): void {
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $employee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'join_date' => '2026-09-05',
+    ]);
+    $role = Role::factory()->create(['tenant_id' => $this->tenant->id, 'is_system' => false]);
+    $user->roles()->attach($role->id);
+
+    CalendarEvent::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'type' => CalendarEvent::TYPE_HOLIDAY,
+        'start_date' => '2026-09-07',
+        'end_date' => '2026-09-07',
+        'affects_training' => false,
+    ]);
+    EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'start_date' => '2026-09-05',
+        'end_date' => '2026-09-08',
+        'status' => 'approved',
+    ]);
+
+    $this->withToken($user->createToken('holiday-attendance-summary')->plainTextToken)
+        ->withHeader('X-Active-Actor', 'employee')
+        ->getJson('/api/v1/pwa/employee/attendance/summary?from=2026-09-05&until=2026-09-08')
+        ->assertOk()
+        ->assertJsonPath('data.total', 2)
+        ->assertJsonPath('data.excused', 2)
+        ->assertJsonPath('data.absent', 0)
+        ->assertJsonPath('data.permission_workdays', 2);
+});
+
+test('employee attendance summary excludes training-affecting activities but keeps non-blocking activities', function (): void {
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $employee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'join_date' => '2026-09-05',
+    ]);
+    $role = Role::factory()->create(['tenant_id' => $this->tenant->id, 'is_system' => false]);
+    $user->roles()->attach($role->id);
+
+    CalendarEvent::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'type' => CalendarEvent::TYPE_EVENT,
+        'start_date' => '2026-09-08',
+        'end_date' => '2026-09-08',
+        'affects_training' => true,
+    ]);
+    CalendarEvent::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'type' => CalendarEvent::TYPE_EVENT,
+        'start_date' => '2026-09-09',
+        'end_date' => '2026-09-09',
+        'affects_training' => false,
+    ]);
+    EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'start_date' => '2026-09-05',
+        'end_date' => '2026-09-09',
+        'status' => 'approved',
+    ]);
+
+    $this->withToken($user->createToken('activity-attendance-summary')->plainTextToken)
+        ->withHeader('X-Active-Actor', 'employee')
+        ->getJson('/api/v1/pwa/employee/attendance/summary?from=2026-09-05&until=2026-09-09')
+        ->assertOk()
+        ->assertJsonPath('data.total', 3)
+        ->assertJsonPath('data.excused', 3)
+        ->assertJsonPath('data.absent', 0)
+        ->assertJsonPath('data.permission_workdays', 3);
+});
+
+test('student attendance summary excludes Sundays, holidays, and training-blocking activities', function (): void {
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $student = $studentUser->student;
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+        'starts_at' => '2026-09-01',
+    ]);
+
+    foreach (['2026-09-05', '2026-09-06', '2026-09-07', '2026-09-08'] as $date) {
+        TrainingSession::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'squad_id' => $squad->id,
+            'session_date' => $date,
+            'status' => TrainingSession::STATUS_COMPLETED,
+        ]);
+    }
+
+    CalendarEvent::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'type' => CalendarEvent::TYPE_HOLIDAY,
+        'start_date' => '2026-09-07',
+        'end_date' => '2026-09-07',
+        'affects_training' => false,
+    ]);
+    CalendarEvent::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'type' => CalendarEvent::TYPE_EVENT,
+        'start_date' => '2026-09-08',
+        'end_date' => '2026-09-08',
+        'affects_training' => true,
+    ]);
+    StudentLeaveRequest::factory()->approved()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'start_date' => '2026-09-05',
+        'end_date' => '2026-09-08',
+    ]);
+
+    $this->withToken($studentUser->createToken('student-holiday-summary')->plainTextToken)
+        ->getJson('/api/v1/pwa/student/attendance/summary?from=2026-09-05&until=2026-09-08')
+        ->assertOk()
+        ->assertJsonPath('data.total', 1)
+        ->assertJsonPath('data.excused', 1)
+        ->assertJsonPath('data.permission_sessions', 1)
+        ->assertJsonPath('data.absent', 0);
+});
+
+test('coach attendance summary excludes Sundays, holidays, and training-blocking activities', function (): void {
+    $coachUser = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
+    $coach = $coachUser->coachProfile;
+
+    foreach (['2026-09-05', '2026-09-06', '2026-09-07', '2026-09-08'] as $date) {
+        TrainingSession::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'coach_profile_id' => $coach->id,
+            'session_date' => $date,
+            'status' => TrainingSession::STATUS_COMPLETED,
+        ]);
+    }
+
+    CalendarEvent::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'type' => CalendarEvent::TYPE_HOLIDAY,
+        'start_date' => '2026-09-07',
+        'end_date' => '2026-09-07',
+        'affects_training' => false,
+    ]);
+    CalendarEvent::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'type' => CalendarEvent::TYPE_EVENT,
+        'start_date' => '2026-09-08',
+        'end_date' => '2026-09-08',
+        'affects_training' => true,
+    ]);
+    EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $coach->employee_id,
+        'start_date' => '2026-09-05',
+        'end_date' => '2026-09-08',
+        'status' => 'approved',
+    ]);
+
+    $this->withToken($coachUser->createToken('coach-holiday-summary')->plainTextToken)
+        ->getJson('/api/v1/pwa/coach/attendance/summary?from=2026-09-05&until=2026-09-08')
+        ->assertOk()
+        ->assertJsonPath('data.total', 1)
+        ->assertJsonPath('data.excused', 1)
+        ->assertJsonPath('data.absent', 0);
 });
 
 test('employee attendance summary uses employee leave categories instead of student alpha status', function (): void {

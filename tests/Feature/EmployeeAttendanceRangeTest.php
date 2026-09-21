@@ -1,6 +1,7 @@
 <?php
 
 use App\Exports\EmployeeAttendanceExport;
+use App\Filament\App\Resources\EmployeeAttendances\EmployeeAttendanceResource;
 use App\Filament\App\Resources\EmployeeAttendances\Pages\ManageEmployeeAttendances;
 use App\Filament\App\Widgets\EmployeeAttendanceSummaryStats;
 use App\Models\CoachAttendanceEntry;
@@ -62,6 +63,43 @@ test('employee attendance table filters by an inclusive date range', function ()
         ->toBe(Width::Medium)
         ->and($component->instance()->getTable()->getFilters()['date_range']->getColumns())
         ->toBe(2);
+});
+
+test('employee attendance table translates statuses and shows the latest attendance first', function (): void {
+    $employee = Employee::factory()->create(['tenant_id' => $this->tenant->id]);
+    $older = EmployeeAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'attendance_date' => '2026-09-10',
+        'created_at' => '2026-09-10 08:00:00',
+        'status' => 'present',
+    ]);
+    $newer = EmployeeAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'attendance_date' => '2026-09-11',
+        'created_at' => '2026-09-11 08:00:00',
+        'status' => 'late',
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageEmployeeAttendances::class)
+        ->assertCanSeeTableRecords([$newer, $older])
+        ->assertSee('Hadir')
+        ->assertSee('Terlambat');
+
+    $statusColumn = $component->instance()->getTable()->getColumn('status');
+
+    expect($component->instance()->getTableRecords()->pluck('id')->all())
+        ->toBe([$newer->id, $older->id])
+        ->and($statusColumn->getColor('present'))->toBe('success')
+        ->and($statusColumn->getColor('late'))->toBe('warning')
+        ->and(EmployeeAttendanceResource::statusOptions())->toMatchArray([
+            'present' => 'Hadir',
+            'late' => 'Terlambat',
+            'absent' => 'Tidak hadir',
+            'excused' => 'Izin',
+        ]);
 });
 
 test('employee attendance table includes official and coach api entries', function (): void {

@@ -5,6 +5,7 @@ use App\Exports\SquadsStudentExport;
 use App\Exports\SquadStudentExport;
 use App\Exports\SquadStudentImportTemplateExport;
 use App\Exports\SquadStudentImportTemplateSheet;
+use App\Filament\App\Pages\ListTeams;
 use App\Filament\App\Resources\Squads\Pages\ManageSquads;
 use App\Filament\App\Resources\Squads\SquadResource;
 use App\Imports\SquadStudentImport;
@@ -46,6 +47,16 @@ test('list tim page is available from the sidebar route', function (): void {
         ->assertSee('Export Tim')
         ->assertDontSee('Export Siswa')
         ->assertDontSee('Assign Siswa');
+});
+
+test('manajemen tim places export and import actions in the page header', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(ListTeams::class)
+        ->assertActionExists('exportTeams')
+        ->assertActionExists('importStudentsGlobally')
+        ->assertTableHeaderActionsExistInOrder([]);
 });
 
 test('list tim links to a detail page that shows its student list', function (): void {

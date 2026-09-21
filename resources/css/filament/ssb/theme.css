@@ -1668,12 +1668,12 @@
     }
 
     [data-fi-modal-id="database-notifications"] .ssb-notification-header {
-        display: flex;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
         width: 100%;
         min-width: 0;
         align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem;
+        column-gap: 0.75rem;
         box-sizing: border-box;
         padding: 0.6rem 0.9rem;
     }
@@ -1756,10 +1756,11 @@
     [data-fi-modal-id="database-notifications"]
         .ssb-notification-header__actions {
         display: inline-flex;
+        grid-column: 2;
         min-width: max-content;
         align-items: center;
         justify-content: flex-end;
-        margin-left: auto;
+        justify-self: end;
         padding-right: 1.75rem;
     }
 

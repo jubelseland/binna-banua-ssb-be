@@ -1,0 +1,277 @@
+<?php
+
+use App\Jobs\DispatchNotificationPushes;
+use App\Jobs\SendNotificationPush;
+use App\Models\Notification;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Models\UserPushToken;
+use App\Services\FirebaseMessagingService;
+use App\Services\NotificationDestinationResolver;
+use App\Services\PushRegistrationService;
+use Google\Auth\FetchAuthTokenInterface;
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Response;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Kreait\Firebase\Exception\Messaging\NotFound;
+
+beforeEach(function (): void {
+    $this->seed();
+    $this->tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
+});
+
+test('pwa push registration is owned by the authenticated user and supports ownership changes', function (): void {
+    $firstUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $secondUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $firstToken = $firstUser->createToken('push-registration')->plainTextToken;
+
+    $this->withToken($firstToken)
+        ->postJson('/api/v1/pwa/push-tokens', [
+            'token' => 'shared-fcm-token',
+            'platform' => 'web',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.client_type', UserPushToken::CLIENT_PWA);
+
+    app(PushRegistrationService::class)->register(
+        $secondUser,
+        'shared-fcm-token',
+        'web',
+        UserPushToken::CLIENT_PWA,
+    );
+
+    $registration = UserPushToken::query()->where('token', 'shared-fcm-token')->firstOrFail();
+
+    expect($registration->user_id)->toBe($secondUser->id)
+        ->and(UserPushToken::query()->where('token', 'shared-fcm-token')->count())->toBe(1);
+});
+
+test('filament push registration uses the web session and client type', function (): void {
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+
+    $this->withoutMiddleware(PreventRequestForgery::class)
+        ->actingAs($user)
+        ->postJson('/app/push-tokens', [
+            'fid' => 'filament-fid',
+            'platform' => 'web',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.client_type', UserPushToken::CLIENT_FILAMENT);
+
+    expect(UserPushToken::query()->where('firebase_installation_id', 'filament-fid')->value('user_id'))
+        ->toBe($user->id);
+});
+
+test('pwa registration accepts and removes a Firebase Installation ID', function (): void {
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $token = $user->createToken('push-fid')->plainTextToken;
+
+    $this->withToken($token)
+        ->postJson('/api/v1/pwa/push-tokens', [
+            'fid' => 'pwa-fid',
+            'platform' => 'web',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.firebase_installation_id', 'pwa-fid');
+
+    $this->withToken($token)
+        ->deleteJson('/api/v1/pwa/push-tokens/pwa-fid')
+        ->assertOk();
+
+    expect(UserPushToken::query()->where('firebase_installation_id', 'pwa-fid')->value('is_active'))
+        ->toBeFalse();
+});
+
+test('pwa push removal keeps the existing token route contract', function (): void {
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $token = $user->createToken('push-removal')->plainTextToken;
+
+    $this->withToken($token)
+        ->postJson('/api/v1/pwa/push-tokens', [
+            'token' => 'pwa-token-to-remove',
+            'platform' => 'web',
+        ])
+        ->assertOk();
+
+    $this->withToken($token)
+        ->deleteJson('/api/v1/pwa/push-tokens/pwa-token-to-remove')
+        ->assertOk();
+
+    expect(UserPushToken::query()->where('token', 'pwa-token-to-remove')->value('is_active'))
+        ->toBeFalse();
+});
+
+test('notification creation dispatches push after commit', function (): void {
+    config()->set('services.firebase.enabled', true);
+    Queue::fake();
+
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $notification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+
+    Queue::assertPushed(
+        DispatchNotificationPushes::class,
+        fn (DispatchNotificationPushes $job): bool => $job->notificationId === $notification->id,
+    );
+});
+
+test('notification created in a rolled back transaction does not dispatch push', function (): void {
+    config()->set('services.firebase.enabled', true);
+    Queue::fake();
+
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+
+    try {
+        DB::transaction(function () use ($user): void {
+            Notification::query()->create([
+                'tenant_id' => $user->tenant_id,
+                'user_id' => $user->id,
+                'type' => 'test',
+                'title' => ['id' => 'Tes'],
+                'message' => ['id' => 'Pesan tes'],
+                'created_at' => now(),
+            ]);
+
+            throw new RuntimeException('rollback');
+        });
+    } catch (RuntimeException) {
+        // Expected rollback.
+    }
+
+    Queue::assertNothingPushed();
+});
+
+test('push dispatcher only targets active registrations for the notification user and tenant', function (): void {
+    config()->set('services.firebase.enabled', true);
+    Queue::fake();
+
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $otherUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $notification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+    $active = UserPushToken::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'is_active' => true,
+    ]);
+    UserPushToken::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'is_active' => false,
+    ]);
+    UserPushToken::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $otherUser->id,
+        'is_active' => true,
+    ]);
+
+    (new DispatchNotificationPushes($notification->id))->handle();
+
+    Queue::assertPushed(
+        SendNotificationPush::class,
+        fn (SendNotificationPush $job): bool => $job->notificationId === $notification->id
+            && $job->registrationId === $active->id,
+    );
+    expect(Queue::pushed(SendNotificationPush::class))->toHaveCount(1);
+});
+
+test('permanently invalid firebase registration is deactivated', function (): void {
+    config()->set('services.firebase.enabled', true);
+
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $notification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+    $registration = UserPushToken::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'is_active' => true,
+    ]);
+
+    $this->mock(FirebaseMessagingService::class, function ($mock): void {
+        $mock->shouldReceive('send')
+            ->once()
+            ->andThrow(NotFound::becauseTokenNotFound('invalid-token'));
+    });
+
+    (new SendNotificationPush($notification->id, $registration->id))
+        ->handle(app(FirebaseMessagingService::class));
+
+    expect($registration->refresh()->is_active)->toBeFalse()
+        ->and($registration->last_error_code)->toBe('NotFound');
+});
+
+test('firebase messaging sends new registrations using the FID target field', function (): void {
+    config()->set('services.firebase.enabled', true);
+    config()->set('services.firebase.project_id', 'test-project');
+
+    $history = [];
+    $handler = HandlerStack::create(new MockHandler([
+        new Response(200, [], '{"name":"projects/test-project/messages/1"}'),
+    ]));
+    $handler->push(Middleware::history($history));
+    $credentials = new class implements FetchAuthTokenInterface
+    {
+        public function fetchAuthToken(?callable $httpHandler = null): array
+        {
+            return ['access_token' => 'test-access-token'];
+        }
+
+        public function getCacheKey(): string
+        {
+            return 'test-cache-key';
+        }
+
+        public function getLastReceivedToken(): ?array
+        {
+            return ['access_token' => 'test-access-token'];
+        }
+    };
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $notification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+    $registration = UserPushToken::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'token' => null,
+        'firebase_installation_id' => 'test-fid',
+        'client_type' => UserPushToken::CLIENT_FILAMENT,
+    ]);
+
+    (new FirebaseMessagingService(
+        app(NotificationDestinationResolver::class),
+        new Client(['handler' => $handler]),
+        $credentials,
+    ))->send($notification, $registration);
+
+    $payload = json_decode((string) $history[0]['request']->getBody(), true, flags: JSON_THROW_ON_ERROR);
+
+    expect($payload['message']['fid'])->toBe('test-fid')
+        ->and($payload['message']['token'] ?? null)->toBeNull();
+});
+
+test('firebase disabled keeps database notifications working without dispatching push', function (): void {
+    config()->set('services.firebase.enabled', false);
+    Queue::fake();
+
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $notification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+
+    expect(Notification::query()->whereKey($notification->id)->exists())->toBeTrue();
+    Queue::assertNothingPushed();
+});

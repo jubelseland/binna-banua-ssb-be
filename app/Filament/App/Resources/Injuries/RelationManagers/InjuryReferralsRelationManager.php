@@ -106,6 +106,7 @@ class InjuryReferralsRelationManager extends RelationManager
                 ->label('Dokumen')
                 ->disk('s3')
                 ->visibility('private')
+                ->previewable(false)
                 ->maxSize(DocumentStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, 'injuries/referrals'))

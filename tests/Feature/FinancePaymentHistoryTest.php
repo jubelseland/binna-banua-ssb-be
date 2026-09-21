@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Finance\CreateFinancePaymentAttempt;
+use App\Exports\FinancePaymentAttemptExport;
 use App\Exports\FinancePaymentExport;
 use App\Filament\App\Resources\FinancePaymentAttempts\FinancePaymentAttemptResource;
 use App\Filament\App\Resources\FinancePaymentAttempts\Pages\ManageFinancePaymentAttempts;
@@ -123,6 +124,49 @@ test('payment verification sidebar lists attempts and can approve them', functio
 
     expect(FinancePayment::query()->where('payment_attempt_id', $attempt->id)->exists())->toBeTrue();
     expect($studentUser->notifications()->where('type', 'finance_payment_settled')->exists())->toBeTrue();
+});
+
+test('payment verification exports attempts with the selected status', function (): void {
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentUser->student->id,
+    ]);
+    $included = FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'status' => 'paid',
+    ]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'status' => 'failed',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageFinancePaymentAttempts::class)
+        ->assertTableFilterExists('status')
+        ->filterTable('status', 'paid')
+        ->assertCanSeeTableRecords([$included]);
+
+    $this->get('/app/finance-payment-attempts')
+        ->assertOk()
+        ->assertSee('Export Excel');
+
+    Excel::fake();
+
+    $this->get(route('finance-payment-attempts.export', [
+        'filters' => ['status' => ['value' => 'paid']],
+    ]))->assertOk();
+
+    Excel::assertDownloaded('riwayat-verifikasi-pembayaran.xlsx', function (FinancePaymentAttemptExport $export) use ($included): bool {
+        $rows = $export->collection();
+
+        return $rows instanceof Collection
+            && $rows->count() === 1
+            && $rows->first()[0] === $included->financeBill->invoice_number
+            && $rows->first()[7] === 'Lunas';
+    });
 });
 
 test('payment verification page shows operational summary cards', function (): void {

@@ -5,6 +5,7 @@
 
     $notifications = $this->getNotifications();
     $unreadNotificationsCount = $this->getUnreadNotificationsCount();
+    $displayUnreadNotificationsCount = $unreadNotificationsCount > 99 ? '99+' : $unreadNotificationsCount;
     $hasNotifications = $notifications->count();
     $isPaginated = $notifications instanceof \Illuminate\Contracts\Pagination\Paginator && $notifications->hasPages();
     $pollingInterval = $this->getPollingInterval();
@@ -61,7 +62,7 @@
                                         ])
                                     }}
                                 >
-                                    {{ $unreadNotificationsCount }}
+                                    {{ $displayUnreadNotificationsCount }}
                                 </span>
                             @endif
                         </h3>

@@ -59,103 +59,108 @@ class ListTeams extends SsbListPage implements HasTable
         return [TeamSummaryStats::class];
     }
 
+    /** @return array<int, Action> */
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('exportTeams')
+                ->label('Export Tim')
+                ->icon(Heroicon::OutlinedArrowDownTray)
+                ->modalHeading('Export Data Tim')
+                ->modalDescription('Pilih semua Tim atau hanya Tim tertentu dari data yang tersedia.')
+                ->modalSubmitActionLabel('Export')
+                ->schema([
+                    Radio::make('scope')
+                        ->label('Pilihan Tim')
+                        ->options([
+                            'all' => 'Semua Tim',
+                            'selected' => 'Pilih Tim tertentu',
+                        ])
+                        ->default('all')
+                        ->live()
+                        ->required(),
+                    CheckboxList::make('squads')
+                        ->label('Pilih Tim untuk export individu')
+                        ->options(fn (): array => SquadResource::getEloquentQuery()
+                            ->orderBy('name')
+                            ->pluck('name', 'id')
+                            ->all())
+                        ->columns(2)
+                        ->visible(fn (Get $get): bool => $get('scope') === 'selected')
+                        ->required(fn (Get $get): bool => $get('scope') === 'selected'),
+                ])
+                ->visible(fn (): bool => SquadResource::canViewAny())
+                ->action(function (array $data): void {
+                    $parameters = ($data['scope'] ?? 'all') === 'selected'
+                        ? ['squads' => $data['squads'] ?? []]
+                        : [];
+
+                    redirect()->to(route('teams.students.export-all', $parameters));
+                }),
+            Action::make('importStudentsGlobally')
+                ->label('Import Siswa ke Tim')
+                ->icon(Heroicon::OutlinedArrowUpTray)
+                ->modalHeading('Import Siswa ke Tim')
+                ->modalDescription('Gunakan satu template untuk memasukkan siswa ke banyak Tim. Kode Tim pada setiap baris menentukan Tim tujuan.')
+                ->modalWidth('3xl')
+                ->modalSubmitActionLabel('Import Siswa')
+                ->schema(static::globalImportForm())
+                ->visible(fn (): bool => static::canAssign())
+                ->action(function (array $data): void {
+                    $user = auth()->user();
+                    abort_unless($user instanceof User, 403);
+                    $file = $data['file'] ?? null;
+
+                    if (! $file instanceof TemporaryUploadedFile) {
+                        Notification::make()->danger()->title('File Excel tidak ditemukan')->send();
+
+                        return;
+                    }
+
+                    $import = new GlobalSquadStudentImport($user);
+
+                    try {
+                        Excel::import($import, $file);
+                    } catch (ValidationException $exception) {
+                        $details = collect($exception->failures())
+                            ->take(3)
+                            ->map(fn (Failure $failure): string => "Baris {$failure->row()}: " . implode(', ', $failure->errors()))
+                            ->implode(' | ');
+
+                        Notification::make()
+                            ->danger()
+                            ->title('Import siswa ke Tim gagal')
+                            ->body($details ?: 'Periksa kembali format dan isi file Excel.')
+                            ->send();
+
+                        return;
+                    } catch (IlluminateValidationException $exception) {
+                        Notification::make()
+                            ->danger()
+                            ->title('Import siswa ke Tim gagal')
+                            ->body(collect($exception->errors())->flatten()->take(3)->implode(' | '))
+                            ->send();
+
+                        return;
+                    } catch (Throwable $exception) {
+                        Log::error('Global squad student import failed.', ['exception' => $exception]);
+                        Notification::make()->danger()->title('Import siswa ke Tim gagal')->body('Periksa kembali data Excel lalu coba lagi.')->send();
+
+                        return;
+                    }
+
+                    Notification::make()
+                        ->success()
+                        ->title('Import siswa ke Tim berhasil')
+                        ->body("{$import->importedRows()} siswa berhasil dimasukkan ke Tim.")
+                        ->send();
+                }),
+        ];
+    }
+
     public function table(Table $table): Table
     {
         return $table
-            ->headerActions([
-                Action::make('exportTeams')
-                    ->label('Export Tim')
-                    ->icon(Heroicon::OutlinedArrowDownTray)
-                    ->modalHeading('Export Data Tim')
-                    ->modalDescription('Pilih semua Tim atau hanya Tim tertentu dari data yang tersedia.')
-                    ->modalSubmitActionLabel('Export')
-                    ->schema([
-                        Radio::make('scope')
-                            ->label('Pilihan Tim')
-                            ->options([
-                                'all' => 'Semua Tim',
-                                'selected' => 'Pilih Tim tertentu',
-                            ])
-                            ->default('all')
-                            ->live()
-                            ->required(),
-                        CheckboxList::make('squads')
-                            ->label('Pilih Tim untuk export individu')
-                            ->options(fn (): array => SquadResource::getEloquentQuery()
-                                ->orderBy('name')
-                                ->pluck('name', 'id')
-                                ->all())
-                            ->columns(2)
-                            ->visible(fn (Get $get): bool => $get('scope') === 'selected')
-                            ->required(fn (Get $get): bool => $get('scope') === 'selected'),
-                    ])
-                    ->visible(fn (): bool => SquadResource::canViewAny())
-                    ->action(function (array $data): void {
-                        $parameters = ($data['scope'] ?? 'all') === 'selected'
-                            ? ['squads' => $data['squads'] ?? []]
-                            : [];
-
-                        redirect()->to(route('teams.students.export-all', $parameters));
-                    }),
-                Action::make('importStudentsGlobally')
-                    ->label('Import Siswa ke Tim')
-                    ->icon(Heroicon::OutlinedArrowUpTray)
-                    ->modalHeading('Import Siswa ke Tim')
-                    ->modalDescription('Gunakan satu template untuk memasukkan siswa ke banyak Tim. Kode Tim pada setiap baris menentukan Tim tujuan.')
-                    ->modalWidth('3xl')
-                    ->modalSubmitActionLabel('Import Siswa')
-                    ->schema(static::globalImportForm())
-                    ->visible(fn (): bool => static::canAssign())
-                    ->action(function (array $data): void {
-                        $user = auth()->user();
-                        abort_unless($user instanceof User, 403);
-                        $file = $data['file'] ?? null;
-
-                        if (! $file instanceof TemporaryUploadedFile) {
-                            Notification::make()->danger()->title('File Excel tidak ditemukan')->send();
-
-                            return;
-                        }
-
-                        $import = new GlobalSquadStudentImport($user);
-
-                        try {
-                            Excel::import($import, $file);
-                        } catch (ValidationException $exception) {
-                            $details = collect($exception->failures())
-                                ->take(3)
-                                ->map(fn (Failure $failure): string => "Baris {$failure->row()}: " . implode(', ', $failure->errors()))
-                                ->implode(' | ');
-
-                            Notification::make()
-                                ->danger()
-                                ->title('Import siswa ke Tim gagal')
-                                ->body($details ?: 'Periksa kembali format dan isi file Excel.')
-                                ->send();
-
-                            return;
-                        } catch (IlluminateValidationException $exception) {
-                            Notification::make()
-                                ->danger()
-                                ->title('Import siswa ke Tim gagal')
-                                ->body(collect($exception->errors())->flatten()->take(3)->implode(' | '))
-                                ->send();
-
-                            return;
-                        } catch (Throwable $exception) {
-                            Log::error('Global squad student import failed.', ['exception' => $exception]);
-                            Notification::make()->danger()->title('Import siswa ke Tim gagal')->body('Periksa kembali data Excel lalu coba lagi.')->send();
-
-                            return;
-                        }
-
-                        Notification::make()
-                            ->success()
-                            ->title('Import siswa ke Tim berhasil')
-                            ->body("{$import->importedRows()} siswa berhasil dimasukkan ke Tim.")
-                            ->send();
-                    }),
-            ])
             ->columns([
                 TextColumn::make('code')
                     ->label('Kode Tim')

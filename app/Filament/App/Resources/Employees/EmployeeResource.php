@@ -78,6 +78,13 @@ class EmployeeResource extends TenantResource
         return $schema->components(static::employeeFormComponents());
     }
 
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->orderByDesc('employees.created_at')
+            ->orderByDesc('employees.id');
+    }
+
     public static function table(Table $table): Table
     {
         return $table->columns([
@@ -271,7 +278,7 @@ class EmployeeResource extends TenantResource
                             ->image()
                             ->disk('s3')
                             ->visibility('private')
-                            ->fetchFileInformation(false)
+                            ->previewable(false)
                             ->maxSize(ImageStorage::MAX_SIZE_KB)
                             ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
                             ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => EmployeePhotoStorage::store($file))
