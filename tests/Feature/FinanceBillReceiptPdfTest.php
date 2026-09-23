@@ -62,12 +62,13 @@ test('receipt api exposes the tenant logo url and pdf download format', function
     expect($response->json('data.logo_url'))->toBeString()->not->toBeEmpty();
 });
 
-test('admin receipt pdf is generated and reused from the cache', function (): void {
-    $first = $this->actingAs($this->admin)
-        ->get(route('finance-bills.receipt.pdf', ['bill' => $this->bill]));
+test('student receipt pdf is generated from the browser-rendered html and reused from the cache', function (): void {
+    $token = $this->student->createToken('receipt-pdf-test')->plainTextToken;
+    $first = $this->withToken($token)
+        ->get('/api/v1/pwa/student/bills/' . $this->bill->id . '/receipt/download');
 
-    $second = $this->actingAs($this->admin)
-        ->get(route('finance-bills.receipt.pdf', ['bill' => $this->bill]));
+    $second = $this->withToken($token)
+        ->get('/api/v1/pwa/student/bills/' . $this->bill->id . '/receipt/download');
 
     $first
         ->assertOk()
