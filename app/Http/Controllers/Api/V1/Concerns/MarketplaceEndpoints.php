@@ -112,6 +112,15 @@ trait MarketplaceEndpoints
         return $this->success($this->marketplaceProductUrls($this->paginateOrGet($query, $request)));
     }
 
+    public function marketplaceProductSearch(Request $request): JsonResponse
+    {
+        if (! $request->filled('q')) {
+            throw new ApiException('PRODUCT_SEARCH_QUERY_REQUIRED', 'Parameter q wajib diisi', 422);
+        }
+
+        return $this->marketplaceProducts($request);
+    }
+
     public function marketplaceProduct(Request $request, string $product): JsonResponse
     {
         $user = $this->buyer($request);
