@@ -16,9 +16,6 @@ RUN apt-get update \
         libwebp-dev \
         libxml2-dev \
         libzip-dev \
-        chromium \
-        nodejs \
-        npm \
         unzip \
     && docker-php-ext-configure gd \
         --with-freetype \
@@ -62,7 +59,6 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 WORKDIR /var/www/html
 
 COPY composer.json composer.lock ./
-COPY package.json package-lock.json ./
 
 RUN composer install \
     --no-dev \
@@ -71,10 +67,6 @@ RUN composer install \
     --no-progress \
     --optimize-autoloader \
     --no-scripts
-
-RUN npm ci \
-    --omit=dev \
-    --ignore-scripts
 
 COPY . .
 
@@ -110,8 +102,6 @@ RUN npm run build
 
 
 FROM php-base AS runtime
-
-ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 
 WORKDIR /var/www/html
 

@@ -21,6 +21,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
         Route::prefix('marketplace')->group(function (): void {
             Route::get('/categories', [MarketplaceController::class, 'marketplaceCategories']);
+            Route::get('/products/search', [MarketplaceController::class, 'marketplaceProductSearch']);
             Route::get('/products', [MarketplaceController::class, 'marketplaceProducts']);
             Route::get('/products/{product}', [MarketplaceController::class, 'marketplaceProduct']);
             Route::get('/qris', [MarketplaceController::class, 'marketplaceQris']);
