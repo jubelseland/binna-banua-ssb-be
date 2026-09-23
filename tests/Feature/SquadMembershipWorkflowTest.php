@@ -92,6 +92,41 @@ test('squad progression rules follow one age level at a time', function (): void
         ->toThrow(ApiException::class, 'satu tingkat usia');
 });
 
+test('progression destination options show the target age class', function (): void {
+    $this->actingAs($this->admin);
+
+    $fromAge = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age' => 12,
+        'code' => 'u_12_label',
+        'name' => 'Kelompok Usia 12',
+    ]);
+    $toAge = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age' => 13,
+        'code' => 'u_13_label',
+        'name' => 'Kelompok Usia 13',
+    ]);
+    $fromSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $fromAge->id]);
+    $toSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $toAge->id,
+        'name' => 'Tim Utama U13',
+    ]);
+    $manager = (new ReflectionMethod(ProgressionRulesRelationManager::class, 'formComponents'))
+        ->getDeclaringClass()
+        ->newInstanceWithoutConstructor();
+    $ownerRecord = new ReflectionProperty(ProgressionRulesRelationManager::class, 'ownerRecord');
+    $ownerRecord->setAccessible(true);
+    $ownerRecord->setValue($manager, $fromSquad);
+    $formComponentsMethod = new ReflectionMethod(ProgressionRulesRelationManager::class, 'formComponents');
+    $formComponentsMethod->setAccessible(true);
+    $components = $formComponentsMethod->invoke($manager);
+
+    expect($components[0]->getOptions())
+        ->toMatchArray([$toSquad->id => 'Tim Utama U13 — Kelompok Usia 13 (U-13)']);
+});
+
 test('progression tab can manually promote selected students through an active rule', function (): void {
     $age12 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 12, 'code' => 'u_12_manual']);
     $age13 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 13, 'code' => 'u_13_manual']);

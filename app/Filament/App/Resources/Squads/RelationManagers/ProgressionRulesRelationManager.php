@@ -140,8 +140,19 @@ class ProgressionRulesRelationManager extends RelationManager
                     return Squad::query()
                         ->where('tenant_id', auth()->user()?->tenant_id)
                         ->when($fromAge !== null, fn (Builder $query): Builder => $query->whereHas('ageClass', fn (Builder $ageQuery): Builder => $ageQuery->where('age', $fromAge + 1)))
+                        ->with('ageClass')
                         ->orderBy('name')
-                        ->pluck('name', 'id')
+                        ->get()
+                        ->mapWithKeys(function (Squad $squad): array {
+                            $ageClass = $squad->ageClass;
+                            $ageLabel = $ageClass?->name ?? 'Kelompok usia belum diatur';
+
+                            if ($ageClass?->age !== null) {
+                                $ageLabel .= ' (U-' . $ageClass->age . ')';
+                            }
+
+                            return [$squad->id => $squad->name . ' — ' . $ageLabel];
+                        })
                         ->all();
                 })
                 ->searchable()
