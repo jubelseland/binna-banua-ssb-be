@@ -1,4 +1,4 @@
-﻿name: Deploy Staging
+name: Deploy Staging
 
 on:
   push:
@@ -65,6 +65,10 @@ jobs:
 
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
+    concurrency:
+      group: ssb-be-vps-deploy
+      cancel-in-progress: false
 
     environment:
       name: staging
