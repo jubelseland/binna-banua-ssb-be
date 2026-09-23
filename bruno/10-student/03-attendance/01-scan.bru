@@ -1,7 +1,7 @@
 meta {
   name: Scan Student Attendance QR
   type: http
-  seq: 28
+  seq: 1
 }
 
 post {
@@ -21,4 +21,8 @@ body:json {
   {
     "qr_code": "{{qrCode}}"
   }
+}
+
+vars:pre-request {
+  qrCode: 74305
 }

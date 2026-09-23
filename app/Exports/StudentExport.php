@@ -55,12 +55,13 @@ final class StudentExport extends SafeExcelValueBinder implements FromCollection
                 $student->join_date?->format('Y-m-d'),
                 StudentValueLabel::registrationStatus($student->registration_status),
                 StudentValueLabel::playerStatus($student->player_status),
+                $student->user?->username,
                 EmailNormalizer::normalize($student->user?->email),
             ]);
     }
 
     public function headings(): array
     {
-        return ['Nama lengkap', 'Tanggal lahir', 'Tempat lahir', 'Agama', 'NIK', 'NISN', 'Jenis kelamin', 'Alamat', 'No. telepon', 'Tanggal bergabung', 'Status pendaftaran', 'Status pemain', 'Email akun'];
+        return ['Nama lengkap', 'Tanggal lahir', 'Tempat lahir', 'Agama', 'NIK', 'NISN', 'Jenis kelamin', 'Alamat', 'No. telepon', 'Tanggal bergabung', 'Status pendaftaran', 'Status pemain', 'Username', 'Email akun'];
     }
 }

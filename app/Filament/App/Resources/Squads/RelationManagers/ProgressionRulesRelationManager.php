@@ -13,7 +13,6 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -47,8 +46,15 @@ class ProgressionRulesRelationManager extends RelationManager
         return $table
             ->columns([
                 TextColumn::make('toSquad.name')->label('Tim tujuan'),
-                IconColumn::make('is_active')->label('Aktif')->boolean(),
+                TextColumn::make('is_active')
+                    ->label('Status')
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                    ->badge()
+                    ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->orderByDesc('is_active')
+                ->orderByDesc('id'))
             ->headerActions([
                 Action::make('addRule')
                     ->label('Tambah jalur kenaikan')

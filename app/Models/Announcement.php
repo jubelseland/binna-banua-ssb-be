@@ -4,7 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasTranslatedAttributes;
 use App\Models\Concerns\ManagesRichEditorAttachments;
-use App\Support\DocumentStorage;
+use App\Support\ImageStorage;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -33,11 +33,11 @@ class Announcement extends Model
         });
 
         static::updated(function (Announcement $announcement): void {
-            DocumentStorage::delete($announcement->oldAttachmentPathPendingDeletion);
+            ImageStorage::delete($announcement->oldAttachmentPathPendingDeletion, 'announcements/attachments');
         });
 
         static::deleted(function (Announcement $announcement): void {
-            DocumentStorage::delete($announcement->getRawOriginal('attachment_path'));
+            ImageStorage::delete($announcement->getRawOriginal('attachment_path'), 'announcements/attachments');
         });
     }
 

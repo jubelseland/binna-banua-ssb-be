@@ -47,7 +47,6 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
                     'player_status' => $row['status_pemain'] ?? 'pending',
                     'account_mode' => 'create',
                     'account_email' => $row['email_akun'] ?? null,
-                    'account_password' => $row['password_akun'] ?? null,
                 ];
 
                 $action($this->actor, $data);
@@ -121,15 +120,13 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
             'tanggal_bergabung' => ['nullable', 'date'],
             'status_pendaftaran' => [Rule::in(['draft', 'submitted', 'under_review', 'accepted', 'rejected', 'waitlisted'])],
             'status_pemain' => [Rule::in(['pending', 'active', 'inactive', 'alumni'])],
-            'tindakan_akun' => ['required', Rule::in(['create'])],
             'email_akun' => [
-                'required',
+                'nullable',
                 'email',
                 'max:150',
                 'distinct',
                 Rule::unique('users', 'email')->where(fn (QueryBuilder $query): QueryBuilder => $query->where('tenant_id', $this->actor->tenant_id)),
             ],
-            'password_akun' => ['required', 'string', 'min:8', 'max:150'],
         ];
     }
 
@@ -143,13 +140,9 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
             '*.nik.distinct' => 'NIK tidak boleh sama di antara baris import.',
             '*.nisn.unique' => 'NISN sudah digunakan oleh siswa lain.',
             '*.nisn.distinct' => 'NISN tidak boleh sama di antara baris import.',
-            '*.email_akun.required' => 'Email akun siswa wajib diisi.',
             '*.email_akun.email' => 'Email akun siswa harus berupa email yang valid.',
             '*.email_akun.unique' => 'Email akun siswa sudah digunakan.',
             '*.email_akun.distinct' => 'Email akun siswa tidak boleh sama di antara baris import.',
-            '*.password_akun.required' => 'Password akun siswa wajib diisi.',
-            '*.password_akun.min' => 'Password akun siswa minimal 8 karakter.',
-            '*.tindakan_akun.required' => 'Tindakan akun wajib diisi.',
         ];
     }
 
@@ -167,7 +160,6 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
         $data['nisn'] = $this->normalizeString($data['nisn'] ?? null);
         $data['no_telp'] = $this->normalizeString($data['no_telp'] ?? null);
         $data['email_akun'] = EmailNormalizer::normalize($data['email_akun'] ?? null);
-        $data['password_akun'] = $this->normalizeString($data['password_akun'] ?? null);
         $data['jenis_kelamin'] = $this->normalizeGender($data['jenis_kelamin'] ?? null);
         $data['status_pendaftaran'] = $this->normalizeValue($data['status_pendaftaran'] ?? 'submitted', [
             'draft' => 'draft',
@@ -191,10 +183,6 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
             'tidak aktif' => 'inactive',
             'inactive' => 'inactive',
             'alumni' => 'alumni',
-        ]);
-        $data['tindakan_akun'] = $this->normalizeValue($data['tindakan_akun'] ?? 'create', [
-            'create' => 'create',
-            'buat' => 'create',
         ]);
 
         return $data;

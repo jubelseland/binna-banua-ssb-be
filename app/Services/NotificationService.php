@@ -122,6 +122,16 @@ class NotificationService
     }
 
     /** @return Collection<int, User> */
+    public function financePaymentReviewers(string $tenantId): Collection
+    {
+        return $this->admins($tenantId)
+            ->merge($this->usersWithPermission($tenantId, 'finance_payment.view'))
+            ->merge($this->usersWithPermission($tenantId, 'finance_payment.record'))
+            ->unique('id')
+            ->values();
+    }
+
+    /** @return Collection<int, User> */
     public function usersWithPermission(string $tenantId, string $permissionCode): Collection
     {
         return User::query()
@@ -228,8 +238,9 @@ class NotificationService
         return $recipients->filter(fn (mixed $recipient): bool => $recipient instanceof User)->unique('id')->values();
     }
 
-    public function notifyTrainingSessionChange(TrainingSession $session, string $action): void
+    public function notifyTrainingSessionChange(TrainingSession $session, string $action, ?User $actor = null): void
     {
+        $context = $this->trainingSessionContext($session);
         $title = match ($action) {
             'attendance_opened' => ['id' => 'Absensi sesi latihan dibuka', 'en' => 'Training session attendance opened'],
             'attendance_closed' => ['id' => 'Absensi sesi latihan ditutup', 'en' => 'Training session attendance closed'],
@@ -247,14 +258,87 @@ class NotificationService
             default => ['id' => 'Jadwal latihan pada ' . $session->session_date?->toDateString() . ' berubah.', 'en' => 'The training schedule on ' . $session->session_date?->toDateString() . ' has changed.'],
         };
 
+        $message = [
+            'id' => $message['id'] . ' ' . $context['summary'],
+            'en' => $message['en'] . ' ' . $context['summary'],
+        ];
+        $actorName = $actor?->getFilamentName() ?? match ($action) {
+            'completed' => 'Sistem otomatis',
+            'extra' => 'Sistem penjadwalan',
+            default => 'Sistem SSB',
+        };
+        $actorLabel = $actor instanceof User ? 'Pelaku aktivitas' : 'Sumber aktivitas';
+        $message = [
+            'id' => $message['id'] . ' Dilakukan oleh: ' . $actorName . '.',
+            'en' => $message['en'] . ' Performed by: ' . $actorName . '.',
+        ];
+        $title = [
+            'id' => $title['id'] . ' · ' . $context['team_name'],
+            'en' => $title['en'] . ' · ' . $context['team_name'],
+        ];
+
         $this->createForUsers(
             $this->trainingSessionRecipients($session),
             'training_schedule_changed',
             $title,
             $message,
-            ['training_session_id' => (string) $session->id, 'action' => $action, 'status' => $session->status],
+            [
+                'training_session_id' => (string) $session->id,
+                'action' => $action,
+                'status' => $session->status,
+                ...$context,
+                'actor_name' => $actorName,
+                'actor_label' => $actorLabel,
+            ],
             $session,
         );
+    }
+
+    /**
+     * @return array{team_name: string, coach_name: string, session_date: string, time_range: string, location: string, summary: string}
+     */
+    public function trainingSessionContext(TrainingSession $session): array
+    {
+        $session->loadMissing([
+            'coachProfile.employee',
+            'squad.coachAssignments.coachProfile.employee',
+            'tournamentTeam.squad.coachAssignments.coachProfile.employee',
+        ]);
+
+        $coachNames = collect([
+            $session->coachProfile?->employee?->full_name,
+        ]);
+
+        $assignments = $session->squad?->coachAssignments
+            ?? $session->tournamentTeam?->squad?->coachAssignments
+            ?? collect();
+
+        $assignments
+            ->filter(fn (CoachSquadAssignment $assignment): bool => $assignment->is_active && $assignment->ends_at === null)
+            ->each(function (CoachSquadAssignment $assignment) use ($coachNames): void {
+                $assignment->loadMissing('coachProfile.employee');
+                $coachNames->push($assignment->coachProfile?->employee?->full_name);
+            });
+
+        $coachName = $coachNames
+            ->filter()
+            ->unique()
+            ->implode(', ');
+        $teamName = $session->squad?->name ?? $session->tournamentTeam?->name ?? 'Tim belum ditentukan';
+        $coachName = $coachName !== '' ? $coachName : 'Coach belum ditentukan';
+        $date = $session->session_date?->toDateString() ?? '-';
+        $startTime = filled($session->start_time) ? substr((string) $session->start_time, 0, 5) : '-';
+        $endTime = filled($session->end_time) ? substr((string) $session->end_time, 0, 5) : '-';
+        $location = filled($session->location) ? (string) $session->location : 'Lokasi belum ditentukan';
+
+        return [
+            'team_name' => (string) $teamName,
+            'coach_name' => $coachName,
+            'session_date' => $date,
+            'time_range' => $startTime . ' - ' . $endTime,
+            'location' => $location,
+            'summary' => 'Tim: ' . $teamName . '; Coach: ' . $coachName . '; Tanggal: ' . $date . '; Jam: ' . $startTime . ' - ' . $endTime . '; Lokasi: ' . $location . '.',
+        ];
     }
 
     public function delete(User $user, string $id): void

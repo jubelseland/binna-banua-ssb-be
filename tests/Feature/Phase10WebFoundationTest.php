@@ -30,7 +30,6 @@ test('admin can open canonical tenant web resource routes', function (): void {
         'coaches',
         'age-classes',
         'squads',
-        'list-teams',
         'training-periods',
         'schedules',
         'training-sessions',
@@ -213,86 +212,11 @@ test('individual schedule day dropdown marks days that already have a schedule',
         ->toBe('Senin (Sudah diatur)');
 });
 
-test('individual schedule hides fields and rejects an existing team day', function (): void {
-    $period = TrainingPeriod::query()
-        ->where('tenant_id', $this->tenant->id)
-        ->where('is_active', true)
-        ->first() ?? TrainingPeriod::factory()->active()->create([
-            'tenant_id' => $this->tenant->id,
-            'start_date' => '2026-09-08',
-            'end_date' => '2027-01-07',
-        ]);
-    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
-    $schedule = TrainingScheduleTemplate::factory()->create([
-        'tenant_id' => $this->tenant->id,
-        'training_period_id' => $period->id,
-        'squad_id' => $squad->id,
-        'day_of_week' => 1,
-        'start_time' => '16:00',
-        'end_time' => '18:00',
-    ]);
-
+test('schedule sidebar only exposes the bulk schedule action', function (): void {
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
 
     Livewire::actingAs($this->admin)
         ->test(ManageSchedules::class)
-        ->mountAction('createSchedule')
-        ->fillForm([
-            'squad_id' => (string) $squad->id,
-            'day_of_week' => '1',
-        ])
-        ->assertFormFieldHidden('start_time')
-        ->assertFormFieldHidden('end_time')
-        ->assertFormFieldHidden('location')
-        ->assertFormFieldHidden('training_focus')
-        ->assertFormFieldHidden('training_focus_description')
-        ->assertFormFieldHidden('is_active')
-        ->assertMountedActionModalSee('Jadwal untuk hari ini sudah diatur. Silakan pilih hari lain.')
-        ->callMountedAction()
-        ->assertHasNoFormErrors()
-        ->assertNotified('Hari sudah diatur');
-
-    expect(TrainingScheduleTemplate::query()
-        ->where('tenant_id', $this->tenant->id)
-        ->where('squad_id', $squad->id)
-        ->where('training_period_id', $period->id)
-        ->where('day_of_week', 1)
-        ->count())->toBe(1)
-        ->and($schedule->fresh()->start_time)->toBe('16:00')
-        ->and($schedule->fresh()->location)->toBe($schedule->location);
-});
-
-test('individual schedule can be created from the sidebar page', function (): void {
-    $period = TrainingPeriod::factory()->active()->create([
-        'tenant_id' => $this->tenant->id,
-        'start_date' => '2026-09-08',
-        'end_date' => '2027-01-07',
-    ]);
-    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
-
-    Filament::setCurrentPanel(Filament::getPanel('ssb'));
-
-    Livewire::actingAs($this->admin)
-        ->test(ManageSchedules::class)
-        ->mountAction('createSchedule')
-        ->fillForm([
-            'squad_id' => (string) $squad->id,
-            'day_of_week' => '2',
-            'start_time' => '16:00',
-            'end_time' => '18:00',
-            'location' => 'Lapangan Utama',
-            'training_focus' => 'Teknik dasar',
-            'is_active' => true,
-        ])
-        ->callMountedAction()
-        ->assertHasNoFormErrors()
-        ->assertNotified('Jadwal berhasil dibuat');
-
-    expect(TrainingScheduleTemplate::query()
-        ->where('tenant_id', $this->tenant->id)
-        ->where('training_period_id', $period->id)
-        ->where('squad_id', $squad->id)
-        ->where('day_of_week', 2)
-        ->where('start_time', '16:00')
-        ->exists())->toBeTrue();
+        ->assertActionExists('bulkSchedule')
+        ->assertActionDoesNotExist('createSchedule');
 });

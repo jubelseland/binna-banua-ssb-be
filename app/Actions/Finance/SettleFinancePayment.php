@@ -72,7 +72,7 @@ final class SettleFinancePayment
                 $student->user,
                 'finance_payment_settled',
                 ['id' => 'Pembayaran berhasil dicatat', 'en' => 'Payment recorded'],
-                ['id' => 'Pembayaran untuk tagihan ' . $bill->title . ' telah dicatat.', 'en' => 'Payment for bill ' . $bill->title . ' has been recorded.'],
+                ['id' => 'Pembayaran untuk tagihan ' . $bill->title_id . ' telah dicatat.', 'en' => 'Payment for bill ' . $bill->title_id . ' has been recorded.'],
                 ['finance_bill_id' => (string) $bill->id, 'payment_id' => (string) $payment->id, 'status' => $bill->status],
                 $bill,
             );

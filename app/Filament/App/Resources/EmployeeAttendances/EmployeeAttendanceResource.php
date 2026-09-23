@@ -65,6 +65,17 @@ class EmployeeAttendanceResource extends TenantResource
         ];
     }
 
+    public static function statusColor(?string $status): string
+    {
+        return match ($status) {
+            'present' => 'success',
+            'late' => 'warning',
+            'absent' => 'danger',
+            'excused' => 'info',
+            default => 'gray',
+        };
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -72,7 +83,11 @@ class EmployeeAttendanceResource extends TenantResource
                 TextColumn::make('record_type')->label('Jenis')->badge(),
                 TextColumn::make('employee.full_name')->label('Nama')->searchable()->sortable(),
                 TextColumn::make('attendance_date')->label('Tanggal')->date()->sortable(),
-                TextColumn::make('status')->label('Status')->badge(),
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->formatStateUsing(fn (?string $state): string => static::statusOptions()[$state] ?? '-')
+                    ->badge()
+                    ->color(fn (?string $state): string => static::statusColor($state)),
                 TextColumn::make('check_in_at')->label('Check-in')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('check_out_at')->label('Check-out')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('check_in_distance_meters')->label('Jarak masuk (m)')->toggleable(isToggledHiddenByDefault: true),
@@ -148,6 +163,7 @@ class EmployeeAttendanceResource extends TenantResource
                 'employee_attendance_entries.check_in_selfie_path',
                 'employee_attendance_entries.check_out_selfie_path',
                 'employee_attendance_entries.notes',
+                'employee_attendance_entries.created_at',
             ])
             ->selectRaw("'employee' as attendance_source")
             ->selectRaw("'Official' as record_type");
@@ -175,6 +191,7 @@ class EmployeeAttendanceResource extends TenantResource
                 'coach_attendance_entries.check_in_selfie_path',
                 'coach_attendance_entries.check_out_selfie_path',
                 'coach_attendance_entries.notes',
+                'coach_attendance_entries.created_at',
             ])
             ->selectRaw("'coach' as attendance_source")
             ->selectRaw("'Pelatih' as record_type");
@@ -191,13 +208,17 @@ class EmployeeAttendanceResource extends TenantResource
             return $query;
         }
 
-        return $query->fromSub(static::attendanceRecordsQuery(), 'employee_attendance_entries');
+        return $query
+            ->fromSub(static::attendanceRecordsQuery(), 'employee_attendance_entries')
+            ->orderByDesc('employee_attendance_entries.attendance_date')
+            ->orderByDesc('employee_attendance_entries.check_in_at')
+            ->orderByDesc('employee_attendance_entries.created_at');
     }
 
     public static function dateRangeFilter(): Filter
     {
         return Filter::make('date_range')
-            ->label('Range tanggal')
+            ->label('Rentang tanggal')
             ->schema([
                 DatePicker::make('date_from')->label('Dari tanggal'),
                 DatePicker::make('date_until')->label('Sampai tanggal')->afterOrEqual('date_from'),

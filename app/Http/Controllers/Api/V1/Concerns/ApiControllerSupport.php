@@ -241,7 +241,14 @@ trait ApiControllerSupport
     protected function studentSessionQuery(Student $student): Builder
     {
         return TrainingSession::query()->where('tenant_id', $student->tenant_id)->where(function (Builder $q) use ($student): void {
-            $q->whereHas('squad.memberships', fn (Builder $membership): Builder => $membership->where('student_id', $student->id)->where('status', 'active'))
+            $q->whereHas('squad.memberships', fn (Builder $membership): Builder => $membership
+                ->where('student_id', $student->id)
+                ->whereColumn('student_squad_memberships.starts_at', '<=', 'training_sessions.session_date')
+                ->where(function (Builder $membershipDates): void {
+                    $membershipDates
+                        ->whereNull('student_squad_memberships.ends_at')
+                        ->orWhereColumn('student_squad_memberships.ends_at', '>=', 'training_sessions.session_date');
+                }))
                 ->orWhereHas('tournamentTeam.rosters', fn (Builder $roster): Builder => $roster->where('student_id', $student->id));
         });
     }
@@ -399,13 +406,11 @@ trait ApiControllerSupport
             : null;
     }
 
-    protected function ensureWeekday(User $user): void
+    protected function ensureEmployeeAttendanceDay(User $user): void
     {
-        // if ($this->localNow($user)->isWeekend()) {
-        //     throw new ApiException('ATTENDANCE_WEEKDAY_ONLY', 'Absensi Employee hanya pada weekday', 422);
-        // }
-
-        return; //komentarin return ketika validasi diatas ingin digunakan.
+        if ($this->localNow($user)->isSunday()) {
+            throw new ApiException('ATTENDANCE_WEEKDAY_ONLY', 'Absensi Official hanya dapat dilakukan Senin sampai Sabtu', 422);
+        }
     }
 
     protected function localNow(User $user): CarbonImmutable
@@ -494,6 +499,25 @@ trait ApiControllerSupport
             $payload['attachment_path'] = is_string($path) && filled($path)
                 ? (Str::startsWith($path, ['http://', 'https://', 'data:']) ? $path : DocumentStorage::temporaryUrl($path))
                 : null;
+        }
+
+        return $payload;
+    }
+
+    protected function injuryImageUrls(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        $payload = array_map($this->injuryImageUrls(...), $payload);
+
+        if (array_key_exists('image_path', $payload)) {
+            $path = $payload['image_path'];
+            $payload['image_url'] = is_string($path) && filled($path)
+                ? ImageStorage::temporaryUrl($path)
+                : null;
+            unset($payload['image_path']);
         }
 
         return $payload;

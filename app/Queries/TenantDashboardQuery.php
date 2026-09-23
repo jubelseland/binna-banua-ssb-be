@@ -9,6 +9,7 @@ use App\Models\EmployeeLeaveRequest;
 use App\Models\FinanceBill;
 use App\Models\FinancePayment;
 use App\Models\MarketplaceOrder;
+use App\Models\Notification;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
@@ -20,6 +21,7 @@ use App\Support\TenantTimezone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 final class TenantDashboardQuery
 {
@@ -107,7 +109,7 @@ final class TenantDashboardQuery
                 ['label' => 'Tingkat kehadiran', 'value' => $attendance['rate'], 'description' => sprintf('%d catatan absensi pada %s', $attendance['total'], $rangeLabel), 'color' => $attendance['total'] === 0 ? 'info' : (($attendance['present'] + $attendance['late']) / $attendance['total'] >= 0.75 ? 'success' : 'warning')],
                 ['label' => 'Sesi latihan', 'value' => number_format($sessionCount, 0, ',', '.'), 'description' => sprintf('Sesi aktif pada %s', $rangeLabel), 'color' => $sessionCount === 0 ? 'info' : 'success'],
                 ['label' => 'Tagihan belum lunas', 'value' => $this->formatRupiah($outstandingAmount), 'description' => number_format($outstandingCount, 0, ',', '.') . ' tagihan aktif', 'color' => $outstandingCount === 0 ? 'success' : 'warning'],
-                ['label' => 'Pembayaran masuk', 'value' => $this->formatRupiah((float) $payments), 'description' => sprintf('Tercatat pada %s', $rangeLabel), 'color' => $payments > 0 ? 'success' : 'info'],
+                ['label' => 'Tagihan sudah lunah', 'value' => $this->formatRupiah((float) $payments), 'description' => sprintf('Tercatat pada %s', $rangeLabel), 'color' => $payments > 0 ? 'success' : 'info'],
             ],
             'attendance' => $attendance,
             'officialAttendance' => $officialAttendance,
@@ -135,7 +137,7 @@ final class TenantDashboardQuery
                 ['type' => 'attendance', 'label' => 'Absensi sesi tertunda', 'count' => number_format($pendingAttendanceCount, 0, ',', '.'), 'description' => 'Sesi selesai tanpa catatan absensi siswa', 'color' => $pendingAttendanceCount > 0 ? 'warning' : 'success'],
                 ['type' => 'bills', 'label' => 'Tagihan melewati jatuh tempo', 'count' => number_format($overdueCount, 0, ',', '.'), 'description' => 'Perlu ditindaklanjuti oleh keuangan', 'color' => $overdueCount > 0 ? 'danger' : 'success'],
             ],
-            'activities' => $this->recentActivities($tenantId),
+            'activities' => $this->dashboardActivities($user, $tenantId),
         ];
     }
 
@@ -359,6 +361,64 @@ final class TenantDashboardQuery
     }
 
     /** @return list<array{title: string, detail: string, time: string, color: string}> */
+    private function dashboardActivities(User $user, string $tenantId): array
+    {
+        $notificationActivities = $this->notificationActivities($user);
+
+        if (count($notificationActivities) >= 6) {
+            return $notificationActivities;
+        }
+
+        return collect($notificationActivities)
+            ->merge($this->recentActivities($tenantId))
+            ->unique(fn (array $activity): string => $activity['title'] . '|' . $activity['detail'])
+            ->take(6)
+            ->values()
+            ->all();
+    }
+
+    /** @return list<array{title: string, detail: string, time: string, color: string}> */
+    private function notificationActivities(User $user): array
+    {
+        return Notification::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('user_id', $user->id)
+            ->latest('created_at')
+            ->latest('id')
+            ->limit(30)
+            ->get()
+            ->unique(fn (Notification $notification): string => implode('|', [
+                $notification->type,
+                (string) $notification->source_id,
+                is_array($notification->data) ? (string) json_encode($notification->data) : '',
+            ]))
+            ->take(6)
+            ->map(fn (Notification $notification): array => [
+                'title' => $this->plainText($notification->title_id) ?: 'Pembaruan data',
+                'detail' => $this->plainText($notification->message_id),
+                'time' => $notification->created_at?->diffForHumans() ?? '-',
+                'color' => $this->notificationActivityColor($notification),
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function notificationActivityColor(Notification $notification): string
+    {
+        $data = is_array($notification->data) ? $notification->data : [];
+        $action = (string) ($data['action'] ?? '');
+        $status = (string) ($data['status'] ?? '');
+
+        return match (true) {
+            $action === 'cancelled', in_array($status, ['cancelled', 'rejected'], true), str_contains($notification->type, 'rejected'), str_contains($notification->type, 'cancelled') => 'danger',
+            $action === 'completed', in_array($status, ['approved', 'coach_approved', 'completed', 'paid'], true), str_contains($notification->type, 'approved'), str_contains($notification->type, 'completed'), str_contains($notification->type, 'settled') => 'success',
+            $action === 'attendance_opened', in_array($status, ['pending', 'submitted'], true), str_contains($notification->type, 'submitted'), str_contains($notification->type, 'pending') => 'warning',
+            $notification->type === 'announcement', str_starts_with($notification->type, 'training_schedule_') => 'primary',
+            default => 'info',
+        };
+    }
+
+    /** @return list<array{title: string, detail: string, time: string, color: string}> */
     private function recentActivities(string $tenantId): array
     {
         $activities = collect();
@@ -374,17 +434,17 @@ final class TenantDashboardQuery
 
         $bill = FinanceBill::query()->where('tenant_id', $tenantId)->with('student')->latest('created_at')->first();
         if ($bill?->created_at !== null) {
-            $activities->push(['title' => 'Tagihan siswa dibuat', 'detail' => sprintf('%s · %s', $bill->student?->name ?? 'Siswa', $bill->title), 'color' => 'info', 'occurred_at' => $bill->created_at]);
+            $activities->push(['title' => 'Tagihan siswa dibuat', 'detail' => sprintf('%s · %s', $bill->student?->name ?? 'Siswa', $bill->title_id), 'color' => 'info', 'occurred_at' => $bill->created_at]);
         }
 
         $payment = FinancePayment::query()->where('tenant_id', $tenantId)->with('financeBill')->latest('paid_at')->first();
         if ($payment?->created_at !== null) {
-            $activities->push(['title' => 'Pembayaran diterima', 'detail' => sprintf('%s · %s', $payment->financeBill?->title ?? 'Tagihan', $this->formatRupiah((float) $payment->amount_paid)), 'color' => 'success', 'occurred_at' => $payment->paid_at ?? $payment->created_at]);
+            $activities->push(['title' => 'Pembayaran diterima', 'detail' => sprintf('%s · %s', $payment->financeBill?->title_id ?? 'Tagihan', $this->formatRupiah((float) $payment->amount_paid)), 'color' => 'success', 'occurred_at' => $payment->paid_at ?? $payment->created_at]);
         }
 
         $announcement = Announcement::query()->where('tenant_id', $tenantId)->latest('created_at')->first();
         if ($announcement?->created_at !== null) {
-            $activities->push(['title' => 'Pengumuman diperbarui', 'detail' => $announcement->translated('title'), 'color' => 'primary', 'occurred_at' => $announcement->created_at]);
+            $activities->push(['title' => 'Pengumuman diperbarui', 'detail' => $this->plainText($announcement->translated('title')), 'color' => 'primary', 'occurred_at' => $announcement->created_at]);
         }
 
         $order = MarketplaceOrder::query()->where('tenant_id', $tenantId)->latest('created_at')->first();
@@ -403,6 +463,18 @@ final class TenantDashboardQuery
             ])
             ->values()
             ->all();
+    }
+
+    private function plainText(?string $value): string
+    {
+        if (blank($value)) {
+            return '';
+        }
+
+        $decodedValue = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $valueWithSeparators = preg_replace('/<\s*\/?(?:br|p|div|h[1-6]|li|blockquote)[^>]*>/iu', "\n", $decodedValue) ?? $decodedValue;
+
+        return Str::of(strip_tags($valueWithSeparators))->squish()->toString();
     }
 
     private function statusLabel(string $status): string
@@ -437,7 +509,7 @@ final class TenantDashboardQuery
                 ['label' => 'Tingkat kehadiran', 'value' => '—', 'description' => 'Belum ada catatan absensi', 'color' => 'info'],
                 ['label' => 'Sesi latihan', 'value' => '0', 'description' => 'Belum ada sesi latihan', 'color' => 'info'],
                 ['label' => 'Tagihan belum lunas', 'value' => 'Rp0', 'description' => 'Tidak ada tagihan aktif', 'color' => 'success'],
-                ['label' => 'Pembayaran masuk', 'value' => 'Rp0', 'description' => 'Belum ada pembayaran', 'color' => 'info'],
+                ['label' => 'Tagihan sudah lunas', 'value' => 'Rp0', 'description' => 'Belum ada pembayaran', 'color' => 'info'],
             ],
             'attendance' => ['rate' => '—', 'total' => 0, 'present' => 0, 'late' => 0, 'absent' => 0, 'trend' => []],
             'officialAttendance' => ['rate' => '—', 'total' => 0, 'present' => 0, 'late' => 0, 'absent' => 0, 'trend' => []],

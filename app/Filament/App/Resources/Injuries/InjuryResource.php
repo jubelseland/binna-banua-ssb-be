@@ -7,6 +7,7 @@ use App\Models\Injury;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\InjuryService;
+use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -33,11 +34,11 @@ class InjuryResource extends TenantResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Kesehatan';
+    protected static string | UnitEnum | null $navigationGroup = 'Siswa';
 
     protected static ?int $navigationSort = 1;
 
-    protected static ?string $navigationLabel = 'Cedera';
+    protected static ?string $navigationLabel = 'Cedera Siswa';
 
     protected static ?string $modelLabel = 'Siswa Cedera';
 
@@ -72,8 +73,19 @@ class InjuryResource extends TenantResource
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('category')->label('Kategori cedera')->searchable(),
                 TextColumn::make('detail')->label('Keterangan')->limit(50)->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('image_path')
+                    ->label('Gambar')
+                    ->formatStateUsing(fn (?string $state): string => filled($state) ? 'Tersedia' : '-')
+                    ->icon(fn (?string $state): ?Heroicon => filled($state) ? Heroicon::OutlinedPhoto : null)
+                    ->color(fn (?string $state): string => filled($state) ? 'info' : 'gray')
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')->label('Tanggal laporan')->date()->sortable(),
-                TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))
+                    ->badge()
+                    ->color(fn (?string $state): string => static::statusColor($state)),
             ])
             ->filters([
                 SelectFilter::make('status')->options(['pending' => 'Menunggu persetujuan', 'approved' => 'Disetujui', 'rejected' => 'Ditolak']),
@@ -82,6 +94,14 @@ class InjuryResource extends TenantResource
             ->filtersFormColumns(1)
             ->filtersFormWidth(Width::Small)
             ->recordActions([
+                Action::make('viewImage')
+                    ->label('Lihat gambar')
+                    ->icon(Heroicon::OutlinedEye)
+                    ->iconButton()
+                    ->tooltip('Lihat gambar cedera')
+                    ->url(fn (Injury $record): ?string => ImageStorage::temporaryUrl($record->image_path))
+                    ->openUrlInNewTab()
+                    ->visible(fn (Injury $record): bool => static::canView($record) && filled($record->image_path)),
                 Action::make('approve')
                     ->label('Setujui')
                     ->color('success')
@@ -130,13 +150,25 @@ class InjuryResource extends TenantResource
             $query->whereHas('student.squadMemberships.squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active()->where('coach_profile_id', $coachProfileId));
         }
 
-        return $query;
+        return $query
+            ->orderByDesc('injuries.created_at')
+            ->orderByDesc('injuries.id');
+    }
+
+    public static function statusColor(?string $status): string
+    {
+        return match ($status) {
+            Injury::STATUS_PENDING => 'warning',
+            Injury::STATUS_APPROVED => 'success',
+            Injury::STATUS_REJECTED => 'danger',
+            default => 'gray',
+        };
     }
 
     public static function dateRangeFilter(): Filter
     {
         return Filter::make('date_range')
-            ->label('Range tanggal')
+            ->label('Rentang tanggal')
             ->schema([
                 DatePicker::make('date_from')->label('Dari tanggal')->native(false),
                 DatePicker::make('date_until')->label('Sampai tanggal')->native(false)->afterOrEqual('date_from'),

@@ -110,6 +110,7 @@ class StudentLeaveResource extends TenantResource
                 ->disk('s3')
                 ->visibility('private')
                 ->imagePreviewHeight('320px')
+                ->previewable(false)
                 ->openable()
                 ->maxSize(DocumentStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
@@ -288,7 +289,10 @@ class StudentLeaveResource extends TenantResource
             });
         }
 
-        return $query->with(['student', 'coachReviewedBy', 'adminReviewedBy']);
+        return $query
+            ->with(['student', 'coachReviewedBy', 'adminReviewedBy'])
+            ->orderByDesc('student_leave_requests.created_at')
+            ->orderByDesc('student_leave_requests.id');
     }
 
     public static function dateRangeFilter(): Filter

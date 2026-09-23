@@ -36,16 +36,93 @@ beforeEach(function (): void {
         ->where('code', 'admin')
         ->value('id'));
     $this->actingAs($this->admin);
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
 });
 
-test('list tim page is available from the sidebar route', function (): void {
-    $this->get('/app/list-teams')
+test('data tim page is available from the sidebar route', function (): void {
+    $this->get('/app/squads')
         ->assertOk()
-        ->assertSee('Manajemen Tim')
+        ->assertSee('Data Tim')
         ->assertSee('Import Siswa ke Tim')
         ->assertSee('Export Tim')
-        ->assertDontSee('Export Siswa')
-        ->assertDontSee('Assign Siswa');
+        ->assertSee('Buat Data Tim');
+});
+
+test('manajemen tim places export and import actions in the page header', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageSquads::class)
+        ->assertActionExists('exportTeams')
+        ->assertActionExists('importStudentsGlobally')
+        ->assertActionExists('create')
+        ->assertTableHeaderActionsExistInOrder([]);
+
+    expect($component->instance()->getTable()->getColumn('ageClass.name'))
+        ->not->toBeNull()
+        ->and($component->instance()->getTable()->getColumn('code'))
+        ->not->toBeNull()
+        ->and($component->instance()->getTable()->getColumn('active_members_count'))
+        ->not->toBeNull();
+});
+
+test('data tim forwards its active filters to the export', function (): void {
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age' => 12,
+        'code' => 'u_12_export_filter',
+        'name' => 'Under 12 Export Filter',
+    ]);
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageSquads::class)
+        ->assertTableFilterExists('age_class_id')
+        ->assertTableFilterExists('is_active')
+        ->set('tableFilters', [
+            'age_class_id' => ['value' => $ageClass->id],
+            'is_active' => ['value' => '1'],
+        ]);
+    $getExportFilters = new ReflectionMethod(ManageSquads::class, 'getExportFilters');
+    $getExportFilters->setAccessible(true);
+
+    expect($getExportFilters->invoke($component->instance()))->toBe([
+        'age_class_id' => ['value' => $ageClass->id],
+        'is_active' => ['value' => '1'],
+    ]);
+});
+
+test('data tim export applies its active filters', function (): void {
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age' => 12,
+        'code' => 'u_12_export_result',
+        'name' => 'Under 12 Export Result',
+    ]);
+    $included = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'is_active' => true,
+    ]);
+    Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'is_active' => false,
+    ]);
+
+    Excel::fake();
+
+    $this->get(route('teams.students.export-all', [
+        'filters' => [
+            'age_class_id' => ['value' => $ageClass->id],
+            'is_active' => ['value' => '1'],
+        ],
+    ]))->assertOk();
+
+    Excel::assertDownloaded('siswa-semua-tim.xlsx', function (SquadsStudentExport $export) use ($included): bool {
+        $sheets = $export->sheets();
+
+        return count($sheets) === 1
+            && $sheets[0]->title() === $included->code;
+    });
 });
 
 test('list tim links to a detail page that shows its student list', function (): void {

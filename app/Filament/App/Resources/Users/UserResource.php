@@ -106,6 +106,10 @@ class UserResource extends TenantResource
     {
         return parent::table($table)
             ->columns([
+                TextColumn::make('username')
+                    ->label('Username')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('email')
                     ->label('Alamat Email')
                     ->searchable()

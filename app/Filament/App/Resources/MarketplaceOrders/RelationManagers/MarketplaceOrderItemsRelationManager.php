@@ -9,6 +9,7 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class MarketplaceOrderItemsRelationManager extends RelationManager
@@ -35,6 +36,9 @@ class MarketplaceOrderItemsRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->orderByDesc('marketplace_order_items.created_at')
+                ->orderByDesc('marketplace_order_items.id'))
             ->columns([
                 TextColumn::make('product_name_snapshot')
                     ->label('Produk')

@@ -4,10 +4,17 @@ namespace App\Http\Controllers\Api\V1\Concerns;
 
 use App\Actions\Attendance\ScanStudentAttendanceQr;
 use App\Actions\Finance\CreateFinancePaymentAttempt;
+use App\Exceptions\ApiException;
+use App\Http\Resources\FinanceBillResource;
+use App\Http\Resources\FinancePaymentAttemptResource;
+use App\Http\Resources\FinancePaymentResource;
+use App\Http\Resources\PaymentMethodResource;
 use App\Http\Resources\SquadResource;
 use App\Http\Resources\StudentTeamMemberResource;
 use App\Models\FinanceBill;
+use App\Models\FinancePayment;
 use App\Models\Injury;
+use App\Models\PaymentMethod;
 use App\Models\PlayerAchievement;
 use App\Models\PlayerReport;
 use App\Models\Student;
@@ -18,6 +25,8 @@ use App\Models\Tournament;
 use App\Models\TournamentMatch;
 use App\Models\TrainingSession;
 use App\Services\AttendanceSummaryService;
+use App\Services\FinanceBillReceiptPdfService;
+use App\Services\FinanceBillReceiptService;
 use App\Services\InjuryService;
 use App\Services\LeaveSubmissionService;
 use App\Services\StudentDocumentService;
@@ -27,6 +36,7 @@ use App\Support\StudentValueLabel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 
 trait StudentPwaEndpoints
@@ -41,13 +51,13 @@ trait StudentPwaEndpoints
 
     public function studentDocuments(Request $request): JsonResponse
     {
-        [, $student] = $this->studentActor($request);
+        [$user, $student] = $this->studentActor($request);
         $query = StudentDocument::query()
             ->where('tenant_id', $student->tenant_id)
             ->where('student_id', $student->id)
             ->orderBy('document_type');
 
-        return $this->success($this->studentDocumentPayload($this->paginateOrGet($query, $request)));
+        return $this->success($this->studentDocumentPayload($this->paginateOrGet($query, $request), $student->nationality));
     }
 
     public function studentDocumentTypes(Request $request): JsonResponse
@@ -55,14 +65,16 @@ trait StudentPwaEndpoints
         [, $student] = $this->studentActor($request);
         $uploadedDocuments = $student->documents()->get(['id', 'document_type'])->keyBy('document_type');
 
-        $types = collect(StudentDocument::documentTypeOptions())
-            ->map(function (string $label, string $type) use ($uploadedDocuments): array {
+        $types = collect(StudentDocument::documentTypeDefinitions($student->nationality))
+            ->map(function (array $definition) use ($uploadedDocuments): array {
+                $type = $definition['code'];
                 $document = $uploadedDocuments->get($type);
 
                 return [
                     'document_type_code' => $type,
-                    'document_type' => $label,
-                    'document_type_labels' => StudentDocument::documentTypeLabelPayload($type),
+                    'document_type' => $definition['label'],
+                    'document_type_labels' => $definition['labels'],
+                    'is_required' => $definition['is_required'],
                     'is_uploaded' => $document !== null,
                     'document_id' => $document?->id,
                 ];
@@ -78,14 +90,14 @@ trait StudentPwaEndpoints
         [, $student] = $this->studentActor($request);
         $record = $this->studentDocumentRecord($student, $document);
 
-        return $this->success($this->studentDocumentRecordPayload($record->toArray()));
+        return $this->success($this->studentDocumentRecordPayload($record->toArray(), $student->nationality));
     }
 
     public function storeStudentDocument(Request $request): JsonResponse
     {
         [$user, $student] = $this->studentActor($request);
         $data = $request->validate([
-            'document_type' => ['required', 'string', Rule::in(array_keys(StudentDocument::documentTypeOptions()))],
+            'document_type' => ['required', 'string', Rule::in(array_keys(StudentDocument::documentTypeOptions($student->nationality)))],
             'file' => ['required', 'file', 'max:' . DocumentStorage::MAX_SIZE_KB, 'mimetypes:' . implode(',', DocumentStorage::acceptedMimeTypes())],
         ]);
         $record = app(StudentDocumentService::class)->createForStudent($user, $student, [
@@ -93,7 +105,7 @@ trait StudentPwaEndpoints
             'file_path' => $data['file'],
         ]);
 
-        return $this->success($this->studentDocumentRecordPayload($record->toArray()), 'Dokumen siswa berhasil diunggah', 201);
+        return $this->success($this->studentDocumentRecordPayload($record->toArray(), $student->nationality), 'Dokumen siswa berhasil diunggah', 201);
     }
 
     public function updateStudentDocument(Request $request, string $document): JsonResponse
@@ -101,7 +113,7 @@ trait StudentPwaEndpoints
         [$user, $student] = $this->studentActor($request);
         $record = $this->studentDocumentRecord($student, $document);
         $data = $request->validate([
-            'document_type' => ['sometimes', 'required', 'string', Rule::in(array_keys(StudentDocument::documentTypeOptions()))],
+            'document_type' => ['sometimes', 'required', 'string', Rule::in(array_keys(StudentDocument::documentTypeOptions($student->nationality)))],
             'file' => ['sometimes', 'required', 'file', 'max:' . DocumentStorage::MAX_SIZE_KB, 'mimetypes:' . implode(',', DocumentStorage::acceptedMimeTypes())],
         ]);
         $attributes = [];
@@ -116,7 +128,7 @@ trait StudentPwaEndpoints
 
         $record = app(StudentDocumentService::class)->updateForStudent($user, $record, $attributes);
 
-        return $this->success($this->studentDocumentRecordPayload($record->toArray()), 'Dokumen siswa berhasil diperbarui');
+        return $this->success($this->studentDocumentRecordPayload($record->toArray(), $student->nationality), 'Dokumen siswa berhasil diperbarui');
     }
 
     public function downloadStudentDocument(Request $request, string $document): mixed
@@ -131,7 +143,7 @@ trait StudentPwaEndpoints
         return DocumentStorage::download($record->file_path, $record->original_name, $record->mime_type);
     }
 
-    protected function studentDocumentPayload(mixed $payload): mixed
+    protected function studentDocumentPayload(mixed $payload, ?string $nationality = null): mixed
     {
         if (! is_array($payload)) {
             return $payload;
@@ -139,7 +151,7 @@ trait StudentPwaEndpoints
 
         if (array_key_exists('data', $payload) && is_array($payload['data'])) {
             $payload['data'] = array_map(
-                fn (array $record): array => $this->studentDocumentRecordPayload($record),
+                fn (array $record): array => $this->studentDocumentRecordPayload($record, $nationality),
                 $payload['data'],
             );
 
@@ -147,18 +159,18 @@ trait StudentPwaEndpoints
         }
 
         return array_map(
-            fn (array $record): array => $this->studentDocumentRecordPayload($record),
+            fn (array $record): array => $this->studentDocumentRecordPayload($record, $nationality),
             $payload,
         );
     }
 
     /** @param array<string, mixed> $record */
-    protected function studentDocumentRecordPayload(array $record): array
+    protected function studentDocumentRecordPayload(array $record, ?string $nationality = null): array
     {
         $documentType = $record['document_type'] ?? null;
         $record['document_type_code'] = $documentType;
-        $record['document_type'] = StudentDocument::documentTypeLabel($documentType);
-        $record['document_type_labels'] = StudentDocument::documentTypeLabelPayload($documentType);
+        $record['document_type'] = StudentDocument::documentTypeLabel($documentType, $nationality);
+        $record['document_type_labels'] = StudentDocument::documentTypeLabelPayload($documentType, $nationality);
         $record['file_path'] = DocumentStorage::temporaryUrl(
             $record['file_path'] ?? null,
             $record['original_name'] ?? null,
@@ -318,11 +330,20 @@ trait StudentPwaEndpoints
     {
         [$user, $student] = $this->studentActor($request);
         $filters = $request->validate([
+            'period' => ['sometimes', Rule::in(['this_month', 'last_2_months', 'last_3_months', 'last_4_months', 'training_period'])],
+            'training_period_id' => ['sometimes', 'uuid'],
             'from' => ['sometimes', 'date'],
             'until' => ['sometimes', 'date', 'after_or_equal:from'],
         ]);
 
-        return $this->success(app(AttendanceSummaryService::class)->student($user, $student, $filters['from'] ?? null, $filters['until'] ?? null));
+        return $this->success(app(AttendanceSummaryService::class)->student(
+            $user,
+            $student,
+            $filters['from'] ?? null,
+            $filters['until'] ?? null,
+            $filters['period'] ?? null,
+            $filters['training_period_id'] ?? null,
+        ));
     }
 
     public function studentLeaves(Request $request): JsonResponse
@@ -545,7 +566,7 @@ trait StudentPwaEndpoints
         [, $student] = $this->studentActor($request);
         $query = Injury::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->with('reviewedBy');
 
-        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
+        return $this->success($this->injuryImageUrls(StudentValueLabel::payload($this->paginateOrGet($query, $request))));
     }
 
     public function studentInjury(Request $request, string $injury): JsonResponse
@@ -557,50 +578,235 @@ trait StudentPwaEndpoints
             throw $this->notFound('Data cedera tidak ditemukan');
         }
 
-        return $this->success(StudentValueLabel::payload($record->toArray()));
+        return $this->success($this->injuryImageUrls(StudentValueLabel::payload($record->toArray())));
     }
 
     public function storeStudentInjury(Request $request): JsonResponse
     {
         [$user, $student] = $this->studentActor($request);
-        $data = $request->validate(['category' => ['required', 'string', 'max:100'], 'detail' => ['required', 'string', 'max:5000']]);
+        $data = $request->validate([
+            'category' => ['required', 'string', 'max:100'],
+            'detail' => ['required', 'string', 'max:5000'],
+            'image' => ['nullable', 'file', 'max:' . ImageStorage::MAX_SIZE_KB, 'mimetypes:' . implode(',', ImageStorage::acceptedMimeTypes())],
+        ]);
         $record = app(InjuryService::class)->submit($user, $student, $data);
 
-        return $this->success(StudentValueLabel::payload($record->load('reviewedBy')->toArray()), 'Laporan cedera berhasil diajukan', 201);
+        return $this->success($this->injuryImageUrls(StudentValueLabel::payload($record->load('reviewedBy')->toArray())), 'Laporan cedera berhasil diajukan', 201);
     }
 
     public function studentBills(Request $request): JsonResponse
     {
         [, $student] = $this->studentActor($request);
-        $query = FinanceBill::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->with('payments');
+        $data = $request->validate(['status' => ['nullable', Rule::in(['issued', 'partially_paid', 'paid', 'overdue', 'cancelled'])]]);
+        $query = $this->studentBillsQuery($student)
+            ->when($data['status'] ?? null, fn (Builder $billQuery, string $status): Builder => $billQuery->where('status', $status))
+            ->with(['student', 'billType'])
+            ->withSum('payments', 'amount_paid')
+            ->latest('issued_at');
 
-        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
+        if ($request->filled('per_page') || $request->filled('page')) {
+            $paginator = $query->paginate(min((int) $request->input('per_page', 15), 100));
+
+            return $this->success(
+                FinanceBillResource::collection($paginator)->resolve($request),
+                'Berhasil',
+                200,
+                ['current_page' => $paginator->currentPage(), 'per_page' => $paginator->perPage(), 'total' => $paginator->total(), 'last_page' => $paginator->lastPage()],
+                ['first' => $paginator->url(1), 'last' => $paginator->url($paginator->lastPage()), 'prev' => $paginator->previousPageUrl(), 'next' => $paginator->nextPageUrl()],
+            );
+        }
+
+        return $this->success(FinanceBillResource::collection($query->get())->resolve($request));
+    }
+
+    public function studentPaymentMethods(Request $request): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $methods = PaymentMethod::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+
+        return $this->success(PaymentMethodResource::collection($methods)->resolve($request));
+    }
+
+    public function studentBillsSummary(Request $request): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $bills = $this->studentBillsQuery($student)->withSum('payments', 'amount_paid')->get(['id', 'amount_due', 'status']);
+        $statusCounts = array_fill_keys(['issued', 'partially_paid', 'paid', 'overdue', 'cancelled'], 0);
+        $totalAmount = 0.0;
+        $totalPaid = 0.0;
+        $totalOutstanding = 0.0;
+
+        foreach ($bills as $bill) {
+            $status = (string) $bill->status;
+            if (array_key_exists($status, $statusCounts)) {
+                $statusCounts[$status]++;
+            }
+            $amountDue = (float) $bill->amount_due;
+            $paidAmount = (float) $bill->payments_sum_amount_paid;
+            $totalAmount += $amountDue;
+            $totalPaid += $paidAmount;
+            if (in_array($status, ['issued', 'partially_paid', 'overdue'], true)) {
+                $totalOutstanding += max($amountDue - $paidAmount, 0);
+            }
+        }
+
+        return $this->success([
+            'total_bills' => $bills->count(),
+            'total_amount' => round($totalAmount, 2),
+            'total_paid' => round($totalPaid, 2),
+            'total_outstanding' => round($totalOutstanding, 2),
+            'status_counts' => $statusCounts,
+            'status_labels' => array_combine(
+                array_keys($statusCounts),
+                array_map(
+                    fn (string $status): ?string => StudentValueLabel::status($status),
+                    array_keys($statusCounts),
+                ),
+            ),
+        ]);
     }
 
     public function studentBill(Request $request, string $bill): JsonResponse
     {
         [, $student] = $this->studentActor($request);
-        $record = FinanceBill::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->whereKey($bill)->with('payments')->first();
+        $record = $this->studentBillsQuery($student)
+            ->whereKey($bill)
+            ->with(['student', 'billType', 'payments.paymentAttempt.paymentMethod', 'paymentAttempts.payment', 'paymentAttempts.financeBill', 'paymentAttempts.paymentMethod'])
+            ->withSum('payments', 'amount_paid')
+            ->first();
 
         if ($record === null) {
             throw $this->notFound('Tagihan tidak ditemukan');
         }
 
-        return $this->success(StudentValueLabel::payload($record->toArray()));
+        return $this->success((new FinanceBillResource($record))->resolve($request));
     }
 
-    public function storeBillPaymentAttempt(Request $request, string $bill): JsonResponse
+    public function studentBillPayments(Request $request, string $bill): JsonResponse
     {
-        [$user, $student] = $this->studentActor($request);
-        $billRecord = FinanceBill::query()->where('tenant_id', $student->tenant_id)->where('student_id', $student->id)->whereKey($bill)->first();
+        [, $student] = $this->studentActor($request);
+        $billRecord = $this->studentBillsQuery($student)->whereKey($bill)->first();
 
         if ($billRecord === null) {
             throw $this->notFound('Tagihan tidak ditemukan');
         }
 
-        $data = $request->validate(['amount' => ['required', 'numeric', 'gt:0'], 'channel' => ['required', 'string', 'max:30'], 'idempotency_key' => ['required', 'string', 'max:120']]);
-        $attempt = app(CreateFinancePaymentAttempt::class)($user, $billRecord, $data);
+        $query = FinancePayment::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->where('finance_bill_id', $billRecord->id)
+            ->with(['paymentAttempt.paymentMethod', 'financeBill'])
+            ->latest('paid_at');
 
-        return $this->success(StudentValueLabel::payload($attempt->toArray()), 'Permintaan pembayaran berhasil dibuat', 201);
+        return $this->financePaymentsResponse($query, $request);
+    }
+
+    public function studentPaymentHistory(Request $request): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $query = FinancePayment::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->whereHas('financeBill', fn (Builder $billQuery): Builder => $billQuery->where('student_id', $student->id))
+            ->with(['paymentAttempt.paymentMethod', 'financeBill'])
+            ->latest('paid_at');
+
+        return $this->financePaymentsResponse($query, $request);
+    }
+
+    public function studentBillReceipt(Request $request, string $bill): JsonResponse
+    {
+        [$user, $student] = $this->studentActor($request);
+        $billRecord = $this->studentBillsQuery($student)->whereKey($bill)->first();
+
+        if ($billRecord === null) {
+            throw $this->notFound('Tagihan tidak ditemukan');
+        }
+
+        if ($billRecord->status !== 'paid') {
+            throw new ApiException('RECEIPT_NOT_AVAILABLE', 'Kwitansi tersedia setelah tagihan lunas', 422);
+        }
+
+        return $this->success([
+            'invoice_number' => app(FinanceBillReceiptService::class)->receiptNumber($billRecord),
+            'receipt_number' => app(FinanceBillReceiptService::class)->receiptNumber($billRecord),
+            'bill' => (new FinanceBillResource($billRecord->loadSum('payments', 'amount_paid')))->resolve($request),
+            'logo_url' => app(FinanceBillReceiptService::class)->viewData($billRecord, $user)['logoUrl'],
+            'receipt_url' => route('api.student.bills.receipt', ['bill' => $billRecord->id]),
+            'download_url' => route('api.student.bills.receipt.download', ['bill' => $billRecord->id]),
+            'download_format' => 'pdf',
+            'download_note' => 'File PDF dibuat saat pertama kali diminta dan digunakan kembali dari cache.',
+        ]);
+    }
+
+    public function downloadStudentBillReceipt(Request $request, string $bill): Response
+    {
+        [$user, $student] = $this->studentActor($request);
+        $billRecord = $this->studentBillsQuery($student)->whereKey($bill)->first();
+
+        if ($billRecord === null) {
+            throw $this->notFound('Tagihan tidak ditemukan');
+        }
+
+        if ($billRecord->status !== 'paid') {
+            throw new ApiException('RECEIPT_NOT_AVAILABLE', 'Kwitansi tersedia setelah tagihan lunas', 422);
+        }
+
+        return app(FinanceBillReceiptPdfService::class)->download($billRecord, $user);
+    }
+
+    public function storeBillPaymentAttempt(Request $request, string $bill): JsonResponse
+    {
+        [$user, $student] = $this->studentActor($request);
+        $billRecord = $this->studentBillsQuery($student)->whereKey($bill)->first();
+
+        if ($billRecord === null) {
+            throw $this->notFound('Tagihan tidak ditemukan');
+        }
+
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'gt:0'],
+            'payment_method_id' => [
+                'required',
+                'uuid',
+                Rule::exists('payment_methods', 'id')
+                    ->where('tenant_id', $student->tenant_id)
+                    ->where('is_active', true),
+            ],
+        ]);
+        $attempt = app(CreateFinancePaymentAttempt::class)($user, $billRecord, $data);
+        $attempt->load(['financeBill', 'paymentMethod']);
+
+        return $this->success((new FinancePaymentAttemptResource($attempt))->resolve($request), 'Permintaan pembayaran berhasil dibuat', 201);
+    }
+
+    /** @return Builder<FinanceBill> */
+    protected function studentBillsQuery(Student $student): Builder
+    {
+        return FinanceBill::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->where('student_id', $student->id)
+            ->whereIn('status', ['issued', 'partially_paid', 'paid', 'overdue', 'cancelled']);
+    }
+
+    /** @param Builder<FinancePayment> $query */
+    protected function financePaymentsResponse(Builder $query, Request $request): JsonResponse
+    {
+        if ($request->filled('per_page') || $request->filled('page')) {
+            $paginator = $query->paginate(min((int) $request->input('per_page', 15), 100));
+
+            return $this->success(
+                FinancePaymentResource::collection($paginator)->resolve($request),
+                'Berhasil',
+                200,
+                ['current_page' => $paginator->currentPage(), 'per_page' => $paginator->perPage(), 'total' => $paginator->total(), 'last_page' => $paginator->lastPage()],
+                ['first' => $paginator->url(1), 'last' => $paginator->url($paginator->lastPage()), 'prev' => $paginator->previousPageUrl(), 'next' => $paginator->nextPageUrl()],
+            );
+        }
+
+        return $this->success(FinancePaymentResource::collection($query->get())->resolve($request));
     }
 }

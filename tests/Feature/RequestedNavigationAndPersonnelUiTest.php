@@ -2,7 +2,6 @@
 
 use App\Actions\Training\SaveTrainingPeriod;
 use App\Exceptions\ApiException;
-use App\Filament\App\Pages\ListTeams;
 use App\Filament\App\Pages\TenantProfile;
 use App\Filament\App\Resources\AchievementTypes\AchievementTypeResource;
 use App\Filament\App\Resources\AgeClasses\AgeClassResource;
@@ -15,9 +14,11 @@ use App\Filament\App\Resources\EmployeeAttendances\EmployeeAttendanceResource;
 use App\Filament\App\Resources\EmployeeLeaves\EmployeeLeaveResource;
 use App\Filament\App\Resources\EmployeeLeaves\Pages\ManageEmployeeLeaves;
 use App\Filament\App\Resources\FinanceBills\FinanceBillResource;
+use App\Filament\App\Resources\FinancePaymentAttempts\FinancePaymentAttemptResource;
 use App\Filament\App\Resources\HealthPartners\HealthPartnerResource;
 use App\Filament\App\Resources\HomeBanners\HomeBannerResource;
 use App\Filament\App\Resources\Injuries\InjuryResource;
+use App\Filament\App\Resources\InjuryReferrals\InjuryReferralResource;
 use App\Filament\App\Resources\MarketplaceCategories\MarketplaceCategoryResource;
 use App\Filament\App\Resources\MarketplaceCategories\Pages\ManageMarketplaceCategories;
 use App\Filament\App\Resources\MarketplaceOrders\MarketplaceOrderResource;
@@ -32,6 +33,7 @@ use App\Filament\App\Resources\Schedules\ScheduleResource;
 use App\Filament\App\Resources\StudentFeeOverrides\StudentFeeOverrideResource;
 use App\Filament\App\Resources\StudentLeaves\StudentLeaveResource;
 use App\Filament\App\Resources\Students\StudentResource;
+use App\Filament\App\Resources\Students\Tables\StudentsTable;
 use App\Filament\App\Resources\TenantResource;
 use App\Filament\App\Resources\TournamentMatches\TournamentMatchResource;
 use App\Filament\App\Resources\Tournaments\TournamentResource;
@@ -47,11 +49,13 @@ use App\Models\MarketplaceOrder;
 use App\Models\MarketplaceProduct;
 use App\Models\Role;
 use App\Models\Squad;
+use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Support\DocumentStorage;
+use App\Support\StudentValueLabel;
 use CharrafiMed\GlobalSearchModal\SearchEngine;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Hidden;
@@ -62,6 +66,31 @@ use Filament\Tables\Enums\FiltersLayout;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
+test('student age grouping scopes by birth date instead of a virtual age column', function (): void {
+    $tenant = Tenant::factory()->create();
+
+    $fourteenYearOld = Student::factory()->create([
+        'tenant_id' => $tenant->id,
+        'birth_date' => now()->subYears(14)->subMonths(2)->toDateString(),
+    ]);
+    $fifteenYearOld = Student::factory()->create([
+        'tenant_id' => $tenant->id,
+        'birth_date' => now()->subYears(15)->subMonths(2)->toDateString(),
+    ]);
+
+    $reflection = new ReflectionMethod(StudentsTable::class, 'ageGroup');
+    $reflection->setAccessible(true);
+    $group = $reflection->invoke(null);
+
+    $query = Student::query()->where('tenant_id', $tenant->id);
+    $group->scopeQueryByKey($query, '14');
+    $groupedStudentIds = $query->pluck('id');
+
+    expect($groupedStudentIds->all())
+        ->toContain($fourteenYearOld->id)
+        ->not->toContain($fifteenYearOld->id);
+});
+
 test('personnel and academic resources use the requested labels', function (): void {
     expect(EmployeeAttendanceResource::getNavigationLabel())->toBe('Absensi Official & Pelatih')
         ->and(EmployeeLeaveResource::getNavigationLabel())->toBe('Daftar Izin Official & Pelatih')
@@ -69,8 +98,8 @@ test('personnel and academic resources use the requested labels', function (): v
         ->and(TrainingPeriodResource::getNavigationGroup())->toBe('Latihan')
         ->and(TenantProfile::getNavigationGroup())->toBe('Data Master')
         ->and(AgeClassResource::getNavigationGroup())->toBe('Siswa')
-        ->and(ListTeams::getNavigationGroup())->toBe('Siswa')
         ->and(StudentResource::getNavigationGroup())->toBe('Siswa')
+        ->and(InjuryResource::getNavigationGroup())->toBe('Siswa')
         ->and(StudentResource::getNavigationLabel())->toBe('Data Siswa')
         ->and(CalendarEventResource::getNavigationGroup())->toBe('Latihan')
         ->and(MarketplaceCategoryResource::getNavigationLabel())->toBe('Kategori Produk')
@@ -85,6 +114,50 @@ test('personnel and academic resources use the requested labels', function (): v
         ->and(TournamentResource::isDiscovered())->toBeFalse()
         ->and(TournamentMatchResource::isDiscovered())->toBeFalse()
         ->and(TournamentTeamResource::isDiscovered())->toBeFalse();
+});
+
+test('priority tables expose consistent Indonesian status labels and colors', function (): void {
+    expect(CoachAttendanceResource::statusOptions())
+        ->toMatchArray([
+            'present' => 'Hadir',
+            'absent' => 'Tidak hadir',
+            'late' => 'Terlambat',
+        ])
+        ->and(CoachAttendanceResource::statusColor('present'))->toBe('success')
+        ->and(CoachAttendanceResource::statusColor('absent'))->toBe('danger')
+        ->and(CoachAttendanceResource::statusColor('late'))->toBe('warning')
+        ->and(FinanceBillResource::statusColor('paid'))->toBe('success')
+        ->and(FinanceBillResource::statusColor('overdue'))->toBe('danger')
+        ->and(FinancePaymentAttemptResource::statusColor('pending'))->toBe('warning')
+        ->and(FinancePaymentAttemptResource::statusColor('failed'))->toBe('danger')
+        ->and(MarketplaceOrderResource::statusColor('completed'))->toBe('success')
+        ->and(MarketplaceOrderResource::statusColor('cancelled'))->toBe('danger')
+        ->and(InjuryReferralResource::statusLabels())->toMatchArray([
+            'referred' => 'Dirujuk',
+            'in_treatment' => 'Dalam perawatan',
+            'completed' => 'Selesai',
+            'cancelled' => 'Dibatalkan',
+        ])
+        ->and(InjuryReferralResource::statusColor('completed'))->toBe('success')
+        ->and(CalendarEventResource::typeLabels())->toMatchArray([
+            'holiday' => 'Libur',
+            'event' => 'Kegiatan',
+        ]);
+});
+
+test('generic tenant tables use Indonesian labels and shared status colors', function (): void {
+    $labelMethod = new ReflectionMethod(TenantResource::class, 'tableColumnLabel');
+    $labelMethod->setAccessible(true);
+
+    expect($labelMethod->invoke(null, 'is_active'))->toBe('Status')
+        ->and($labelMethod->invoke(null, 'ageClass.name'))->toBe('Kelompok usia')
+        ->and($labelMethod->invoke(null, 'starts_on'))->toBe('Mulai berlaku')
+        ->and($labelMethod->invoke(null, 'result'))->toBe('Hasil')
+        ->and(StudentValueLabel::status('ended'))->toBe('Berakhir')
+        ->and(StudentValueLabel::statusColor('active'))->toBe('success')
+        ->and(StudentValueLabel::statusColor('pending'))->toBe('warning')
+        ->and(StudentValueLabel::statusColor('rejected'))->toBe('danger')
+        ->and(StudentValueLabel::statusColor('scheduled'))->toBe('info');
 });
 
 test('student leave edit form protects the student and review status fields', function (): void {
@@ -179,7 +252,9 @@ test('employee leave table exposes review icons and placeholders for nullable da
         ->first(fn (object $component): bool => $component->getName() === 'attachment_path');
 
     expect($attachment->getImagePreviewHeight())->toBe('320px')
-        ->and($attachment->isOpenable())->toBeTrue();
+        ->and($attachment->isOpenable())->toBeTrue()
+        ->and($attachment->isRequired())->toBeFalse()
+        ->and($attachment->getAcceptedFileTypes())->toContain('image/jpeg', 'image/png', 'image/webp');
 });
 
 test('achievement, report, and billing forms expose only the required fields', function (): void {
@@ -191,6 +266,7 @@ test('achievement, report, and billing forms expose only the required fields', f
     expect(array_intersect(['name', 'is_active'], $componentNames(AchievementTypeResource::formComponents())))->toHaveCount(2)
         ->and(array_intersect(['average_score'], $componentNames(PlayerReportResource::formComponents())))->toBe([])
         ->and(array_intersect(['period_key'], $componentNames(FinanceBillResource::createFormComponents())))->toBe([])
+        ->and(array_intersect(['recipient_type', 'age_class_id', 'squad_id'], $componentNames(FinanceBillResource::createFormComponents())))->toHaveCount(3)
         ->and(array_intersect(['name', 'code', 'default_amount', 'billing_cycle'], $componentNames(BillTypeResource::formComponents())))->toHaveCount(4);
 });
 
@@ -219,7 +295,7 @@ test('marketplace and banner forms expose user-friendly fields', function (): vo
     expect($categoryHiddenNames)->toEqual(['name', 'icon'])
         ->and($categorySection)->toBeInstanceOf(Section::class)
         ->and(array_intersect(['name_id', 'sort_order'], $categoryDirectFieldNames))->toBe([])
-        ->and($productSections)->toHaveCount(4)
+        ->and($productSections)->toHaveCount(5)
         ->and(array_intersect(['image_path', 'sort_order', 'is_active'], $componentNames(HomeBannerResource::formComponents())))->toHaveCount(3);
 
     expect(file_get_contents(base_path('resources/css/filament/ssb/theme.css')))
@@ -278,7 +354,7 @@ test('marketplace product form manages variants and stores product images on s3'
         fn (object $component): bool => $component instanceof Section,
     ));
 
-    expect($sections)->toHaveCount(4)
+    expect($sections)->toHaveCount(5)
         ->and(array_map(
             static fn (object $component): string => $component->getName(),
             MarketplaceProductResource::variantFormComponents(),
@@ -293,6 +369,54 @@ test('marketplace web exposes product variants and order item details', function
         ->toContain(MarketplaceOrderItemsRelationManager::class)
         ->and(array_keys(MarketplaceOrderResource::getPages()))
         ->toContain('view');
+});
+
+test('legacy active tables use Indonesian status badges consistently', function (): void {
+    foreach ([
+        'Resources/Employees/EmployeeResource.php',
+        'Resources/Coaches/CoachResource.php',
+        'Pages/ScholarshipStudents.php',
+    ] as $relativePath) {
+        $contents = file_get_contents(app_path("Filament/App/{$relativePath}"));
+
+        expect($contents)
+            ->toContain('TextColumn::make')
+            ->toContain('is_active')
+            ->toContain("->label('Status')")
+            ->toContain("->formatStateUsing(fn (bool \$state): string => \$state ? 'Aktif' : 'Nonaktif')")
+            ->toContain("->color(fn (bool \$state): string => \$state ? 'success' : 'gray')");
+    }
+});
+
+test('marketplace order items are configured newest first', function (): void {
+    $contents = file_get_contents(app_path('Filament/App/Resources/MarketplaceOrders/RelationManagers/MarketplaceOrderItemsRelationManager.php'));
+
+    expect($contents)
+        ->toContain('modifyQueryUsing')
+        ->toContain("orderByDesc('marketplace_order_items.created_at')")
+        ->toContain("orderByDesc('marketplace_order_items.id')");
+});
+
+test('all relation manager tables declare a deterministic query order', function (): void {
+    foreach ([
+        'Resources/Students/RelationManagers/StudentSquadMembershipsRelationManager.php',
+        'Resources/Squads/RelationManagers/StudentMembershipsRelationManager.php',
+        'Resources/FinanceBills/RelationManagers/PaymentAttemptsRelationManager.php',
+        'Resources/Injuries/RelationManagers/InjuryReferralsRelationManager.php',
+        'Resources/MarketplaceProducts/RelationManagers/MarketplaceProductVariantsRelationManager.php',
+        'Resources/Scholarships/RelationManagers/ScholarshipBillTypesRelationManager.php',
+        'Resources/Squads/RelationManagers/CoachAssignmentsRelationManager.php',
+        'Resources/Squads/RelationManagers/ProgressionRulesRelationManager.php',
+        'Resources/Tournaments/RelationManagers/TournamentTeamsRelationManager.php',
+        'Resources/TournamentTeams/RelationManagers/TournamentRostersRelationManager.php',
+        'Resources/Students/RelationManagers/StudentDocumentsRelationManager.php',
+        'Resources/Students/RelationManagers/StudentGuardiansRelationManager.php',
+        'Resources/Students/RelationManagers/StudentScholarshipsRelationManager.php',
+    ] as $relativePath) {
+        expect(file_get_contents(app_path("Filament/App/{$relativePath}")))
+            ->toContain('modifyQueryUsing')
+            ->toContain('orderBy');
+    }
 });
 
 test('admin can see the marketplace order completion action icon', function (): void {
@@ -337,7 +461,7 @@ test('requested list filters open in a modal', function (): void {
 });
 
 test('team export only displays its team list for a selected scope', function (): void {
-    $teamsPage = file_get_contents(app_path('Filament/App/Pages/ListTeams.php'));
+    $teamsPage = file_get_contents(app_path('Filament/App/Resources/Squads/Pages/ManageSquads.php'));
 
     expect($teamsPage)
         ->toContain("Radio::make('scope')")
@@ -386,11 +510,11 @@ test('short guide covers the current navigation flow and page context', function
         ->not->toContain("title: '13.");
 
     expect($provider)
+        ->not->toContain("NavigationGroup::make('Kesehatan')")
         ->toContain("'id' => 'ssb-tour-personel'")
         ->toContain("'id' => 'ssb-tour-siswa'")
         ->toContain("'id' => 'ssb-tour-latihan'")
         ->toContain("'id' => 'ssb-tour-turnamen'")
-        ->toContain("'id' => 'ssb-tour-kesehatan'")
         ->toContain("'id' => 'ssb-tour-rapor-prestasi'")
         ->toContain("'id' => 'ssb-tour-keuangan'")
         ->toContain("'id' => 'ssb-tour-toko-merchandise'")

@@ -31,12 +31,10 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component as LivewireComponent;
@@ -78,6 +76,13 @@ class EmployeeResource extends TenantResource
         return $schema->components(static::employeeFormComponents());
     }
 
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->orderByDesc('employees.created_at')
+            ->orderByDesc('employees.id');
+    }
+
     public static function table(Table $table): Table
     {
         return $table->columns([
@@ -100,7 +105,11 @@ class EmployeeResource extends TenantResource
                 ->color('warning')
                 ->tooltip(fn (Employee $record): ?string => $record->hasRelatedRecords() ? $record->deletionRestrictionMessage() : null)
                 ->toggleable(isToggledHiddenByDefault: true),
-            IconColumn::make('is_active')->label('Aktif')->boolean(),
+            TextColumn::make('is_active')
+                ->label('Status')
+                ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                ->badge()
+                ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
         ])->recordActions([
             Action::make('editEmployee')
                 ->label('Edit')
@@ -271,7 +280,7 @@ class EmployeeResource extends TenantResource
                             ->image()
                             ->disk('s3')
                             ->visibility('private')
-                            ->fetchFileInformation(false)
+                            ->previewable(false)
                             ->maxSize(ImageStorage::MAX_SIZE_KB)
                             ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
                             ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => EmployeePhotoStorage::store($file))
@@ -292,15 +301,6 @@ class EmployeeResource extends TenantResource
                 fn (Builder $query, ?Employee $record): Builder => $query
                     ->where('tenant_id', auth()->user()?->tenant_id)
                     ->whereDoesntHave('student')
-                    ->whereNotExists(function (QueryBuilder $roleQuery): void {
-                        $roleQuery
-                            ->selectRaw('1')
-                            ->from('user_roles')
-                            ->join('roles', 'roles.id', '=', 'user_roles.role_id')
-                            ->whereColumn('user_roles.user_id', 'users.id')
-                            ->where('roles.tenant_id', auth()->user()?->tenant_id)
-                            ->where('roles.code', 'admin');
-                    })
                     ->where(function (Builder $query) use ($record): void {
                         $query->whereDoesntHave('employee');
 
@@ -336,7 +336,7 @@ class EmployeeResource extends TenantResource
             ->label('Peran Official')
             ->options(fn (): array => Role::query()
                 ->where('tenant_id', auth()->user()?->tenant_id)
-                ->whereNotIn('code', ['admin', 'siswa'])
+                ->whereNotIn('code', ['siswa'])
                 ->orderBy('name')
                 ->pluck('name', 'id')
                 ->all())
@@ -353,7 +353,7 @@ class EmployeeResource extends TenantResource
             })
             ->createOptionForm(static::roleCreateFormComponents())
             ->createOptionUsing(fn (array $data): string => static::createRoleOption($data))
-            ->helperText('Gunakan role Pelatih untuk coach. Staff menggunakan role custom sesuai tugasnya; akses modul diatur kemudian di Peran & Izin.');
+            ->helperText('Gunakan role Pelatih untuk coach. Staff menggunakan role custom sesuai tugasnya; akses modul diatur kemudian di Peran & Izin. Role Admin juga dapat dipilih.');
     }
 
     public static function nextEmployeeNumber(?string $roleId = null): string

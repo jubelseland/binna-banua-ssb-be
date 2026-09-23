@@ -24,7 +24,7 @@ test('replacing and deleting a home banner deletes its s3 image', function (): v
 
 test('replacing and deleting an announcement attachment deletes its s3 file', function (): void {
     Storage::fake('s3');
-    $oldPath = 'announcements/attachments/old.pdf';
+    $oldPath = 'announcements/attachments/old.webp';
     $newPath = 'announcements/attachments/new.webp';
     Storage::disk('s3')->put($oldPath, 'old attachment');
     Storage::disk('s3')->put($newPath, 'new attachment');

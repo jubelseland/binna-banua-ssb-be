@@ -3,11 +3,15 @@
 namespace App\Filament\App\Resources\FinanceBills;
 
 use App\Actions\Finance\CancelFinanceBill;
+use App\Actions\Finance\CreateFinanceBill;
 use App\Filament\App\Resources\TenantResource;
+use App\Models\AgeClass;
 use App\Models\BillType;
 use App\Models\FinanceBill;
+use App\Models\Squad;
 use App\Models\Student;
 use App\Models\User;
+use App\Support\StudentValueLabel;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -16,11 +20,16 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
+/**
+ * @extends \App\Filament\App\Resources\TenantResource<FinanceBill>
+ */
 class FinanceBillResource extends TenantResource
 {
     protected static ?string $model = FinanceBill::class;
@@ -29,7 +38,7 @@ class FinanceBillResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Keuangan';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $navigationLabel = 'Tagihan Siswa';
 
@@ -43,22 +52,34 @@ class FinanceBillResource extends TenantResource
 
     protected static ?string $updatePermission = 'finance_bill.update';
 
-    protected static array $formFields = ['student_id' => ['type' => 'relation', 'model' => 'Student', 'display' => 'name'], 'bill_type_id' => ['type' => 'relation', 'model' => 'BillType', 'display' => 'name'], 'title' => 'text', 'original_amount' => 'number', 'discount_amount' => 'number', 'amount_due' => 'number', 'issued_at' => 'datetime', 'due_date' => 'date', 'status' => 'text', 'notes' => 'textarea'];
+    protected static array $formFields = ['invoice_number' => ['type' => 'badge', 'label' => 'Nomor invoice'], 'student_id' => ['type' => 'relation', 'model' => 'Student', 'display' => 'name'], 'bill_type_id' => ['type' => 'relation', 'model' => 'BillType', 'display' => 'name'], 'title_id' => 'text', 'original_amount' => 'number', 'discount_amount' => 'number', 'amount_due' => 'number', 'issued_at' => 'datetime', 'due_date' => 'date', 'status' => 'text', 'notes_id' => 'textarea'];
 
-    protected static array $tableFields = ['student.name' => 'text', 'billType.name' => 'text', 'amount_due' => 'text', 'due_date' => 'date', 'status' => 'badge'];
+    protected static array $tableFields = ['invoice_number' => 'text', 'student.name' => 'text', 'billType.name' => 'text', 'amount_due' => 'text', 'due_date' => 'date', 'status' => 'badge'];
 
-    protected static array $filters = ['status' => ['draft' => 'Draf', 'issued' => 'Terbit', 'partially_paid' => 'Sebagian dibayar', 'paid' => 'Lunas', 'cancelled' => 'Dibatalkan']];
+    protected static array $filters = ['status' => ['draft' => 'Draf', 'issued' => 'Terbit', 'partially_paid' => 'Sebagian dibayar', 'paid' => 'Lunas', 'overdue' => 'Jatuh tempo', 'cancelled' => 'Dibatalkan']];
 
     public static function table(Table $table): Table
     {
         return parent::table($table)
             ->columns([
+                TextColumn::make('invoice_number')->label('Nomor invoice')->searchable()->sortable(),
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('billType.name')->label('Jenis tagihan')->searchable()->sortable(),
-                TextColumn::make('title')->label('Judul tagihan')->searchable()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('title_id')->label('Judul tagihan')->state(fn (FinanceBill $record): ?string => $record->title_id)->searchable(false)->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('amount_due')->label('Jumlah tagihan')->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.')),
+                TextColumn::make('payments_sum_amount_paid')
+                    ->label('Sudah dibayar')
+                    ->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.')),
+                TextColumn::make('outstanding_amount')
+                    ->label('Sisa tagihan')
+                    ->state(fn (FinanceBill $record): float => max((float) $record->amount_due - (float) ($record->payments_sum_amount_paid ?? 0), 0))
+                    ->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.')),
                 TextColumn::make('due_date')->label('Jatuh tempo')->date(),
-                TextColumn::make('status')->label('Status')->badge(),
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))
+                    ->badge()
+                    ->color(fn (?string $state): string => static::statusColor($state)),
             ])
             ->recordActions([
                 Action::make('editDetails')
@@ -67,11 +88,11 @@ class FinanceBillResource extends TenantResource
                     ->iconButton()
                     ->tooltip('Edit tagihan')
                     ->schema([
-                        TextInput::make('title')->label('Judul')->required()->maxLength(200),
+                        TextInput::make('title_id')->label('Judul')->required()->maxLength(200),
                         DatePicker::make('due_date')->label('Jatuh tempo')->nullable(),
-                        Textarea::make('notes')->label('Catatan')->rows(3),
+                        Textarea::make('notes_id')->label('Catatan')->rows(3),
                     ])
-                    ->fillForm(fn (FinanceBill $record): array => $record->only(['title', 'due_date', 'notes']))
+                    ->fillForm(fn (FinanceBill $record): array => $record->only(['title_id', 'due_date', 'notes_id']))
                     ->visible(fn (FinanceBill $record): bool => ! in_array($record->status, ['paid', 'cancelled'], true) && static::canEdit($record))
                     ->action(function (FinanceBill $record, array $data): void {
                         abort_unless(static::canEdit($record), 403);
@@ -84,7 +105,7 @@ class FinanceBillResource extends TenantResource
                     ->iconButton()
                     ->tooltip('Batalkan tagihan')
                     ->requiresConfirmation()
-                    ->visible(fn (FinanceBill $record): bool => ! in_array($record->status, ['paid', 'partially_paid', 'cancelled'], true) && static::canCancel())
+                    ->visible(fn (FinanceBill $record): bool => ! in_array($record->status, ['paid', 'partially_paid', 'cancelled'], true) && self::canCancel())
                     ->action(function (FinanceBill $record): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
@@ -92,6 +113,22 @@ class FinanceBillResource extends TenantResource
                         app(CancelFinanceBill::class)($user, $record);
                         Notification::make()->success()->title('Tagihan dibatalkan')->send();
                     }),
+                Action::make('receipt')
+                    ->label('Kwitansi')
+                    ->icon(Heroicon::OutlinedDocumentText)
+                    ->iconButton()
+                    ->tooltip('Lihat kwitansi')
+                    ->url(fn (FinanceBill $record): string => route('finance-bills.receipt', ['bill' => $record]))
+                    ->openUrlInNewTab()
+                    ->visible(fn (FinanceBill $record): bool => $record->status === 'paid' && static::canView($record)),
+                Action::make('downloadReceipt')
+                    ->label('Unduh PDF')
+                    ->icon(Heroicon::OutlinedArrowDownTray)
+                    ->iconButton()
+                    ->tooltip('Unduh kwitansi PDF')
+                    ->url(fn (FinanceBill $record): string => route('finance-bills.receipt.pdf', ['bill' => $record]))
+                    ->openUrlInNewTab()
+                    ->visible(fn (FinanceBill $record): bool => $record->status === 'paid' && static::canView($record)),
             ]);
     }
 
@@ -99,29 +136,65 @@ class FinanceBillResource extends TenantResource
     public static function createFormComponents(): array
     {
         return [
+            Select::make('recipient_type')
+                ->label('Penerima tagihan')
+                ->options([
+                    CreateFinanceBill::TARGET_INDIVIDUAL => 'Satu siswa',
+                    CreateFinanceBill::TARGET_ALL => 'Semua siswa',
+                    CreateFinanceBill::TARGET_AGE_CLASS => 'Kelompok usia tertentu',
+                    CreateFinanceBill::TARGET_SQUAD => 'Kelas tertentu',
+                ])
+                ->default(CreateFinanceBill::TARGET_INDIVIDUAL)
+                ->live()
+                ->required(),
             Select::make('student_id')
                 ->label('Siswa')
                 ->options(fn (): array => Student::query()
-                    ->where('tenant_id', auth()->user()?->tenant_id)
+                    ->where('tenant_id', self::currentTenantId())
                     ->orderBy('name')
                     ->pluck('name', 'id')
                     ->all())
                 ->searchable()
                 ->preload()
-                ->required(),
+                ->required(fn (Get $get): bool => $get('recipient_type') === CreateFinanceBill::TARGET_INDIVIDUAL)
+                ->visible(fn (Get $get): bool => $get('recipient_type') === CreateFinanceBill::TARGET_INDIVIDUAL),
+            Select::make('age_class_id')
+                ->label('Kelompok usia')
+                ->options(fn (): array => AgeClass::query()
+                    ->where('tenant_id', self::currentTenantId())
+                    ->where('is_active', true)
+                    ->orderBy('age')
+                    ->pluck('name', 'id')
+                    ->all())
+                ->searchable()
+                ->preload()
+                ->required(fn (Get $get): bool => $get('recipient_type') === CreateFinanceBill::TARGET_AGE_CLASS)
+                ->visible(fn (Get $get): bool => $get('recipient_type') === CreateFinanceBill::TARGET_AGE_CLASS),
+            Select::make('squad_id')
+                ->label('Kelas')
+                ->options(fn (): array => Squad::query()
+                    ->where('tenant_id', self::currentTenantId())
+                    ->where('is_active', true)
+                    ->orderBy('name')
+                    ->pluck('name', 'id')
+                    ->all())
+                ->searchable()
+                ->preload()
+                ->required(fn (Get $get): bool => $get('recipient_type') === CreateFinanceBill::TARGET_SQUAD)
+                ->visible(fn (Get $get): bool => $get('recipient_type') === CreateFinanceBill::TARGET_SQUAD),
             Select::make('bill_type_id')
                 ->label('Jenis tagihan')
                 ->options(fn (): array => BillType::query()
-                    ->where('tenant_id', auth()->user()?->tenant_id)
+                    ->where('tenant_id', self::currentTenantId())
                     ->orderBy('name')
                     ->pluck('name', 'id')
                     ->all())
                 ->searchable()
                 ->preload()
                 ->required(),
-            TextInput::make('title')->label('Judul')->required()->maxLength(200),
+            TextInput::make('title_id')->label('Judul')->required()->maxLength(200),
             DatePicker::make('due_date')->label('Jatuh tempo')->nullable(),
-            Textarea::make('notes')->label('Catatan')->rows(3),
+            Textarea::make('notes_id')->label('Catatan')->rows(3),
         ];
     }
 
@@ -130,11 +203,39 @@ class FinanceBillResource extends TenantResource
         return [RelationManagers\PaymentAttemptsRelationManager::class];
     }
 
+    /** @return Builder<FinanceBill> */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->withSum('payments', 'amount_paid')
+            ->orderByDesc('finance_bills.created_at')
+            ->orderByDesc('finance_bills.id');
+    }
+
+    public static function statusColor(?string $status): string
+    {
+        return match ($status) {
+            'paid' => 'success',
+            'issued' => 'info',
+            'partially_paid' => 'warning',
+            'overdue' => 'danger',
+            'draft', 'cancelled' => 'gray',
+            default => 'gray',
+        };
+    }
+
     private static function canCancel(): bool
     {
         $user = auth()->user();
 
         return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission('finance_bill.cancel'));
+    }
+
+    private static function currentTenantId(): ?string
+    {
+        $user = auth()->user();
+
+        return $user instanceof User ? $user->tenant_id : null;
     }
 
     public static function getPages(): array

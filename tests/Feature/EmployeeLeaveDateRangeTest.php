@@ -100,6 +100,23 @@ test('employee leave date range filter applies overlapping leave periods', funct
     expect($ids)->toContain($overlapping->id)->not->toContain($outside->id);
 });
 
+test('employee leave table shows the latest submissions first', function (): void {
+    $employee = Employee::factory()->create(['tenant_id' => $this->tenant->id]);
+    $older = EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'created_at' => '2026-09-10 08:00:00',
+    ]);
+    $newer = EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'created_at' => '2026-09-11 08:00:00',
+    ]);
+
+    expect(EmployeeLeaveResource::getEloquentQuery()->pluck('id')->all())
+        ->toBe([$newer->id, $older->id]);
+});
+
 test('employee leave export is downloadable and respects the selected range', function (): void {
     $employee = Employee::factory()->create(['tenant_id' => $this->tenant->id]);
     $included = EmployeeLeaveRequest::factory()->create([

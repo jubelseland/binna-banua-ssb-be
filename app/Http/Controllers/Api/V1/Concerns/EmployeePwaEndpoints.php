@@ -32,7 +32,7 @@ trait EmployeePwaEndpoints
 {
     public function employeeMe(Request $request): JsonResponse
     {
-        [$user, $employee] = $this->employeeOnlyActor($request);
+        [, $employee] = $this->employeeActor($request);
 
         return $this->success(new EmployeeResource($employee));
     }
@@ -135,7 +135,7 @@ trait EmployeePwaEndpoints
     public function employeeCheckIn(Request $request): JsonResponse
     {
         [$user, $employee] = $this->employeeOnlyActor($request);
-        $this->ensureWeekday($user);
+        $this->ensureEmployeeAttendanceDay($user);
         $date = $this->localNow($user)->toDateString();
         $entry = EmployeeAttendanceEntry::query()
             ->where('tenant_id', $user->tenant_id)
@@ -163,12 +163,20 @@ trait EmployeePwaEndpoints
             'check_in_radius_snapshot' => $this->radius($user),
             'check_in_selfie_path' => $this->selfiePath($request),
         ])->save();
-        app(NotificationService::class)->createForUsers(
-            app(NotificationService::class)->admins((string) $user->tenant_id),
+        $notifications = app(NotificationService::class);
+        $notifications->createForUsers(
+            $notifications->admins((string) $user->tenant_id),
             'employee_check_in',
-            ['id' => 'Employee check-in', 'en' => 'Employee check-in'],
-            ['id' => $employee->full_name . ' berhasil check-in.', 'en' => $employee->full_name . ' checked in successfully.'],
-            ['employee_attendance_id' => (string) $entry->id, 'employee_id' => (string) $employee->id],
+            ['id' => 'Official check-in · ' . $employee->full_name, 'en' => 'Official check-in · ' . $employee->full_name],
+            ['id' => 'Official/Pelatih ' . $employee->full_name . ' berhasil check-in pada ' . $date . '.', 'en' => 'Official/Coach ' . $employee->full_name . ' checked in on ' . $date . '.'],
+            [
+                'employee_attendance_id' => (string) $entry->id,
+                'employee_id' => (string) $employee->id,
+                'actor_name' => $employee->full_name,
+                'actor_label' => 'Official/Pelatih',
+                'attendance_date' => $date,
+                'status' => $entry->status,
+            ],
             $entry,
         );
 
@@ -178,7 +186,7 @@ trait EmployeePwaEndpoints
     public function employeeCheckOut(Request $request): JsonResponse
     {
         [$user, $employee] = $this->employeeOnlyActor($request);
-        $this->ensureWeekday($user);
+        $this->ensureEmployeeAttendanceDay($user);
         $date = $this->localNow($user)->toDateString();
         $entry = EmployeeAttendanceEntry::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id)->whereDate('attendance_date', $date)->first();
         if ($entry === null) {
@@ -190,12 +198,20 @@ trait EmployeePwaEndpoints
         $data = $this->attendanceInput($request);
         $distance = $this->validateLocation($user, $data);
         $entry->update(['check_out_at' => now(), 'check_out_latitude' => $data['latitude'], 'check_out_longitude' => $data['longitude'], 'check_out_distance_meters' => $distance, 'check_out_radius_snapshot' => $this->radius($user), 'check_out_selfie_path' => $this->selfiePath($request)]);
-        app(NotificationService::class)->createForUsers(
-            app(NotificationService::class)->admins((string) $user->tenant_id),
+        $notifications = app(NotificationService::class);
+        $notifications->createForUsers(
+            $notifications->admins((string) $user->tenant_id),
             'employee_check_out',
-            ['id' => 'Employee check-out', 'en' => 'Employee check-out'],
-            ['id' => $employee->full_name . ' berhasil check-out.', 'en' => $employee->full_name . ' checked out successfully.'],
-            ['employee_attendance_id' => (string) $entry->id, 'employee_id' => (string) $employee->id],
+            ['id' => 'Official check-out · ' . $employee->full_name, 'en' => 'Official check-out · ' . $employee->full_name],
+            ['id' => 'Official/Pelatih ' . $employee->full_name . ' berhasil check-out pada ' . $date . '.', 'en' => 'Official/Coach ' . $employee->full_name . ' checked out on ' . $date . '.'],
+            [
+                'employee_attendance_id' => (string) $entry->id,
+                'employee_id' => (string) $employee->id,
+                'actor_name' => $employee->full_name,
+                'actor_label' => 'Official/Pelatih',
+                'attendance_date' => $date,
+                'status' => $entry->status,
+            ],
             $entry,
         );
 
@@ -283,13 +299,26 @@ trait EmployeePwaEndpoints
         [$user, $employee] = $this->employeeLeaveActor($request);
         $query = EmployeeLeaveRequest::query()->where('tenant_id', $user->tenant_id)->where('employee_id', $employee->id);
 
-        return $this->success($this->leaveAttachmentUrls($this->paginateOrGet($query, $request)));
+        return $this->success($this->employeeLeavePayload($this->leaveAttachmentUrls($this->paginateOrGet($query, $request))));
+    }
+
+    public function employeeLeaveTypes(Request $request): JsonResponse
+    {
+        $this->employeeLeaveActor($request);
+
+        return $this->success(collect(EmployeeLeaveRequest::typeOptions())
+            ->map(fn (string $label, string $code): array => [
+                'code' => $code,
+                'label' => $label,
+            ])
+            ->values());
     }
 
     public function storeEmployeeLeave(Request $request): JsonResponse
     {
         [$user, $employee] = $this->employeeLeaveActor($request);
         $data = $request->validate([
+            'leave_type' => ['sometimes', 'string', 'in:' . implode(',', EmployeeLeaveRequest::types())],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'reason' => ['required', 'string'],
@@ -300,7 +329,7 @@ trait EmployeePwaEndpoints
             'employee_id' => $employee->id,
         ]);
 
-        return $this->success($this->leaveAttachmentUrls($leave->toArray()), 'Izin Employee berhasil diajukan', 201);
+        return $this->success($this->employeeLeavePayload($this->leaveAttachmentUrls($leave->toArray())), 'Izin Employee berhasil diajukan', 201);
     }
 
     public function employeeLeave(Request $request, string $leave): JsonResponse
@@ -311,7 +340,7 @@ trait EmployeePwaEndpoints
             throw $this->notFound('Izin Employee tidak ditemukan');
         }
 
-        return $this->success($this->leaveAttachmentUrls($record->toArray()));
+        return $this->success($this->employeeLeavePayload($this->leaveAttachmentUrls($record->toArray())));
     }
 
     public function employeeStudentLeaves(Request $request): JsonResponse
@@ -427,5 +456,44 @@ trait EmployeePwaEndpoints
         }
 
         return $record;
+    }
+
+    protected function employeeLeavePayload(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        if (array_key_exists('data', $payload) && is_array($payload['data'])) {
+            $payload['data'] = array_map(
+                fn (array $item): array => $this->employeeLeaveItemPayload($item),
+                $payload['data'],
+            );
+
+            return $payload;
+        }
+
+        if (array_is_list($payload)) {
+            return array_map(
+                fn (array $item): array => $this->employeeLeaveItemPayload($item),
+                $payload,
+            );
+        }
+
+        return $this->employeeLeaveItemPayload($payload);
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function employeeLeaveItemPayload(array $payload): array
+    {
+        $type = is_string($payload['leave_type'] ?? null)
+            ? $payload['leave_type']
+            : EmployeeLeaveRequest::TYPE_PERMISSION;
+
+        $payload['leave_type'] = $type;
+        $payload['leave_type_code'] = $type;
+        $payload['leave_type_label'] = EmployeeLeaveRequest::typeLabel($type);
+
+        return $payload;
     }
 }

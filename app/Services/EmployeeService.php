@@ -100,7 +100,7 @@ class EmployeeService
         $role = Role::query()
             ->where('tenant_id', $user->tenant_id)
             ->whereKey($roleId)
-            ->whereNotIn('code', ['admin', 'siswa'])
+            ->whereNotIn('code', ['siswa'])
             ->first();
 
         if ($role === null) {

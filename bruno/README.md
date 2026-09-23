@@ -44,6 +44,21 @@ attendance mengirim `qr_code` berupa 5 digit angka. Response Coach menyediakan
 `qr_code` dan `qr_image`; QR tetap sama selama attendance session masih terbuka
 dan menjadi tidak valid setelah attendance ditutup. Download raport menerima
 response file.
+
+Dokumen siswa mengikuti `nationality_code` pada response `GET /pwa/student/me`.
+Untuk WNI, `GET /pwa/student/documents/types` mengembalikan `family_card`,
+`birth_certificate`, `nisn`, `latest_diploma`, `kia`, dan `bpjs_tk`. Untuk WNA,
+endpoint yang sama mengembalikan `kitas`, `passport`, dan `latest_diploma` dengan
+label bahasa Inggris. Setiap item tipe dokumen memiliki `is_required`,
+`is_uploaded`, dan `document_id`. Rapor tidak di-upload melalui endpoint dokumen;
+gunakan endpoint `10-student/05-reports` untuk melihat dan mengunduh rapor.
+Foto terbaru juga tidak di-upload sebagai student document; gunakan
+`/pwa/student/me` atau `/pwa/student/me/photo`.
+
+Request `10-student/07-documents/06-upload-wna.bru` hanya dapat berhasil jika
+akun student memiliki `nationality_code: wna`. Request upload biasa memakai
+contoh WNI (`family_card`).
+
 Marketplace mencakup kategori, daftar/detail produk, favorit, cart, order, dan
 cancel buyer. Request Marketplace dikelompokkan dalam subfolder `01-catalog`,
 `02-orders`, `03-favorites`, dan `04-cart`. Cart dapat dipakai sebagai sumber
@@ -51,8 +66,10 @@ item saat membuat order dengan `use_cart=true`; tidak ada payment atau pickup
 request. Response produk memuat
 varian aktif dengan `name`, `sku`, `image_path`, dan array `sizes`. Setiap
 ukuran memiliki `id`, `size`, `price`, dan `stock_quantity`; harga ukuran akan
-memakai harga dasar produk bila tidak diisi. Cart dan order varian wajib
-mengirim `variant_id` serta `variant_size_id`.
+memakai harga dasar produk bila tidak diisi. Produk utama memiliki array
+`sizes` langsung di `data`, sedangkan varian tetap berada di `data.variants`.
+Untuk cart dan order, varian mengirim `variant_id` serta `variant_size_id`,
+sedangkan produk utama mengirim `product_size_id`.
 
 Pengajuan izin hanya dapat dilakukan satu kali per hari untuk setiap siswa,
 employee, dan coach. Pengajuan kedua pada hari yang sama mengembalikan HTTP

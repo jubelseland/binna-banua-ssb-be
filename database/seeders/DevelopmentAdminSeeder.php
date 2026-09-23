@@ -34,11 +34,38 @@ class DevelopmentAdminSeeder extends Seeder
         Employee::query()->updateOrCreate(
             ['tenant_id' => $tenant->id, 'user_id' => $admin->id],
             [
-                'employee_number' => 'DEV-ADMIN-001',
+                'employee_number' => $this->employeeNumber($tenant->id, $admin->id),
                 'full_name' => 'Demo Administrator',
                 'employment_status' => 'active',
                 'is_active' => true,
             ],
         );
+    }
+
+    private function employeeNumber(string $tenantId, string $userId): string
+    {
+        $existingEmployeeNumber = Employee::query()
+            ->where('tenant_id', $tenantId)
+            ->where('user_id', $userId)
+            ->value('employee_number');
+
+        if (filled($existingEmployeeNumber)) {
+            return $existingEmployeeNumber;
+        }
+
+        $baseNumber = env('SSB_DEV_ADMIN_EMPLOYEE_NUMBER', 'DEV-ADMIN-001');
+        $employeeNumber = $baseNumber;
+        $suffix = 1;
+
+        while (Employee::query()
+            ->where('tenant_id', $tenantId)
+            ->where('employee_number', $employeeNumber)
+            ->exists()) {
+            $suffix++;
+            $employeeNumber = preg_replace('/\d+$/', str_pad((string) $suffix, 3, '0', STR_PAD_LEFT), $baseNumber)
+                ?? $baseNumber . '-' . str_pad((string) $suffix, 3, '0', STR_PAD_LEFT);
+        }
+
+        return $employeeNumber;
     }
 }

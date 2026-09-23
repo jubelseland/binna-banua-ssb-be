@@ -4,6 +4,7 @@ namespace App\Filament\App\Resources\Coaches;
 
 use App\Filament\App\Resources\TenantResource;
 use App\Models\CoachProfile;
+use App\Models\Employee;
 use App\Models\User;
 use App\Services\CoachProfileService;
 use App\Services\EmployeeService;
@@ -19,7 +20,6 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -66,7 +66,13 @@ class CoachResource extends TenantResource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('squads'))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->with('squads')
+                ->orderBy(
+                    Employee::select('full_name')
+                        ->whereColumn('employees.id', 'coach_profiles.employee_id'),
+                )
+                ->orderBy('coach_profiles.id'))
             ->columns([
                 TextColumn::make('employee.full_name')->label('Nama')->searchable()->sortable(),
                 TextColumn::make('employee.birth_place')->label('Tempat lahir')->searchable(),
@@ -76,58 +82,62 @@ class CoachResource extends TenantResource
                     ->label('Tim yang diajar')
                     ->state(fn (CoachProfile $record): string => $record->squads->pluck('name')->join(', ') ?: 'Belum ditentukan'),
                 TextColumn::make('license_number')->label('Lisensi'),
-                IconColumn::make('employee.is_active')->label('Aktif')->boolean(),
+                TextColumn::make('employee.is_active')
+                    ->label('Status')
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                    ->badge()
+                    ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])->recordActions([
-                    Action::make('editCoach')
-                        ->label('Edit')
-                        ->schema(static::coachFormComponents())
-                        ->fillForm(fn (CoachProfile $record): array => [
-                            ...$record->only(['employee_id', 'license_number']),
-                            'birth_place' => $record->employee?->birth_place,
-                            'gender' => $record->employee?->gender,
-                            'religion' => $record->employee?->religion,
-                            'photo_path' => $record->getRawOriginal('photo_path'),
-                        ])
-                        ->visible(fn (CoachProfile $record): bool => static::canEdit($record))
-                        ->action(function (CoachProfile $record, array $data): void {
-                            $user = auth()->user();
-                            abort_unless($user instanceof User && static::canEdit($record), 403);
-                            abort_unless($record->employee !== null, 404);
-                            $record->employee->update([
-                                'birth_place' => $data['birth_place'] ?? null,
-                                'gender' => $data['gender'] ?? null,
-                                'religion' => $data['religion'] ?? null,
-                            ]);
-                            app(CoachProfileService::class)->update($user, (string) $record->id, [
-                                'license_number' => $data['license_number'] ?? null,
-                                'photo_path' => $data['photo_path'] ?? null,
-                            ]);
-                            Notification::make()->success()->title('Profil coach diperbarui')->send();
-                        }),
-                    Action::make('activate')
-                        ->label('Aktifkan')
-                        ->color('success')
-                        ->visible(fn (CoachProfile $record): bool => $record->employee?->is_active === false && static::canStatus($record, 'coach.activate'))
-                        ->action(function (CoachProfile $record): void {
-                            $user = auth()->user();
-                            abort_unless($user instanceof User && static::canStatus($record, 'coach.activate'), 403);
-                            abort_unless($record->employee !== null, 404);
-                            app(EmployeeService::class)->setActive($user, (string) $record->employee->id, true);
-                            Notification::make()->success()->title('Coach diaktifkan')->send();
-                        }),
-                    Action::make('deactivate')
-                        ->label('Nonaktifkan')
-                        ->color('warning')
-                        ->requiresConfirmation()
-                        ->visible(fn (CoachProfile $record): bool => $record->employee?->is_active === true && static::canStatus($record, 'coach.deactivate'))
-                        ->action(function (CoachProfile $record): void {
-                            $user = auth()->user();
-                            abort_unless($user instanceof User && static::canStatus($record, 'coach.deactivate'), 403);
-                            abort_unless($record->employee !== null, 404);
-                            app(EmployeeService::class)->setActive($user, (string) $record->employee->id, false);
-                            Notification::make()->success()->title('Coach dinonaktifkan')->send();
-                        }),
-                ]);
+                Action::make('editCoach')
+                    ->label('Edit')
+                    ->schema(static::coachFormComponents())
+                    ->fillForm(fn (CoachProfile $record): array => [
+                        ...$record->only(['employee_id', 'license_number']),
+                        'birth_place' => $record->employee?->birth_place,
+                        'gender' => $record->employee?->gender,
+                        'religion' => $record->employee?->religion,
+                        'photo_path' => $record->getRawOriginal('photo_path'),
+                    ])
+                    ->visible(fn (CoachProfile $record): bool => static::canEdit($record))
+                    ->action(function (CoachProfile $record, array $data): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && static::canEdit($record), 403);
+                        abort_unless($record->employee !== null, 404);
+                        $record->employee->update([
+                            'birth_place' => $data['birth_place'] ?? null,
+                            'gender' => $data['gender'] ?? null,
+                            'religion' => $data['religion'] ?? null,
+                        ]);
+                        app(CoachProfileService::class)->update($user, (string) $record->id, [
+                            'license_number' => $data['license_number'] ?? null,
+                            'photo_path' => $data['photo_path'] ?? null,
+                        ]);
+                        Notification::make()->success()->title('Profil coach diperbarui')->send();
+                    }),
+                Action::make('activate')
+                    ->label('Aktifkan')
+                    ->color('success')
+                    ->visible(fn (CoachProfile $record): bool => $record->employee?->is_active === false && static::canStatus($record, 'coach.activate'))
+                    ->action(function (CoachProfile $record): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && static::canStatus($record, 'coach.activate'), 403);
+                        abort_unless($record->employee !== null, 404);
+                        app(EmployeeService::class)->setActive($user, (string) $record->employee->id, true);
+                        Notification::make()->success()->title('Coach diaktifkan')->send();
+                    }),
+                Action::make('deactivate')
+                    ->label('Nonaktifkan')
+                    ->color('warning')
+                    ->requiresConfirmation()
+                    ->visible(fn (CoachProfile $record): bool => $record->employee?->is_active === true && static::canStatus($record, 'coach.deactivate'))
+                    ->action(function (CoachProfile $record): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && static::canStatus($record, 'coach.deactivate'), 403);
+                        abort_unless($record->employee !== null, 404);
+                        app(EmployeeService::class)->setActive($user, (string) $record->employee->id, false);
+                        Notification::make()->success()->title('Coach dinonaktifkan')->send();
+                    }),
+            ]);
     }
 
     /** @return array<int, Component> */
@@ -182,7 +192,7 @@ class CoachResource extends TenantResource
                 ->image()
                 ->disk('s3')
                 ->visibility('private')
-                ->fetchFileInformation(false)
+                ->previewable(false)
                 ->maxSize(ImageStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => CoachPhotoStorage::store($file))

@@ -15,6 +15,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 class HomeBannerResource extends TenantResource
@@ -48,7 +49,7 @@ class HomeBannerResource extends TenantResource
             'directory' => 'home-banners',
             'required' => true,
         ],
-        'description' => 'textarea',
+        'description_id' => 'textarea',
         'sort_order' => 'number',
         'is_active' => 'boolean',
     ];
@@ -73,7 +74,7 @@ class HomeBannerResource extends TenantResource
                 'required' => true,
             ]),
             RichEditorStorage::configure(
-                RichEditor::make('description')->label('Deskripsi')->nullable()->columnSpanFull(),
+                RichEditor::make('description_id')->label('Deskripsi')->nullable()->columnSpanFull(),
                 'rich-editor/home-banners',
             ),
             TextInput::make('sort_order')
@@ -96,8 +97,9 @@ class HomeBannerResource extends TenantResource
                 ->label('Gambar banner')
                 ->disk('s3')
                 ->visibility('public'),
-            TextColumn::make('description')
+            TextColumn::make('description_id')
                 ->label('Deskripsi')
+                ->state(fn (HomeBanner $record): ?string => $record->description_id)
                 ->html()
                 ->limit(80)
                 ->toggleable(isToggledHiddenByDefault: true),
@@ -108,8 +110,9 @@ class HomeBannerResource extends TenantResource
             TextColumn::make('is_active')
                 ->label('Status')
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
-                ->badge(),
-        ]);
+                ->badge()
+                ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
+        ])->modifyQueryUsing(fn (Builder $query): Builder => $query->orderBy('sort_order')->orderBy('id'));
     }
 
     public static function getPages(): array

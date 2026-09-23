@@ -6,9 +6,9 @@
                     <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedChartBarSquare" class="h-6 w-6" />
                 </span>
                 <div>
-                    <span class="ssb-operations-snapshot__eyebrow">Dashboard Utama</span>
-                    <h2>Ringkasan Operasional</h2>
-                    <p>Ringkasan kondisi SSB untuk membantu pengelola mengambil keputusan lebih cepat.</p>
+                    <span class="ssb-operations-snapshot__eyebrow">Dashboard Direksi</span>
+                    <h2>Ringkasan Eksekutif &amp; Operasional</h2>
+                    <p>Data utama SSB, antrean kerja, dan pembaruan terbaru untuk mendukung keputusan Direksi.</p>
                 </div>
             </div>
 
@@ -386,8 +386,8 @@
         <section class="ssb-operations-snapshot__panel">
             <div class="ssb-operations-snapshot__panel-header">
                 <div>
-                    <h3>Aktivitas terbaru</h3>
-                    <p>Perubahan terbaru dari modul SSB.</p>
+                    <h3>Pembaruan untuk Direksi</h3>
+                    <p>Perubahan terbaru yang dikirim dari modul SSB dan perlu diketahui.</p>
                 </div>
                 <span class="ssb-operations-snapshot__activity-count">{{ count($activities) }}</span>
             </div>

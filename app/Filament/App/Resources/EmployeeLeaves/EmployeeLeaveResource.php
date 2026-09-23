@@ -47,7 +47,7 @@ class EmployeeLeaveResource extends TenantResource
 
     protected static ?string $modelLabel = 'Izin Official & Pelatih';
 
-    protected static ?string $pluralModelLabel = 'Izin Official & Pelatih';
+    protected static ?string $pluralModelLabel = 'Izin dan Cuti Official & Pelatih';
 
     protected static string $viewPermission = 'employee_leave.view';
 
@@ -55,9 +55,9 @@ class EmployeeLeaveResource extends TenantResource
 
     protected static ?string $updatePermission = 'employee_leave.approve';
 
-    protected static array $formFields = ['employee_id' => ['type' => 'relation', 'model' => 'App\Models\Employee', 'display' => 'full_name'], 'start_date' => 'date', 'end_date' => 'date', 'reason' => 'textarea', 'status' => 'badge', 'review_notes' => 'textarea'];
+    protected static array $formFields = ['employee_id' => ['type' => 'relation', 'model' => 'App\Models\Employee', 'display' => 'full_name'], 'leave_type' => 'select', 'start_date' => 'date', 'end_date' => 'date', 'reason' => 'textarea', 'status' => 'badge', 'review_notes' => 'textarea'];
 
-    protected static array $tableFields = ['employee.full_name' => 'text', 'start_date' => 'date', 'end_date' => 'date', 'status' => 'badge', 'review_notes' => 'text'];
+    protected static array $tableFields = ['employee.full_name' => 'text', 'leave_type' => 'badge', 'start_date' => 'date', 'end_date' => 'date', 'status' => 'badge', 'review_notes' => 'text'];
 
     protected static array $filters = ['status' => ['submitted' => 'Diajukan', 'approved' => 'Disetujui', 'rejected' => 'Ditolak']];
 
@@ -76,6 +76,10 @@ class EmployeeLeaveResource extends TenantResource
                     ->state(fn (EmployeeLeaveRequest $record): string => static::employeeRoleLabel($record))
                     ->badge()
                     ->color(fn (string $state): string => $state === '-' ? 'gray' : 'info'),
+                TextColumn::make('leave_type')
+                    ->label('Jenis')
+                    ->formatStateUsing(fn (?string $state): string => EmployeeLeaveRequest::typeLabel($state))
+                    ->badge(),
                 TextColumn::make('start_date')
                     ->label('Mulai')
                     ->date('d M Y')
@@ -138,6 +142,9 @@ class EmployeeLeaveResource extends TenantResource
                 SelectFilter::make('status')
                     ->label('Status')
                     ->options(static::$filters['status']),
+                SelectFilter::make('leave_type')
+                    ->label('Jenis izin')
+                    ->options(EmployeeLeaveRequest::typeOptions()),
                 static::employeeRoleFilter(),
                 static::dateRangeFilter(),
             ])
@@ -198,7 +205,7 @@ class EmployeeLeaveResource extends TenantResource
     public static function dateRangeFilter(): Filter
     {
         return Filter::make('date_range')
-            ->label('Range tanggal')
+            ->label('Rentang tanggal')
             ->schema([
                 DatePicker::make('date_from')
                     ->label('Dari tanggal')
@@ -314,6 +321,11 @@ class EmployeeLeaveResource extends TenantResource
                 ->preload()
                 ->visible(fn (): bool => auth()->user()?->hasRole('admin') === true)
                 ->nullable(),
+            Select::make('leave_type')
+                ->label('Jenis izin')
+                ->options(EmployeeLeaveRequest::typeOptions())
+                ->default(EmployeeLeaveRequest::TYPE_PERMISSION)
+                ->required(),
             DatePicker::make('start_date')->label('Mulai')->required(),
             DatePicker::make('end_date')->label('Selesai')->required()->afterOrEqual('start_date'),
             Textarea::make('reason')->label('Alasan')->required()->rows(3),
@@ -321,6 +333,9 @@ class EmployeeLeaveResource extends TenantResource
                 ->label('Lampiran')
                 ->disk('s3')
                 ->visibility('private')
+                ->nullable()
+                ->previewable(false)
+                ->helperText('Opsional. Dapat berupa dokumen atau gambar.')
                 ->imagePreviewHeight('320px')
                 ->openable()
                 ->maxSize(DocumentStorage::MAX_SIZE_KB)
@@ -341,7 +356,9 @@ class EmployeeLeaveResource extends TenantResource
 
         return app(EmployeeLeaveService::class)
             ->queryForWeb($user)
-            ->with(['employee.user.roles', 'employee.coachProfile', 'reviewedBy']);
+            ->with(['employee.user.roles', 'employee.coachProfile', 'reviewedBy'])
+            ->orderByDesc('employee_leave_requests.created_at')
+            ->orderByDesc('employee_leave_requests.id');
     }
 
     protected static function recordIsAccessible(Model $record): bool

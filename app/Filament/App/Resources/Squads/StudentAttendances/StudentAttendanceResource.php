@@ -23,6 +23,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use UnitEnum;
 
 class StudentAttendanceResource extends TenantResource
@@ -119,6 +120,17 @@ class StudentAttendanceResource extends TenantResource
         ];
     }
 
+    public static function statusColor(?string $status): string
+    {
+        return match ($status) {
+            'hadir' => 'success',
+            'terlambat' => 'warning',
+            'izin', 'sakit' => 'info',
+            'alpa' => 'danger',
+            default => 'gray',
+        };
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -131,7 +143,19 @@ class StudentAttendanceResource extends TenantResource
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->color(fn (StudentAttendanceEntry $record): string => static::sessionStatusColor($record->trainingSession)),
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
-                TextColumn::make('status')->label('Status')->badge(),
+                TextColumn::make('student_age_class')
+                    ->label('Kelompok Usia')
+                    ->state(fn (StudentAttendanceEntry $record): string => $record->student?->squadMemberships->first()?->squad?->ageClass?->name ?? '-')
+                    ->badge(),
+                TextColumn::make('student_squad')
+                    ->label('Tim')
+                    ->state(fn (StudentAttendanceEntry $record): string => $record->student?->squadMemberships->first()?->squad?->name ?? '-')
+                    ->badge(),
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->formatStateUsing(fn (?string $state): string => static::statusOptions()[$state] ?? '-')
+                    ->badge()
+                    ->color(fn (?string $state): string => static::statusColor($state)),
                 TextColumn::make('source')->label('Sumber')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('checked_at')->label('Dicatat')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
             ])
@@ -171,7 +195,14 @@ class StudentAttendanceResource extends TenantResource
         }
 
         return $query
-            ->with(['trainingSession', 'student'])
+            ->with([
+                'trainingSession',
+                'student.squadMemberships' => function (Relation $membershipQuery): void {
+                    $membershipQuery
+                        ->where('status', 'active')
+                        ->with('squad.ageClass');
+                },
+            ])
             ->orderByDesc(
                 TrainingSession::select('session_date')
                     ->whereColumn('training_sessions.id', 'student_attendance_entries.training_session_id'),
@@ -183,7 +214,7 @@ class StudentAttendanceResource extends TenantResource
     public static function dateRangeFilter(): Filter
     {
         return Filter::make('date_range')
-            ->label('Range tanggal')
+            ->label('Rentang tanggal')
             ->schema([
                 DatePicker::make('date_from')->label('Dari tanggal')->native(false),
                 DatePicker::make('date_until')->label('Sampai tanggal')->native(false)->afterOrEqual('date_from'),

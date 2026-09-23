@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Validation\Rule;
 
 trait CoachPwaEndpoints
 {
@@ -32,7 +33,7 @@ trait CoachPwaEndpoints
         [$user, $coach] = $this->coachActor($request);
         $query = Injury::query()->where('tenant_id', $user->tenant_id)->whereHas('student.squadMemberships', fn (Builder $membership): Builder => $membership->where('status', 'active')->whereHas('squad.coachAssignments', fn (Builder $assignment): Builder => $assignment->where('coach_profile_id', $coach->id)->where('is_active', true)))->with(['student', 'reviewedBy']);
 
-        return $this->success(StudentValueLabel::payload($this->paginateOrGet($query, $request)));
+        return $this->success($this->injuryImageUrls(StudentValueLabel::payload($this->paginateOrGet($query, $request))));
     }
 
     public function coachInjury(Request $request, string $injury): JsonResponse
@@ -44,7 +45,7 @@ trait CoachPwaEndpoints
         }
         app(InjuryService::class)->ensureCoachCanAccess($user, $record, $coach);
 
-        return $this->success(StudentValueLabel::payload($record->toArray()));
+        return $this->success($this->injuryImageUrls(StudentValueLabel::payload($record->toArray())));
     }
 
     public function reviewCoachInjury(Request $request, string $injury, string $status): JsonResponse
@@ -58,7 +59,7 @@ trait CoachPwaEndpoints
         $data = $request->validate(['note' => ['nullable', 'string', 'max:5000']]);
         $record = app(InjuryService::class)->review($user, $record, $status, $data['note'] ?? null);
 
-        return $this->success(StudentValueLabel::payload($record->toArray()), 'Status cedera berhasil diperbarui');
+        return $this->success($this->injuryImageUrls(StudentValueLabel::payload($record->toArray())), 'Status cedera berhasil diperbarui');
     }
 
     public function approveCoachInjury(Request $request, string $injury): JsonResponse
@@ -135,12 +136,21 @@ trait CoachPwaEndpoints
             'check_in_selfie_path' => $this->selfiePath($request),
             'status' => $this->attendanceStatus($user),
         ])->save();
-        app(NotificationService::class)->createForUsers(
-            app(NotificationService::class)->admins((string) $user->tenant_id),
+        $notifications = app(NotificationService::class);
+        $coachName = $coach->employee?->full_name ?? $user->getFilamentName();
+        $sessionContext = $notifications->trainingSessionContext($record);
+        $notifications->createForUsers(
+            $notifications->admins((string) $user->tenant_id),
             'coach_check_in',
-            ['id' => 'Coach check-in', 'en' => 'Coach check-in'],
-            ['id' => 'Coach berhasil check-in untuk sesi latihan.', 'en' => 'The coach checked in for the training session.'],
-            ['training_session_id' => (string) $record->id, 'coach_attendance_id' => (string) $entry->id],
+            ['id' => 'Coach check-in · ' . $coachName, 'en' => 'Coach check-in · ' . $coachName],
+            ['id' => 'Coach ' . $coachName . ' berhasil check-in untuk sesi latihan. ' . $sessionContext['summary'], 'en' => 'Coach ' . $coachName . ' checked in for the training session. ' . $sessionContext['summary']],
+            [
+                'training_session_id' => (string) $record->id,
+                'coach_attendance_id' => (string) $entry->id,
+                'actor_name' => $coachName,
+                'actor_label' => 'Coach',
+                ...$sessionContext,
+            ],
             $entry,
         );
 
@@ -162,12 +172,21 @@ trait CoachPwaEndpoints
         $data = $this->attendanceInput($request);
         $distance = $this->validateLocation($user, $data);
         $entry->update(['check_out_at' => now(), 'check_out_latitude' => $data['latitude'], 'check_out_longitude' => $data['longitude'], 'check_out_distance_meters' => $distance, 'check_out_radius_snapshot' => $this->radius($user), 'check_out_selfie_path' => $this->selfiePath($request)]);
-        app(NotificationService::class)->createForUsers(
-            app(NotificationService::class)->admins((string) $user->tenant_id),
+        $notifications = app(NotificationService::class);
+        $coachName = $coach->employee?->full_name ?? $user->getFilamentName();
+        $sessionContext = $notifications->trainingSessionContext($record);
+        $notifications->createForUsers(
+            $notifications->admins((string) $user->tenant_id),
             'coach_check_out',
-            ['id' => 'Coach check-out', 'en' => 'Coach check-out'],
-            ['id' => 'Coach berhasil check-out dari sesi latihan.', 'en' => 'The coach checked out from the training session.'],
-            ['training_session_id' => (string) $record->id, 'coach_attendance_id' => (string) $entry->id],
+            ['id' => 'Coach check-out · ' . $coachName, 'en' => 'Coach check-out · ' . $coachName],
+            ['id' => 'Coach ' . $coachName . ' berhasil check-out dari sesi latihan. ' . $sessionContext['summary'], 'en' => 'Coach ' . $coachName . ' checked out from the training session. ' . $sessionContext['summary']],
+            [
+                'training_session_id' => (string) $record->id,
+                'coach_attendance_id' => (string) $entry->id,
+                'actor_name' => $coachName,
+                'actor_label' => 'Coach',
+                ...$sessionContext,
+            ],
             $entry,
         );
 
@@ -186,11 +205,20 @@ trait CoachPwaEndpoints
     {
         [$user, $coach] = $this->coachActor($request);
         $filters = $request->validate([
+            'period' => ['sometimes', Rule::in(['this_month', 'last_2_months', 'last_3_months', 'training_period'])],
+            'training_period_id' => ['sometimes', 'uuid'],
             'from' => ['sometimes', 'date'],
             'until' => ['sometimes', 'date', 'after_or_equal:from'],
         ]);
 
-        return $this->success(app(AttendanceSummaryService::class)->coach($user, $coach, $filters['from'] ?? null, $filters['until'] ?? null));
+        return $this->success(app(AttendanceSummaryService::class)->coach(
+            $user,
+            $coach,
+            $filters['from'] ?? null,
+            $filters['until'] ?? null,
+            $filters['period'] ?? null,
+            $filters['training_period_id'] ?? null,
+        ));
     }
 
     public function openStudentAttendance(Request $request, string $session): JsonResponse
@@ -321,6 +349,17 @@ trait CoachPwaEndpoints
             ->values();
 
         return $this->success(StudentTeamMemberResource::collection($students)->resolve());
+    }
+
+    public function coachSquadAttendanceSummary(Request $request, string $squad): JsonResponse
+    {
+        [$user] = $this->coachActor($request);
+        $record = $this->coachSquadRecord($request, $squad);
+        $filters = $request->validate([
+            'date' => ['sometimes', 'date'],
+        ]);
+
+        return $this->success(app(AttendanceSummaryService::class)->coachSquad($user, $record, $filters['date'] ?? null));
     }
 
     public function coachStudentLeaves(Request $request): JsonResponse

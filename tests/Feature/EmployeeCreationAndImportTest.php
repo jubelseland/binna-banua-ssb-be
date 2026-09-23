@@ -4,6 +4,7 @@ use App\Actions\Employee\CreateEmployeeWithAccount;
 use App\Exports\EmployeeExport;
 use App\Exports\EmployeeImportTemplateExport;
 use App\Filament\App\Resources\Employees\EmployeeResource;
+use App\Filament\App\Resources\Employees\Pages\EditEmployee;
 use App\Filament\App\Resources\Roles\RoleResource;
 use App\Imports\EmployeeImport;
 use App\Models\CoachSquadAssignment;
@@ -14,8 +15,10 @@ use App\Models\Squad;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\EmployeeNumberService;
+use Filament\Facades\Filament;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Excel as ExcelFormat;
@@ -91,6 +94,20 @@ test('employee numbers are generated from the role with a random six-digit suffi
     expect($employee->employee_number)->toMatch('/^administrasi_\d{6}$/');
 });
 
+test('employee table shows the newest employees first', function (): void {
+    $older = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'created_at' => '2026-09-10 08:00:00',
+    ]);
+    $newer = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'created_at' => '2026-09-11 08:00:00',
+    ]);
+
+    expect(EmployeeResource::getEloquentQuery()->whereKey([$newer->id, $older->id])->pluck('id')->all())
+        ->toBe([$newer->id, $older->id]);
+});
+
 test('creating an employee with the pelatih role supports coach profiles', function (): void {
     $role = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'pelatih')->firstOrFail();
 
@@ -111,6 +128,22 @@ test('creating an employee with the pelatih role supports coach profiles', funct
     ])->assertOk()
         ->assertJsonPath('data.user.email', 'budi@example.com')
         ->assertJsonPath('data.active_actor', 'coach');
+});
+
+test('creating an employee can assign the admin role', function (): void {
+    $adminRole = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->firstOrFail();
+
+    $employee = app(CreateEmployeeWithAccount::class)($this->admin, [
+        'full_name' => 'Admin Official',
+        'role_id' => $adminRole->id,
+        'employment_status' => 'active',
+        'account_mode' => 'create',
+        'account_email' => 'admin.official@example.com',
+        'account_password' => 'password123',
+    ]);
+
+    expect($employee->user->hasRole('admin'))->toBeTrue()
+        ->and($employee->user->roleNames())->toBe(['admin']);
 });
 
 test('employee role creation rejects a duplicate role in the current tenant', function (): void {
@@ -167,6 +200,26 @@ test('employee creation page is full page and shows account and role setup', fun
         ->assertSee('Pilihan akun')
         ->assertSee('Peran Official')
         ->assertSee('Buat akun pengguna baru');
+});
+
+test('editing an admin employee shows and preserves the admin role', function (): void {
+    $employee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $this->admin->id,
+    ]);
+    $adminRoleId = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id');
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(EditEmployee::class, ['record' => $employee->id])
+        ->assertFormSet(['user_id' => $this->admin->id, 'role_id' => $adminRoleId])
+        ->fillForm(['full_name' => 'Admin Diperbarui'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($employee->refresh()->full_name)->toBe('Admin Diperbarui')
+        ->and($this->admin->refresh()->roleNames())->toBe(['admin']);
 });
 
 test('employee import template and export are downloadable', function (): void {

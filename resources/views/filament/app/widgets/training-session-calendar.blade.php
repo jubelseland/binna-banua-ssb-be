@@ -107,8 +107,11 @@
 
         <div
             wire:ignore
+            wire:key="training-session-calendar-{{ $selectedAgeClassId ?: 'none' }}-{{ $selectedSquadId ?: 'none' }}"
             data-calendar-widget
             data-training-session-calendar
+            data-notification-session-id="{{ $notificationSessionId }}"
+            data-notification-date="{{ $notificationDate }}"
 
             x-load
 
@@ -138,7 +141,9 @@
                     $this->isNoEventsClickEnabled()
                 ),
 
-                dateClickEnabled: false,
+                dateClickEnabled: @js(
+                    $this->isDateClickEnabled()
+                ),
 
                 dateSelectEnabled: @js(
                     $this->isDateSelectEnabled()

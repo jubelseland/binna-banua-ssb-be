@@ -162,7 +162,9 @@ class StudentResource extends TenantResource
             });
         }
 
-        return $query;
+        return $query
+            ->orderByDesc('students.created_at')
+            ->orderByDesc('students.id');
     }
 
     protected static function recordIsAccessible(Model $record): bool

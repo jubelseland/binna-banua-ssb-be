@@ -29,7 +29,7 @@ test('automatic promotion command only runs on new year unless a year is supplie
     Carbon::setTestNow();
 });
 
-test('automatic promotion transfers every active student in a team and is idempotent', function (): void {
+test('automatic promotion transfers every active student in a team and is safe to rerun', function (): void {
     $age12 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 12, 'code' => 'u_12_auto', 'name' => 'Under 12']);
     $age13 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 13, 'code' => 'u_13_auto', 'name' => 'Under 13']);
     $fromSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age12->id, 'code' => 'tim_u12_auto']);
@@ -61,7 +61,7 @@ test('automatic promotion transfers every active student in a team and is idempo
         ->and(StudentSquadMembership::query()->where('squad_id', $fromSquad->id)->where('status', StudentSquadMembership::STATUS_ACTIVE)->count())->toBe(0)
         ->and(StudentSquadMembership::query()->where('squad_id', $toSquad->id)->where('status', StudentSquadMembership::STATUS_ACTIVE)->count())->toBe(2)
         ->and(StudentSquadMembership::query()->where('squad_id', $toSquad->id)->where('source', StudentSquadMembership::SOURCE_PROMOTION)->count())->toBe(2)
-        ->and(PromotionRun::query()->where('idempotency_key', 'automatic:2027')->count())->toBe(1);
+        ->and(PromotionRun::query()->whereDate('effective_date', '2027-01-01')->count())->toBe(1);
 
     $u14 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 14, 'code' => 'u_14_auto', 'name' => 'Under 14']);
     $u14Squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $u14->id, 'code' => 'tim_u14_auto']);

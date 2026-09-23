@@ -87,12 +87,11 @@ class CalendarEventCalendarWidget extends CalendarWidget
                 if ($dateClick instanceof DateClickInfo) {
                     $startDate = $dateClick->date->toDateString();
                     $endDate = $startDate;
-                }
-
-                if ($dateSelect instanceof DateSelectInfo) {
+                } elseif ($dateSelect instanceof DateSelectInfo) {
                     $startDate = $dateSelect->start->toDateString();
-                    // Select end is exclusive for all-day ranges.
-                    $endDate = $dateSelect->end->copy()->subSecond()->toDateString();
+                    // Select end is exclusive for all-day ranges. Subtract a calendar day
+                    // because the context value has already been converted to local time.
+                    $endDate = $dateSelect->end->subDay()->toDateString();
                 }
 
                 $schema->fill([

@@ -8,8 +8,10 @@ use App\Models\Announcement;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\ImageStorage;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\RichEditor;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -140,7 +142,17 @@ test('create announcement form hides status input and table shows indonesian sta
 
     $viewComponents = collect(AnnouncementResource::announcementFormComponents(isCreate: false));
     expect($viewComponents->first(fn (object $c): bool => $c->getName() === 'status'))->not->toBeNull()
-        ->and($viewComponents->first(fn (object $c): bool => $c->getName() === 'content_id'))->toBeInstanceOf(RichEditor::class);
+        ->and($viewComponents->first(fn (object $c): bool => $c->getName() === 'content_id'))->toBeInstanceOf(RichEditor::class)
+        ->and($viewComponents->first(fn (object $c): bool => $c->getName() === 'attachment_path'))
+        ->toBeInstanceOf(FileUpload::class)
+        ->and($viewComponents->first(fn (object $c): bool => $c->getName() === 'attachment_path')->getAcceptedFileTypes())
+        ->toBe(ImageStorage::acceptedMimeTypes())
+        ->and($viewComponents->first(fn (object $c): bool => $c->getName() === 'attachment_path')->isPreviewable())
+        ->toBeFalse()
+        ->and($viewComponents->first(fn (object $c): bool => $c->getName() === 'attachment_path')->shouldFetchFileInformation())
+        ->toBeTrue()
+        ->and($viewComponents->first(fn (object $c): bool => $c->getName() === 'attachment_path')->getMaxSize())
+        ->toBe(ImageStorage::MAX_SIZE_KB);
 
     $draftAnnouncement = Announcement::factory()->create([
         'tenant_id' => $this->tenant->id,

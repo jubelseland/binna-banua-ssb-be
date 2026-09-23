@@ -17,7 +17,9 @@ use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Livewire\Component;
 
 class StudentsTable
@@ -33,6 +35,10 @@ class StudentsTable
                     ->label('Nama')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('user.username')
+                    ->label('Username')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('nisn')
                     ->label('NISN')
                     ->searchable()
@@ -78,13 +84,18 @@ class StudentsTable
                     ->label('Status pendaftaran')
                     ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::registrationStatus($state))
                     ->badge()
+                    ->color(fn (?string $state): string => static::registrationStatusColor($state))
                     ->sortable(),
                 TextColumn::make('player_status')
                     ->label('Status pemain')
                     ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::playerStatus($state))
                     ->badge()
+                    ->color(fn (?string $state): string => static::playerStatusColor($state))
                     ->sortable(),
             ])
+            ->groups([static::ageGroup()])
+            ->defaultGroup('age')
+            ->groupingSettingsHidden()
             ->filters([
                 StudentResource::dateRangeFilter(),
                 SelectFilter::make('registration_status')
@@ -246,5 +257,59 @@ class StudentsTable
         return $user instanceof User
             && (string) $user->tenant_id === (string) $record->tenant_id
             && ($user->hasRole('admin') || $user->hasPermission($permission));
+    }
+
+    private static function ageGroup(): Group
+    {
+        return Group::make('age')
+            ->label('Kelompok usia')
+            ->titlePrefixedWithLabel(false)
+            ->getTitleFromRecordUsing(fn (Student $record): string => $record->birth_date === null
+                ? 'Usia belum diisi'
+                : 'Usia ' . $record->birth_date->age . ' tahun')
+            ->getKeyFromRecordUsing(fn (Student $record): string => $record->birth_date === null
+                ? 'unknown'
+                : (string) $record->birth_date->age)
+            ->scopeQueryByKeyUsing(function (Builder $query, ?string $key): Builder {
+                if ($key === 'unknown') {
+                    return $query->whereNull('students.birth_date');
+                }
+
+                if (! is_numeric($key) || (int) $key < 0) {
+                    return $query->whereRaw('1 = 0');
+                }
+
+                $age = (int) $key;
+                $latestBirthDate = now()->subYears($age)->toDateString();
+                $earliestBirthDate = now()->subYears($age + 1)->addDay()->toDateString();
+
+                return $query->whereBetween('students.birth_date', [$earliestBirthDate, $latestBirthDate]);
+            })
+            ->orderQueryUsing(fn (Builder $query, string $direction): Builder => $query
+                ->reorder()
+                ->orderBy('students.birth_date', $direction === 'asc' ? 'desc' : 'asc')
+                ->orderByDesc('students.created_at')
+                ->orderByDesc('students.id'));
+    }
+
+    private static function registrationStatusColor(?string $status): string
+    {
+        return match ($status) {
+            'accepted' => 'success',
+            'rejected' => 'danger',
+            'under_review' => 'info',
+            'submitted', 'waitlisted' => 'warning',
+            default => 'gray',
+        };
+    }
+
+    private static function playerStatusColor(?string $status): string
+    {
+        return match ($status) {
+            'active' => 'success',
+            'pending' => 'warning',
+            'alumni' => 'info',
+            default => 'gray',
+        };
     }
 }

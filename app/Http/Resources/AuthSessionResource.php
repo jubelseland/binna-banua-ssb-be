@@ -39,6 +39,7 @@ class AuthSessionResource extends JsonResource
             'user' => [
                 'id' => (string) $this->id,
                 'tenant_id' => $this->tenant_id === null ? null : (string) $this->tenant_id,
+                'username' => $this->username,
                 'email' => $this->email,
                 'is_active' => $this->is_active,
                 'last_login_at' => $this->formatDateTime($this->last_login_at, $request),
