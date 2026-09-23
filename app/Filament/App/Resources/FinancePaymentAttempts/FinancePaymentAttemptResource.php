@@ -170,21 +170,6 @@ class FinancePaymentAttemptResource extends TenantResource
                             && $bill->status === 'paid'
                             && static::canView($record);
                     }),
-                Action::make('downloadReceipt')
-                    ->label('Unduh PDF')
-                    ->icon(Heroicon::OutlinedArrowDownTray)
-                    ->iconButton()
-                    ->tooltip('Unduh kwitansi PDF')
-                    ->url(fn (FinancePaymentAttempt $record): string => route('finance-bills.receipt.pdf', ['bill' => $record->financeBill]))
-                    ->openUrlInNewTab()
-                    ->visible(function (FinancePaymentAttempt $record): bool {
-                        $bill = $record->financeBill;
-
-                        return $record->status === 'paid'
-                            && $bill instanceof FinanceBill
-                            && $bill->status === 'paid'
-                            && static::canView($record);
-                    }),
             ])
             ->poll('10s');
     }

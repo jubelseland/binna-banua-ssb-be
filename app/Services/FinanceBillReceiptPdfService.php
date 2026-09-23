@@ -6,10 +6,10 @@ use App\Models\FinanceBill;
 use App\Models\FinancePayment;
 use App\Models\Tenant;
 use App\Models\User;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
+use Spatie\Browsershot\Browsershot;
 
 final class FinanceBillReceiptPdfService
 {
@@ -25,14 +25,28 @@ final class FinanceBillReceiptPdfService
         $path = $this->cachePath($bill);
 
         if (! $disk->exists($path)) {
-            $pdf = Pdf::loadView(
+            $html = view(
                 'finance.bills.receipt',
                 $this->receiptService->viewData($bill, $user, true),
-            )
-                ->setPaper([0, 0, 595.2756, 368.5039])
-                ->setOption(['isRemoteEnabled' => false]);
+            )->render();
 
-            $disk->put($path, $pdf->output(), [
+            $browser = Browsershot::html($html)
+                ->setNodeModulePath(base_path('node_modules'))
+                ->windowSize(1280, 900)
+                ->paperSize(210, 130, 'mm')
+                ->margins(0, 0, 0, 0)
+                ->showBackground()
+                ->setOption('preferCSSPageSize', true)
+                ->noSandbox()
+                ->timeout(60);
+
+            $chromePath = (string) config('services.receipt_pdf.puppeteer_executable_path', '');
+
+            if (filled($chromePath)) {
+                $browser->setChromePath($chromePath);
+            }
+
+            $disk->put($path, $browser->pdf(), [
                 'visibility' => 'private',
                 'ContentType' => 'application/pdf',
             ]);

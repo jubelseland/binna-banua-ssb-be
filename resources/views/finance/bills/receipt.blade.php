@@ -68,16 +68,6 @@
             background: #22c55e;
         }
 
-        .download-button {
-            padding: 8px 14px;
-            color: #fff;
-            font-size: 13px;
-            font-weight: 600;
-            text-decoration: none;
-            background: #2563eb;
-            border-radius: 8px;
-        }
-
         .paper {
             position: relative;
             width: 210mm;
@@ -312,7 +302,6 @@
             <span class="toolbar-title">Kwitansi Pembayaran</span>
             <span class="toolbar-actions">
                 <button type="button" class="back-button" onclick="window.history.back()">Kembali</button>
-                <a href="{{ route('finance-bills.receipt.pdf', ['bill' => $bill]) }}" class="download-button">Unduh PDF</a>
                 <button type="button" class="print-button" onclick="window.print()">Cetak / Simpan PDF</button>
             </span>
         </div>
