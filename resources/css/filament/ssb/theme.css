@@ -2150,7 +2150,7 @@
     }
 
     .fi-panel-ssb .ssb-add-coach-modal {
-        min-height: 32rem;
+        min-height: 22rem;
     }
 
     .fi-panel-ssb .ssb-add-coach-modal .fi-modal-content {
@@ -2159,7 +2159,7 @@
 
     @media (max-width: 639px) {
         .fi-panel-ssb .ssb-add-coach-modal {
-            min-height: min(32rem, calc(100dvh - 2rem));
+            min-height: min(22rem, calc(100dvh - 2rem));
         }
     }
 
