@@ -44,11 +44,17 @@ beforeEach(function (): void {
     $this->tenant->update(['logo_path' => 'tenants/logos/test.png']);
 });
 
-test('receipt html embeds the tenant logo instead of relying only on a remote url', function (): void {
-    $this->actingAs($this->admin)
-        ->get(route('finance-bills.receipt', ['bill' => $this->bill]))
+test('receipt pdf embeds the tenant logo instead of relying only on a remote url', function (): void {
+    $response = $this->actingAs($this->admin)
+        ->get(route('finance-bills.receipt.pdf', ['bill' => $this->bill]));
+
+    $response
         ->assertOk()
-        ->assertSee('data:image/png;base64,', false);
+        ->assertHeader('Content-Type', 'application/pdf');
+
+    expect((string) $response->getContent())
+        ->toStartWith('%PDF')
+        ->toContain('/Subtype /Image');
 });
 
 test('receipt api exposes the tenant logo url and pdf download format', function (): void {
@@ -62,19 +68,36 @@ test('receipt api exposes the tenant logo url and pdf download format', function
     expect($response->json('data.logo_url'))->toBeString()->not->toBeEmpty();
 });
 
-test('admin receipt pdf is generated and reused from the cache', function (): void {
-    $first = $this->actingAs($this->admin)
+test('admin receipt pdf uses a dedicated one-page template', function (): void {
+    $response = $this->actingAs($this->admin)
         ->get(route('finance-bills.receipt.pdf', ['bill' => $this->bill]));
 
-    $second = $this->actingAs($this->admin)
-        ->get(route('finance-bills.receipt.pdf', ['bill' => $this->bill]));
+    $response
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf')
+        ->assertHeader('Content-Disposition', 'inline; filename="kwitansi-' . $this->bill->invoice_number . '.pdf"');
+
+    expect(preg_match_all('/\\/Type\\s*\\/Page\\b/', (string) $response->getContent()))->toBe(1);
+});
+
+test('student receipt pdf is generated from the browser-rendered html and reused from the cache', function (): void {
+    $token = $this->student->createToken('receipt-pdf-test')->plainTextToken;
+    $first = $this->withToken($token)
+        ->get('/api/v1/pwa/student/bills/' . $this->bill->id . '/receipt.pdf');
+
+    $second = $this->withToken($token)
+        ->get('/api/v1/pwa/student/bills/' . $this->bill->id . '/receipt.pdf');
 
     $first
         ->assertOk()
         ->assertHeader('Content-Type', 'application/pdf')
         ->assertHeader('Content-Disposition', 'attachment; filename="kwitansi-' . $this->bill->invoice_number . '.pdf"');
 
-    expect($first->getContent())
+    $pdf = (string) $first->getContent();
+
+    expect($pdf)
         ->toStartWith('%PDF')
         ->toBe($second->getContent());
+
+    expect(preg_match_all('/\/Type\s*\/Page\b/', $pdf))->toBe(1);
 });

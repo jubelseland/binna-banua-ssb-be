@@ -735,8 +735,8 @@ trait StudentPwaEndpoints
             'receipt_number' => app(FinanceBillReceiptService::class)->receiptNumber($billRecord),
             'bill' => (new FinanceBillResource($billRecord->loadSum('payments', 'amount_paid')))->resolve($request),
             'logo_url' => app(FinanceBillReceiptService::class)->viewData($billRecord, $user)['logoUrl'],
-            'receipt_url' => route('api.student.bills.receipt', ['bill' => $billRecord->id]),
-            'download_url' => route('api.student.bills.receipt.download', ['bill' => $billRecord->id]),
+            'receipt_url' => route('api.student.bills.receipt.pdf', ['bill' => $billRecord->id]),
+            'download_url' => route('api.student.bills.receipt.pdf', ['bill' => $billRecord->id]),
             'download_format' => 'pdf',
             'download_note' => 'File PDF dibuat saat pertama kali diminta dan digunakan kembali dari cache.',
         ]);

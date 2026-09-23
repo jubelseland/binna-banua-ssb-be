@@ -114,6 +114,7 @@ class StudentMembershipsRelationManager extends RelationManager
             CheckboxList::make('student_ids')
                 ->label('Siswa')
                 ->options(fn (): array => $squad instanceof Squad ? static::eligibleStudentOptions($squad) : [])
+                ->searchable()
                 ->helperText(fn (): ?string => $squad instanceof Squad && static::eligibleStudentOptions($squad) === []
                     ? 'Semua siswa sudah memiliki tim.'
                     : null)

@@ -47,7 +47,6 @@ Route::middleware('auth')->group(function (): void {
     Route::get('app/finance-bills-export', FinanceBillExportController::class)->name('finance-bills.export');
     Route::get('app/finance-payment-attempts/export', FinancePaymentAttemptExportController::class)->name('finance-payment-attempts.export');
     Route::get('app/finance-payments/export', FinancePaymentExportController::class)->name('finance-payments.export');
-    Route::get('app/finance-bills/{bill}/receipt', FinanceBillReceiptController::class)->name('finance-bills.receipt');
     Route::get('app/finance-bills/{bill}/receipt.pdf', [FinanceBillReceiptController::class, 'pdf'])->name('finance-bills.receipt.pdf');
     Route::get('app/student-attendances/export', StudentAttendanceExportController::class)->name('student-attendances.export');
     Route::get('app/student-leaves/export', StudentLeaveExportController::class)->name('student-leaves.export');

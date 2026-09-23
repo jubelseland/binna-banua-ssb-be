@@ -6,33 +6,47 @@ use App\Models\FinanceBill;
 use App\Models\FinancePayment;
 use App\Models\Tenant;
 use App\Models\User;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
+use Spatie\Browsershot\Browsershot;
 
 final class FinanceBillReceiptPdfService
 {
-    private const TEMPLATE_VERSION = 2;
+    private const TEMPLATE_VERSION = 4;
 
     public function __construct(
         private readonly FinanceBillReceiptService $receiptService,
     ) {}
 
-    public function download(FinanceBill $bill, User $user): Response
+    public function download(FinanceBill $bill, User $user, bool $inline = false): Response
     {
         $disk = Storage::disk((string) config('filesystems.default'));
         $path = $this->cachePath($bill);
 
         if (! $disk->exists($path)) {
-            $pdf = Pdf::loadView(
-                'finance.bills.receipt',
-                $this->receiptService->viewData($bill, $user, true),
-            )
-                ->setPaper([0, 0, 595.2756, 368.5039])
-                ->setOption(['isRemoteEnabled' => false]);
+            $html = view(
+                'finance.bills.receipt-pdf',
+                $this->receiptService->viewData($bill, $user),
+            )->render();
 
-            $disk->put($path, $pdf->output(), [
+            $browser = Browsershot::html($html)
+                ->setNodeModulePath(base_path('node_modules'))
+                ->windowSize(1280, 900)
+                ->paperSize(210, 130, 'mm')
+                ->margins(0, 0, 0, 0)
+                ->showBackground()
+                ->setOption('preferCSSPageSize', true)
+                ->noSandbox()
+                ->timeout(60);
+
+            $chromePath = (string) config('services.receipt_pdf.puppeteer_executable_path', '');
+
+            if (filled($chromePath)) {
+                $browser->setChromePath($chromePath);
+            }
+
+            $disk->put($path, $browser->pdf(), [
                 'visibility' => 'private',
                 'ContentType' => 'application/pdf',
             ]);
@@ -48,7 +62,7 @@ final class FinanceBillReceiptPdfService
 
         return response($contents, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Content-Disposition' => ($inline ? 'inline' : 'attachment') . '; filename="' . $filename . '"',
             'Content-Length' => (string) strlen($contents),
         ]);
     }

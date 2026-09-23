@@ -64,7 +64,7 @@ jobs:
       - build
 
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
 
     environment:
       name: production
@@ -96,6 +96,10 @@ jobs:
             -o IdentitiesOnly=yes \
             -o BatchMode=yes \
             -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=30 \
+            -o ServerAliveCountMax=10 \
+            -o TCPKeepAlive=yes \
+            -o ConnectTimeout=30 \
             "$VPS_USER@$VPS_HOST" \
             "echo GITHUB_ACTIONS_PRODUCTION_SSH_OK"
 
@@ -115,6 +119,10 @@ jobs:
               -o IdentitiesOnly=yes \
               -o BatchMode=yes \
               -o StrictHostKeyChecking=yes \
+              -o ServerAliveInterval=30 \
+              -o ServerAliveCountMax=10 \
+              -o TCPKeepAlive=yes \
+              -o ConnectTimeout=30 \
               "$VPS_USER@$VPS_HOST" \
               "docker login ghcr.io -u '$GHCR_USER' --password-stdin >/dev/null &&
                /srv/platform/scripts/deploy/ssb-be-production.sh '$DEPLOY_SHA';

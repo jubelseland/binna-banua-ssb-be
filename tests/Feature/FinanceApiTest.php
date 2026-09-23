@@ -119,7 +119,7 @@ test('student finance API exposes summary, bills, details, history and receipt d
 
     $this->app['auth']->forgetGuards();
     $downloadResponse = $this->withToken($token)
-        ->get('/api/v1/pwa/student/bills/' . $bill->id . '/receipt/download');
+        ->get('/api/v1/pwa/student/bills/' . $bill->id . '/receipt.pdf');
 
     $downloadResponse
         ->assertOk()
@@ -216,7 +216,7 @@ test('finance bills dashboard highlights bills without payment attempts', functi
         ->assertDontSee('Nominal belum diverifikasi');
 });
 
-test('finance bills dashboard exposes a web PDF receipt action for paid bills', function (): void {
+test('finance bills dashboard exposes only the web receipt action for paid bills', function (): void {
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
@@ -231,9 +231,9 @@ test('finance bills dashboard exposes a web PDF receipt action for paid bills', 
     Livewire::actingAs($admin)
         ->test(ManageFinanceBills::class)
         ->assertCanSeeTableRecords([$bill])
-        ->assertTableActionVisible('downloadReceipt', $bill)
-        ->assertTableActionShouldOpenUrlInNewTab('downloadReceipt', $bill)
-        ->assertTableActionHasUrl('downloadReceipt', route('finance-bills.receipt.pdf', ['bill' => $bill]), $bill);
+        ->assertTableActionVisible('receipt', $bill)
+        ->assertTableActionShouldOpenUrlInNewTab('receipt', $bill)
+        ->assertTableActionHasUrl('receipt', route('finance-bills.receipt.pdf', ['bill' => $bill]), $bill);
 });
 
 test('student finance API rejects overpayment and hides receipts before settlement', function (): void {

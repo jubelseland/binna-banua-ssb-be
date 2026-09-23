@@ -6,15 +6,18 @@ use App\Filament\App\Resources\PaymentMethods\Pages\ManagePaymentMethods;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\PaymentMethod;
 use BackedEnum;
+use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 /**
@@ -41,6 +44,8 @@ class PaymentMethodResource extends TenantResource
     protected static ?string $createPermission = 'payment_method.manage';
 
     protected static ?string $updatePermission = 'payment_method.manage';
+
+    protected static ?string $deletePermission = 'payment_method.manage';
 
     protected static array $formFields = ['code' => 'text', 'name' => 'text', 'sort_order' => 'number', 'is_active' => 'boolean'];
 
@@ -98,7 +103,40 @@ class PaymentMethodResource extends TenantResource
                 ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
         ])->modifyQueryUsing(fn (Builder $query): Builder => $query->orderBy('sort_order')->orderBy('name')->orderBy('id'))->recordActions([
             EditAction::make()->visible(fn (PaymentMethod $record): bool => static::canEdit($record)),
+            DeleteAction::make()
+                ->icon(Heroicon::OutlinedTrash)
+                ->iconButton()
+                ->tooltip(fn (PaymentMethod $record): string => $record->hasPaymentAttempts()
+                    ? $record->deletionRestrictionMessage()
+                    : 'Hapus metode pembayaran')
+                ->visible(fn (PaymentMethod $record): bool => static::canManageDelete($record))
+                ->disabled(fn (PaymentMethod $record): bool => ! static::canDelete($record))
+                ->before(function (PaymentMethod $record, DeleteAction $action): void {
+                    if (static::canDelete($record)) {
+                        return;
+                    }
+
+                    Notification::make()
+                        ->warning()
+                        ->title('Metode pembayaran tidak dapat dihapus')
+                        ->body($record->deletionRestrictionMessage())
+                        ->send();
+
+                    $action->halt();
+                }),
         ]);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return $record instanceof PaymentMethod
+            && static::canManageDelete($record)
+            && ! $record->hasPaymentAttempts();
+    }
+
+    public static function canManageDelete(Model $record): bool
+    {
+        return $record instanceof PaymentMethod && parent::canDelete($record);
     }
 
     public static function getPages(): array
