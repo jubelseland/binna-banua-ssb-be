@@ -1,11 +1,11 @@
 meta {
-  name: Download Student Bill Receipt
+  name: Student Bill Receipt PDF
   type: http
   seq: 52
 }
 
 get {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/student/bills/{{billId}}/receipt/download
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/bills/{{billId}}/receipt.pdf
   body: none
   auth: none
 }

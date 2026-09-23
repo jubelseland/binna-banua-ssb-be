@@ -13,21 +13,21 @@ use Spatie\Browsershot\Browsershot;
 
 final class FinanceBillReceiptPdfService
 {
-    private const TEMPLATE_VERSION = 2;
+    private const TEMPLATE_VERSION = 4;
 
     public function __construct(
         private readonly FinanceBillReceiptService $receiptService,
     ) {}
 
-    public function download(FinanceBill $bill, User $user): Response
+    public function download(FinanceBill $bill, User $user, bool $inline = false): Response
     {
         $disk = Storage::disk((string) config('filesystems.default'));
         $path = $this->cachePath($bill);
 
         if (! $disk->exists($path)) {
             $html = view(
-                'finance.bills.receipt',
-                $this->receiptService->viewData($bill, $user, true),
+                'finance.bills.receipt-pdf',
+                $this->receiptService->viewData($bill, $user),
             )->render();
 
             $browser = Browsershot::html($html)
@@ -62,7 +62,7 @@ final class FinanceBillReceiptPdfService
 
         return response($contents, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Content-Disposition' => ($inline ? 'inline' : 'attachment') . '; filename="' . $filename . '"',
             'Content-Length' => (string) strlen($contents),
         ]);
     }

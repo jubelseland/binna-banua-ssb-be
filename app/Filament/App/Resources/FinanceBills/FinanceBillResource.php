@@ -118,7 +118,7 @@ class FinanceBillResource extends TenantResource
                     ->icon(Heroicon::OutlinedDocumentText)
                     ->iconButton()
                     ->tooltip('Lihat kwitansi')
-                    ->url(fn (FinanceBill $record): string => route('finance-bills.receipt', ['bill' => $record]))
+                    ->url(fn (FinanceBill $record): string => route('finance-bills.receipt.pdf', ['bill' => $record]))
                     ->openUrlInNewTab()
                     ->visible(fn (FinanceBill $record): bool => $record->status === 'paid' && static::canView($record)),
             ]);

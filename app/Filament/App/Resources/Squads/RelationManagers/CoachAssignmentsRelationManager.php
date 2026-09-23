@@ -63,6 +63,10 @@ class CoachAssignmentsRelationManager extends RelationManager
             ->headerActions([
                 Action::make('assignCoach')
                     ->label('Tambah Pelatih')
+                    ->modalWidth('4xl')
+                    ->extraModalWindowAttributes([
+                        'class' => 'ssb-add-coach-modal',
+                    ])
                     ->schema($this->formComponents(true))
                     ->visible(function (): bool {
                         $squad = $this->getOwnerRecord();

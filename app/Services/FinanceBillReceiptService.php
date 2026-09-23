@@ -24,7 +24,7 @@ use Throwable;
 final class FinanceBillReceiptService
 {
     /** @return array<string, mixed> */
-    public function viewData(FinanceBill $bill, User $user, bool $forPdf = false): array
+    public function viewData(FinanceBill $bill, User $user): array
     {
         $tenant = Tenant::query()->whereKey($bill->tenant_id)->firstOrFail();
         $student = Student::query()->whereKey($bill->student_id)->firstOrFail();
@@ -56,7 +56,6 @@ final class FinanceBillReceiptService
             'ageClass' => $ageClass,
             'logoUrl' => TenantLogoStorage::url($tenant->getAttribute('logo_path')),
             'logoDataUri' => $this->logoDataUri($tenant->getAttribute('logo_path')),
-            'isPdf' => $forPdf,
             'receiptNumber' => $this->receiptNumber($bill),
             'paidAmount' => $this->formatRupiah((float) $payments->sum('amount_paid')),
             'paymentMethod' => $this->paymentMethod($payments),

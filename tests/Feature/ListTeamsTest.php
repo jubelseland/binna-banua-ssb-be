@@ -66,6 +66,21 @@ test('manajemen tim places export and import actions in the page header', functi
         ->not->toBeNull();
 });
 
+test('data tim groups records by age class', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageSquads::class);
+    $table = $component->instance()->getTable();
+
+    expect($table->getDefaultGroup()?->getId())
+        ->toBe('ageClass.name')
+        ->and($table->getGroup('ageClass.name')?->getLabel())
+        ->toBe('Kelompok usia')
+        ->and($table->areGroupingSettingsHidden())
+        ->toBeTrue();
+});
+
 test('data tim forwards its active filters to the export', function (): void {
     $ageClass = AgeClass::factory()->create([
         'tenant_id' => $this->tenant->id,

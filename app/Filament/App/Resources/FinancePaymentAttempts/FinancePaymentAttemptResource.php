@@ -160,7 +160,7 @@ class FinancePaymentAttemptResource extends TenantResource
                     ->icon(Heroicon::OutlinedDocumentText)
                     ->iconButton()
                     ->tooltip('Lihat kwitansi')
-                    ->url(fn (FinancePaymentAttempt $record): string => route('finance-bills.receipt', ['bill' => $record->financeBill]))
+                    ->url(fn (FinancePaymentAttempt $record): string => route('finance-bills.receipt.pdf', ['bill' => $record->financeBill]))
                     ->openUrlInNewTab()
                     ->visible(function (FinancePaymentAttempt $record): bool {
                         $bill = $record->financeBill;
