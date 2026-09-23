@@ -144,7 +144,7 @@ test('payment verification sidebar exposes only the web receipt action for paid 
         ->assertCanSeeTableRecords([$attempt])
         ->assertTableActionVisible('receipt', $attempt)
         ->assertTableActionShouldOpenUrlInNewTab('receipt', $attempt)
-        ->assertTableActionHasUrl('receipt', route('finance-bills.receipt', ['bill' => $bill]), $attempt);
+        ->assertTableActionHasUrl('receipt', route('finance-bills.receipt.pdf', ['bill' => $bill]), $attempt);
 });
 
 test('payment verification exports attempts with the selected status', function (): void {
@@ -276,7 +276,7 @@ test('payment history shows a receipt action for paid bills', function (): void 
         ->assertCanSeeTableRecords([$payment])
         ->assertTableActionVisible('receipt', $payment)
         ->assertTableActionShouldOpenUrlInNewTab('receipt', $payment)
-        ->assertTableActionHasUrl('receipt', route('finance-bills.receipt', ['bill' => $bill]), $payment);
+        ->assertTableActionHasUrl('receipt', route('finance-bills.receipt.pdf', ['bill' => $bill]), $payment);
 });
 
 test('payment history summary follows the selected date range', function (): void {

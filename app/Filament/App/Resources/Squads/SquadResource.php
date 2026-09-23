@@ -22,6 +22,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -143,73 +144,77 @@ class SquadResource extends TenantResource
                 ->tooltip(fn (Squad $record): ?string => $record->hasRelatedRecords()
                     ? $record->deletionRestrictionMessage()
                     : null),
-        ])->filters([
-            SelectFilter::make('age_class_id')
-                ->label('Kelompok usia')
-                ->options(fn (): array => AgeClass::query()
-                    ->where('tenant_id', auth()->user()?->tenant_id)
-                    ->orderBy('age')
-                    ->orderBy('name')
-                    ->pluck('name', 'id')
-                    ->all())
-                ->query(fn (Builder $query, array $data): Builder => static::applyAgeClassFilter($query, $data['value'] ?? null)),
-            SelectFilter::make('is_active')
-                ->label('Status')
-                ->options(['1' => 'Aktif', '0' => 'Nonaktif'])
-                ->query(fn (Builder $query, array $data): Builder => static::applyActiveFilter($query, $data['value'] ?? null)),
-        ])->recordActions([
-            Action::make('viewTeam')
-                ->label('Lihat detail')
-                ->icon(Heroicon::OutlinedEye)
-                ->iconButton()
-                ->tooltip('Lihat detail tim')
-                ->url(fn (Squad $record): string => static::getUrl('management-view', ['record' => $record]))
-                ->visible(fn (Squad $record): bool => static::canView($record)),
-            EditAction::make()
-                ->icon(Heroicon::OutlinedPencil)
-                ->iconButton()
-                ->tooltip('Ubah Tim')
-                ->visible(fn (Model $record): bool => static::canEdit($record)),
-            Action::make('deactivate')
-                ->label('Nonaktifkan Tim')
-                ->icon(Heroicon::OutlinedPauseCircle)
-                ->iconButton()
-                ->color('warning')
-                ->tooltip('Nonaktifkan Tim')
-                ->requiresConfirmation()
-                ->visible(fn (Squad $record): bool => $record->is_active && static::canEdit($record))
-                ->action(function (Squad $record): void {
-                    abort_unless(static::canEdit($record), 403);
+        ])
+            ->groups([Group::make('ageClass.name')->label('Kelompok usia')])
+            ->defaultGroup('ageClass.name')
+            ->groupingSettingsHidden()
+            ->filters([
+                SelectFilter::make('age_class_id')
+                    ->label('Kelompok usia')
+                    ->options(fn (): array => AgeClass::query()
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->orderBy('age')
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->all())
+                    ->query(fn (Builder $query, array $data): Builder => static::applyAgeClassFilter($query, $data['value'] ?? null)),
+                SelectFilter::make('is_active')
+                    ->label('Status')
+                    ->options(['1' => 'Aktif', '0' => 'Nonaktif'])
+                    ->query(fn (Builder $query, array $data): Builder => static::applyActiveFilter($query, $data['value'] ?? null)),
+            ])->recordActions([
+                Action::make('viewTeam')
+                    ->label('Lihat detail')
+                    ->icon(Heroicon::OutlinedEye)
+                    ->iconButton()
+                    ->tooltip('Lihat detail tim')
+                    ->url(fn (Squad $record): string => static::getUrl('management-view', ['record' => $record]))
+                    ->visible(fn (Squad $record): bool => static::canView($record)),
+                EditAction::make()
+                    ->icon(Heroicon::OutlinedPencil)
+                    ->iconButton()
+                    ->tooltip('Ubah Tim')
+                    ->visible(fn (Model $record): bool => static::canEdit($record)),
+                Action::make('deactivate')
+                    ->label('Nonaktifkan Tim')
+                    ->icon(Heroicon::OutlinedPauseCircle)
+                    ->iconButton()
+                    ->color('warning')
+                    ->tooltip('Nonaktifkan Tim')
+                    ->requiresConfirmation()
+                    ->visible(fn (Squad $record): bool => $record->is_active && static::canEdit($record))
+                    ->action(function (Squad $record): void {
+                        abort_unless(static::canEdit($record), 403);
 
-                    $record->update(['is_active' => false]);
+                        $record->update(['is_active' => false]);
 
-                    Notification::make()
-                        ->success()
-                        ->title('Tim berhasil dinonaktifkan')
-                        ->send();
-                }),
-            DeleteAction::make()
-                ->icon(Heroicon::OutlinedTrash)
-                ->iconButton()
-                ->tooltip(fn (Squad $record): string => $record->hasRelatedRecords()
-                    ? $record->deletionRestrictionMessage()
-                    : 'Hapus Tim')
-                ->visible(fn (Model $record): bool => static::canManageDelete($record))
-                ->disabled(fn (Model $record): bool => ! static::canDelete($record))
-                ->before(function (Squad $record, DeleteAction $action): void {
-                    if (static::canDelete($record)) {
-                        return;
-                    }
+                        Notification::make()
+                            ->success()
+                            ->title('Tim berhasil dinonaktifkan')
+                            ->send();
+                    }),
+                DeleteAction::make()
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip(fn (Squad $record): string => $record->hasRelatedRecords()
+                        ? $record->deletionRestrictionMessage()
+                        : 'Hapus Tim')
+                    ->visible(fn (Model $record): bool => static::canManageDelete($record))
+                    ->disabled(fn (Model $record): bool => ! static::canDelete($record))
+                    ->before(function (Squad $record, DeleteAction $action): void {
+                        if (static::canDelete($record)) {
+                            return;
+                        }
 
-                    Notification::make()
-                        ->warning()
-                        ->title('Tim tidak dapat dihapus')
-                        ->body($record->deletionRestrictionMessage())
-                        ->send();
+                        Notification::make()
+                            ->warning()
+                            ->title('Tim tidak dapat dihapus')
+                            ->body($record->deletionRestrictionMessage())
+                            ->send();
 
-                    $action->halt();
-                }),
-        ]);
+                        $action->halt();
+                    }),
+            ]);
     }
 
     public static function canDelete(Model $record): bool

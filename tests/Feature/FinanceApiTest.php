@@ -119,7 +119,7 @@ test('student finance API exposes summary, bills, details, history and receipt d
 
     $this->app['auth']->forgetGuards();
     $downloadResponse = $this->withToken($token)
-        ->get('/api/v1/pwa/student/bills/' . $bill->id . '/receipt/download');
+        ->get('/api/v1/pwa/student/bills/' . $bill->id . '/receipt.pdf');
 
     $downloadResponse
         ->assertOk()
@@ -233,7 +233,7 @@ test('finance bills dashboard exposes only the web receipt action for paid bills
         ->assertCanSeeTableRecords([$bill])
         ->assertTableActionVisible('receipt', $bill)
         ->assertTableActionShouldOpenUrlInNewTab('receipt', $bill)
-        ->assertTableActionHasUrl('receipt', route('finance-bills.receipt', ['bill' => $bill]), $bill);
+        ->assertTableActionHasUrl('receipt', route('finance-bills.receipt.pdf', ['bill' => $bill]), $bill);
 });
 
 test('student finance API rejects overpayment and hides receipts before settlement', function (): void {

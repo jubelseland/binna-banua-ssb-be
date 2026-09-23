@@ -2,7 +2,6 @@
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Kwitansi {{ $tenant?->name ?? 'SSB' }} — {{ $receiptNumber }}</title>
     <style>
         @page {
@@ -10,89 +9,48 @@
             margin: 0;
         }
 
-        :root {
-            color-scheme: light;
-            font-family: "Helvetica Neue", Arial, sans-serif;
-        }
-
         * {
             box-sizing: border-box;
         }
 
+        html,
         body {
+            width: 210mm;
+            height: 130mm;
             margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+
+        body {
             color: #0f172a;
-            background: #f4f6fb;
-        }
-
-        .toolbar {
-            position: sticky;
-            top: 0;
-            z-index: 10;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            padding: 10px 16px;
-            color: #fff;
-            background: #0f172a;
-        }
-
-        .toolbar-title {
-            font-size: 13px;
-            font-weight: 700;
-            letter-spacing: 1px;
-            text-transform: uppercase;
-        }
-
-        .toolbar-actions {
-            display: flex;
-            gap: 8px;
-        }
-
-        .toolbar button {
-            padding: 8px 14px;
-            color: #fff;
-            font-size: 13px;
-            font-weight: 600;
-            border: 0;
-            border-radius: 8px;
-            cursor: pointer;
-        }
-
-        .back-button {
-            background: #475569;
-        }
-
-        .print-button {
-            background: #22c55e;
+            background: #fff;
+            font-family: "Helvetica Neue", Arial, sans-serif;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
         }
 
         .paper {
             position: relative;
             width: 210mm;
             height: 130mm;
-            margin: 24px auto;
             overflow: hidden;
-            padding: 16mm 18mm;
+            padding: 14mm 16mm;
             background: #fff;
-            box-shadow: 0 6px 24px rgba(15, 23, 42, .12);
         }
 
         .watermark {
             position: absolute;
-            inset: 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: rgba(15, 23, 42, .04);
-            font-size: 32pt;
+            top: 50%;
+            left: 50%;
+            color: rgba(15, 23, 42, .045);
+            font-size: 31pt;
             font-weight: 800;
-            letter-spacing: 6px;
+            letter-spacing: 5px;
+            line-height: 1;
             text-transform: uppercase;
-            transform: rotate(-22deg);
-            user-select: none;
-            pointer-events: none;
+            transform: translate(-50%, -50%) rotate(-18deg);
+            white-space: nowrap;
         }
 
         .content {
@@ -102,37 +60,36 @@
         }
 
         .header {
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 20px;
-            padding-bottom: 12px;
-            border-bottom: 2px solid #0f172a;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            align-items: start;
+            gap: 10mm;
+            padding-bottom: 5mm;
+            border-bottom: 0.7mm solid #0f172a;
         }
 
         .identity {
             display: flex;
             align-items: center;
-            gap: 12px;
             min-width: 0;
+            gap: 3mm;
         }
 
         .logo {
             display: flex;
+            flex: 0 0 16mm;
             align-items: center;
             justify-content: center;
-            flex: 0 0 56px;
-            width: 56px;
-            height: 56px;
+            width: 16mm;
+            height: 16mm;
             overflow: hidden;
             color: #64748b;
-            font-size: 8pt;
+            font-size: 7pt;
             font-weight: 700;
-            letter-spacing: 1px;
             text-align: center;
             text-transform: uppercase;
-            border: 1px solid #cbd5f5;
-            border-radius: 6px;
+            border: 0.3mm solid #cbd5f5;
+            border-radius: 2mm;
         }
 
         .logo img {
@@ -149,40 +106,41 @@
         }
 
         .tenant-contact {
-            max-width: 350px;
-            margin-top: 2px;
+            max-width: 92mm;
+            margin-top: 1mm;
             color: #64748b;
-            font-size: 9pt;
+            font-size: 8.5pt;
             line-height: 1.35;
         }
 
         .receipt-heading {
+            min-width: 62mm;
             text-align: right;
         }
 
         .receipt-title {
-            padding-bottom: 2px;
+            padding-bottom: 1mm;
             color: #0f172a;
             font-size: 22pt;
             font-weight: 800;
             letter-spacing: 4px;
             text-transform: uppercase;
-            border-bottom: 3px solid #0f172a;
+            border-bottom: 0.8mm solid #0f172a;
         }
 
         .receipt-number {
-            margin-top: 4px;
+            margin-top: 1mm;
             color: #475569;
-            font-size: 9.5pt;
-            letter-spacing: 1px;
+            font-size: 9pt;
+            letter-spacing: .7px;
         }
 
         .details {
             display: grid;
-            grid-template-columns: 180px minmax(0, 1fr);
-            gap: 14px 12px;
-            margin-top: 20px;
-            font-size: 11pt;
+            grid-template-columns: 43mm minmax(0, 1fr);
+            gap: 4mm 3mm;
+            margin-top: 7mm;
+            font-size: 10.5pt;
         }
 
         .detail-label {
@@ -190,123 +148,83 @@
         }
 
         .detail-value {
+            min-width: 0;
             color: #0f172a;
             font-weight: 600;
+            overflow-wrap: anywhere;
         }
 
         .amount {
             display: inline-block;
-            padding: 6px 14px;
+            padding: 1.5mm 4mm;
             color: #1e3a8a;
             font-size: 12pt;
             font-weight: 700;
             background: #f1f5f9;
-            border: 1px solid #cbd5f5;
-            border-radius: 6px;
+            border: 0.3mm solid #cbd5f5;
+            border-radius: 2mm;
         }
 
         .paid-stamp {
             position: absolute;
-            top: 38%;
-            right: 12%;
-            padding: 4px 18px;
+            top: 43mm;
+            right: 18mm;
+            padding: 1mm 5mm;
             color: rgba(34, 197, 94, .18);
-            font-size: 48pt;
+            font-size: 43pt;
             font-weight: 900;
-            letter-spacing: 4px;
-            border: 6px solid rgba(34, 197, 94, .18);
-            border-radius: 12px;
+            letter-spacing: 3px;
+            border: 1.5mm solid rgba(34, 197, 94, .18);
+            border-radius: 3mm;
             transform: rotate(-12deg);
-            user-select: none;
-            pointer-events: none;
+            white-space: nowrap;
         }
 
         .footer {
+            position: absolute;
+            right: 0;
+            bottom: 0;
+            left: 0;
             display: flex;
             align-items: flex-end;
             justify-content: space-between;
-            gap: 32px;
-            margin-top: 28px;
+            gap: 10mm;
         }
 
         .note {
-            max-width: 240px;
+            max-width: 64mm;
             color: #94a3b8;
-            font-size: 8.5pt;
+            font-size: 8pt;
             font-style: italic;
             line-height: 1.35;
         }
 
         .signature {
-            min-width: 180px;
+            min-width: 48mm;
             color: #475569;
             text-align: center;
         }
 
         .signature-date {
-            margin-bottom: 36px;
-            font-size: 10pt;
+            margin-bottom: 10mm;
+            font-size: 9pt;
         }
 
         .signature-line {
-            border-top: 1px solid #0f172a;
+            border-top: 0.3mm solid #0f172a;
         }
 
         .signature-title {
-            padding-top: 4px;
+            padding-top: 1mm;
             color: #0f172a;
-            font-size: 10.5pt;
+            font-size: 9.5pt;
             font-weight: 700;
             letter-spacing: 1px;
             text-transform: uppercase;
         }
-
-        @media (max-width: 850px) {
-            .paper {
-                width: calc(100vw - 24px);
-                height: auto;
-                min-height: 130mm;
-                margin: 12px;
-                padding: 24px;
-            }
-
-            .header,
-            .footer {
-                flex-direction: column;
-            }
-
-            .receipt-heading {
-                align-self: flex-end;
-            }
-        }
-
-        @media print {
-            body {
-                background: #fff;
-            }
-
-            .no-print {
-                display: none !important;
-            }
-
-            .paper {
-                margin: 0;
-                box-shadow: none;
-            }
-        }
     </style>
 </head>
 <body>
-    @if (! ($isPdf ?? false))
-        <div class="toolbar no-print">
-            <span class="toolbar-title">Kwitansi Pembayaran</span>
-            <span class="toolbar-actions">
-                <button type="button" class="back-button" onclick="window.history.back()">Kembali</button>
-                <button type="button" class="print-button" onclick="window.print()">Cetak / Simpan PDF</button>
-            </span>
-        </div>
-    @endif
-
     <main class="paper">
         <div class="watermark">{{ $tenant?->name ?? 'SSB' }}</div>
 

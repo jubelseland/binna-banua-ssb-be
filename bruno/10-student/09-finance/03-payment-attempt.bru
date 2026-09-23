@@ -21,8 +21,12 @@ body:json {
   {
     "amount": 500000,
     "payment_method_id": "{{paymentMethodId}}",
-    "external_reference": "TRX-BANK-123456"
+  //   "external_reference": "TRX-BANK-123456"
   }
+}
+
+vars:pre-request {
+  paymentMethodId: 0c0ddc20-3c5e-4a86-99f1-ec0715a72053
 }
 
 docs {
