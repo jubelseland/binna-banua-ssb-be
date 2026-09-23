@@ -311,6 +311,7 @@ trait MarketplaceEndpoints
     /** @param array<string, mixed> $product */
     private function marketplaceProductPayload(array $product): array
     {
+        $product['total_stock_quantity'] = $this->marketplaceProductTotalStockQuantity($product);
         $product['stock_quantity'] = $this->marketplaceProductStockQuantity($product);
         $product['image_path'] = ImageStorage::publicUrl($product['image_path'] ?? null);
 
@@ -361,6 +362,25 @@ trait MarketplaceEndpoints
         }
 
         return (int) ($product['stock_quantity'] ?? 0);
+    }
+
+    /** @param array<string, mixed> $product */
+    private function marketplaceProductTotalStockQuantity(array $product): int
+    {
+        $activeSizes = collect($product['sizes'] ?? [])
+            ->filter(fn (mixed $size): bool => is_array($size) && ($size['is_active'] ?? true))
+            ->values();
+        $mainStock = $activeSizes->isNotEmpty()
+            ? $activeSizes->sum('stock_quantity')
+            : (int) ($product['stock_quantity'] ?? 0);
+
+        $variantStock = collect($product['variants'] ?? [])
+            ->filter(fn (mixed $variant): bool => is_array($variant) && ($variant['is_active'] ?? true))
+            ->sum(fn (array $variant): int => (int) collect($variant['sizes'] ?? [])
+                ->filter(fn (mixed $size): bool => is_array($size) && ($size['is_active'] ?? true))
+                ->sum('stock_quantity'));
+
+        return (int) $mainStock + (int) $variantStock;
     }
 
     private function marketplaceOrderUrls(mixed $payload): mixed
