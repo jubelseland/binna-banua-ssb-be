@@ -2,13 +2,20 @@
 
 namespace App\Filament\App\Resources\Squads\RelationManagers;
 
+use App\Actions\Promotion\ExecuteManualSquadPromotion;
 use App\Models\Squad;
 use App\Models\SquadProgressionRule;
+use App\Models\StudentSquadMembership;
 use App\Models\User;
 use App\Services\SquadProgressionService;
+use App\Support\TenantTimezone;
 use Filament\Actions\Action;
+use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
@@ -82,6 +89,27 @@ class ProgressionRulesRelationManager extends RelationManager
 
                         app(SquadProgressionService::class)->save($user, $fromSquad, $data, $record);
                     }),
+                Action::make('manualPromotion')
+                    ->label('Kenaikan manual')
+                    ->icon(Heroicon::OutlinedArrowUpCircle)
+                    ->color('success')
+                    ->modalHeading('Kenaikan tim manual')
+                    ->modalDescription('Gunakan sebagai backup jika kenaikan otomatis belum memindahkan siswa dari tim asal ke tim tujuan.')
+                    ->modalSubmitActionLabel('Pindahkan siswa')
+                    ->schema($this->manualPromotionFormComponents())
+                    ->requiresConfirmation()
+                    ->visible(fn (SquadProgressionRule $record): bool => $record->is_active && static::canPromote())
+                    ->action(function (SquadProgressionRule $record, array $data) use ($fromSquad): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && $fromSquad instanceof Squad, 403);
+
+                        $count = app(ExecuteManualSquadPromotion::class)($user, $fromSquad, $record, $data);
+
+                        Notification::make()
+                            ->success()
+                            ->title("Kenaikan manual selesai: {$count} siswa")
+                            ->send();
+                    }),
                 Action::make('deleteRule')
                     ->label('Hapus')
                     ->color('danger')
@@ -128,5 +156,51 @@ class ProgressionRulesRelationManager extends RelationManager
         $user = auth()->user();
 
         return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission('squad.progression.manage'));
+    }
+
+    /** @return array<int, Component> */
+    private function manualPromotionFormComponents(): array
+    {
+        $squad = $this->getOwnerRecord();
+
+        return [
+            CheckboxList::make('student_ids')
+                ->label('Siswa yang dinaikkan')
+                ->options(fn (): array => $squad instanceof Squad ? static::activeStudentOptions($squad) : [])
+                ->helperText('Pilih siswa yang belum berhasil dipindahkan oleh proses otomatis.')
+                ->bulkToggleable()
+                ->columns(2)
+                ->required(),
+            DatePicker::make('starts_at')
+                ->label('Tanggal efektif')
+                ->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())
+                ->required(),
+            Textarea::make('notes')
+                ->label('Catatan')
+                ->rows(3),
+        ];
+    }
+
+    /** @return array<string, string> */
+    private static function activeStudentOptions(Squad $squad): array
+    {
+        return StudentSquadMembership::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->where('squad_id', $squad->getKey())
+            ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+            ->with('student')
+            ->get()
+            ->sortBy(fn (StudentSquadMembership $membership): string => (string) $membership->student?->name)
+            ->mapWithKeys(fn (StudentSquadMembership $membership): array => [
+                $membership->student_id => $membership->student?->name ?? 'Siswa tidak ditemukan',
+            ])
+            ->all();
+    }
+
+    private static function canPromote(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission('promotion.execute'));
     }
 }

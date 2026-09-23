@@ -123,6 +123,67 @@ test('notification creation dispatches push after commit', function (): void {
     );
 });
 
+test('every dashboard notification type enters the Firebase push pipeline', function (): void {
+    config()->set('services.firebase.enabled', true);
+    Queue::fake();
+
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $registration = UserPushToken::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'is_active' => true,
+    ]);
+    $types = [
+        'announcement',
+        'training_schedule_changed',
+        'student_attendance_recorded',
+        'coach_check_in',
+        'coach_check_out',
+        'employee_check_in',
+        'employee_check_out',
+        'student_leave_submitted',
+        'student_leave_coach_reviewed',
+        'student_leave_admin_reviewed',
+        'employee_leave_submitted',
+        'employee_leave_reviewed',
+        'finance_bill_issued',
+        'finance_bill_cancelled',
+        'finance_payment_attempt_created',
+        'finance_payment_settled',
+        'marketplace_order_created',
+        'marketplace_order_cancelled',
+        'marketplace_order_completed',
+        'student_injury_submitted',
+        'student_injury_reviewed',
+    ];
+
+    $notifications = collect($types)->map(fn (string $type): Notification => Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'type' => $type,
+    ]));
+
+    foreach ($notifications as $notification) {
+        Queue::assertPushed(
+            DispatchNotificationPushes::class,
+            fn (DispatchNotificationPushes $job): bool => $job->notificationId === $notification->id,
+        );
+
+        (new DispatchNotificationPushes($notification->id))->handle();
+    }
+
+    $sendJobs = Queue::pushed(SendNotificationPush::class);
+
+    expect($sendJobs)->toHaveCount(count($types));
+
+    foreach ($notifications as $notification) {
+        expect($sendJobs->contains(
+            fn (SendNotificationPush $job): bool => $job->notificationId === $notification->id
+                && $job->registrationId === $registration->id,
+        ))->toBeTrue();
+    }
+});
+
 test('notification created in a rolled back transaction does not dispatch push', function (): void {
     config()->set('services.firebase.enabled', true);
     Queue::fake();

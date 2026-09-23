@@ -3,6 +3,8 @@
 use App\Exceptions\ApiException;
 use App\Filament\App\Resources\AgeClasses\AgeClassResource;
 use App\Filament\App\Resources\AgeClasses\Pages\ManageAgeClasses;
+use App\Filament\App\Resources\Squads\Pages\ViewSquad;
+use App\Filament\App\Resources\Squads\RelationManagers\ProgressionRulesRelationManager;
 use App\Filament\App\Resources\Squads\SquadResource;
 use App\Models\AgeClass;
 use App\Models\Role;
@@ -14,6 +16,7 @@ use App\Models\User;
 use App\Services\SquadMembershipService;
 use App\Services\SquadProgressionService;
 use Filament\Actions\CreateAction;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 
@@ -87,6 +90,47 @@ test('squad progression rules follow one age level at a time', function (): void
     expect($rule)->toBeInstanceOf(SquadProgressionRule::class)
         ->and(fn (): SquadProgressionRule => $service->save($this->admin, $u12, ['to_squad_id' => $u14->id]))
         ->toThrow(ApiException::class, 'satu tingkat usia');
+});
+
+test('progression tab can manually promote selected students through an active rule', function (): void {
+    $age12 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 12, 'code' => 'u_12_manual']);
+    $age13 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 13, 'code' => 'u_13_manual']);
+    $fromSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age12->id]);
+    $toSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age13->id]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $membership = $fromSquad->memberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'starts_at' => '2026-01-01',
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+    $rule = SquadProgressionRule::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'from_squad_id' => $fromSquad->id,
+        'to_squad_id' => $toSquad->id,
+        'is_active' => true,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ProgressionRulesRelationManager::class, [
+            'ownerRecord' => $fromSquad,
+            'pageClass' => ViewSquad::class,
+        ])
+        ->assertTableActionVisible('manualPromotion', $rule)
+        ->callAction(TestAction::make('manualPromotion')->table($rule), [
+            'student_ids' => [$student->id],
+            'starts_at' => '2026-09-23',
+            'notes' => 'Backup kenaikan tahunan',
+        ])
+        ->assertNotified();
+
+    expect($membership->refresh()->status)->toBe('ended')
+        ->and($membership->ends_at?->toDateString())->toBe('2026-09-23')
+        ->and($toSquad->memberships()->where('student_id', $student->id)->where('status', 'active')->value('source'))
+        ->toBe('promotion')
+        ->and($toSquad->memberships()->where('student_id', $student->id)->where('status', 'active')->value('notes'))
+        ->toBe('Backup kenaikan tahunan');
 });
 
 test('example', function () {
