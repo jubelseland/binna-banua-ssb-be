@@ -2149,6 +2149,20 @@
         scrollbar-color: #cbd5e1 transparent;
     }
 
+    .fi-panel-ssb .ssb-add-coach-modal {
+        min-height: 22rem;
+    }
+
+    .fi-panel-ssb .ssb-add-coach-modal .fi-modal-content {
+        flex: 1;
+    }
+
+    @media (max-width: 639px) {
+        .fi-panel-ssb .ssb-add-coach-modal {
+            min-height: min(22rem, calc(100dvh - 2rem));
+        }
+    }
+
     .fi-panel-ssb
         [data-fi-modal-id]:not([data-fi-modal-id="database-notifications"])
         .fi-modal-content::-webkit-scrollbar {

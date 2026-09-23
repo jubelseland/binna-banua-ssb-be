@@ -95,7 +95,8 @@ class FinancePaymentAttemptResource extends TenantResource
                 TextColumn::make('status')
                     ->label('Status')
                     ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))
-                    ->badge(),
+                    ->badge()
+                    ->color(fn (?string $state): string => static::statusColor($state)),
                 TextColumn::make('external_reference')
                     ->label('Referensi eksternal')
                     ->placeholder('-')
@@ -121,7 +122,7 @@ class FinancePaymentAttemptResource extends TenantResource
                     ->label('Status')
                     ->options([
                         'pending' => 'Menunggu',
-                        'paid' => 'Disetujui',
+                        'paid' => 'Lunas',
                         'failed' => 'Gagal',
                         'expired' => 'Kedaluwarsa',
                         'cancelled' => 'Dibatalkan',
@@ -159,7 +160,7 @@ class FinancePaymentAttemptResource extends TenantResource
                     ->icon(Heroicon::OutlinedDocumentText)
                     ->iconButton()
                     ->tooltip('Lihat kwitansi')
-                    ->url(fn (FinancePaymentAttempt $record): string => route('finance-bills.receipt', ['bill' => $record->financeBill]))
+                    ->url(fn (FinancePaymentAttempt $record): string => route('finance-bills.receipt.pdf', ['bill' => $record->financeBill]))
                     ->openUrlInNewTab()
                     ->visible(function (FinancePaymentAttempt $record): bool {
                         $bill = $record->financeBill;
@@ -180,6 +181,17 @@ class FinancePaymentAttemptResource extends TenantResource
             ->with(['financeBill.student', 'paymentMethod', 'payment'])
             ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
             ->latest('created_at');
+    }
+
+    public static function statusColor(?string $status): string
+    {
+        return match ($status) {
+            'paid' => 'success',
+            'pending' => 'warning',
+            'failed', 'cancelled' => 'danger',
+            'expired' => 'gray',
+            default => 'gray',
+        };
     }
 
     public static function getNavigationBadge(): ?string

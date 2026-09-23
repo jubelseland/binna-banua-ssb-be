@@ -3,6 +3,7 @@
 use App\Jobs\DispatchNotificationPushes;
 use App\Jobs\SendNotificationPush;
 use App\Models\Notification;
+use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\UserPushToken;
@@ -122,6 +123,67 @@ test('notification creation dispatches push after commit', function (): void {
     );
 });
 
+test('every dashboard notification type enters the Firebase push pipeline', function (): void {
+    config()->set('services.firebase.enabled', true);
+    Queue::fake();
+
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $registration = UserPushToken::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'is_active' => true,
+    ]);
+    $types = [
+        'announcement',
+        'training_schedule_changed',
+        'student_attendance_recorded',
+        'coach_check_in',
+        'coach_check_out',
+        'employee_check_in',
+        'employee_check_out',
+        'student_leave_submitted',
+        'student_leave_coach_reviewed',
+        'student_leave_admin_reviewed',
+        'employee_leave_submitted',
+        'employee_leave_reviewed',
+        'finance_bill_issued',
+        'finance_bill_cancelled',
+        'finance_payment_attempt_created',
+        'finance_payment_settled',
+        'marketplace_order_created',
+        'marketplace_order_cancelled',
+        'marketplace_order_completed',
+        'student_injury_submitted',
+        'student_injury_reviewed',
+    ];
+
+    $notifications = collect($types)->map(fn (string $type): Notification => Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'type' => $type,
+    ]));
+
+    foreach ($notifications as $notification) {
+        Queue::assertPushed(
+            DispatchNotificationPushes::class,
+            fn (DispatchNotificationPushes $job): bool => $job->notificationId === $notification->id,
+        );
+
+        (new DispatchNotificationPushes($notification->id))->handle();
+    }
+
+    $sendJobs = Queue::pushed(SendNotificationPush::class);
+
+    expect($sendJobs)->toHaveCount(count($types));
+
+    foreach ($notifications as $notification) {
+        expect($sendJobs->contains(
+            fn (SendNotificationPush $job): bool => $job->notificationId === $notification->id
+                && $job->registrationId === $registration->id,
+        ))->toBeTrue();
+    }
+});
+
 test('notification created in a rolled back transaction does not dispatch push', function (): void {
     config()->set('services.firebase.enabled', true);
     Queue::fake();
@@ -211,6 +273,34 @@ test('permanently invalid firebase registration is deactivated', function (): vo
         ->and($registration->last_error_code)->toBe('NotFound');
 });
 
+test('synchronous push credential failures do not break the notification flow', function (): void {
+    config()->set('services.firebase.enabled', true);
+    config()->set('queue.default', 'sync');
+
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $notification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+    $registration = UserPushToken::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'is_active' => true,
+    ]);
+
+    $this->mock(FirebaseMessagingService::class, function ($mock): void {
+        $mock->shouldReceive('send')
+            ->once()
+            ->andThrow(new RuntimeException('Firebase service-account credentials are not readable.'));
+    });
+
+    (new SendNotificationPush($notification->id, $registration->id))
+        ->handle(app(FirebaseMessagingService::class));
+
+    expect($registration->refresh()->is_active)->toBeTrue()
+        ->and($registration->last_error_code)->toBe('RuntimeException');
+});
+
 test('firebase messaging sends new registrations using the FID target field', function (): void {
     config()->set('services.firebase.enabled', true);
     config()->set('services.firebase.project_id', 'test-project');
@@ -260,6 +350,113 @@ test('firebase messaging sends new registrations using the FID target field', fu
 
     expect($payload['message']['fid'])->toBe('test-fid')
         ->and($payload['message']['token'] ?? null)->toBeNull();
+});
+
+test('unregistered FID responses deactivate the registration', function (): void {
+    config()->set('services.firebase.enabled', true);
+    config()->set('services.firebase.project_id', 'test-project');
+
+    $handler = HandlerStack::create(new MockHandler([
+        new Response(404, [], json_encode([
+            'error' => [
+                'code' => 404,
+                'message' => 'Requested entity was not found.',
+                'details' => [
+                    ['errorCode' => 'UNREGISTERED'],
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR)),
+    ]));
+    $credentials = new class implements FetchAuthTokenInterface
+    {
+        public function fetchAuthToken(?callable $httpHandler = null): array
+        {
+            return ['access_token' => 'test-access-token'];
+        }
+
+        public function getCacheKey(): string
+        {
+            return 'test-cache-key';
+        }
+
+        public function getLastReceivedToken(): ?array
+        {
+            return ['access_token' => 'test-access-token'];
+        }
+    };
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $notification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+    $registration = UserPushToken::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'token' => null,
+        'firebase_installation_id' => 'stale-fid',
+        'client_type' => UserPushToken::CLIENT_FILAMENT,
+        'is_active' => true,
+    ]);
+    $messaging = new FirebaseMessagingService(
+        app(NotificationDestinationResolver::class),
+        new Client(['handler' => $handler]),
+        $credentials,
+    );
+
+    (new SendNotificationPush($notification->id, $registration->id))
+        ->handle($messaging);
+
+    expect($registration->refresh()->is_active)->toBeFalse()
+        ->and($registration->last_error_code)->toBe('NotFound');
+});
+
+test('filament embeds firebase web configuration from runtime Laravel config', function (): void {
+    config()->set('services.firebase.web', [
+        'enabled' => true,
+        'api_key' => 'runtime-api-key',
+        'auth_domain' => 'runtime.firebaseapp.com',
+        'project_id' => 'runtime-project',
+        'storage_bucket' => 'runtime.firebasestorage.app',
+        'messaging_sender_id' => '123456789',
+        'app_id' => '1:123456789:web:runtime',
+        'vapid_key' => 'runtime-vapid-key',
+    ]);
+    $role = Role::query()->firstOrCreate(
+        ['tenant_id' => $this->tenant->id, 'code' => 'admin'],
+        ['name' => 'Administrator', 'is_system' => true],
+    );
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $user->roles()->attach($role->id);
+
+    $response = $this->actingAs($user)->get('/app/dashboard')->assertOk();
+
+    $response->assertSee('ssb-firebase-web-config', false)
+        ->assertSee('runtime-project', false)
+        ->assertSee('runtime-vapid-key', false)
+        ->assertSee('data-ssb-push-enable', false)
+        ->assertSee('Aktifkan notifikasi browser', false)
+        ->assertDontSee('FIREBASE_CREDENTIALS', false)
+        ->assertDontSee('private_key', false);
+});
+
+test('firebase messaging service worker uses the same public runtime config', function (): void {
+    config()->set('services.firebase.web', [
+        'enabled' => true,
+        'api_key' => 'runtime-api-key',
+        'auth_domain' => 'runtime.firebaseapp.com',
+        'project_id' => 'runtime-project',
+        'storage_bucket' => 'runtime.firebasestorage.app',
+        'messaging_sender_id' => '123456789',
+        'app_id' => '1:123456789:web:runtime',
+        'vapid_key' => 'runtime-vapid-key',
+    ]);
+
+    $this->get('/firebase-messaging-sw.js')
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/javascript; charset=UTF-8')
+        ->assertSee('runtime-project', false)
+        ->assertDontSee('FIREBASE_CREDENTIALS', false)
+        ->assertDontSee('private_key', false);
 });
 
 test('firebase disabled keeps database notifications working without dispatching push', function (): void {

@@ -75,7 +75,11 @@ class FinanceBillResource extends TenantResource
                     ->state(fn (FinanceBill $record): float => max((float) $record->amount_due - (float) ($record->payments_sum_amount_paid ?? 0), 0))
                     ->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.')),
                 TextColumn::make('due_date')->label('Jatuh tempo')->date(),
-                TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))
+                    ->badge()
+                    ->color(fn (?string $state): string => static::statusColor($state)),
             ])
             ->recordActions([
                 Action::make('editDetails')
@@ -114,7 +118,7 @@ class FinanceBillResource extends TenantResource
                     ->icon(Heroicon::OutlinedDocumentText)
                     ->iconButton()
                     ->tooltip('Lihat kwitansi')
-                    ->url(fn (FinanceBill $record): string => route('finance-bills.receipt', ['bill' => $record]))
+                    ->url(fn (FinanceBill $record): string => route('finance-bills.receipt.pdf', ['bill' => $record]))
                     ->openUrlInNewTab()
                     ->visible(fn (FinanceBill $record): bool => $record->status === 'paid' && static::canView($record)),
             ]);
@@ -194,7 +198,22 @@ class FinanceBillResource extends TenantResource
     /** @return Builder<FinanceBill> */
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->withSum('payments', 'amount_paid');
+        return parent::getEloquentQuery()
+            ->withSum('payments', 'amount_paid')
+            ->orderByDesc('finance_bills.created_at')
+            ->orderByDesc('finance_bills.id');
+    }
+
+    public static function statusColor(?string $status): string
+    {
+        return match ($status) {
+            'paid' => 'success',
+            'issued' => 'info',
+            'partially_paid' => 'warning',
+            'overdue' => 'danger',
+            'draft', 'cancelled' => 'gray',
+            default => 'gray',
+        };
     }
 
     private static function canCancel(): bool

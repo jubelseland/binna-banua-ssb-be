@@ -16,6 +16,7 @@ use App\Http\Controllers\MarketplaceOrderExportController;
 use App\Http\Controllers\MarketplaceProductExportController;
 use App\Http\Controllers\PlayerAchievementExportController;
 use App\Http\Controllers\PlayerReportExportController;
+use App\Http\Controllers\ScheduleExportController;
 use App\Http\Controllers\ScholarshipStudentExportController;
 use App\Http\Controllers\SquadsStudentExportController;
 use App\Http\Controllers\SquadStudentExportController;
@@ -46,7 +47,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('app/finance-bills-export', FinanceBillExportController::class)->name('finance-bills.export');
     Route::get('app/finance-payment-attempts/export', FinancePaymentAttemptExportController::class)->name('finance-payment-attempts.export');
     Route::get('app/finance-payments/export', FinancePaymentExportController::class)->name('finance-payments.export');
-    Route::get('app/finance-bills/{bill}/receipt', FinanceBillReceiptController::class)->name('finance-bills.receipt');
+    Route::get('app/finance-bills/{bill}/receipt.pdf', [FinanceBillReceiptController::class, 'pdf'])->name('finance-bills.receipt.pdf');
     Route::get('app/student-attendances/export', StudentAttendanceExportController::class)->name('student-attendances.export');
     Route::get('app/student-leaves/export', StudentLeaveExportController::class)->name('student-leaves.export');
     Route::get('app/injuries/export', InjuryExportController::class)->name('injuries.export');
@@ -55,6 +56,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('app/marketplace-products/export', MarketplaceProductExportController::class)->name('marketplace-products.export');
     Route::get('app/player-reports/export', PlayerReportExportController::class)->name('player-reports.export');
     Route::get('app/player-achievements/export', PlayerAchievementExportController::class)->name('player-achievements.export');
+    Route::get('app/schedules/export', ScheduleExportController::class)->name('schedules.export');
     Route::get('app/teams/students/import-template', GlobalSquadStudentImportTemplateController::class)->name('teams.students.global-import-template');
     Route::get('app/teams/students/export', SquadsStudentExportController::class)->name('teams.students.export-all');
     Route::get('app/teams/{squad}/students/import-template', SquadStudentImportTemplateController::class)->name('teams.students.import-template');

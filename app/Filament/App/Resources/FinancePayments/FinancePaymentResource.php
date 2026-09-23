@@ -53,7 +53,9 @@ class FinancePaymentResource extends TenantResource
         return parent::getEloquentQuery()->with([
             'financeBill.student',
             'paymentAttempt.paymentMethod',
-        ]);
+        ])->orderByDesc('finance_payments.paid_at')
+            ->orderByDesc('finance_payments.created_at')
+            ->orderByDesc('finance_payments.id');
     }
 
     public static function table(Table $table): Table
@@ -103,7 +105,7 @@ class FinancePaymentResource extends TenantResource
                     ->icon(Heroicon::OutlinedDocumentText)
                     ->iconButton()
                     ->tooltip('Lihat kwitansi')
-                    ->url(fn (FinancePayment $record): string => route('finance-bills.receipt', ['bill' => $record->financeBill]))
+                    ->url(fn (FinancePayment $record): string => route('finance-bills.receipt.pdf', ['bill' => $record->financeBill]))
                     ->openUrlInNewTab()
                     ->visible(function (FinancePayment $record): bool {
                         $bill = $record->financeBill;
@@ -117,7 +119,7 @@ class FinancePaymentResource extends TenantResource
     public static function dateRangeFilter(): Filter
     {
         return Filter::make('date_range')
-            ->label('Range tanggal')
+            ->label('Rentang tanggal')
             ->schema([
                 DatePicker::make('date_from')->label('Dari tanggal'),
                 DatePicker::make('date_until')->label('Sampai tanggal')->afterOrEqual('date_from'),

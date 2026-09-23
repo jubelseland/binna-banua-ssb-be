@@ -51,9 +51,17 @@ class StudentSquadMembershipsRelationManager extends RelationManager
                 TextColumn::make('squad.ageClass.name')->label('Usia')->badge(),
                 TextColumn::make('starts_at')->label('Mulai')->date()->sortable(),
                 TextColumn::make('ends_at')->label('Selesai')->date()->sortable(),
-                TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))
+                    ->badge()
+                    ->color(fn (?string $state): string => StudentValueLabel::statusColor($state)),
                 TextColumn::make('source')->label('Sumber')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge(),
             ])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
+                ->orderByDesc('starts_at')
+                ->orderByDesc('id'))
             ->headerActions([
                 Action::make('assignSquad')
                     ->label('Tambah Tim')

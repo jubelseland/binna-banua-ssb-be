@@ -14,6 +14,7 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Support\RawJs;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -79,6 +80,10 @@ class BillTypeResource extends TenantResource
             TextInput::make('default_amount')
                 ->label('Nominal default')
                 ->prefix('Rp')
+                ->mask(RawJs::make("\$money(\$input, ',', '.', 0)"))
+                ->stripCharacters('.')
+                ->formatStateUsing(fn (mixed $state): mixed => filled($state) ? number_format((float) $state, 0, ',', '.') : $state)
+                ->dehydrateStateUsing(fn (mixed $state): mixed => is_string($state) ? str_replace('.', '', $state) : $state)
                 ->numeric()
                 ->minValue(0)
                 ->required(),
@@ -116,8 +121,9 @@ class BillTypeResource extends TenantResource
             TextColumn::make('is_active')
                 ->label('Status')
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
-                ->badge(),
-        ]);
+                ->badge()
+                ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
+        ])->modifyQueryUsing(fn (Builder $query): Builder => $query->orderBy('name')->orderBy('id'));
     }
 
     /** @return array<string, string> */

@@ -17,6 +17,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
@@ -53,6 +54,7 @@ class StudentDocumentsRelationManager extends RelationManager
                     ->label('File')
                     ->state(fn (StudentDocument $record): string => $record->original_name ?: basename($record->file_path)),
             ])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->orderByDesc('created_at')->orderByDesc('id'))
             ->headerActions([
                 Action::make('createDocument')
                     ->label('Upload Dokumen')

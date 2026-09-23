@@ -3,6 +3,9 @@
 use App\Exceptions\ApiException;
 use App\Filament\App\Resources\AgeClasses\AgeClassResource;
 use App\Filament\App\Resources\AgeClasses\Pages\ManageAgeClasses;
+use App\Filament\App\Resources\Squads\Pages\ViewSquad;
+use App\Filament\App\Resources\Squads\RelationManagers\ProgressionRulesRelationManager;
+use App\Filament\App\Resources\Squads\RelationManagers\StudentMembershipsRelationManager;
 use App\Filament\App\Resources\Squads\SquadResource;
 use App\Models\AgeClass;
 use App\Models\Role;
@@ -14,6 +17,7 @@ use App\Models\User;
 use App\Services\SquadMembershipService;
 use App\Services\SquadProgressionService;
 use Filament\Actions\CreateAction;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 
@@ -80,13 +84,190 @@ test('squad progression rules follow one age level at a time', function (): void
     $u12 = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age12->id]);
     $u13 = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age13->id]);
     $u14 = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age14->id]);
+    $inactiveU13 = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $age13->id,
+        'is_active' => false,
+    ]);
     $service = app(SquadProgressionService::class);
 
     $rule = $service->save($this->admin, $u12, ['to_squad_id' => $u13->id]);
 
     expect($rule)->toBeInstanceOf(SquadProgressionRule::class)
         ->and(fn (): SquadProgressionRule => $service->save($this->admin, $u12, ['to_squad_id' => $u14->id]))
-        ->toThrow(ApiException::class, 'satu tingkat usia');
+        ->toThrow(ApiException::class, 'satu tingkat usia')
+        ->and(fn (): SquadProgressionRule => $service->save($this->admin, $u12, ['to_squad_id' => $inactiveU13->id]))
+        ->toThrow(ApiException::class, 'aktif');
+});
+
+test('progression destination options show the target age class', function (): void {
+    $this->actingAs($this->admin);
+
+    $fromAge = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age' => 12,
+        'code' => 'u_12_label',
+        'name' => 'Kelompok Usia 12',
+    ]);
+    $toAge = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age' => 13,
+        'code' => 'u_13_label',
+        'name' => 'Kelompok Usia 13',
+    ]);
+    $fromSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $fromAge->id]);
+    $toSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $toAge->id,
+        'name' => 'Tim Utama U13',
+    ]);
+    $inactiveToSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $toAge->id,
+        'is_active' => false,
+    ]);
+    $age14 = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age' => 14,
+        'code' => 'u_14_label',
+    ]);
+    $age14Squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $age14->id,
+    ]);
+    $manager = (new ReflectionMethod(ProgressionRulesRelationManager::class, 'formComponents'))
+        ->getDeclaringClass()
+        ->newInstanceWithoutConstructor();
+    $ownerRecord = new ReflectionProperty(ProgressionRulesRelationManager::class, 'ownerRecord');
+    $ownerRecord->setAccessible(true);
+    $ownerRecord->setValue($manager, $fromSquad);
+    $formComponentsMethod = new ReflectionMethod(ProgressionRulesRelationManager::class, 'formComponents');
+    $formComponentsMethod->setAccessible(true);
+    $components = $formComponentsMethod->invoke($manager);
+
+    expect($components[0]->getOptions())
+        ->toHaveKey($toSquad->id)
+        ->not->toHaveKeys([$inactiveToSquad->id, $age14Squad->id]);
+
+    expect($components[0]->getOptions())
+        ->toMatchArray([$toSquad->id => 'Tim Utama U13 — Kelompok Usia 13 (U-13)']);
+});
+
+test('progression tab lists only students ready for the destination age', function (): void {
+    $age12 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 12, 'code' => 'u_12_ready']);
+    $age13 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 13, 'code' => 'u_13_ready']);
+    $fromSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age12->id]);
+    $toSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age13->id]);
+    $readyStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Siap U13',
+        'birth_date' => now()->subYears(13)->subDay()->toDateString(),
+    ]);
+    $notReadyStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Belum Sesuai U13',
+        'birth_date' => now()->subYears(12)->subDay()->toDateString(),
+    ]);
+    foreach ([$readyStudent, $notReadyStudent] as $student) {
+        $fromSquad->memberships()->create([
+            'tenant_id' => $this->tenant->id,
+            'student_id' => $student->id,
+            'starts_at' => '2026-01-01',
+            'status' => 'active',
+            'source' => 'manual',
+        ]);
+    }
+    $rule = SquadProgressionRule::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'from_squad_id' => $fromSquad->id,
+        'to_squad_id' => $toSquad->id,
+        'is_active' => true,
+    ]);
+    $readyStudentRowsMethod = new ReflectionMethod(ProgressionRulesRelationManager::class, 'readyStudentRows');
+    $readyStudentRowsMethod->setAccessible(true);
+    $readyStudentTableMethod = new ReflectionMethod(ProgressionRulesRelationManager::class, 'readyStudentTable');
+    $readyStudentTableMethod->setAccessible(true);
+
+    Livewire::actingAs($this->admin)
+        ->test(ProgressionRulesRelationManager::class, [
+            'ownerRecord' => $fromSquad,
+            'pageClass' => ViewSquad::class,
+        ])
+        ->assertTableActionVisible('viewReadyStudents', $rule);
+
+    $readyStudentRows = $readyStudentRowsMethod->invoke(null, $fromSquad, $rule);
+
+    expect($readyStudentRows)->toHaveCount(1)
+        ->and($readyStudentRows[0])->toMatchArray([
+            'student_name' => 'Siswa Siap U13',
+            'age' => 13,
+        ])
+        ->and($readyStudentTableMethod->invoke(null, $fromSquad, $rule)->toHtml())
+        ->toContain('<table', 'Siswa Siap U13', 'Tanggal lahir');
+});
+
+test('add student form provides searchable eligible student options', function (): void {
+    $age12 = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age' => 12,
+        'code' => 'u_12_search_students',
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $age12->id,
+    ]);
+    $manager = (new ReflectionMethod(StudentMembershipsRelationManager::class, 'formSchema'))
+        ->getDeclaringClass()
+        ->newInstanceWithoutConstructor();
+    $ownerRecord = new ReflectionProperty(StudentMembershipsRelationManager::class, 'ownerRecord');
+    $ownerRecord->setAccessible(true);
+    $ownerRecord->setValue($manager, $squad);
+    $formSchemaMethod = new ReflectionMethod(StudentMembershipsRelationManager::class, 'formSchema');
+    $formSchemaMethod->setAccessible(true);
+    $components = $formSchemaMethod->invoke($manager);
+
+    expect($components[0]->isSearchable())->toBeTrue();
+});
+
+test('progression tab can manually promote selected students through an active rule', function (): void {
+    $age12 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 12, 'code' => 'u_12_manual']);
+    $age13 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 13, 'code' => 'u_13_manual']);
+    $fromSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age12->id]);
+    $toSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age13->id]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $membership = $fromSquad->memberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'starts_at' => '2026-01-01',
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+    $rule = SquadProgressionRule::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'from_squad_id' => $fromSquad->id,
+        'to_squad_id' => $toSquad->id,
+        'is_active' => true,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ProgressionRulesRelationManager::class, [
+            'ownerRecord' => $fromSquad,
+            'pageClass' => ViewSquad::class,
+        ])
+        ->assertTableActionVisible('manualPromotion', $rule)
+        ->callAction(TestAction::make('manualPromotion')->table($rule), [
+            'student_ids' => [$student->id],
+            'starts_at' => '2026-09-23',
+            'notes' => 'Backup kenaikan tahunan',
+        ])
+        ->assertNotified();
+
+    expect($membership->refresh()->status)->toBe('ended')
+        ->and($membership->ends_at?->toDateString())->toBe('2026-09-23')
+        ->and($toSquad->memberships()->where('student_id', $student->id)->where('status', 'active')->value('source'))
+        ->toBe('promotion')
+        ->and($toSquad->memberships()->where('student_id', $student->id)->where('status', 'active')->value('notes'))
+        ->toBe('Backup kenaikan tahunan');
 });
 
 test('example', function () {

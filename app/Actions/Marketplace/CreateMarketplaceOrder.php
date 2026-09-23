@@ -144,7 +144,13 @@ final class CreateMarketplaceOrder
 
             $this->cartService->removeCheckedOutItems($buyer, $normalizedLines);
 
-            return $order->load(['orderItems.product', 'orderItems.variant', 'orderItems.variantSize', 'orderItems.productSize']);
+            return $order->load([
+                'orderItems.product.sizes',
+                'orderItems.product.variants.sizes',
+                'orderItems.variant',
+                'orderItems.variantSize',
+                'orderItems.productSize',
+            ]);
         });
 
         $buyer->loadMissing('student');

@@ -17,6 +17,9 @@ use App\Support\TenantLogoStorage;
 use App\Support\TenantTimezone;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Throwable;
 
 final class FinanceBillReceiptService
 {
@@ -52,6 +55,7 @@ final class FinanceBillReceiptService
             'squad' => $squad,
             'ageClass' => $ageClass,
             'logoUrl' => TenantLogoStorage::url($tenant->getAttribute('logo_path')),
+            'logoDataUri' => $this->logoDataUri($tenant->getAttribute('logo_path')),
             'receiptNumber' => $this->receiptNumber($bill),
             'paidAmount' => $this->formatRupiah((float) $payments->sum('amount_paid')),
             'paymentMethod' => $this->paymentMethod($payments),
@@ -60,6 +64,45 @@ final class FinanceBillReceiptService
             'receiptPlace' => $tenant->main_city ?: $tenant->name,
             'headerAddress' => $this->mainAddress($tenant),
         ];
+    }
+
+    private function logoDataUri(?string $path): ?string
+    {
+        if (blank($path)) {
+            return null;
+        }
+
+        if (Str::startsWith($path, 'data:image/')) {
+            return $path;
+        }
+
+        if (Str::startsWith($path, ['http://', 'https://'])) {
+            return null;
+        }
+
+        try {
+            $disk = Storage::disk('s3');
+
+            if (! $disk->exists($path)) {
+                return null;
+            }
+
+            $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+            $mimeType = match ($extension) {
+                'jpg', 'jpeg' => 'image/jpeg',
+                'png' => 'image/png',
+                'gif' => 'image/gif',
+                default => 'image/webp',
+            };
+
+            $contents = $disk->get($path);
+
+            return is_string($contents)
+                ? 'data:' . $mimeType . ';base64,' . base64_encode($contents)
+                : null;
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     private function mainAddress(Tenant $tenant): ?string

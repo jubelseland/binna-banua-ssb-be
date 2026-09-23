@@ -15,6 +15,7 @@ use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 class PromotionRunResource extends TenantResource
@@ -38,6 +39,14 @@ class PromotionRunResource extends TenantResource
     protected static array $tableFields = ['effective_date' => 'date', 'promoted_count' => 'text'];
 
     protected static array $filters = [];
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->orderByDesc('promotion_runs.effective_date')
+            ->orderByDesc('promotion_runs.created_at')
+            ->orderByDesc('promotion_runs.id');
+    }
 
     public static function shouldRegisterNavigation(): bool
     {

@@ -108,6 +108,15 @@ class MarketplaceProductResource extends TenantResource
                                 ->preload()
                                 ->required()
                                 ->columnSpan(1),
+                            TextInput::make('sort_order')
+                                ->label('Urutan katalog')
+                                ->numeric()
+                                ->integer()
+                                ->minValue(0)
+                                ->default(0)
+                                ->required()
+                                ->helperText('Angka lebih kecil tampil lebih dahulu.')
+                                ->columnSpan(1),
                             TextInput::make('name_id')
                                 ->label('Nama produk')
                                 ->placeholder('Contoh: Jersey Latihan SSB')
@@ -279,6 +288,11 @@ class MarketplaceProductResource extends TenantResource
                     ->label('Kategori')
                     ->state(fn (MarketplaceProduct $record): ?string => $record->category instanceof MarketplaceCategory ? $record->category->name_id : null)
                     ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('sort_order')
+                    ->label('Urutan')
+                    ->numeric()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('variant_skus')
                     ->label('SKU')
                     ->state(fn (MarketplaceProduct $record): string => $record->variants
@@ -289,9 +303,7 @@ class MarketplaceProductResource extends TenantResource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('stock_quantity')
                     ->label('Stok dasar')
-                    ->state(fn (MarketplaceProduct $record): int => $record->sizes->isNotEmpty()
-                        ? (int) $record->sizes->sum('stock_quantity')
-                        : (int) $record->stock_quantity)
+                    ->state(fn (MarketplaceProduct $record): int => static::availableStockQuantity($record))
                     ->numeric()
                     ->sortable(),
                 TextColumn::make('variant_sizes_sum_stock_quantity')
@@ -302,7 +314,8 @@ class MarketplaceProductResource extends TenantResource
                 TextColumn::make('is_active')
                     ->label('Status')
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
-                    ->badge(),
+                    ->badge()
+                    ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
             ->filters([
                 SelectFilter::make('category')
@@ -353,7 +366,7 @@ class MarketplaceProductResource extends TenantResource
                         app(MarketplaceProductService::class)->addStock($user, $record, (int) $data['stock_quantity']);
                         Notification::make()->success()->title('Stok produk berhasil ditambahkan')->send();
                     })
-                    ->visible(fn (MarketplaceProduct $record): bool => static::canUpdateStock($record)),
+                    ->visible(fn (MarketplaceProduct $record): bool => static::canUpdateBaseStock($record)),
                 Action::make('updateVariantStock')
                     ->label('Tambah Stok Varian')
                     ->icon(Heroicon::OutlinedArchiveBox)
@@ -613,7 +626,15 @@ class MarketplaceProductResource extends TenantResource
     {
         return parent::getEloquentQuery()
             ->with(['sizes', 'variants'])
-            ->withSum('variantSizes', 'stock_quantity');
+            ->withSum([
+                'variantSizes as variant_sizes_sum_stock_quantity' => fn (Builder $query): Builder => $query
+                    ->where($query->getModel()->getTable() . '.is_active', true)
+                    ->whereHas('variant', fn (Builder $variantQuery): Builder => $variantQuery
+                        ->where($variantQuery->getModel()->getTable() . '.is_active', true)),
+            ], 'stock_quantity')
+            ->orderBy('marketplace_products.sort_order')
+            ->orderByDesc('marketplace_products.created_at')
+            ->orderByDesc('marketplace_products.id');
     }
 
     private static function moneyInput(string $name, string $label): TextInput
@@ -730,7 +751,7 @@ class MarketplaceProductResource extends TenantResource
 
     private static function variantStockActionBadge(MarketplaceProduct $record): ?string
     {
-        if ($record->variants->isEmpty()) {
+        if ($record->variants->where('is_active', true)->isEmpty()) {
             return null;
         }
 
@@ -739,7 +760,7 @@ class MarketplaceProductResource extends TenantResource
 
     private static function variantStockActionBadgeColor(MarketplaceProduct $record): string
     {
-        if ($record->variants->isEmpty()) {
+        if ($record->variants->where('is_active', true)->isEmpty()) {
             return 'gray';
         }
 
@@ -748,7 +769,7 @@ class MarketplaceProductResource extends TenantResource
 
     private static function variantStockColumnState(MarketplaceProduct $record): string
     {
-        if ($record->variants->isEmpty()) {
+        if ($record->variants->where('is_active', true)->isEmpty()) {
             return 'Tidak ada varian';
         }
 
@@ -759,11 +780,26 @@ class MarketplaceProductResource extends TenantResource
 
     private static function variantStockColumnColor(MarketplaceProduct $record): ?string
     {
-        if ($record->variants->isEmpty()) {
+        if ($record->variants->where('is_active', true)->isEmpty()) {
             return 'gray';
         }
 
         return (int) $record->variant_sizes_sum_stock_quantity === 0 ? 'info' : null;
+    }
+
+    private static function availableStockQuantity(MarketplaceProduct $record): int
+    {
+        $activeSizes = $record->sizes->where('is_active', true);
+
+        if ($activeSizes->isNotEmpty()) {
+            return (int) $activeSizes->sum('stock_quantity');
+        }
+
+        if ($record->variants->where('is_active', true)->isNotEmpty()) {
+            return (int) $record->variant_sizes_sum_stock_quantity;
+        }
+
+        return (int) $record->stock_quantity;
     }
 
     private static function canUpdateStock(MarketplaceProduct $record): bool
@@ -773,5 +809,12 @@ class MarketplaceProductResource extends TenantResource
         return $user instanceof User
             && (string) $record->tenant_id === (string) $user->tenant_id
             && ($user->hasRole('admin') || $user->hasPermission('marketplace.product.stock_update'));
+    }
+
+    private static function canUpdateBaseStock(MarketplaceProduct $record): bool
+    {
+        return static::canUpdateStock($record)
+            && $record->sizes->where('is_active', true)->isEmpty()
+            && $record->variants->where('is_active', true)->isEmpty();
     }
 }

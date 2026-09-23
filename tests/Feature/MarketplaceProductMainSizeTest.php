@@ -69,7 +69,10 @@ test('main product size can be purchased without a variant', function (): void {
 
     expect($order['order_items'][0]['marketplace_product_size_id'])->toBe($size->id)
         ->and($order['order_items'][0]['size_snapshot'])->toBe('ALL_SIZE')
-        ->and($size->refresh()->stock_quantity)->toBe(1);
+        ->and($size->refresh()->stock_quantity)->toBe(1)
+        ->and($this->withToken($this->token)
+            ->getJson('/api/v1/pwa/marketplace/products/' . $product->id)
+            ->json('data.stock_quantity'))->toBe(1);
 });
 
 test('all size cannot be combined with another main product size', function (): void {

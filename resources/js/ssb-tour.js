@@ -89,7 +89,7 @@ const navigationTourSteps = [
         selector: '#ssb-tour-siswa',
         title: '3. Siswa',
         description:
-            'Kelola Kelompok Usia, Data Siswa, Data Tim, Manajemen Tim, Absensi Siswa, Izin Siswa, dan Cedera.',
+            'Kelola Kelompok Usia, Data Siswa, Data Tim, Absensi Siswa, Izin Siswa, dan Cedera.',
     },
     {
         selector: '#ssb-tour-latihan',
@@ -227,8 +227,8 @@ const pageTourDefinitions = [
         steps: listPageSteps('kelompok usia'),
     },
     {
-        matches: (path) => path === '/app/list-teams' || path.startsWith('/app/squads'),
-        title: 'Manajemen Tim',
+        matches: (path) => path.startsWith('/app/squads'),
+        title: 'Data Tim',
         description:
             'Buat tim, tetapkan kelompok usia, kelola anggota siswa, dan gunakan import atau export bila diperlukan.',
         steps: listPageSteps('tim'),

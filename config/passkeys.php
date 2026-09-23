@@ -15,7 +15,7 @@ return [
 
     'allowed_origins' => array_values(array_filter(array_map(
         static fn (string $origin): string => trim($origin),
-        explode(',', (string) env('WEBAUTHN_ALLOWED_ORIGINS', env('PWA_ORIGIN', config('app.url')))),
+        explode(',', (string) (env('WEBAUTHN_ALLOWED_ORIGINS') ?: env('PWA_ORIGIN', config('app.url')))),
     ))),
 
     /*
@@ -42,7 +42,10 @@ return [
      */
     'relying_party' => [
         'name' => env('WEBAUTHN_RP_NAME', 'Binna Banua FC'),
-        'id' => env('WEBAUTHN_RP_ID', parse_url((string) env('PWA_ORIGIN', config('app.url')), PHP_URL_HOST)),
+        'id' => env('WEBAUTHN_RP_ID') ?: parse_url(
+            (string) (env('PWA_ORIGIN') ?: config('app.url')),
+            PHP_URL_HOST,
+        ),
         'icon' => null,
     ],
 

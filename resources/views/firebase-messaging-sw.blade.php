@@ -1,14 +1,19 @@
-(() => {
-    const firebaseConfig = @json([
+@php
+    $firebaseConfig = [
+        'enabled' => (bool) ($firebase['enabled'] ?? false),
         'apiKey' => $firebase['api_key'] ?? null,
         'authDomain' => $firebase['auth_domain'] ?? null,
         'projectId' => $firebase['project_id'] ?? null,
         'storageBucket' => $firebase['storage_bucket'] ?? null,
         'messagingSenderId' => $firebase['messaging_sender_id'] ?? null,
         'appId' => $firebase['app_id'] ?? null,
-    ]);
+    ];
+@endphp
 
-    if (!firebaseConfig.projectId) {
+(() => {
+    const firebaseConfig = @json($firebaseConfig);
+
+    if (!firebaseConfig.enabled || !firebaseConfig.projectId) {
         return;
     }
 
@@ -26,12 +31,28 @@
         const title = data.title ?? 'Notifikasi';
         const body = data.body ?? 'Anda memiliki notifikasi baru.';
 
-        self.registration.showNotification(title, {
-            body,
-            icon: '/images/logo/bina-banua-favicon.png',
-            badge: '/images/logo/bina-banua-favicon.png',
-            data,
-        });
+        return Promise.all([
+            self.registration.showNotification(title, {
+                body,
+                icon: '/images/logo/bina-banua-favicon.png',
+                badge: '/images/logo/bina-banua-favicon.png',
+                renotify: true,
+                requireInteraction: false,
+                silent: false,
+                data,
+            }),
+            self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+                const visibleClient = clients.find((client) => client.visibilityState === 'visible');
+
+                clients.forEach((client) => {
+                    client.postMessage({
+                        type: 'ssb-firebase-notification',
+                        data,
+                        playSound: client === visibleClient,
+                    });
+                });
+            }),
+        ]);
     });
 
     self.addEventListener('notificationclick', (event) => {

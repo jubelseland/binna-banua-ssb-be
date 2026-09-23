@@ -15,7 +15,7 @@ beforeEach(function (): void {
     $this->admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
 });
 
-test('paid bills can be rendered as receipts using tenant and payment data', function (): void {
+test('paid bills can be rendered as one-page PDF receipts', function (): void {
     $student = User::factory()->asStudent()->create([
         'tenant_id' => $this->tenant->id,
     ]);
@@ -50,17 +50,12 @@ test('paid bills can be rendered as receipts using tenant and payment data', fun
         'phone' => '0511-3256789',
     ]);
 
-    $this->actingAs($this->admin)
-        ->get(route('finance-bills.receipt', ['bill' => $bill]))
+    $response = $this->actingAs($this->admin)
+        ->get(route('finance-bills.receipt.pdf', ['bill' => $bill]))
         ->assertOk()
-        ->assertSee('FC Binna Banua')
-        ->assertSee('Jl. Utama No. 10, Banjarmasin Tengah, Banjarmasin, Kalimantan Selatan, 70111')
-        ->assertDontSee('Alamat Lokasi Absensi Lama')
-        ->assertSee('Iuran Latihan Januari 2026')
-        ->assertSee('Rp 350.000,00')
-        ->assertSee('Transfer Bank')
-        ->assertSee('VA-123456')
-        ->assertSee('LUNAS');
+        ->assertHeader('Content-Type', 'application/pdf');
+
+    expect(preg_match_all('/\\/Type\\s*\\/Page\\b/', (string) $response->getContent()))->toBe(1);
 });
 
 test('unpaid bills cannot be opened as receipts', function (): void {
@@ -74,6 +69,6 @@ test('unpaid bills cannot be opened as receipts', function (): void {
     ]);
 
     $this->actingAs($this->admin)
-        ->get(route('finance-bills.receipt', ['bill' => $bill]))
+        ->get(route('finance-bills.receipt.pdf', ['bill' => $bill]))
         ->assertNotFound();
 });

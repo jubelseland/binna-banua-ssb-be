@@ -16,6 +16,25 @@
     "
     x-on:keydown.escape.window="if (window.matchMedia('(max-width: 1023px)').matches) { $store.sidebar.close() }"
 >
+    @php
+        $firebaseWebConfig = config('services.firebase.web');
+        $firebasePublicConfig = [
+            'enabled' => (bool) ($firebaseWebConfig['enabled'] ?? false),
+            'apiKey' => $firebaseWebConfig['api_key'] ?? null,
+            'authDomain' => $firebaseWebConfig['auth_domain'] ?? null,
+            'projectId' => $firebaseWebConfig['project_id'] ?? null,
+            'storageBucket' => $firebaseWebConfig['storage_bucket'] ?? null,
+            'messagingSenderId' => $firebaseWebConfig['messaging_sender_id'] ?? null,
+            'appId' => $firebaseWebConfig['app_id'] ?? null,
+            'vapidKey' => $firebaseWebConfig['vapid_key'] ?? null,
+            'registerUrl' => route('filament.push-tokens.store'),
+            'removeUrl' => url('app/push-tokens'),
+        ];
+    @endphp
+    <script id="ssb-firebase-web-config" type="application/json">
+        @json($firebasePublicConfig)
+    </script>
+
     <div class="ssb-page-toolbar__start">
         <button
             type="button"

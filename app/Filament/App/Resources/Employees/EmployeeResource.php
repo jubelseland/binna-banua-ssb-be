@@ -31,12 +31,10 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component as LivewireComponent;
@@ -107,7 +105,11 @@ class EmployeeResource extends TenantResource
                 ->color('warning')
                 ->tooltip(fn (Employee $record): ?string => $record->hasRelatedRecords() ? $record->deletionRestrictionMessage() : null)
                 ->toggleable(isToggledHiddenByDefault: true),
-            IconColumn::make('is_active')->label('Aktif')->boolean(),
+            TextColumn::make('is_active')
+                ->label('Status')
+                ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                ->badge()
+                ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
         ])->recordActions([
             Action::make('editEmployee')
                 ->label('Edit')
@@ -300,21 +302,6 @@ class EmployeeResource extends TenantResource
                     ->where('tenant_id', auth()->user()?->tenant_id)
                     ->whereDoesntHave('student')
                     ->where(function (Builder $query) use ($record): void {
-                        $query->whereNotExists(function (QueryBuilder $roleQuery): void {
-                            $roleQuery
-                                ->selectRaw('1')
-                                ->from('user_roles')
-                                ->join('roles', 'roles.id', '=', 'user_roles.role_id')
-                                ->whereColumn('user_roles.user_id', 'users.id')
-                                ->where('roles.tenant_id', auth()->user()?->tenant_id)
-                                ->where('roles.code', 'admin');
-                        });
-
-                        if ($record?->user_id !== null) {
-                            $query->orWhereKey($record->user_id);
-                        }
-                    })
-                    ->where(function (Builder $query) use ($record): void {
                         $query->whereDoesntHave('employee');
 
                         if ($record?->user_id !== null) {
@@ -349,7 +336,7 @@ class EmployeeResource extends TenantResource
             ->label('Peran Official')
             ->options(fn (): array => Role::query()
                 ->where('tenant_id', auth()->user()?->tenant_id)
-                ->whereNotIn('code', ['admin', 'siswa'])
+                ->whereNotIn('code', ['siswa'])
                 ->orderBy('name')
                 ->pluck('name', 'id')
                 ->all())
@@ -357,8 +344,7 @@ class EmployeeResource extends TenantResource
             ->searchable()
             ->preload()
             ->live()
-            ->visible(fn (Get $get): bool => ! static::accountHasAdminRole($get('user_id')))
-            ->required(fn (Get $get): bool => ! static::accountHasAdminRole($get('user_id')))
+            ->required()
             ->validationMessages(['required' => 'Peran Official wajib dipilih.'])
             ->afterStateUpdated(function (Set $set, Get $get, ?string $state): void {
                 if (blank($get('employee_number')) && filled($state)) {
@@ -367,28 +353,7 @@ class EmployeeResource extends TenantResource
             })
             ->createOptionForm(static::roleCreateFormComponents())
             ->createOptionUsing(fn (array $data): string => static::createRoleOption($data))
-            ->helperText('Gunakan role Pelatih untuk coach. Staff menggunakan role custom sesuai tugasnya; akses modul diatur kemudian di Peran & Izin.');
-    }
-
-    private static function accountHasAdminRole(mixed $userId): bool
-    {
-        if (blank($userId)) {
-            return false;
-        }
-
-        return User::query()
-            ->where('tenant_id', auth()->user()?->tenant_id)
-            ->whereKey($userId)
-            ->whereExists(function (QueryBuilder $roleQuery): void {
-                $roleQuery
-                    ->selectRaw('1')
-                    ->from('user_roles')
-                    ->join('roles', 'roles.id', '=', 'user_roles.role_id')
-                    ->whereColumn('user_roles.user_id', 'users.id')
-                    ->where('roles.tenant_id', auth()->user()?->tenant_id)
-                    ->where('roles.code', 'admin');
-            })
-            ->exists();
+            ->helperText('Gunakan role Pelatih untuk coach. Staff menggunakan role custom sesuai tugasnya; akses modul diatur kemudian di Peran & Izin. Role Admin juga dapat dipilih.');
     }
 
     public static function nextEmployeeNumber(?string $roleId = null): string

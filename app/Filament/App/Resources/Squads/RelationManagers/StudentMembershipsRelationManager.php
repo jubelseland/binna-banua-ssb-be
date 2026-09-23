@@ -52,11 +52,19 @@ class StudentMembershipsRelationManager extends RelationManager
         return $table
             ->columns([
                 TextColumn::make('student.name')->label('Siswa')->searchable(),
-                TextColumn::make('starts_at')->label('Mulai')->date(),
-                TextColumn::make('ends_at')->label('Selesai')->date(),
-                TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
+                TextColumn::make('starts_at')->label('Mulai')->date()->sortable(),
+                TextColumn::make('ends_at')->label('Selesai')->date()->sortable(),
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))
+                    ->badge()
+                    ->color(fn (?string $state): string => StudentValueLabel::statusColor($state)),
                 TextColumn::make('source')->label('Sumber')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge(),
             ])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
+                ->orderByDesc('starts_at')
+                ->orderByDesc('id'))
             ->headerActions([
                 Action::make('assignStudent')
                     ->label('Tambah Siswa')
@@ -106,6 +114,7 @@ class StudentMembershipsRelationManager extends RelationManager
             CheckboxList::make('student_ids')
                 ->label('Siswa')
                 ->options(fn (): array => $squad instanceof Squad ? static::eligibleStudentOptions($squad) : [])
+                ->searchable()
                 ->helperText(fn (): ?string => $squad instanceof Squad && static::eligibleStudentOptions($squad) === []
                     ? 'Semua siswa sudah memiliki tim.'
                     : null)

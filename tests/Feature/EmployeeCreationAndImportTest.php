@@ -130,6 +130,22 @@ test('creating an employee with the pelatih role supports coach profiles', funct
         ->assertJsonPath('data.active_actor', 'coach');
 });
 
+test('creating an employee can assign the admin role', function (): void {
+    $adminRole = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->firstOrFail();
+
+    $employee = app(CreateEmployeeWithAccount::class)($this->admin, [
+        'full_name' => 'Admin Official',
+        'role_id' => $adminRole->id,
+        'employment_status' => 'active',
+        'account_mode' => 'create',
+        'account_email' => 'admin.official@example.com',
+        'account_password' => 'password123',
+    ]);
+
+    expect($employee->user->hasRole('admin'))->toBeTrue()
+        ->and($employee->user->roleNames())->toBe(['admin']);
+});
+
 test('employee role creation rejects a duplicate role in the current tenant', function (): void {
     Role::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -186,18 +202,18 @@ test('employee creation page is full page and shows account and role setup', fun
         ->assertSee('Buat akun pengguna baru');
 });
 
-test('editing an admin employee hides the role field and preserves the admin role', function (): void {
+test('editing an admin employee shows and preserves the admin role', function (): void {
     $employee = Employee::factory()->create([
         'tenant_id' => $this->tenant->id,
         'user_id' => $this->admin->id,
     ]);
+    $adminRoleId = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id');
 
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
 
     Livewire::actingAs($this->admin)
         ->test(EditEmployee::class, ['record' => $employee->id])
-        ->assertFormSet(['user_id' => $this->admin->id])
-        ->assertFormFieldHidden('role_id')
+        ->assertFormSet(['user_id' => $this->admin->id, 'role_id' => $adminRoleId])
         ->fillForm(['full_name' => 'Admin Diperbarui'])
         ->call('save')
         ->assertHasNoFormErrors();

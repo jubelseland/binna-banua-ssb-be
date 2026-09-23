@@ -20,9 +20,9 @@ class MarketplaceProduct extends Model
     use HasTranslatedAttributes;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'marketplace_category_id', 'name', 'name_id', 'description', 'description_id', 'image_path', 'sku', 'price', 'stock_quantity', 'is_active'];
+    protected $fillable = ['tenant_id', 'marketplace_category_id', 'sort_order', 'name', 'name_id', 'description', 'description_id', 'image_path', 'sku', 'price', 'stock_quantity', 'is_active'];
 
-    protected $casts = ['name' => 'array', 'description' => 'array', 'price' => 'decimal:2', 'stock_quantity' => 'integer', 'is_active' => 'boolean', 'is_favorite' => 'boolean'];
+    protected $casts = ['name' => 'array', 'description' => 'array', 'sort_order' => 'integer', 'price' => 'decimal:2', 'stock_quantity' => 'integer', 'is_active' => 'boolean', 'is_favorite' => 'boolean'];
 
     /** @var array<int, string> */
     protected array $variantImagePathsPendingDeletion = [];

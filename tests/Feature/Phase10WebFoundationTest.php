@@ -30,7 +30,6 @@ test('admin can open canonical tenant web resource routes', function (): void {
         'coaches',
         'age-classes',
         'squads',
-        'list-teams',
         'training-periods',
         'schedules',
         'training-sessions',
