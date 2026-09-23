@@ -204,9 +204,17 @@ test('variant checkout keeps api and dashboard stock synchronized', function ():
         ->assertCreated();
 
     expect($orderResponse->json('data.order_items.0.product.stock_quantity'))->toBe(3)
+        ->and($orderResponse->json('data.order_items.0.product.total_stock_quantity'))->toBe(8)
         ->and($this->withToken($token)
             ->getJson('/api/v1/pwa/marketplace/products/' . $product->id)
-            ->json('data.stock_quantity'))->toBe(3);
+            ->json('data.stock_quantity'))->toBe(3)
+        ->and($this->withToken($token)
+            ->getJson('/api/v1/pwa/marketplace/products/' . $product->id)
+            ->json('data.total_stock_quantity'))->toBe(8)
+        ->and(collect($this->withToken($token)
+            ->getJson('/api/v1/pwa/marketplace/products')
+            ->json('data'))
+            ->firstWhere('id', $product->id)['total_stock_quantity'])->toBe(8);
 
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
     $component = Livewire::actingAs($this->admin)->test(ManageMarketplaceProducts::class);
