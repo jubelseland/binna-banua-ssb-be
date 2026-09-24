@@ -12,6 +12,7 @@ use App\Models\Employee;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Squad;
+use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\EmployeeNumberService;
@@ -220,6 +221,38 @@ test('editing an admin employee shows and preserves the admin role', function ()
 
     expect($employee->refresh()->full_name)->toBe('Admin Diperbarui')
         ->and($this->admin->refresh()->roleNames())->toBe(['admin']);
+});
+
+test('editing an employee keeps a current account that also has a student profile', function (): void {
+    $coachRole = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'pelatih')->firstOrFail();
+    $account = User::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'email' => 'coach.student@example.com',
+    ]);
+    $account->roles()->attach([$coachRole->id, Role::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('code', 'siswa')
+        ->value('id')]);
+    Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $account->id,
+    ]);
+    $employee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $account->id,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(EditEmployee::class, ['record' => $employee->id])
+        ->assertFormSet(['user_id' => $account->id])
+        ->assertSee('coach.student@example.com')
+        ->fillForm(['full_name' => 'Pelatih Diperbarui'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($employee->refresh()->full_name)->toBe('Pelatih Diperbarui');
 });
 
 test('employee import template and export are downloadable', function (): void {

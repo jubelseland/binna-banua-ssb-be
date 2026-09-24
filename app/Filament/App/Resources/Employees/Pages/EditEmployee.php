@@ -31,6 +31,7 @@ class EditEmployee extends EditRecord
 
         return [
             ...$data,
+            'user_id' => $record->user_id,
             'role_id' => $record->user?->roles()->whereNotIn('roles.code', ['siswa'])->value('roles.id'),
             'nik' => $record->nik,
             'ktp_number' => $record->ktp_number,
