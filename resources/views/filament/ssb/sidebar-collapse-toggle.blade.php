@@ -2,6 +2,7 @@
     type="button"
     class="ssb-sidebar-collapse-toggle"
     x-data="{}"
+    x-init="if (window.matchMedia('(min-width: 1024px)').matches) { $store.sidebar.open() }"
     x-on:click="$store.sidebar.isOpen ? $store.sidebar.close() : $store.sidebar.open()"
     aria-controls="fi-main-sidebar"
     x-bind:aria-expanded="$store.sidebar.isOpen"

@@ -298,17 +298,28 @@ class EmployeeResource extends TenantResource
             ->relationship(
                 'user',
                 'email',
-                fn (Builder $query, ?Employee $record): Builder => $query
-                    ->where('tenant_id', auth()->user()?->tenant_id)
-                    ->whereDoesntHave('student')
-                    ->where(function (Builder $query) use ($record): void {
-                        $query->whereDoesntHave('employee');
+                function (Builder $query, ?Employee $record): Builder {
+                    return $query
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->where(function (Builder $query) use ($record): void {
+                            if ($record?->user_id !== null) {
+                                $query->whereHas('employee', fn (Builder $employeeQuery): Builder => $employeeQuery
+                                    ->whereKey($record->getKey()));
+                            }
 
-                        if ($record?->user_id !== null) {
-                            $query->orWhereHas('employee', fn (Builder $employeeQuery): Builder => $employeeQuery
-                                ->whereKey($record->getKey()));
-                        }
-                    }),
+                            $availableAccount = fn (Builder $availableQuery): Builder => $availableQuery
+                                ->whereDoesntHave('student')
+                                ->whereDoesntHave('employee');
+
+                            if ($record?->user_id !== null) {
+                                $query->orWhere($availableAccount);
+
+                                return;
+                            }
+
+                            $availableAccount($query);
+                        });
+                },
             )
             ->searchable()
             ->preload()

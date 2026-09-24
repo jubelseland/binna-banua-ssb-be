@@ -156,7 +156,7 @@ class UserResource extends TenantResource
                     ->visible(fn (User $record): bool => ($user = auth()->user()) instanceof User
                         && ! $record->hasRole('admin')
                         && ($user->hasRole('admin') || $user->hasPermission('user.assign_role')))
-                    ->action(function (User $record, array $data): void {
+                    ->action(function (Action $action, User $record, array $data): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User && ($user->hasRole('admin') || $user->hasPermission('user.assign_role')), 403);
                         abort_unless((string) $record->tenant_id === (string) $user->tenant_id, 404);
@@ -166,10 +166,22 @@ class UserResource extends TenantResource
                             ->whereKey($roleId)
                             ->first() : null;
 
-                        abort_unless(! filled($roleId) || $role instanceof Role, 422, 'Peran tidak valid.');
+                        if (filled($roleId) && ! $role instanceof Role) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Peran tidak valid')
+                                ->body('Peran yang dipilih tidak tersedia pada tenant ini.')
+                                ->send();
+                            $action->halt();
+                        }
 
                         if ($role instanceof Role && ! $role->is_system && $record->employee === null) {
-                            abort(422, 'User Custom Role wajib memiliki data Official.');
+                            Notification::make()
+                                ->danger()
+                                ->title('Data Official diperlukan')
+                                ->body('User Custom Role wajib memiliki data Official sebelum peran dapat diterapkan.')
+                                ->send();
+                            $action->halt();
                         }
 
                         $record->roles()->sync($role instanceof Role ? [$role->getKey()] : []);

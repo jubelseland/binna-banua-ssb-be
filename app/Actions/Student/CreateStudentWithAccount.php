@@ -110,23 +110,39 @@ final class CreateStudentWithAccount
     {
         $query = User::query()
             ->where('tenant_id', $tenantId)
-            ->whereDoesntHave('employee')
-            ->where(function (Builder $query) use ($student): void {
-                $query->whereDoesntHave('student');
-
+            ->where(function (Builder $query) use ($student, $tenantId): void {
                 if ($student !== null) {
-                    $query->orWhereHas('student', fn (Builder $studentQuery): Builder => $studentQuery
+                    $query->whereHas('student', fn (Builder $studentQuery): Builder => $studentQuery
                         ->whereKey($student->getKey()));
+
+                    $query->orWhere(function (Builder $availableQuery) use ($tenantId): void {
+                        $availableQuery
+                            ->whereDoesntHave('student')
+                            ->whereDoesntHave('employee')
+                            ->whereNotExists(function (QueryBuilder $roleQuery) use ($tenantId): void {
+                                $roleQuery
+                                    ->selectRaw('1')
+                                    ->from('user_roles')
+                                    ->join('roles', 'roles.id', '=', 'user_roles.role_id')
+                                    ->whereColumn('user_roles.user_id', 'users.id')
+                                    ->where('roles.tenant_id', $tenantId)
+                                    ->where('roles.code', 'admin');
+                            });
+                    });
+                } else {
+                    $query
+                        ->whereDoesntHave('student')
+                        ->whereDoesntHave('employee')
+                        ->whereNotExists(function (QueryBuilder $roleQuery) use ($tenantId): void {
+                            $roleQuery
+                                ->selectRaw('1')
+                                ->from('user_roles')
+                                ->join('roles', 'roles.id', '=', 'user_roles.role_id')
+                                ->whereColumn('user_roles.user_id', 'users.id')
+                                ->where('roles.tenant_id', $tenantId)
+                                ->where('roles.code', 'admin');
+                        });
                 }
-            })
-            ->whereNotExists(function (QueryBuilder $roleQuery) use ($tenantId): void {
-                $roleQuery
-                    ->selectRaw('1')
-                    ->from('user_roles')
-                    ->join('roles', 'roles.id', '=', 'user_roles.role_id')
-                    ->whereColumn('user_roles.user_id', 'users.id')
-                    ->where('roles.tenant_id', $tenantId)
-                    ->where('roles.code', 'admin');
             });
 
         $userId = $data['user_id'] ?? null;

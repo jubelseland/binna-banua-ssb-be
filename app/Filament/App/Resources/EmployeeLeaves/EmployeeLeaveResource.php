@@ -17,6 +17,7 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
@@ -306,6 +307,39 @@ class EmployeeLeaveResource extends TenantResource
         return $schema->components(static::createFormComponents());
     }
 
+    public static function infolist(Schema $schema): Schema
+    {
+        return $schema->components([
+            TextEntry::make('employee.full_name')
+                ->label('Official'),
+            TextEntry::make('leave_type')
+                ->label('Jenis izin')
+                ->formatStateUsing(fn (?string $state): string => EmployeeLeaveRequest::typeLabel($state))
+                ->badge(),
+            TextEntry::make('start_date')
+                ->label('Mulai')
+                ->date('d/m/Y'),
+            TextEntry::make('end_date')
+                ->label('Selesai')
+                ->date('d/m/Y'),
+            TextEntry::make('reason')
+                ->label('Alasan')
+                ->columnSpanFull(),
+            TextEntry::make('attachment_path')
+                ->label('Lampiran')
+                ->formatStateUsing(fn (?string $state): string => filled($state) ? 'Tersedia' : '-')
+                ->placeholder('-'),
+            TextEntry::make('status')
+                ->label('Status')
+                ->formatStateUsing(fn (?string $state): string => static::statusLabels()[$state] ?? '-')
+                ->badge(),
+            TextEntry::make('review_notes')
+                ->label('Catatan review')
+                ->placeholder('-')
+                ->columnSpanFull(),
+        ]);
+    }
+
     /** @return array<int, Component> */
     public static function createFormComponents(): array
     {
@@ -319,15 +353,17 @@ class EmployeeLeaveResource extends TenantResource
                     ->all())
                 ->searchable()
                 ->preload()
+                ->native(false)
                 ->visible(fn (): bool => auth()->user()?->hasRole('admin') === true)
-                ->nullable(),
+                ->required(fn (): bool => auth()->user()?->hasRole('admin') === true)
+                ->placeholder('Pilih Official/Pelatih'),
             Select::make('leave_type')
                 ->label('Jenis izin')
                 ->options(EmployeeLeaveRequest::typeOptions())
                 ->default(EmployeeLeaveRequest::TYPE_PERMISSION)
                 ->required(),
-            DatePicker::make('start_date')->label('Mulai')->required(),
-            DatePicker::make('end_date')->label('Selesai')->required()->afterOrEqual('start_date'),
+            DatePicker::make('start_date')->label('Mulai')->native(false)->required(),
+            DatePicker::make('end_date')->label('Selesai')->native(false)->required()->afterOrEqual('start_date'),
             Textarea::make('reason')->label('Alasan')->required()->rows(3),
             FileUpload::make('attachment_path')
                 ->label('Lampiran')

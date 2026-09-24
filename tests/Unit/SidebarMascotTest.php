@@ -109,3 +109,11 @@ test('collapsed sidebar reserves its configured width on desktop', function (): 
         ->toContain('.fi-dropdown-panel')
         ->toContain('z-index: 50');
 });
+
+test('desktop sidebar opens after a full page reload', function (): void {
+    $toggle = file_get_contents(base_path('resources/views/filament/ssb/sidebar-collapse-toggle.blade.php'));
+
+    expect($toggle)
+        ->toContain("x-init=\"if (window.matchMedia('(min-width: 1024px)').matches) { \$store.sidebar.open() }\"")
+        ->toContain('x-on:click="$store.sidebar.isOpen ? $store.sidebar.close() : $store.sidebar.open()"');
+});
