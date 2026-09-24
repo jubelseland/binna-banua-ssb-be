@@ -13,7 +13,7 @@ use RuntimeException;
 
 final class FinanceBillReceiptPdfService
 {
-    private const TEMPLATE_VERSION = 14;
+    private const TEMPLATE_VERSION = 16;
 
     /** @var array{0: float, 1: float, 2: float, 3: float} */
     private const PAPER_SIZE = [0.0, 0.0, 595.28, 368.50];

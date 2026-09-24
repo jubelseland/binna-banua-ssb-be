@@ -202,9 +202,10 @@
             display: inline-block;
             padding: 1.2mm 3mm;
             color: #1e3a8a;
-            font-family: "DejaVu Serif", serif;
-            font-size: 12.5pt;
+            font-family: "DejaVu Sans", sans-serif;
+            font-size: 12pt;
             font-weight: bold;
+            letter-spacing: 0.15px;
             background: #f1f5f9;
             border: 0.3mm solid #cbd5e1;
             border-radius: 2mm;
@@ -229,7 +230,7 @@
         .footer {
             position: absolute;
             right: 0;
-            top: 86mm;
+            top: 83mm;
             left: 0;
             width: 100%;
             table-layout: fixed;
@@ -254,22 +255,22 @@
         }
 
         .signature-date {
-            width: 45mm;
-            margin-bottom: 7mm;
+            width: 55mm;
+            margin-bottom: 10mm;
             margin-left: auto;
             font-size: 8.5pt;
             text-align: center;
         }
 
         .signature-line {
-            width: 45mm;
+            width: 55mm;
             margin-left: auto;
             border-top: 0.3mm solid #0f172a;
         }
 
         .signature-title {
             display: inline-block;
-            width: 45mm;
+            width: 55mm;
             padding-top: 1mm;
             color: #0f172a;
             font-family: "DejaVu Sans", sans-serif;

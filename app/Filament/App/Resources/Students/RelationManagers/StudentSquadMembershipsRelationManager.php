@@ -7,6 +7,7 @@ use App\Models\Student;
 use App\Models\StudentSquadMembership;
 use App\Models\User;
 use App\Services\SquadMembershipService;
+use App\Support\StudentAge;
 use App\Support\StudentValueLabel;
 use App\Support\TenantTimezone;
 use Filament\Actions\Action;
@@ -132,7 +133,7 @@ class StudentSquadMembershipsRelationManager extends RelationManager
     public static function availableSquadOptions(Student $student): array
     {
         $user = auth()->user();
-        $studentAge = $student->birth_date?->age;
+        $studentAge = StudentAge::fromBirthDate($student->birth_date);
 
         if (! $user instanceof User
             || $studentAge === null
