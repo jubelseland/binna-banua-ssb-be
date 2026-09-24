@@ -43,6 +43,17 @@ test('marketplace products support search category price stock filters and favor
         ->assertJsonPath('data.0.is_favorite', false);
 
     $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/marketplace/products/search?q=jersey')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $jersey->id);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/marketplace/products/search')
+        ->assertUnprocessable()
+        ->assertJsonPath('error_code', 'PRODUCT_SEARCH_QUERY_REQUIRED');
+
+    $this->withToken($this->token)
         ->postJson('/api/v1/pwa/marketplace/products/' . $jersey->id . '/favorite')
         ->assertOk()
         ->assertJsonPath('data.is_favorite', true);

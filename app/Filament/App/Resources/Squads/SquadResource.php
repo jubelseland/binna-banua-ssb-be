@@ -242,7 +242,9 @@ class SquadResource extends TenantResource
     {
         return [
             RelationManagers\StudentMembershipsRelationManager::class,
+            RelationManagers\StudentMembershipHistoryRelationManager::class,
             RelationManagers\CoachAssignmentsRelationManager::class,
+            RelationManagers\CoachAssignmentHistoryRelationManager::class,
             RelationManagers\ProgressionRulesRelationManager::class,
         ];
     }

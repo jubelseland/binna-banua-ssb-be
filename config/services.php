@@ -40,10 +40,6 @@ return [
         'cache_ttl' => (int) env('GOOGLE_TRANSLATE_CACHE_TTL', 86400),
     ],
 
-    'receipt_pdf' => [
-        'puppeteer_executable_path' => env('PUPPETEER_EXECUTABLE_PATH'),
-    ],
-
     'firebase' => [
         'enabled' => filter_var(env('FIREBASE_ENABLED', env('VITE_FIREBASE_ENABLED', false)), FILTER_VALIDATE_BOOL),
         'project_id' => env('FIREBASE_PROJECT_ID', env('VITE_FIREBASE_PROJECT_ID')),

@@ -6,14 +6,17 @@ use App\Models\FinanceBill;
 use App\Models\FinancePayment;
 use App\Models\Tenant;
 use App\Models\User;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
-use Spatie\Browsershot\Browsershot;
 
 final class FinanceBillReceiptPdfService
 {
-    private const TEMPLATE_VERSION = 4;
+    private const TEMPLATE_VERSION = 16;
+
+    /** @var array{0: float, 1: float, 2: float, 3: float} */
+    private const PAPER_SIZE = [0.0, 0.0, 595.28, 368.50];
 
     public function __construct(
         private readonly FinanceBillReceiptService $receiptService,
@@ -25,28 +28,20 @@ final class FinanceBillReceiptPdfService
         $path = $this->cachePath($bill);
 
         if (! $disk->exists($path)) {
-            $html = view(
+            $contents = Pdf::loadView(
                 'finance.bills.receipt-pdf',
                 $this->receiptService->viewData($bill, $user),
-            )->render();
+            )
+                ->setPaper(self::PAPER_SIZE)
+                ->setOptions([
+                    'defaultFont' => 'DejaVu Sans',
+                    'isFontSubsettingEnabled' => true,
+                    'isJavascriptEnabled' => false,
+                    'isRemoteEnabled' => false,
+                ])
+                ->output();
 
-            $browser = Browsershot::html($html)
-                ->setNodeModulePath(base_path('node_modules'))
-                ->windowSize(1280, 900)
-                ->paperSize(210, 130, 'mm')
-                ->margins(0, 0, 0, 0)
-                ->showBackground()
-                ->setOption('preferCSSPageSize', true)
-                ->noSandbox()
-                ->timeout(60);
-
-            $chromePath = (string) config('services.receipt_pdf.puppeteer_executable_path', '');
-
-            if (filled($chromePath)) {
-                $browser->setChromePath($chromePath);
-            }
-
-            $disk->put($path, $browser->pdf(), [
+            $disk->put($path, $contents, [
                 'visibility' => 'private',
                 'ContentType' => 'application/pdf',
             ]);

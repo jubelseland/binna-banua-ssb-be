@@ -6,6 +6,7 @@ use App\Actions\Student\ReviewStudentRegistration;
 use App\Filament\App\Resources\Students\StudentResource;
 use App\Models\Student;
 use App\Models\User;
+use App\Support\StudentAge;
 use App\Support\StudentPhotoStorage;
 use App\Support\StudentValueLabel;
 use Filament\Actions\Action;
@@ -59,7 +60,7 @@ class StudentsTable
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('age')
                     ->label('Usia')
-                    ->state(fn (Student $record): ?int => $record->birth_date?->age)
+                    ->state(fn (Student $record): ?int => StudentAge::fromBirthDate($record->birth_date))
                     ->suffix(' tahun'),
                 TextColumn::make('religion')
                     ->label('Agama')
@@ -266,10 +267,10 @@ class StudentsTable
             ->titlePrefixedWithLabel(false)
             ->getTitleFromRecordUsing(fn (Student $record): string => $record->birth_date === null
                 ? 'Usia belum diisi'
-                : 'Usia ' . $record->birth_date->age . ' tahun')
+                : 'Usia ' . StudentAge::fromBirthDate($record->birth_date) . ' tahun')
             ->getKeyFromRecordUsing(fn (Student $record): string => $record->birth_date === null
                 ? 'unknown'
-                : (string) $record->birth_date->age)
+                : (string) StudentAge::fromBirthDate($record->birth_date))
             ->scopeQueryByKeyUsing(function (Builder $query, ?string $key): Builder {
                 if ($key === 'unknown') {
                     return $query->whereNull('students.birth_date');
@@ -280,10 +281,9 @@ class StudentsTable
                 }
 
                 $age = (int) $key;
-                $latestBirthDate = now()->subYears($age)->toDateString();
-                $earliestBirthDate = now()->subYears($age + 1)->addDay()->toDateString();
+                $birthDateRange = StudentAge::birthDateRangeForAge($age);
 
-                return $query->whereBetween('students.birth_date', [$earliestBirthDate, $latestBirthDate]);
+                return $query->whereBetween('students.birth_date', [$birthDateRange['from'], $birthDateRange['to']]);
             })
             ->orderQueryUsing(fn (Builder $query, string $direction): Builder => $query
                 ->reorder()

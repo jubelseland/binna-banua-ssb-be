@@ -6,6 +6,7 @@ use App\Models\Squad;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\SquadMembershipService;
+use App\Support\StudentAge;
 use App\Support\TenantTimezone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -60,7 +61,7 @@ final class GlobalSquadStudentImport implements SkipsEmptyRows, ToCollection, Wi
                 continue;
             }
 
-            if ($student->birth_date?->age !== $squad->ageClass?->age) {
+            if (StudentAge::fromBirthDate($student->birth_date) !== $squad->ageClass?->age) {
                 $errors[] = "Baris {$rowNumber}: usia siswa tidak sesuai dengan kelompok usia Tim {$squad->name}.";
 
                 continue;
