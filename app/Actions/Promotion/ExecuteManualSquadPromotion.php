@@ -7,6 +7,7 @@ use App\Models\Squad;
 use App\Models\SquadProgressionRule;
 use App\Models\StudentSquadMembership;
 use App\Models\User;
+use App\Support\StudentAge;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -65,12 +66,19 @@ final class ExecuteManualSquadPromotion
                 ->where('tenant_id', $user->tenant_id)
                 ->whereIn('student_id', $studentIds)
                 ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+                ->with('student')
                 ->lockForUpdate()
                 ->get();
 
             if ($memberships->count() !== count($studentIds)
                 || $memberships->contains(fn (StudentSquadMembership $membership): bool => (string) $membership->squad_id !== (string) $lockedFromSquad->getKey())) {
                 throw new ApiException('PROMOTION_STUDENT_NOT_IN_SOURCE', 'Sebagian siswa sudah tidak aktif di tim asal. Muat ulang halaman lalu coba lagi.', 409);
+            }
+
+            $targetAge = $targetSquad->ageClass?->age;
+
+            if ($targetAge === null || $memberships->contains(fn (StudentSquadMembership $membership): bool => StudentAge::fromBirthDate($membership->student?->birth_date) !== $targetAge)) {
+                throw new ApiException('PROMOTION_STUDENT_AGE_INVALID', 'Sebagian siswa belum sesuai usia tim tujuan. Muat ulang halaman lalu coba lagi.', 422);
             }
 
             foreach ($memberships as $membership) {

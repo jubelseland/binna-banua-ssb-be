@@ -1,4 +1,5 @@
 .git
+.github
 .gitignore
 
 .env
@@ -14,17 +15,26 @@ storage/framework/cache/*
 storage/framework/sessions/*
 storage/framework/views/*
 
+bootstrap/cache/*.php
+
 public/storage
+public/build
+
+tests
+docs
+bruno
 
 npm-debug.log*
+yarn-debug.log*
 yarn-error.log*
-
-.DS_Store
-Thumbs.db
+pnpm-debug.log*
 
 .phpunit.cache
 .phpunit.result.cache
 .phpstan.cache
+
+.DS_Store
+Thumbs.db
 
 .idea
 .vscode

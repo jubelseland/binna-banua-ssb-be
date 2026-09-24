@@ -66,6 +66,27 @@ test('manajemen tim places export and import actions in the page header', functi
         ->not->toBeNull();
 });
 
+test('selected team export options include the team age class', function (): void {
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Kelompok Usia 13',
+        'age' => 13,
+        'code' => 'u_13_export_label',
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Tim Utama U13',
+        'age_class_id' => $ageClass->id,
+    ]);
+
+    $label = ManageSquads::exportSquadOptions()[$squad->id] ?? null;
+
+    expect($label)
+        ->toContain('Tim Utama U13')
+        ->toContain('Kelompok Usia 13')
+        ->toContain('U-13');
+});
+
 test('data tim groups records by age class', function (): void {
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
 

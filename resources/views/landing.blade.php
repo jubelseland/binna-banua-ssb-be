@@ -1,5 +1,11 @@
 @extends('layouts.marketing')
 
+@php
+    $pwaUrl = app()->environment('production')
+        ? 'https://app.binnabanuafc.com/auth'
+        : 'https://app-dev.binnabanuafc.com/auth';
+@endphp
+
 @section('content')
     <x-marketing.header />
 
@@ -228,24 +234,12 @@
                             </li>
                         @endforeach
                     </ul>
-                    <a id="pwa-download" href="https://app-dev.jubelse.com" target="_blank" rel="noopener noreferrer"
-                        class="mt-8 scroll-mt-28 inline-flex items-center gap-3 rounded-2xl border-0 bg-white/40 px-5 py-3 text-sm font-semibold text-pitch shadow-[0_12px_32px_rgba(255,255,255,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl transition hover:bg-white/55 hover:shadow-[0_14px_36px_rgba(255,255,255,0.3)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
-                        <svg class="h-3.5 w-auto shrink-0" id="Layer_1" data-name="Layer 1"
-                            xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 192.77" role="img"
-                            aria-label="PWA">
-                            <defs>
-                                <style>
-                                    .cls-1 { fill: #3d3d3d; }
-                                    .cls-2 { fill: #5a0fc8; }
-                                </style>
-                            </defs>
-                            <title>PWA</title>
-                            <path class="cls-1"
-                                d="M376.82,158.24l14.79-37.4h42.71L414.05,64.1,439.4,0,512,192.77H458.46l-12.41-34.53Z" />
-                            <path class="cls-2"
-                                d="M331.14,192.77,408.86,0H357.34L304.17,124.57,266.36,0H226.75L186.16,124.57,157.53,67.81l-25.91,79.81,26.31,45.15h50.71L245.32,81.06l35,111.71Z" />
-                            <path class="cls-1"
-                                d="M48.91,126.59H80.65a93.79,93.79,0,0,0,25.68-3.21l8.21-25.29,22.94-70.68a55.61,55.61,0,0,0-6-7.85Q113.84,0,79.8,0H0V192.77H48.91Zm42-82.24q6.9,6.94,6.9,18.59T91.75,81.55q-6.65,7.64-24.5,7.64H48.91V37.4H67.39Q84,37.4,90.92,44.35Z" />
+                    <a id="pwa-download" href="{{ $pwaUrl }}" target="_blank" rel="noopener noreferrer"
+                        aria-label="Unduh aplikasi PWA"
+                        class="mt-8 inline-flex items-center gap-2.5 rounded-2xl bg-pitch px-6 py-3.5 text-sm font-bold text-white shadow-[0_14px_36px_rgba(26,39,68,0.38)] ring-2 ring-white/90 transition hover:bg-moss hover:shadow-[0_16px_40px_rgba(26,39,68,0.48)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+                        <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <path d="M12 3v12m0 0 4-4m-4 4-4-4M5 20h14" stroke="currentColor" stroke-width="2"
+                                stroke-linecap="round" stroke-linejoin="round" />
                         </svg>
                         <span>Unduh aplikasi</span>
                     </a>

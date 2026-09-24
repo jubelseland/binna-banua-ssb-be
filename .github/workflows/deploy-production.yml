@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: ssb-be-production
@@ -23,40 +22,36 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
+    permissions:
+      contents: read
+      packages: write
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
       - name: Login to GHCR
-        env:
-          GHCR_TOKEN: ${{ github.token }}
-        run: |
-          printf '%s' "$GHCR_TOKEN" |
-            docker login ghcr.io \
-              -u "${{ github.actor }}" \
-              --password-stdin
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
 
-      - name: Build immutable Docker image
-        env:
-          IMAGE: ${{ env.IMAGE_REPOSITORY }}:${{ github.sha }}
-        run: |
-          docker build \
-            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
-            --label "org.opencontainers.image.revision=${{ github.sha }}" \
-            --label "org.opencontainers.image.version=${{ github.sha }}" \
-            -t "$IMAGE" \
-            .
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
 
-      - name: Push immutable Docker image
-        env:
-          IMAGE: ${{ env.IMAGE_REPOSITORY }}:${{ github.sha }}
-        run: |
-          docker push "$IMAGE"
-
-      - name: Logout GHCR
-        if: always()
-        run: |
-          docker logout ghcr.io || true
+      - name: Build and push immutable Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE_REPOSITORY }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ github.sha }}
+          cache-from: type=gha,scope=ssb-be
+          cache-to: type=gha,mode=max,scope=ssb-be,ignore-error=true
 
   deploy:
     name: Deploy to Production VPS
@@ -65,6 +60,10 @@ jobs:
 
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
+    permissions:
+      contents: read
+      packages: read
 
     concurrency:
       group: ssb-be-vps-deploy
@@ -128,7 +127,9 @@ jobs:
               -o ServerAliveCountMax=10 \
               -o TCPKeepAlive=yes \
               "$VPS_USER@$VPS_HOST" \
-              "docker login ghcr.io -u '$GHCR_USER' --password-stdin >/dev/null &&
+              "docker login ghcr.io \
+                 -u '$GHCR_USER' \
+                 --password-stdin >/dev/null &&
                /srv/platform/scripts/deploy/ssb-be-production.sh '$DEPLOY_SHA';
                RC=\$?;
                docker logout ghcr.io >/dev/null 2>&1 || true;

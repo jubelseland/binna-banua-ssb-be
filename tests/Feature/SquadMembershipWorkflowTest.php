@@ -4,14 +4,21 @@ use App\Exceptions\ApiException;
 use App\Filament\App\Resources\AgeClasses\AgeClassResource;
 use App\Filament\App\Resources\AgeClasses\Pages\ManageAgeClasses;
 use App\Filament\App\Resources\Squads\Pages\ViewSquad;
+use App\Filament\App\Resources\Squads\RelationManagers\CoachAssignmentHistoryRelationManager;
+use App\Filament\App\Resources\Squads\RelationManagers\CoachAssignmentsRelationManager;
 use App\Filament\App\Resources\Squads\RelationManagers\ProgressionRulesRelationManager;
+use App\Filament\App\Resources\Squads\RelationManagers\StudentMembershipHistoryRelationManager;
 use App\Filament\App\Resources\Squads\RelationManagers\StudentMembershipsRelationManager;
 use App\Filament\App\Resources\Squads\SquadResource;
 use App\Models\AgeClass;
+use App\Models\CoachProfile;
+use App\Models\CoachSquadAssignment;
+use App\Models\Employee;
 use App\Models\Role;
 use App\Models\Squad;
 use App\Models\SquadProgressionRule;
 use App\Models\Student;
+use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\SquadMembershipService;
@@ -185,15 +192,14 @@ test('progression tab lists only students ready for the destination age', functi
     ]);
     $readyStudentRowsMethod = new ReflectionMethod(ProgressionRulesRelationManager::class, 'readyStudentRows');
     $readyStudentRowsMethod->setAccessible(true);
-    $readyStudentTableMethod = new ReflectionMethod(ProgressionRulesRelationManager::class, 'readyStudentTable');
-    $readyStudentTableMethod->setAccessible(true);
 
     Livewire::actingAs($this->admin)
         ->test(ProgressionRulesRelationManager::class, [
             'ownerRecord' => $fromSquad,
             'pageClass' => ViewSquad::class,
         ])
-        ->assertTableActionVisible('viewReadyStudents', $rule);
+        ->assertSee('Kelompok usia')
+        ->assertTableActionVisible('manualPromotion', $rule);
 
     $readyStudentRows = $readyStudentRowsMethod->invoke(null, $fromSquad, $rule);
 
@@ -201,9 +207,7 @@ test('progression tab lists only students ready for the destination age', functi
         ->and($readyStudentRows[0])->toMatchArray([
             'student_name' => 'Siswa Siap U13',
             'age' => 13,
-        ])
-        ->and($readyStudentTableMethod->invoke(null, $fromSquad, $rule)->toHtml())
-        ->toContain('<table', 'Siswa Siap U13', 'Tanggal lahir');
+        ]);
 });
 
 test('add student form provides searchable eligible student options', function (): void {
@@ -229,12 +233,95 @@ test('add student form provides searchable eligible student options', function (
     expect($components[0]->isSearchable())->toBeTrue();
 });
 
+test('squad student relation managers separate active students from history', function (): void {
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $activeStudent = Student::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Siswa Aktif']);
+    $historyStudent = Student::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Siswa Riwayat']);
+    $activeMembership = $squad->memberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $activeStudent->id,
+        'starts_at' => '2026-01-01',
+        'status' => StudentSquadMembership::STATUS_ACTIVE,
+        'source' => 'manual',
+    ]);
+    $historyMembership = $squad->memberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $historyStudent->id,
+        'starts_at' => '2025-01-01',
+        'ends_at' => '2025-12-31',
+        'status' => StudentSquadMembership::STATUS_ENDED,
+        'source' => 'manual',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(StudentMembershipsRelationManager::class, [
+            'ownerRecord' => $squad,
+            'pageClass' => ViewSquad::class,
+        ])
+        ->assertCanSeeTableRecords([$activeMembership])
+        ->assertCanNotSeeTableRecords([$historyMembership]);
+
+    Livewire::actingAs($this->admin)
+        ->test(StudentMembershipHistoryRelationManager::class, [
+            'ownerRecord' => $squad,
+            'pageClass' => ViewSquad::class,
+        ])
+        ->assertCanSeeTableRecords([$historyMembership])
+        ->assertCanNotSeeTableRecords([$activeMembership]);
+});
+
+test('squad coach relation managers separate active coaches from history', function (): void {
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $activeCoach = CoachProfile::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => Employee::factory()->create(['tenant_id' => $this->tenant->id])->id,
+    ]);
+    $historyCoach = CoachProfile::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => Employee::factory()->create(['tenant_id' => $this->tenant->id])->id,
+    ]);
+    $activeAssignment = $squad->coachAssignments()->create([
+        'tenant_id' => $this->tenant->id,
+        'coach_profile_id' => $activeCoach->id,
+        'assignment_type' => CoachSquadAssignment::TYPE_HEAD,
+        'starts_at' => '2026-01-01',
+        'is_active' => true,
+    ]);
+    $historyAssignment = $squad->coachAssignments()->create([
+        'tenant_id' => $this->tenant->id,
+        'coach_profile_id' => $historyCoach->id,
+        'assignment_type' => CoachSquadAssignment::TYPE_HEAD,
+        'starts_at' => '2025-01-01',
+        'ends_at' => '2025-12-31',
+        'is_active' => false,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(CoachAssignmentsRelationManager::class, [
+            'ownerRecord' => $squad,
+            'pageClass' => ViewSquad::class,
+        ])
+        ->assertCanSeeTableRecords([$activeAssignment])
+        ->assertCanNotSeeTableRecords([$historyAssignment]);
+
+    Livewire::actingAs($this->admin)
+        ->test(CoachAssignmentHistoryRelationManager::class, [
+            'ownerRecord' => $squad,
+            'pageClass' => ViewSquad::class,
+        ])
+        ->assertCanSeeTableRecords([$historyAssignment])
+        ->assertCanNotSeeTableRecords([$activeAssignment]);
+});
+
 test('progression tab can manually promote selected students through an active rule', function (): void {
     $age12 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 12, 'code' => 'u_12_manual']);
     $age13 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 13, 'code' => 'u_13_manual']);
     $fromSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age12->id]);
     $toSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age13->id]);
-    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'birth_date' => now()->subYears(13)->subDay()->toDateString(),
+    ]);
     $membership = $fromSquad->memberships()->create([
         'tenant_id' => $this->tenant->id,
         'student_id' => $student->id,

@@ -6,6 +6,7 @@ use App\Filament\App\Resources\Pages\ManageTenantRecords;
 use App\Filament\App\Resources\Squads\SquadResource;
 use App\Filament\App\Widgets\TeamSummaryStats;
 use App\Imports\GlobalSquadStudentImport;
+use App\Models\Squad;
 use App\Models\StudentSquadMembership;
 use App\Models\User;
 use Filament\Actions\Action;
@@ -65,10 +66,7 @@ class ManageSquads extends ManageTenantRecords
                         ->required(),
                     CheckboxList::make('squads')
                         ->label('Pilih Tim untuk export individu')
-                        ->options(fn (): array => SquadResource::getEloquentQuery()
-                            ->orderBy('name')
-                            ->pluck('name', 'id')
-                            ->all())
+                        ->options(fn (): array => static::exportSquadOptions())
                         ->columns(2)
                         ->visible(fn (Get $get): bool => $get('scope') === 'selected')
                         ->required(fn (Get $get): bool => $get('scope') === 'selected'),
@@ -146,6 +144,26 @@ class ManageSquads extends ManageTenantRecords
                         ->send();
                 }),
         ];
+    }
+
+    /** @return array<string, string> */
+    public static function exportSquadOptions(): array
+    {
+        return SquadResource::getEloquentQuery()
+            ->with('ageClass')
+            ->orderBy('name')
+            ->get()
+            ->mapWithKeys(function (Squad $squad): array {
+                $ageClass = $squad->ageClass;
+                $label = $ageClass?->name ?? 'Kelompok usia belum diatur';
+
+                if ($ageClass?->age !== null) {
+                    $label .= ' (U-' . $ageClass->age . ')';
+                }
+
+                return [$squad->id => $squad->name . ' — ' . $label];
+            })
+            ->all();
     }
 
     protected function getTableQuery(): Builder

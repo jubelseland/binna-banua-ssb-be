@@ -8,14 +8,14 @@ use App\Models\SquadProgressionRule;
 use App\Models\StudentSquadMembership;
 use App\Models\User;
 use App\Services\SquadProgressionService;
+use App\Support\StudentAge;
 use App\Support\TenantTimezone;
 use Filament\Actions\Action;
-use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\ViewField;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
@@ -25,7 +25,6 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\HtmlString;
 
 class ProgressionRulesRelationManager extends RelationManager
 {
@@ -55,6 +54,11 @@ class ProgressionRulesRelationManager extends RelationManager
         return $table
             ->columns([
                 TextColumn::make('toSquad.name')->label('Tim tujuan'),
+                TextColumn::make('toSquad.ageClass.name')
+                    ->label('Kelompok usia')
+                    ->formatStateUsing(fn (?string $state, SquadProgressionRule $record): string => $record->toSquad?->ageClass?->age !== null
+                        ? ($state ?? 'Kelompok usia') . ' (U-' . $record->toSquad->ageClass->age . ')'
+                        : ($state ?? '-')),
                 TextColumn::make('is_active')
                     ->label('Status')
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
@@ -68,6 +72,9 @@ class ProgressionRulesRelationManager extends RelationManager
                 Action::make('addRule')
                     ->label('Tambah jalur kenaikan')
                     ->modalWidth('4xl')
+                    ->extraModalWindowAttributes([
+                        'class' => 'ssb-add-progression-modal',
+                    ])
                     ->schema($this->formComponents())
                     ->visible(fn (): bool => static::canManage())
                     ->action(function (array $data) use ($fromSquad): void {
@@ -78,21 +85,6 @@ class ProgressionRulesRelationManager extends RelationManager
                     }),
             ])
             ->recordActions([
-                Action::make('viewReadyStudents')
-                    ->label('Lihat siswa siap')
-                    ->icon(Heroicon::OutlinedListBullet)
-                    ->modalHeading(fn (SquadProgressionRule $record): string => 'Siswa siap naik ke ' . ($record->toSquad?->name ?? 'tim tujuan'))
-                    ->modalDescription('Daftar siswa aktif di tim asal yang usianya sesuai dengan kelompok usia tim tujuan.')
-                    ->modalSubmitAction(false)
-                    ->modalCancelActionLabel('Tutup')
-                    ->schema([
-                        Placeholder::make('ready_students')
-                            ->label('Siswa yang siap dipindahkan')
-                            ->content(fn (SquadProgressionRule $record): HtmlString => $fromSquad instanceof Squad
-                                ? static::readyStudentTable($fromSquad, $record)
-                                : new HtmlString('<p class="text-sm text-gray-500">Tidak ada siswa siap naik.</p>')),
-                    ])
-                    ->visible(fn (SquadProgressionRule $record): bool => $record->is_active),
                 Action::make('editRule')
                     ->label('Edit')
                     ->icon(Heroicon::OutlinedPencilSquare)
@@ -111,6 +103,7 @@ class ProgressionRulesRelationManager extends RelationManager
                     ->label('Kenaikan manual')
                     ->icon(Heroicon::OutlinedArrowUpCircle)
                     ->color('success')
+                    ->modalWidth('6xl')
                     ->modalHeading('Kenaikan tim manual')
                     ->modalDescription('Gunakan sebagai backup jika kenaikan otomatis belum memindahkan siswa dari tim asal ke tim tujuan.')
                     ->modalSubmitActionLabel('Pindahkan siswa')
@@ -200,12 +193,12 @@ class ProgressionRulesRelationManager extends RelationManager
         $squad = $this->getOwnerRecord();
 
         return [
-            CheckboxList::make('student_ids')
+            ViewField::make('student_ids')
                 ->label('Siswa yang dinaikkan')
-                ->options(fn (): array => $squad instanceof Squad ? static::activeStudentOptions($squad) : [])
+                ->view('filament.forms.components.manual-promotion-students-table', fn (SquadProgressionRule $record): array => [
+                    'students' => $squad instanceof Squad ? static::readyStudentRows($squad, $record) : [],
+                ])
                 ->helperText('Pilih siswa yang belum berhasil dipindahkan oleh proses otomatis.')
-                ->bulkToggleable()
-                ->columns(2)
                 ->required(),
             DatePicker::make('starts_at')
                 ->label('Tanggal efektif')
@@ -217,23 +210,7 @@ class ProgressionRulesRelationManager extends RelationManager
         ];
     }
 
-    /** @return array<string, string> */
-    private static function activeStudentOptions(Squad $squad): array
-    {
-        return StudentSquadMembership::query()
-            ->where('tenant_id', auth()->user()?->tenant_id)
-            ->where('squad_id', $squad->getKey())
-            ->where('status', StudentSquadMembership::STATUS_ACTIVE)
-            ->with('student')
-            ->get()
-            ->sortBy(fn (StudentSquadMembership $membership): string => (string) $membership->student?->name)
-            ->mapWithKeys(fn (StudentSquadMembership $membership): array => [
-                $membership->student_id => $membership->student?->name ?? 'Siswa tidak ditemukan',
-            ])
-            ->all();
-    }
-
-    /** @return array<int, array{student_name: string, age: int, birth_date: string|null}> */
+    /** @return array<int, array{student_id: int|string, student_name: string, age: int, birth_date: string|null}> */
     private static function readyStudentRows(Squad $fromSquad, SquadProgressionRule $rule): array
     {
         $user = auth()->user();
@@ -259,47 +236,16 @@ class ProgressionRulesRelationManager extends RelationManager
             ->where('status', StudentSquadMembership::STATUS_ACTIVE)
             ->with('student')
             ->get()
-            ->filter(fn (StudentSquadMembership $membership): bool => $membership->student?->birth_date?->age === $targetAge)
+            ->filter(fn (StudentSquadMembership $membership): bool => StudentAge::fromBirthDate($membership->student?->birth_date) === $targetAge)
             ->sortBy(fn (StudentSquadMembership $membership): string => (string) $membership->student?->name)
             ->map(fn (StudentSquadMembership $membership): array => [
+                'student_id' => $membership->student_id,
                 'student_name' => (string) $membership->student?->name,
-                'age' => (int) $membership->student?->birth_date?->age,
+                'age' => (int) StudentAge::fromBirthDate($membership->student?->birth_date),
                 'birth_date' => $membership->student?->birth_date?->toDateString(),
             ])
             ->values()
             ->all();
-    }
-
-    private static function readyStudentTable(Squad $fromSquad, SquadProgressionRule $rule): HtmlString
-    {
-        $rows = static::readyStudentRows($fromSquad, $rule);
-
-        if ($rows === []) {
-            return new HtmlString('<p class="text-sm text-gray-500">Tidak ada siswa siap naik.</p>');
-        }
-
-        $tableRows = collect($rows)
-            ->map(fn (array $row): string => '<tr class="border-b border-gray-200 dark:border-gray-700">'
-                . '<td class="px-3 py-2">' . e($row['student_name']) . '</td>'
-                . '<td class="px-3 py-2">' . e((string) $row['age']) . ' tahun</td>'
-                . '<td class="px-3 py-2">' . e($row['birth_date'] ?? '-') . '</td>'
-                . '</tr>')
-            ->implode('');
-
-        return new HtmlString(
-            '<div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">'
-            . '<table class="w-full text-left text-sm">'
-            . '<thead class="bg-gray-50 dark:bg-gray-800">'
-            . '<tr>'
-            . '<th class="px-3 py-2 font-medium">Nama siswa</th>'
-            . '<th class="px-3 py-2 font-medium">Usia</th>'
-            . '<th class="px-3 py-2 font-medium">Tanggal lahir</th>'
-            . '</tr>'
-            . '</thead>'
-            . '<tbody>' . $tableRows . '</tbody>'
-            . '</table>'
-            . '</div>',
-        );
     }
 
     private static function canPromote(): bool
