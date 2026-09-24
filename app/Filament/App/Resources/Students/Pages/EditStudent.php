@@ -33,6 +33,7 @@ class EditStudent extends EditRecord
         return [
             ...$data,
             'account_mode' => $record->user_id !== null ? 'assign' : 'none',
+            'user_id' => $record->user_id,
             'account_email' => null,
             'account_password' => null,
         ];
