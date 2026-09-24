@@ -106,6 +106,7 @@ test('collapsed sidebar reserves its configured width on desktop', function (): 
         ->toContain('position: sticky')
         ->toContain('flex: 1 1 auto')
         ->toContain('overflow: visible')
+        ->toContain('z-index: 30')
         ->toContain('.fi-dropdown-panel')
         ->toContain('z-index: 50');
 });
