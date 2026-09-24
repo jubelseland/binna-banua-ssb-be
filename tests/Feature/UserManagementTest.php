@@ -5,6 +5,7 @@ use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Actions\CreateAction;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
@@ -62,6 +63,25 @@ test('user management normalizes email before saving and validates password leng
 
     expect($user)->toBeInstanceOf(User::class)
         ->and(Hash::check('password123', $user->password))->toBeTrue();
+});
+
+test('assigning a custom role without an official profile returns a handled notification', function (): void {
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $customRole = Role::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'is_system' => false,
+        'code' => 'custom_without_official',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageUsers::class)
+        ->assertTableActionVisible('assignRole', $user)
+        ->callAction(TestAction::make('assignRole')->table($user), [
+            'role_id' => $customRole->id,
+        ])
+        ->assertNotified('Data Official diperlukan');
+
+    expect($user->fresh()->roles()->whereKey($customRole->getKey())->exists())->toBeFalse();
 });
 
 test('password recovery accepts uppercase account email', function (): void {

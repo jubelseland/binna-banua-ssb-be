@@ -140,13 +140,20 @@ class EmployeeService
         $isAvailable = User::query()
             ->where('tenant_id', $tenantUser->tenant_id)
             ->whereKey($selectedUserId)
-            ->whereDoesntHave('student')
             ->where(function (Builder $query) use ($exceptEmployeeId): void {
-                $query->whereDoesntHave('employee');
-
                 if ($exceptEmployeeId !== null) {
-                    $query->orWhereHas('employee', fn (Builder $employeeQuery): Builder => $employeeQuery
+                    $query->whereHas('employee', fn (Builder $employeeQuery): Builder => $employeeQuery
                         ->whereKey($exceptEmployeeId));
+
+                    $query->orWhere(function (Builder $availableQuery): void {
+                        $availableQuery
+                            ->whereDoesntHave('student')
+                            ->whereDoesntHave('employee');
+                    });
+                } else {
+                    $query
+                        ->whereDoesntHave('student')
+                        ->whereDoesntHave('employee');
                 }
             })
             ->exists();

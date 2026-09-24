@@ -236,7 +236,12 @@ test('employee leave table exposes review icons and placeholders for nullable da
 
     $component
         ->mountTableAction('view', $leave)
-        ->assertMountedActionModalSee(['Lampiran', 'Alasan']);
+        ->assertMountedActionModalSee([
+            'Official',
+            $employee->full_name,
+            EmployeeLeaveRequest::typeLabel($leave->leave_type),
+            $leave->reason,
+        ]);
 
     expect($columns['attachment_path']->getPlaceholder())->toBe('-')
         ->and($columns['review_notes']->getPlaceholder())->toBe('-')
@@ -250,10 +255,14 @@ test('employee leave table exposes review icons and placeholders for nullable da
 
     $attachment = collect(EmployeeLeaveResource::createFormComponents())
         ->first(fn (object $component): bool => $component->getName() === 'attachment_path');
+    $employeeField = collect(EmployeeLeaveResource::createFormComponents())
+        ->first(fn (object $component): bool => $component->getName() === 'employee_id');
 
     expect($attachment->getImagePreviewHeight())->toBe('320px')
         ->and($attachment->isOpenable())->toBeTrue()
         ->and($attachment->isRequired())->toBeFalse()
+        ->and($employeeField->isRequired())->toBeTrue()
+        ->and($employeeField->isNative())->toBeFalse()
         ->and($attachment->getAcceptedFileTypes())->toContain('image/jpeg', 'image/png', 'image/webp');
 });
 

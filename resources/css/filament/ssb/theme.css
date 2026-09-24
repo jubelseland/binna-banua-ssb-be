@@ -3102,7 +3102,8 @@
         /* Keep the mobile sidebar off-canvas so it does not reserve page width. */
         .fi-panel-ssb .fi-main-sidebar {
             position: fixed;
-            z-index: 5;
+            /* The open mobile sidebar must stay above Filament's close overlay. */
+            z-index: 30;
             width: var(--sidebar-width);
             max-width: calc(100vw - 1rem);
             flex: none;

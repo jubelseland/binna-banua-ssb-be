@@ -2,14 +2,17 @@
 
 use App\Actions\Student\CreateStudentWithAccount;
 use App\Exports\StudentImportTemplateExport;
+use App\Filament\App\Resources\Students\Pages\EditStudent;
 use App\Imports\StudentImport;
 use App\Models\Role;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\User;
+use Filament\Facades\Filament;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Excel as ExcelFormat;
@@ -190,6 +193,55 @@ test('student edit is available with the same account options as create', functi
         ->assertSee('Simpan tanpa akun pengguna')
         ->assertSee('Hubungkan akun siswa yang sudah ada')
         ->assertSee('Buat akun pengguna baru');
+});
+
+test('student edit keeps the currently linked account visible even when its legacy role is missing', function (): void {
+    $account = User::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'email' => 'legacy.student@example.com',
+    ]);
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $account->id,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(EditStudent::class, ['record' => $student->id])
+        ->assertFormSet([
+            'account_mode' => 'assign',
+            'user_id' => $account->id,
+        ])
+        ->assertSee('legacy.student@example.com')
+        ->fillForm(['name' => 'Siswa Legacy'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($student->refresh()->name)->toBe('Siswa Legacy')
+        ->and($account->fresh()->hasRole('siswa'))->toBeTrue();
+});
+
+test('editing a student keeps a legacy linked account and restores its siswa role', function (): void {
+    $account = User::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'email' => 'legacy.student@example.com',
+    ]);
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $account->id,
+    ]);
+
+    $updatedStudent = app(CreateStudentWithAccount::class)->update($this->admin, $student, [
+        'name' => 'Siswa Legacy Diperbarui',
+        'birth_date' => $student->birth_date?->toDateString(),
+        'account_mode' => 'assign',
+        'user_id' => $account->id,
+    ]);
+
+    expect($updatedStudent->user_id)->toBe($account->id)
+        ->and($account->fresh()->hasRole('siswa'))->toBeTrue()
+        ->and($updatedStudent->name)->toBe('Siswa Legacy Diperbarui');
 });
 
 test('editing a student can create a siswa account', function (): void {
