@@ -132,6 +132,7 @@ COPY --from=frontend \
     ./public/build
 
 RUN php artisan package:discover --ansi \
+    && php artisan filament:assets --no-interaction \
     && mkdir -p \
         storage/app/public \
         storage/framework/cache \
