@@ -165,7 +165,7 @@ trait EmployeePwaEndpoints
         ])->save();
         $notifications = app(NotificationService::class);
         $notifications->createForUsers(
-            $notifications->admins((string) $user->tenant_id),
+            $notifications->employeeAttendanceReviewers((string) $user->tenant_id),
             'employee_check_in',
             ['id' => 'Official check-in · ' . $employee->full_name, 'en' => 'Official check-in · ' . $employee->full_name],
             ['id' => 'Official/Pelatih ' . $employee->full_name . ' berhasil check-in pada ' . $date . '.', 'en' => 'Official/Coach ' . $employee->full_name . ' checked in on ' . $date . '.'],
@@ -200,7 +200,7 @@ trait EmployeePwaEndpoints
         $entry->update(['check_out_at' => now(), 'check_out_latitude' => $data['latitude'], 'check_out_longitude' => $data['longitude'], 'check_out_distance_meters' => $distance, 'check_out_radius_snapshot' => $this->radius($user), 'check_out_selfie_path' => $this->selfiePath($request)]);
         $notifications = app(NotificationService::class);
         $notifications->createForUsers(
-            $notifications->admins((string) $user->tenant_id),
+            $notifications->employeeAttendanceReviewers((string) $user->tenant_id),
             'employee_check_out',
             ['id' => 'Official check-out · ' . $employee->full_name, 'en' => 'Official check-out · ' . $employee->full_name],
             ['id' => 'Official/Pelatih ' . $employee->full_name . ' berhasil check-out pada ' . $date . '.', 'en' => 'Official/Coach ' . $employee->full_name . ' checked out on ' . $date . '.'],

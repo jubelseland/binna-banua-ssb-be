@@ -73,7 +73,7 @@ final class CancelMarketplaceOrder
             ->implode(', ');
 
         $this->notifications->createForUsers(
-            $this->notifications->admins((string) $buyer->tenant_id),
+            $this->notifications->marketplaceOrderReviewers((string) $buyer->tenant_id),
             'marketplace_order_cancelled',
             ['id' => 'Pesanan dibatalkan · ' . $buyerName, 'en' => 'Order cancelled · ' . $buyerName],
             ['id' => 'Siswa ' . $buyerName . ' membatalkan pesanan ' . $order->order_number . '.', 'en' => 'Student ' . $buyerName . ' cancelled order ' . $order->order_number . '.'],

@@ -83,7 +83,8 @@ class PushRegistrationService
     {
         $registration = $this->registrationQuery($user, $clientType)
             ->where(function (Builder $query) use ($identifier): void {
-                $query->where('firebase_installation_id', $identifier)
+                $query->where('id', $identifier)
+                    ->orWhere('firebase_installation_id', $identifier)
                     ->orWhere('token', $identifier);
             })
             ->first();

@@ -94,7 +94,8 @@ class FirebaseMessagingService
             throw new RuntimeException('Firebase access token tidak tersedia.');
         }
 
-        $response = ($this->httpClient ?? new Client(['timeout' => 30]))->post(
+        $response = ($this->httpClient ?? new Client(['timeout' => 30]))->request(
+            'POST',
             'https://fcm.googleapis.com/v1/projects/' . rawurlencode($projectId) . '/messages:send',
             [
                 'http_errors' => false,
@@ -196,6 +197,10 @@ class FirebaseMessagingService
 
         if (str_starts_with($notification->type, 'student_injury_')) {
             return 'Ada pembaruan terkait cedera siswa.';
+        }
+
+        if (str_starts_with($notification->type, 'student_leave_') || str_starts_with($notification->type, 'employee_leave_')) {
+            return 'Ada pembaruan terkait pengajuan izin.';
         }
 
         return Str::limit((string) ($notification->message_id ?? 'Anda memiliki notifikasi baru.'), 160);

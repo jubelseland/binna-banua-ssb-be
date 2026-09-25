@@ -45,6 +45,60 @@ test('notification list exposes status and supports status filtering', function 
         ->assertJsonPath('meta.total', 1);
 });
 
+test('every Firebase-backed notification type is available in the PWA API and renders in the web bell', function (): void {
+    $types = [
+        'announcement',
+        'training_schedule_changed',
+        'student_attendance_recorded',
+        'coach_check_in',
+        'coach_check_out',
+        'employee_check_in',
+        'employee_check_out',
+        'student_leave_submitted',
+        'student_leave_coach_reviewed',
+        'student_leave_admin_reviewed',
+        'employee_leave_submitted',
+        'employee_leave_reviewed',
+        'finance_bill_issued',
+        'finance_bill_cancelled',
+        'finance_payment_attempt_created',
+        'finance_payment_settled',
+        'marketplace_order_created',
+        'marketplace_order_cancelled',
+        'marketplace_order_completed',
+        'student_injury_submitted',
+        'student_injury_reviewed',
+    ];
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $token = $user->createToken('all-notification-types')->plainTextToken;
+    $notifications = collect($types)->map(fn (string $type): Notification => Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'type' => $type,
+        'title' => ['id' => 'Judul ' . $type],
+        'message' => ['id' => 'Pesan ' . $type],
+    ]));
+
+    $response = $this->withToken($token)
+        ->getJson('/api/v1/pwa/notifications?per_page=100')
+        ->assertOk()
+        ->assertJsonCount(count($types), 'data');
+
+    expect(collect($response->json('data'))->pluck('type')->all())
+        ->toEqualCanonicalizing($types);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $component = new SsbDatabaseNotifications;
+
+    foreach ($notifications as $notification) {
+        $rendered = $component->getNotification($notification);
+
+        expect($rendered->getTitle())->toBe('Judul ' . $notification->type)
+            ->and($rendered->getBody())->toBe('Pesan ' . $notification->type)
+            ->and($rendered->getIcon())->not->toBeNull();
+    }
+});
+
 test('notification API can delete one notification and all notifications', function (): void {
     $tenant = $this->tenant;
     $user = User::factory()->asStudent()->create(['tenant_id' => $tenant->id]);
