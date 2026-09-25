@@ -45,39 +45,73 @@ let initialized = false
 let pendingUnregister = null
 let audioContext = null
 let audioUnlocked = false
+let audioUnlockPromise = null
 
 const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content
 
 const unlockNotificationAudio = async () => {
-    const AudioContext = window.AudioContext ?? window.webkitAudioContext
-
-    if (AudioContext) {
-        audioContext ??= new AudioContext()
+    if (audioUnlocked) {
+        return
     }
 
-    const wasMuted = notificationAudio.muted
-    let audioPlayback
+    if (audioUnlockPromise) {
+        return audioUnlockPromise
+    }
 
-    try {
-        notificationAudio.muted = true
-        notificationAudio.currentTime = 0
-        audioPlayback = notificationAudio.play()
+    audioUnlockPromise = (async () => {
+        const AudioContext = window.AudioContext ?? window.webkitAudioContext
 
-        if (audioContext?.state === 'suspended') {
-            await audioContext.resume()
+        if (AudioContext) {
+            audioContext ??= new AudioContext()
         }
 
-        await audioPlayback
-        notificationAudio.pause()
-        notificationAudio.currentTime = 0
-        audioUnlocked = true
-    } catch (error) {
-        console.warn('Notification audio unlock failed.', error)
-        audioUnlocked = audioContext?.state === 'running'
+        const wasMuted = notificationAudio.muted
+        let audioPlayback
+
+        try {
+            notificationAudio.muted = true
+            notificationAudio.currentTime = 0
+            audioPlayback = notificationAudio.play()
+
+            if (audioContext?.state === 'suspended') {
+                await audioContext.resume()
+            }
+
+            await audioPlayback
+            notificationAudio.pause()
+            notificationAudio.currentTime = 0
+            audioUnlocked = true
+        } catch (error) {
+            console.warn('Notification audio unlock failed.', error)
+            audioUnlocked = audioContext?.state === 'running'
+        } finally {
+            notificationAudio.muted = wasMuted
+        }
+
+    })()
+
+    try {
+        await audioUnlockPromise
     } finally {
-        notificationAudio.muted = wasMuted
+        audioUnlockPromise = null
     }
 }
+
+const unlockAudioOnFirstInteraction = () => {
+    unlockNotificationAudio().catch((error) => {
+        console.warn('Notification audio unlock failed.', error)
+    })
+}
+
+window.addEventListener('pointerdown', unlockAudioOnFirstInteraction, {
+    once: true,
+    capture: true,
+})
+
+window.addEventListener('keydown', unlockAudioOnFirstInteraction, {
+    once: true,
+    capture: true,
+})
 
 const playGeneratedNotificationSound = () => {
     if (!audioContext || audioContext.state !== 'running') {
@@ -101,18 +135,24 @@ const playGeneratedNotificationSound = () => {
     oscillator.stop(now + 0.2)
 }
 
-const playNotificationSound = () => {
+const playNotificationSound = async () => {
     if (!audioUnlocked) {
         return
     }
 
-    if (notificationAudio.readyState > 0) {
-        notificationAudio.currentTime = 0
-        notificationAudio.play().catch(() => {
-            playGeneratedNotificationSound()
-        })
+    try {
+        if (audioContext?.state === 'suspended') {
+            await audioContext.resume()
+        }
 
-        return
+        if (notificationAudio.readyState > 0) {
+            notificationAudio.currentTime = 0
+            await notificationAudio.play()
+
+            return
+        }
+    } catch (error) {
+        console.warn('MP3 notification sound failed, using generated sound.', error)
     }
 
     playGeneratedNotificationSound()
@@ -145,7 +185,7 @@ const handleNotificationData = (data, { playSound = false } = {}) => {
     }
 
     if (playSound) {
-        playNotificationSound()
+        void playNotificationSound()
     }
 
     refreshDatabaseNotifications()

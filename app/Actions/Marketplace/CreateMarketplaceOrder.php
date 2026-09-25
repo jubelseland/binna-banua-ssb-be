@@ -160,7 +160,7 @@ final class CreateMarketplaceOrder
             ->implode(', ');
 
         $this->notifications->createForUsers(
-            $this->notifications->admins((string) $buyer->tenant_id),
+            $this->notifications->marketplaceOrderReviewers((string) $buyer->tenant_id),
             'marketplace_order_created',
             ['id' => 'Pesanan baru · ' . $buyerName, 'en' => 'New order · ' . $buyerName],
             ['id' => 'Siswa ' . $buyerName . ' membuat pesanan ' . $order->order_number . '. Isi pesanan: ' . $itemSummary . '.', 'en' => 'Student ' . $buyerName . ' placed order ' . $order->order_number . '. Order items: ' . $itemSummary . '.'],

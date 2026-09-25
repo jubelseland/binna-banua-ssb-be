@@ -140,7 +140,7 @@ trait CoachPwaEndpoints
         $coachName = $coach->employee?->full_name ?? $user->getFilamentName();
         $sessionContext = $notifications->trainingSessionContext($record);
         $notifications->createForUsers(
-            $notifications->admins((string) $user->tenant_id),
+            $notifications->coachAttendanceReviewers((string) $user->tenant_id),
             'coach_check_in',
             ['id' => 'Coach check-in · ' . $coachName, 'en' => 'Coach check-in · ' . $coachName],
             ['id' => 'Coach ' . $coachName . ' berhasil check-in untuk sesi latihan. ' . $sessionContext['summary'], 'en' => 'Coach ' . $coachName . ' checked in for the training session. ' . $sessionContext['summary']],
@@ -176,7 +176,7 @@ trait CoachPwaEndpoints
         $coachName = $coach->employee?->full_name ?? $user->getFilamentName();
         $sessionContext = $notifications->trainingSessionContext($record);
         $notifications->createForUsers(
-            $notifications->admins((string) $user->tenant_id),
+            $notifications->coachAttendanceReviewers((string) $user->tenant_id),
             'coach_check_out',
             ['id' => 'Coach check-out · ' . $coachName, 'en' => 'Coach check-out · ' . $coachName],
             ['id' => 'Coach ' . $coachName . ' berhasil check-out dari sesi latihan. ' . $sessionContext['summary'], 'en' => 'Coach ' . $coachName . ' checked out from the training session. ' . $sessionContext['summary']],

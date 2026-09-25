@@ -3,12 +3,14 @@
 use App\Jobs\DispatchNotificationPushes;
 use App\Jobs\SendNotificationPush;
 use App\Models\Notification;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\UserPushToken;
 use App\Services\FirebaseMessagingService;
 use App\Services\NotificationDestinationResolver;
+use App\Services\NotificationService;
 use App\Services\PushRegistrationService;
 use Google\Auth\FetchAuthTokenInterface;
 use GuzzleHttp\Client;
@@ -86,6 +88,68 @@ test('pwa registration accepts and removes a Firebase Installation ID', function
 
     expect(UserPushToken::query()->where('firebase_installation_id', 'pwa-fid')->value('is_active'))
         ->toBeFalse();
+});
+
+test('pwa registration can be removed by its registration ID', function (): void {
+    $owner = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $ownerToken = $owner->createToken('push-owner')->plainTextToken;
+
+    $registration = app(PushRegistrationService::class)->registerFirebaseInstallation(
+        $owner,
+        'owner-pwa-fid',
+        'web',
+        UserPushToken::CLIENT_PWA,
+    );
+
+    $this->withToken($ownerToken)
+        ->deleteJson('/api/v1/pwa/push-tokens/' . $registration->id)
+        ->assertOk()
+        ->assertJsonPath('message', 'Push registration dinonaktifkan');
+
+    expect($registration->refresh()->is_active)->toBeFalse();
+});
+
+test('pwa registration ID cannot be removed by another user', function (): void {
+    $owner = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $otherUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $otherToken = $otherUser->createToken('push-other')->plainTextToken;
+
+    $registration = app(PushRegistrationService::class)->registerFirebaseInstallation(
+        $owner,
+        'owner-pwa-fid',
+        'web',
+        UserPushToken::CLIENT_PWA,
+    );
+
+    $this->withToken($otherToken)
+        ->deleteJson('/api/v1/pwa/push-tokens/' . $registration->id)
+        ->assertNotFound();
+
+    expect($registration->refresh()->is_active)->toBeTrue();
+});
+
+test('pwa registration requires exactly one Firebase identifier and a supported platform', function (): void {
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $token = $user->createToken('push-validation')->plainTextToken;
+
+    $this->withToken($token)
+        ->postJson('/api/v1/pwa/push-tokens', [
+            'token' => 'legacy-token',
+            'fid' => 'firebase-installation-id',
+            'platform' => 'web',
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['token', 'fid']);
+
+    $this->withToken($token)
+        ->postJson('/api/v1/pwa/push-tokens', [
+            'fid' => 'firebase-installation-id',
+            'platform' => 'unsupported',
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['platform']);
+
+    expect(UserPushToken::query()->where('user_id', $user->id)->exists())->toBeFalse();
 });
 
 test('pwa push removal keeps the existing token route contract', function (): void {
@@ -246,6 +310,61 @@ test('push dispatcher only targets active registrations for the notification use
     expect(Queue::pushed(SendNotificationPush::class))->toHaveCount(1);
 });
 
+test('push dispatcher skips registrations owned by an inactive user', function (): void {
+    config()->set('services.firebase.enabled', true);
+    Queue::fake();
+
+    $user = User::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'is_active' => false,
+    ]);
+    $notification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+    UserPushToken::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'is_active' => true,
+    ]);
+
+    (new DispatchNotificationPushes($notification->id))->handle();
+
+    Queue::assertNotPushed(SendNotificationPush::class);
+});
+
+test('operational notification reviewers include active users with matching permissions', function (): void {
+    $role = Role::factory()->create(['tenant_id' => $this->tenant->id]);
+    $role->permissions()->attach(Permission::query()->whereIn('code', [
+        'marketplace.order.view',
+        'injury.update',
+        'coach_attendance.view',
+        'employee_attendance.override',
+    ])->pluck('id'));
+
+    $activeReviewer = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $inactiveReviewer = User::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'is_active' => false,
+    ]);
+    $unprivilegedUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $activeReviewer->roles()->attach($role->id);
+    $inactiveReviewer->roles()->attach($role->id);
+
+    $notifications = app(NotificationService::class);
+    $reviewerCollections = [
+        $notifications->marketplaceOrderReviewers((string) $this->tenant->id),
+        $notifications->injuryReviewers((string) $this->tenant->id),
+        $notifications->coachAttendanceReviewers((string) $this->tenant->id),
+        $notifications->employeeAttendanceReviewers((string) $this->tenant->id),
+    ];
+
+    foreach ($reviewerCollections as $reviewers) {
+        expect($reviewers->modelKeys())->toContain($activeReviewer->id)
+            ->not->toContain($inactiveReviewer->id, $unprivilegedUser->id);
+    }
+});
+
 test('permanently invalid firebase registration is deactivated', function (): void {
     config()->set('services.firebase.enabled', true);
 
@@ -308,6 +427,7 @@ test('firebase messaging sends new registrations using the FID target field', fu
     $history = [];
     $handler = HandlerStack::create(new MockHandler([
         new Response(200, [], '{"name":"projects/test-project/messages/1"}'),
+        new Response(200, [], '{"name":"projects/test-project/messages/2"}'),
     ]));
     $handler->push(Middleware::history($history));
     $credentials = new class implements FetchAuthTokenInterface
@@ -331,6 +451,8 @@ test('firebase messaging sends new registrations using the FID target field', fu
     $notification = Notification::factory()->create([
         'tenant_id' => $this->tenant->id,
         'user_id' => $user->id,
+        'type' => 'student_leave_submitted',
+        'message' => ['id' => 'Siswa mengajukan izin dengan alasan yang bersifat pribadi.'],
     ]);
     $registration = UserPushToken::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -339,17 +461,31 @@ test('firebase messaging sends new registrations using the FID target field', fu
         'firebase_installation_id' => 'test-fid',
         'client_type' => UserPushToken::CLIENT_FILAMENT,
     ]);
-
-    (new FirebaseMessagingService(
+    $pwaRegistration = UserPushToken::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'token' => null,
+        'firebase_installation_id' => 'test-pwa-fid',
+        'client_type' => UserPushToken::CLIENT_PWA,
+    ]);
+    $messaging = new FirebaseMessagingService(
         app(NotificationDestinationResolver::class),
         new Client(['handler' => $handler]),
         $credentials,
-    ))->send($notification, $registration);
+    );
+
+    $messaging->send($notification, $registration);
+    $messaging->send($notification, $pwaRegistration);
 
     $payload = json_decode((string) $history[0]['request']->getBody(), true, flags: JSON_THROW_ON_ERROR);
+    $pwaPayload = json_decode((string) $history[1]['request']->getBody(), true, flags: JSON_THROW_ON_ERROR);
 
     expect($payload['message']['fid'])->toBe('test-fid')
-        ->and($payload['message']['token'] ?? null)->toBeNull();
+        ->and($payload['message']['token'] ?? null)->toBeNull()
+        ->and($payload['message']['data']['body'])->toBe('Ada pembaruan terkait pengajuan izin.')
+        ->and($pwaPayload['message']['fid'])->toBe('test-pwa-fid')
+        ->and($pwaPayload['message']['token'] ?? null)->toBeNull()
+        ->and($pwaPayload['message']['data']['client_type'])->toBe(UserPushToken::CLIENT_PWA);
 });
 
 test('unregistered FID responses deactivate the registration', function (): void {
