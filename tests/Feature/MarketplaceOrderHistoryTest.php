@@ -28,6 +28,20 @@ beforeEach(function (): void {
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
 });
 
+test('marketplace order navigation badge counts orders except completed in the current tenant', function (): void {
+    createMarketplaceOrderForHistory($this->tenant, '2026-09-10 10:00:00');
+    createMarketplaceOrderForHistory($this->tenant, '2026-09-11 10:00:00', 'cancelled');
+    createMarketplaceOrderForHistory($this->tenant, '2026-09-12 10:00:00', 'completed');
+
+    $otherTenant = Tenant::factory()->create();
+    createMarketplaceOrderForHistory($otherTenant, '2026-09-13 10:00:00');
+
+    expect(MarketplaceOrderResource::getNavigationBadge())
+        ->toBe('2')
+        ->and(MarketplaceOrderResource::getNavigationBadgeColor())
+        ->toBe('warning');
+});
+
 test('marketplace order history provides a date range filter, summary cards, and export action', function (): void {
     $order = createMarketplaceOrderForHistory($this->tenant, '2026-09-10 10:00:00');
 

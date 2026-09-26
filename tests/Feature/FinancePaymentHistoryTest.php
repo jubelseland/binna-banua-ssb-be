@@ -88,6 +88,32 @@ test('payment history provides a date range sidebar filter and summary cards', f
         ->toBe(2);
 });
 
+test('payment verification navigation badge counts unpaid attempts in the current tenant', function (): void {
+    FinancePaymentAttempt::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+        'status' => 'pending',
+    ]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'status' => 'failed',
+    ]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'status' => 'paid',
+    ]);
+
+    $otherTenant = Tenant::factory()->create();
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $otherTenant->id,
+        'status' => 'pending',
+    ]);
+
+    expect(FinancePaymentAttemptResource::getNavigationBadge())
+        ->toBe('3')
+        ->and(FinancePaymentAttemptResource::getNavigationBadgeColor())
+        ->toBe('warning');
+});
+
 test('payment verification sidebar lists attempts and can approve them', function (): void {
     $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create([

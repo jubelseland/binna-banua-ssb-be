@@ -453,6 +453,7 @@ test('firebase messaging sends new registrations using the FID target field', fu
         'user_id' => $user->id,
         'type' => 'student_leave_submitted',
         'message' => ['id' => 'Siswa mengajukan izin dengan alasan yang bersifat pribadi.'],
+        'data' => ['reason' => 'Izin keluarga'],
     ]);
     $registration = UserPushToken::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -482,7 +483,8 @@ test('firebase messaging sends new registrations using the FID target field', fu
 
     expect($payload['message']['fid'])->toBe('test-fid')
         ->and($payload['message']['token'] ?? null)->toBeNull()
-        ->and($payload['message']['data']['body'])->toBe('Ada pembaruan terkait pengajuan izin.')
+        ->and($payload['message']['data']['body'])->toBe('Ada pembaruan terkait pengajuan izin. Catatan: Izin keluarga')
+        ->and($payload['message']['data']['reason'])->toBe('Izin keluarga')
         ->and($pwaPayload['message']['fid'])->toBe('test-pwa-fid')
         ->and($pwaPayload['message']['token'] ?? null)->toBeNull()
         ->and($pwaPayload['message']['data']['client_type'])->toBe(UserPushToken::CLIENT_PWA);

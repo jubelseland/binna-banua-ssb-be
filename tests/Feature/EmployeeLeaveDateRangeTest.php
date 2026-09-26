@@ -117,6 +117,33 @@ test('employee leave table shows the latest submissions first', function (): voi
         ->toBe([$newer->id, $older->id]);
 });
 
+test('employee leave navigation badge counts submitted requests in the current tenant', function (): void {
+    $employee = Employee::factory()->create(['tenant_id' => $this->tenant->id]);
+    EmployeeLeaveRequest::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'status' => 'submitted',
+    ]);
+    EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'status' => 'approved',
+    ]);
+
+    $otherTenant = Tenant::factory()->create();
+    $otherEmployee = Employee::factory()->create(['tenant_id' => $otherTenant->id]);
+    EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $otherTenant->id,
+        'employee_id' => $otherEmployee->id,
+        'status' => 'submitted',
+    ]);
+
+    expect(EmployeeLeaveResource::getNavigationBadge())
+        ->toBe('2')
+        ->and(EmployeeLeaveResource::getNavigationBadgeColor())
+        ->toBe('warning');
+});
+
 test('employee leave export is downloadable and respects the selected range', function (): void {
     $employee = Employee::factory()->create(['tenant_id' => $this->tenant->id]);
     $included = EmployeeLeaveRequest::factory()->create([

@@ -196,9 +196,9 @@ class FinancePaymentAttemptResource extends TenantResource
 
     public static function getNavigationBadge(): ?string
     {
-        $pendingCount = static::getEloquentQuery()->where('status', 'pending')->count();
+        $unpaidCount = static::getEloquentQuery()->where('status', '!=', 'paid')->count();
 
-        return $pendingCount > 0 ? (string) $pendingCount : null;
+        return $unpaidCount > 0 ? (string) $unpaidCount : null;
     }
 
     public static function getNavigationBadgeColor(): string | array | null

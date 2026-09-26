@@ -165,6 +165,12 @@ class StudentLeaveResource extends TenantResource
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('start_date')->label('Mulai')->date()->sortable(),
                 TextColumn::make('end_date')->label('Selesai')->date()->sortable(),
+                TextColumn::make('reason')
+                    ->label('Catatan')
+                    ->limit(40)
+                    ->wrap()
+                    ->searchable()
+                    ->placeholder('-'),
                 TextColumn::make('approval_status')
                     ->label('Persetujuan')
                     ->state(fn (StudentLeaveRequest $record): string => static::approvalLabel($record))

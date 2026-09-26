@@ -250,6 +250,20 @@ class EmployeeLeaveResource extends TenantResource
         return static::$filters['status'];
     }
 
+    public static function getNavigationBadge(): ?string
+    {
+        $submittedCount = static::getEloquentQuery()
+            ->where('status', 'submitted')
+            ->count();
+
+        return $submittedCount > 0 ? (string) $submittedCount : null;
+    }
+
+    public static function getNavigationBadgeColor(): string | array | null
+    {
+        return 'warning';
+    }
+
     private static function employeeRoleLabel(EmployeeLeaveRequest $record): string
     {
         $employee = $record->employee;

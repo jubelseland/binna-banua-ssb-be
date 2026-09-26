@@ -30,6 +30,32 @@ beforeEach(function (): void {
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
 });
 
+test('announcement navigation badge counts draft announcements in the current tenant', function (): void {
+    Announcement::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+        'created_by' => $this->admin->id,
+        'status' => 'draft',
+    ]);
+    Announcement::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'created_by' => $this->admin->id,
+        'status' => 'published',
+    ]);
+
+    $otherTenant = Tenant::factory()->create();
+    $otherUser = User::factory()->create(['tenant_id' => $otherTenant->id]);
+    Announcement::factory()->create([
+        'tenant_id' => $otherTenant->id,
+        'created_by' => $otherUser->id,
+        'status' => 'draft',
+    ]);
+
+    expect(AnnouncementResource::getNavigationBadge())
+        ->toBe('2')
+        ->and(AnnouncementResource::getNavigationBadgeColor())
+        ->toBe('warning');
+});
+
 test('announcement creation always saves as draft', function (): void {
     expect(AnnouncementResource::getRelations())->toBe([]);
 

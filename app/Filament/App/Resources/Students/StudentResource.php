@@ -103,6 +103,24 @@ class StudentResource extends TenantResource
             ->when(filled($until), fn (Builder $query): Builder => $query->whereDate('join_date', '<=', $until));
     }
 
+    public static function getNavigationBadge(): ?string
+    {
+        $studentsRequiringAttention = static::getEloquentQuery()
+            ->where(function (Builder $query): void {
+                $query
+                    ->where('registration_status', '!=', 'accepted')
+                    ->orWhere('player_status', '!=', 'active');
+            })
+            ->count();
+
+        return $studentsRequiringAttention > 0 ? (string) $studentsRequiringAttention : null;
+    }
+
+    public static function getNavigationBadgeColor(): string | array | null
+    {
+        return 'warning';
+    }
+
     public static function getPages(): array
     {
         return [
