@@ -3,6 +3,7 @@
 use App\Exports\MarketplaceOrderExport;
 use App\Filament\App\Resources\MarketplaceOrders\MarketplaceOrderResource;
 use App\Filament\App\Resources\MarketplaceOrders\Pages\ManageMarketplaceOrders;
+use App\Filament\App\Resources\MarketplaceOrders\Pages\ViewMarketplaceOrder;
 use App\Filament\App\Widgets\MarketplaceOrderSummaryStats;
 use App\Models\MarketplaceOrder;
 use App\Models\MarketplaceOrderItem;
@@ -116,6 +117,27 @@ test('marketplace order export applies the selected date range', function (): vo
 
         return $rows instanceof Collection && $rows->count() === 1;
     });
+});
+
+test('marketplace order detail exposes the completion action with payment and sales note fields', function (): void {
+    $order = createMarketplaceOrderForHistory($this->tenant, '2026-09-10 10:00:00');
+
+    Livewire::actingAs($this->admin)
+        ->test(ViewMarketplaceOrder::class, ['record' => $order->id])
+        ->assertActionVisible('complete')
+        ->mountAction('complete')
+        ->fillForm([
+            'payment_method' => 'transfer',
+            'sale_note' => 'Dibayar melalui transfer bank.',
+        ])
+        ->callMountedAction()
+        ->assertHasNoFormErrors();
+
+    expect($order->refresh()->status)
+        ->toBe('completed')
+        ->and($order->payment_method)->toBe('transfer')
+        ->and($order->sale_note)->toBe('Dibayar melalui transfer bank.')
+        ->and($order->completed_by)->toBe($this->admin->id);
 });
 
 function createMarketplaceOrderForHistory(Tenant $tenant, string $createdAt, string $status = 'pending'): MarketplaceOrder

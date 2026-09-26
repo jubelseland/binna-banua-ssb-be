@@ -12,6 +12,7 @@ use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
@@ -49,13 +50,44 @@ class MarketplaceOrderResource extends TenantResource
 
     public static function form(Schema $schema): Schema
     {
-        return $schema->components([
+        return $schema->components(static::completionFormComponents());
+    }
+
+    /** @return array<int, Component> */
+    public static function completionFormComponents(): array
+    {
+        return [
             Select::make('payment_method')
                 ->label('Metode pembayaran')
                 ->options(['cash' => 'Tunai', 'transfer' => 'Transfer', 'qris' => 'QRIS'])
                 ->required(),
             Textarea::make('sale_note')->label('Catatan penjualan')->rows(3),
-        ]);
+        ];
+    }
+
+    public static function completeAction(): Action
+    {
+        return Action::make('complete')
+            ->label('Acc pesanan')
+            ->color('success')
+            ->icon(Heroicon::OutlinedCheckCircle)
+            ->tooltip('Acc pesanan')
+            ->requiresConfirmation()
+            ->schema(static::completionFormComponents())
+            ->visible(fn (Model $record): bool => $record instanceof MarketplaceOrder
+                && $record->status === 'pending'
+                && ($user = auth()->user()) instanceof User
+                && ($user->hasRole('admin') || $user->hasPermission('marketplace.order.complete')))
+            ->action(function (MarketplaceOrder $record, array $data): void {
+                $user = auth()->user();
+
+                if (! $user instanceof User) {
+                    abort(403);
+                }
+
+                app(CompleteMarketplaceOrder::class)($user, $record->getKey(), $data);
+                $record->refresh();
+            });
     }
 
     public static function table(Table $table): Table
@@ -113,33 +145,8 @@ class MarketplaceOrderResource extends TenantResource
                     ->icon(Heroicon::OutlinedEye)
                     ->iconButton()
                     ->tooltip('Lihat detail pesanan'),
-                Action::make('complete')
-                    ->label('Selesaikan')
-                    ->color('success')
-                    ->icon(Heroicon::OutlinedCheckCircle)
-                    ->iconButton()
-                    ->tooltip('Tandai pesanan selesai')
-                    ->requiresConfirmation()
-                    ->schema([
-                        Select::make('payment_method')
-                            ->label('Metode pembayaran')
-                            ->options(['cash' => 'Tunai', 'transfer' => 'Transfer', 'qris' => 'QRIS'])
-                            ->required(),
-                        Textarea::make('sale_note')->label('Catatan penjualan')->rows(3),
-                    ])
-                    ->visible(fn (Model $record): bool => $record instanceof MarketplaceOrder
-                        && $record->status === 'pending'
-                        && ($user = auth()->user()) instanceof User
-                        && ($user->hasRole('admin') || $user->hasPermission('marketplace.order.complete')))
-                    ->action(function (MarketplaceOrder $record, array $data): void {
-                        $user = auth()->user();
-
-                        if (! $user instanceof User) {
-                            abort(403);
-                        }
-
-                        app(CompleteMarketplaceOrder::class)($user, $record->getKey(), $data);
-                    }),
+                static::completeAction()
+                    ->iconButton(),
             ])
             ->poll('10s');
     }
