@@ -39,6 +39,7 @@ test('admin can only view approved student leaves from the table', function (): 
         'tenant_id' => $this->tenant->id,
         'student_id' => $student->student->id,
         'attachment_path' => $attachmentPath,
+        'reason' => 'Izin keluarga',
     ]);
     $rejectedLeave = StudentLeaveRequest::factory()->rejected()->create([
         'tenant_id' => $this->tenant->id,
@@ -52,6 +53,7 @@ test('admin can only view approved student leaves from the table', function (): 
     $component
         ->assertCanSeeTableRecords([$submittedLeave, $coachApprovedLeave, $approvedLeave, $rejectedLeave])
         ->assertSee('Persetujuan')
+        ->assertSee('Izin keluarga')
         ->assertTableActionHidden('view', $submittedLeave)
         ->assertTableActionHidden('view', $coachApprovedLeave)
         ->assertTableActionVisible('view', $approvedLeave)

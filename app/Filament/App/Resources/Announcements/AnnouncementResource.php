@@ -318,6 +318,20 @@ class AnnouncementResource extends TenantResource
         ];
     }
 
+    public static function getNavigationBadge(): ?string
+    {
+        $draftAnnouncementCount = static::getEloquentQuery()
+            ->where('status', 'draft')
+            ->count();
+
+        return $draftAnnouncementCount > 0 ? (string) $draftAnnouncementCount : null;
+    }
+
+    public static function getNavigationBadgeColor(): string | array | null
+    {
+        return 'warning';
+    }
+
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()

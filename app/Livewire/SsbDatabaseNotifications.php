@@ -242,7 +242,9 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
      */
     private function presentStudentLeaveNotification(SsbNotification $notification, string $title, string $message, array $data): array
     {
-        if (filled($data['subject_name'] ?? null) && filled($data['leave_period'] ?? null)) {
+        if (filled($data['subject_name'] ?? null) && filled($data['leave_period'] ?? null) && filled($data['reason'] ?? null)) {
+            $message = $this->appendMessageContext($message, 'Catatan: ' . $data['reason'] . '.');
+
             return compact('title', 'message', 'data');
         }
 
@@ -256,6 +258,7 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
         $data['subject_name'] = $studentName;
         $data['subject_label'] ??= 'Siswa';
         $data['leave_period'] ??= $this->datePeriod($leave?->start_date, $leave?->end_date);
+        $data['reason'] ??= $leave?->reason;
         $reviewer = $leave?->coachReviewedBy?->getFilamentName() ?? $leave?->adminReviewedBy?->getFilamentName();
         if ($reviewer !== null) {
             $data['actor_name'] ??= $reviewer;
@@ -263,6 +266,7 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
         }
         $title = $this->appendTitleContext($title, $studentName);
         $message = $this->appendMessageContext($message, 'Siswa: ' . $studentName . '; ' . ($data['leave_period'] ?? 'Periode izin tidak tersedia') . ($reviewer === null ? '' : '; Direview oleh: ' . $reviewer . '.'));
+        $message = $this->appendMessageContext($message, filled($data['reason'] ?? null) ? 'Catatan: ' . $data['reason'] . '.' : null);
 
         return compact('title', 'message', 'data');
     }

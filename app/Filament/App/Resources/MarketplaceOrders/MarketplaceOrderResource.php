@@ -229,6 +229,20 @@ class MarketplaceOrderResource extends TenantResource
         return [RelationManagers\MarketplaceOrderItemsRelationManager::class];
     }
 
+    public static function getNavigationBadge(): ?string
+    {
+        $incompleteOrderCount = static::getEloquentQuery()
+            ->where('status', '!=', 'completed')
+            ->count();
+
+        return $incompleteOrderCount > 0 ? (string) $incompleteOrderCount : null;
+    }
+
+    public static function getNavigationBadgeColor(): string | array | null
+    {
+        return 'warning';
+    }
+
     /** @return Builder<MarketplaceOrder> */
     public static function getEloquentQuery(): Builder
     {
