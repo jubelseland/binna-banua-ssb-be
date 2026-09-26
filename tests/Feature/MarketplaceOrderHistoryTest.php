@@ -131,7 +131,8 @@ test('marketplace order detail exposes the completion action with payment and sa
             'sale_note' => 'Dibayar melalui transfer bank.',
         ])
         ->callMountedAction()
-        ->assertHasNoFormErrors();
+        ->assertHasNoFormErrors()
+        ->assertNotified('Pesanan berhasil di-ACC');
 
     expect($order->refresh()->status)
         ->toBe('completed')

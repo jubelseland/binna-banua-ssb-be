@@ -27,6 +27,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\ImageColumn;
@@ -43,6 +44,11 @@ use UnitEnum;
 
 class AnnouncementResource extends TenantResource
 {
+    public const ALL_TARGETS_KEY = SaveAnnouncementTarget::ALL_TARGETS_KEY;
+
+    /** @var array<int, string> */
+    private const MULTI_TARGET_TYPES = ['squad', 'student', 'employee'];
+
     protected static ?string $model = Announcement::class;
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
@@ -174,33 +180,24 @@ class AnnouncementResource extends TenantResource
             Repeater::make('targets')
                 ->label('Target Pengumuman')
                 ->schema([
-                    Select::make('target_type')->label('Target')->options([
-                        'all' => 'Semua',
-                        'role' => 'Role',
-                        'age_class' => 'Kelompok usia',
-                        'squad' => 'Tim',
-                        'student' => 'Siswa',
-                        'employee' => 'Official',
-                    ])->required()->live(),
+                    Select::make('target_type')
+                        ->label('Target')
+                        ->options(fn (Get $get): array => static::targetTypeOptions($get))
+                        ->required()
+                        ->live()
+                        ->afterStateUpdated(fn (Set $set): mixed => $set('target_id', null)),
                     Select::make('target_id')->label('Pilih Target')
                         ->nullable()
                         ->searchable()
-                        ->options(function (Get $get) {
-                            $tenantId = auth()->user()?->tenant_id;
-
-                            return match ($get('target_type')) {
-                                'role' => Role::where('tenant_id', $tenantId)->pluck('name', 'id')->toArray(),
-                                'age_class' => AgeClass::where('tenant_id', $tenantId)->pluck('name', 'id')->toArray(),
-                                'squad' => Squad::where('tenant_id', $tenantId)->pluck('name', 'id')->toArray(),
-                                'student' => Student::where('tenant_id', $tenantId)->pluck('name', 'id')->toArray(),
-                                'employee' => Employee::where('tenant_id', $tenantId)->with('user')->get()->mapWithKeys(fn (Employee $employee): array => [$employee->id => $employee->full_name])->toArray(),
-                                default => [],
-                            };
-                        })
-                        ->visible(fn (Get $get) => $get('target_type') !== 'all' && $get('target_type') !== null),
+                        ->multiple(fn (Get $get): bool => in_array($get('target_type'), self::MULTI_TARGET_TYPES, true))
+                        ->options(fn (Get $get): array => static::targetOptions($get))
+                        ->required(fn (Get $get): bool => $get('target_type') !== 'all' && $get('target_type') !== null)
+                        ->live()
+                        ->visible(fn (Get $get): bool => $get('target_type') !== 'all' && $get('target_type') !== null),
                 ])
                 ->defaultItems(1)
-                ->addActionLabel('Tambah Target'),
+                ->addActionLabel('Tambah Target')
+                ->addable(fn (Get $get): bool => ! static::hasGlobalAllTarget($get)),
         ];
     }
 
@@ -211,21 +208,42 @@ class AnnouncementResource extends TenantResource
     {
         $record->loadMissing('targets');
 
+        $formTargets = [];
+        $multiTargetIndexes = [];
+
+        foreach ($record->targets as $target) {
+            $targetType = (string) $target->getAttribute('target_type');
+            $targetId = $target->getAttribute('target_id');
+
+            if (in_array($targetType, self::MULTI_TARGET_TYPES, true)) {
+                if (! array_key_exists($targetType, $multiTargetIndexes)) {
+                    $multiTargetIndexes[$targetType] = count($formTargets);
+                    $formTargets[] = [
+                        'target_type' => $targetType,
+                        'target_id' => [],
+                    ];
+                }
+
+                $formTargets[$multiTargetIndexes[$targetType]]['target_id'][] = $targetId === null
+                    ? self::ALL_TARGETS_KEY
+                    : (string) $targetId;
+
+                continue;
+            }
+
+            $formTargets[] = [
+                'target_type' => $targetType,
+                'target_id' => $targetId === null ? null : (string) $targetId,
+            ];
+        }
+
         return [
             'status' => $record->status,
             'title_id' => $record->translated('title'),
             'content_id' => $record->translated('content'),
             'attachment_path' => $record->attachment_path,
             'expires_at' => $record->expires_at,
-            'targets' => $record->targets
-                ->map(fn (Model $target): array => [
-                    'target_type' => (string) $target->getAttribute('target_type'),
-                    'target_id' => $target->getAttribute('target_id') === null
-                        ? null
-                        : (string) $target->getAttribute('target_id'),
-                ])
-                ->values()
-                ->all(),
+            'targets' => $formTargets,
         ];
     }
 
@@ -274,10 +292,169 @@ class AnnouncementResource extends TenantResource
 
                 app(SaveAnnouncementTarget::class)($user, $record, [
                     'target_type' => (string) $target['target_type'],
-                    'target_id' => filled($target['target_id'] ?? null) ? (string) $target['target_id'] : null,
+                    'target_id' => $target['target_id'] ?? null,
                 ]);
             }
         });
+    }
+
+    /** @return array<string, string> */
+    private static function targetTypeOptions(Get $get): array
+    {
+        $currentType = (string) ($get('target_type') ?? '');
+        $targets = static::repeaterTargets($get);
+        $options = [
+            'all' => 'Semua',
+            'squad' => 'Tim',
+            'student' => 'Siswa',
+            'employee' => 'Official',
+        ];
+
+        $hasAllTarget = collect($targets)->contains(fn (mixed $target): bool => is_array($target) && ($target['target_type'] ?? null) === 'all');
+        $hasSpecificTarget = collect($targets)->contains(fn (mixed $target): bool => is_array($target)
+            && filled($target['target_type'] ?? null)
+            && ($target['target_type'] ?? null) !== 'all');
+
+        if (($hasAllTarget || $hasSpecificTarget) && $currentType !== 'all') {
+            unset($options['all']);
+        }
+
+        if ($hasAllTarget && $currentType !== 'all') {
+            unset($options['squad'], $options['student'], $options['employee']);
+        }
+
+        foreach (self::MULTI_TARGET_TYPES as $targetType) {
+            if (static::hasAllTargetForType($targets, $targetType) && $currentType !== $targetType) {
+                unset($options[$targetType]);
+            }
+        }
+
+        if (in_array($currentType, ['role', 'age_class'], true)) {
+            $options = [$currentType => $currentType === 'role' ? 'Role' : 'Kelompok usia'] + $options;
+        }
+
+        return $options;
+    }
+
+    /** @return array<string, string> */
+    private static function targetOptions(Get $get): array
+    {
+        $targetType = (string) ($get('target_type') ?? '');
+        $tenantId = auth()->user()?->tenant_id;
+        $targets = static::repeaterTargets($get);
+        $currentIds = static::normalizeTargetIds($get('target_id'));
+        $selectedIds = array_diff(static::selectedTargetIds($targets, $targetType), $currentIds);
+
+        $options = match ($targetType) {
+            'role' => Role::query()->where('tenant_id', $tenantId)->pluck('name', 'id')->toArray(),
+            'age_class' => AgeClass::query()->where('tenant_id', $tenantId)->pluck('name', 'id')->toArray(),
+            'squad' => Squad::query()
+                ->with('ageClass')
+                ->where('tenant_id', $tenantId)
+                ->get()
+                ->filter(fn (Squad $squad): bool => ! in_array((string) $squad->getKey(), $selectedIds, true))
+                ->mapWithKeys(fn (Squad $squad): array => [
+                    $squad->getKey() => ($squad->ageClass?->name ?? 'Tanpa kelompok usia') . ' - ' . $squad->name,
+                ])
+                ->toArray(),
+            'student' => Student::query()
+                ->where('tenant_id', $tenantId)
+                ->whereNotIn('id', $selectedIds)
+                ->pluck('name', 'id')
+                ->toArray(),
+            'employee' => Employee::query()
+                ->where('tenant_id', $tenantId)
+                ->with('user')
+                ->whereNotIn('id', $selectedIds)
+                ->get()
+                ->mapWithKeys(fn (Employee $employee): array => [$employee->getKey() => $employee->full_name])
+                ->toArray(),
+            default => [],
+        };
+
+        if (! in_array($targetType, self::MULTI_TARGET_TYPES, true)) {
+            return $options;
+        }
+
+        $allLabel = match ($targetType) {
+            'squad' => 'Semua tim',
+            'student' => 'Semua siswa',
+            'employee' => 'Semua official',
+        };
+
+        return [self::ALL_TARGETS_KEY => $allLabel, ...$options];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private static function repeaterTargets(Get $get): array
+    {
+        $targets = $get('../../targets');
+
+        return is_array($targets) ? $targets : [];
+    }
+
+    /** @param array<int, array<string, mixed>> $targets */
+    /** @return array<int, string> */
+    private static function selectedTargetIds(array $targets, string $targetType): array
+    {
+        $selectedIds = [];
+
+        foreach ($targets as $target) {
+            if (($target['target_type'] ?? null) !== $targetType) {
+                continue;
+            }
+
+            foreach (static::normalizeTargetIds($target['target_id'] ?? null) as $targetId) {
+                if ($targetId !== self::ALL_TARGETS_KEY) {
+                    $selectedIds[] = $targetId;
+                }
+            }
+        }
+
+        return array_values(array_unique($selectedIds));
+    }
+
+    /** @param array<int, array<string, mixed>> $targets */
+    private static function hasAllTargetForType(array $targets, string $targetType): bool
+    {
+        foreach ($targets as $target) {
+            if (($target['target_type'] ?? null) !== $targetType) {
+                continue;
+            }
+
+            if (in_array(self::ALL_TARGETS_KEY, static::normalizeTargetIds($target['target_id'] ?? null), true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function hasGlobalAllTarget(Get $get): bool
+    {
+        $targets = static::repeaterTargets($get);
+
+        foreach ($targets as $target) {
+            if (($target['target_type'] ?? null) === 'all'
+                || (in_array($target['target_type'] ?? null, self::MULTI_TARGET_TYPES, true)
+                    && static::hasAllTargetForType([$target], (string) $target['target_type']))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return array<int, string> */
+    private static function normalizeTargetIds(mixed $targetId): array
+    {
+        $targetIds = is_array($targetId) ? $targetId : [$targetId];
+
+        return collect($targetIds)
+            ->filter(fn (mixed $id): bool => filled($id))
+            ->map(fn (mixed $id): string => (string) $id)
+            ->values()
+            ->all();
     }
 
     private static function imageAttachmentUrl(Announcement $record): ?string

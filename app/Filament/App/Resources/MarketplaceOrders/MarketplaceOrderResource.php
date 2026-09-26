@@ -12,6 +12,7 @@ use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
@@ -87,6 +88,12 @@ class MarketplaceOrderResource extends TenantResource
 
                 app(CompleteMarketplaceOrder::class)($user, $record->getKey(), $data);
                 $record->refresh();
+
+                Notification::make()
+                    ->success()
+                    ->title('Pesanan berhasil di-ACC')
+                    ->body('Pesanan ' . $record->order_number . ' sudah ditandai selesai.')
+                    ->send();
             });
     }
 

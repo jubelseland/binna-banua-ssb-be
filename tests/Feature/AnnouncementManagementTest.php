@@ -4,8 +4,11 @@ use App\Actions\Announcement\CreateAnnouncement;
 use App\Filament\App\Resources\Announcements\AnnouncementResource;
 use App\Filament\App\Resources\Announcements\Pages\ManageAnnouncements;
 use App\Filament\App\Resources\Announcements\Pages\ViewAnnouncement;
+use App\Models\AgeClass;
 use App\Models\Announcement;
+use App\Models\Employee;
 use App\Models\Role;
+use App\Models\Squad;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Support\ImageStorage;
@@ -124,6 +127,44 @@ test('announcement can be edited from view and deleted from table', function ():
         ->assertNotified();
 
     expect(Announcement::query()->find($announcement->id))->toBeNull();
+});
+
+test('announcement edit data groups multi-select targets', function (): void {
+    $announcement = Announcement::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'created_by' => $this->admin->id,
+    ]);
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
+    $firstSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
+    $secondSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
+    $employeeUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $employee = Employee::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $employeeUser->id]);
+
+    $announcement->targets()->createMany([
+        ['tenant_id' => $this->tenant->id, 'target_type' => 'squad', 'target_id' => $firstSquad->id, 'created_at' => now()],
+        ['tenant_id' => $this->tenant->id, 'target_type' => 'squad', 'target_id' => $secondSquad->id, 'created_at' => now()],
+        ['tenant_id' => $this->tenant->id, 'target_type' => 'student', 'target_id' => null, 'created_at' => now()],
+        ['tenant_id' => $this->tenant->id, 'target_type' => 'employee', 'target_id' => $employee->id, 'created_at' => now()],
+    ]);
+
+    expect(AnnouncementResource::announcementFormData($announcement)['targets'])->toBe([
+        ['target_type' => 'squad', 'target_id' => [(string) $firstSquad->id, (string) $secondSquad->id]],
+        ['target_type' => 'student', 'target_id' => [AnnouncementResource::ALL_TARGETS_KEY]],
+        ['target_type' => 'employee', 'target_id' => [(string) $employee->id]],
+    ]);
+
+    AnnouncementResource::updateAnnouncement($announcement, [
+        'title_id' => $announcement->title_id,
+        'content_id' => $announcement->content_id,
+        'targets' => [[
+            'target_type' => 'squad',
+            'target_id' => [$firstSquad->id, $secondSquad->id],
+        ]],
+    ]);
+
+    expect($announcement->targets()->where('target_type', 'squad')->count())->toBe(2)
+        ->and($announcement->targets()->where('target_type', 'student')->count())->toBe(0)
+        ->and($announcement->targets()->where('target_type', 'employee')->count())->toBe(0);
 });
 
 test('clearing an announcement image from the view form removes it from s3', function (): void {
