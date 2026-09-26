@@ -253,3 +253,19 @@ test('create announcement form hides status input and table shows indonesian sta
                 ->and($statusColumn->formatState($publishedAnnouncement->status))->toBe('Terbit');
         });
 });
+
+test('announcements can be deleted with a bulk table action', function (): void {
+    $announcements = Announcement::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+        'created_by' => $this->admin->id,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageAnnouncements::class)
+        ->assertTableBulkActionExists('delete')
+        ->assertTableBulkActionVisible('delete')
+        ->callTableBulkAction('delete', $announcements)
+        ->assertNotified();
+
+    expect(Announcement::query()->whereKey($announcements->pluck('id'))->count())->toBe(0);
+});

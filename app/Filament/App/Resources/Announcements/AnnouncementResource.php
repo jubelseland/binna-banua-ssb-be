@@ -17,7 +17,9 @@ use App\Support\RichEditorStorage;
 use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
@@ -137,6 +139,13 @@ class AnnouncementResource extends TenantResource
                         Notification::make()->success()->title('Pengumuman dipublikasikan')->send();
                     }),
                 static::deleteAnnouncementAction(),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    DeleteBulkAction::make()
+                        ->label('Hapus pengumuman')
+                        ->visible(fn (): bool => static::canDeleteAny()),
+                ]),
             ]);
     }
 
