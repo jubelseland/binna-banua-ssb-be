@@ -28,7 +28,7 @@ final class CreateMarketplaceOrder
      */
     public function __invoke(User $buyer, array $data): MarketplaceOrder
     {
-        return DB::transaction(function () use ($buyer, $data): MarketplaceOrder {
+        $order = DB::transaction(function () use ($buyer, $data): MarketplaceOrder {
             $normalizedLines = $this->normalizeLines($data['items']);
             $items = [];
 
