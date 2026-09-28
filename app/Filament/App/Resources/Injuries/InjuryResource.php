@@ -38,11 +38,11 @@ class InjuryResource extends TenantResource
 
     protected static ?int $navigationSort = 1;
 
-    protected static ?string $navigationLabel = 'Cedera Siswa';
+    protected static ?string $navigationLabel = 'Riwayat Cedera';
 
-    protected static ?string $modelLabel = 'Siswa Cedera';
+    protected static ?string $modelLabel = 'Riwayat Cedera Siswa';
 
-    protected static ?string $pluralModelLabel = 'Siswa Cedera';
+    protected static ?string $pluralModelLabel = 'Cedera Siswa';
 
     protected static string $viewPermission = 'injury.view';
 
@@ -151,6 +151,20 @@ class InjuryResource extends TenantResource
         }
 
         return $query
+            ->select([
+                'id',
+                'tenant_id',
+                'student_id',
+                'category',
+                'detail',
+                'image_path',
+                'status',
+                'reviewed_by',
+                'reviewed_at',
+                'review_note',
+                'created_at',
+            ])
+            ->with('student:id,tenant_id,name')
             ->orderByDesc('injuries.created_at')
             ->orderByDesc('injuries.id');
     }
@@ -214,6 +228,20 @@ class InjuryResource extends TenantResource
 
     protected static function recordIsAccessible(Model $record): bool
     {
+        $user = auth()->user();
+
+        if (! $user instanceof User || $user->tenant_id === null || (string) $record->getAttribute('tenant_id') !== (string) $user->tenant_id) {
+            return false;
+        }
+
+        if (! static::isCoachScoped($user)) {
+            return true;
+        }
+
+        if ($record->relationLoaded('student')) {
+            return true;
+        }
+
         return static::getEloquentQuery()->whereKey($record->getKey())->exists();
     }
 

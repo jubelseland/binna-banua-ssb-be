@@ -33,7 +33,7 @@ final class SquadsStudentExportController extends Controller
         $query = SquadResource::applyFilters(
             SquadResource::getEloquentQuery(),
             $filters['filters'] ?? [],
-        );
+        )->select(['id', 'tenant_id', 'code', 'name']);
 
         if ($requestedIds->isNotEmpty()) {
             $query->whereIn('id', $requestedIds->all());

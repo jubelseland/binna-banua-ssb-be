@@ -28,18 +28,46 @@ final class EmployeeAttendanceExport extends SafeExcelValueBinder implements Fro
     public function collection(): Collection
     {
         $employeeEntries = EmployeeAttendanceEntry::query()
+            ->select([
+                'id',
+                'tenant_id',
+                'employee_id',
+                'attendance_date',
+                'status',
+                'check_in_at',
+                'check_out_at',
+                'check_in_distance_meters',
+                'check_out_distance_meters',
+                'notes',
+            ])
             ->where('tenant_id', $this->actor->tenant_id)
             ->when($this->from, fn (Builder $query): Builder => $query->whereDate('attendance_date', '>=', $this->from))
             ->when($this->until, fn (Builder $query): Builder => $query->whereDate('attendance_date', '<=', $this->until))
-            ->with('employee')
+            ->with('employee:id,full_name')
             ->get()
             ->map(fn (EmployeeAttendanceEntry $entry): array => $this->mapEmployeeEntry($entry));
 
         $coachEntries = CoachAttendanceEntry::query()
+            ->select([
+                'id',
+                'tenant_id',
+                'training_session_id',
+                'coach_profile_id',
+                'status',
+                'check_in_at',
+                'check_out_at',
+                'check_in_distance_meters',
+                'check_out_distance_meters',
+                'notes',
+            ])
             ->where('tenant_id', $this->actor->tenant_id)
             ->when($this->from, fn (Builder $query): Builder => $query->whereHas('trainingSession', fn (Builder $sessionQuery): Builder => $sessionQuery->whereDate('session_date', '>=', $this->from)))
             ->when($this->until, fn (Builder $query): Builder => $query->whereHas('trainingSession', fn (Builder $sessionQuery): Builder => $sessionQuery->whereDate('session_date', '<=', $this->until)))
-            ->with(['coachProfile.employee', 'trainingSession'])
+            ->with([
+                'coachProfile:id,employee_id',
+                'coachProfile.employee:id,full_name',
+                'trainingSession:id,session_date',
+            ])
             ->get()
             ->map(fn (CoachAttendanceEntry $entry): array => $this->mapCoachEntry($entry));
 

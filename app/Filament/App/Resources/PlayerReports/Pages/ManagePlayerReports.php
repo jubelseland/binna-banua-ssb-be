@@ -24,11 +24,29 @@ class ManagePlayerReports extends ManageTenantRecords
                 ->visible(fn (): bool => PlayerReportResource::canViewAny()),
             Action::make('createReport')
                 ->label('Upload Rapor')
-                ->schema(PlayerReportResource::formComponents())
+                ->schema(PlayerReportResource::uploadFormComponents())
+                ->disabled(fn (): bool => PlayerReportResource::activeTrainingPeriod() === null)
+                ->tooltip(fn (): string => PlayerReportResource::activeTrainingPeriod() === null
+                    ? 'Buat periode akademik aktif terlebih dahulu'
+                    : 'Upload rapor pada periode akademik aktif')
                 ->visible(fn (): bool => PlayerReportResource::canCreate())
                 ->action(function (array $data): void {
                     $user = auth()->user();
                     abort_unless($user instanceof User, 403);
+
+                    $activePeriod = PlayerReportResource::activeTrainingPeriod();
+
+                    if ($activePeriod === null) {
+                        Notification::make()
+                            ->danger()
+                            ->title('Periode akademik aktif belum tersedia')
+                            ->body('Buat atau aktifkan periode akademik terlebih dahulu.')
+                            ->send();
+
+                        return;
+                    }
+
+                    $data['training_period_id'] = $activePeriod->getKey();
                     app(PlayerReportService::class)->create($user, $data);
                     Notification::make()->success()->title('Rapor berhasil diunggah')->send();
                 }),

@@ -57,6 +57,7 @@ class StudentScholarshipsRelationManager extends RelationManager
                     ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->with('scholarship:id,name')
                 ->orderByDesc('is_active')
                 ->orderByDesc('starts_on')
                 ->orderByDesc('id'))

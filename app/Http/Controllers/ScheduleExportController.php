@@ -20,6 +20,7 @@ final class ScheduleExportController
         $validated = $request->validate([
             'filters' => ['nullable', 'array'],
             'filters.squad_id.value' => ['nullable', 'string'],
+            'filters.training_period_id.value' => ['nullable', 'string'],
             'filters.day_of_week.value' => ['nullable', 'integer', 'between:1,7'],
             'filters.is_active.value' => ['nullable', 'in:0,1'],
         ]);

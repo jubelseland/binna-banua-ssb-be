@@ -152,16 +152,8 @@ class EmployeeAttendanceResource extends TenantResource
                 'employee_attendance_entries.status',
                 'employee_attendance_entries.check_in_at',
                 'employee_attendance_entries.check_out_at',
-                'employee_attendance_entries.check_in_latitude',
-                'employee_attendance_entries.check_in_longitude',
-                'employee_attendance_entries.check_out_latitude',
-                'employee_attendance_entries.check_out_longitude',
                 'employee_attendance_entries.check_in_distance_meters',
-                'employee_attendance_entries.check_out_distance_meters',
-                'employee_attendance_entries.check_in_radius_snapshot',
-                'employee_attendance_entries.check_out_radius_snapshot',
                 'employee_attendance_entries.check_in_selfie_path',
-                'employee_attendance_entries.check_out_selfie_path',
                 'employee_attendance_entries.notes',
                 'employee_attendance_entries.created_at',
             ])
@@ -180,16 +172,8 @@ class EmployeeAttendanceResource extends TenantResource
                 'coach_attendance_entries.status',
                 'coach_attendance_entries.check_in_at',
                 'coach_attendance_entries.check_out_at',
-                'coach_attendance_entries.check_in_latitude',
-                'coach_attendance_entries.check_in_longitude',
-                'coach_attendance_entries.check_out_latitude',
-                'coach_attendance_entries.check_out_longitude',
                 'coach_attendance_entries.check_in_distance_meters',
-                'coach_attendance_entries.check_out_distance_meters',
-                'coach_attendance_entries.check_in_radius_snapshot',
-                'coach_attendance_entries.check_out_radius_snapshot',
                 'coach_attendance_entries.check_in_selfie_path',
-                'coach_attendance_entries.check_out_selfie_path',
                 'coach_attendance_entries.notes',
                 'coach_attendance_entries.created_at',
             ])
@@ -210,6 +194,7 @@ class EmployeeAttendanceResource extends TenantResource
 
         return $query
             ->fromSub(static::attendanceRecordsQuery(), 'employee_attendance_entries')
+            ->with('employee:id,tenant_id,full_name,employee_number')
             ->orderByDesc('employee_attendance_entries.attendance_date')
             ->orderByDesc('employee_attendance_entries.check_in_at')
             ->orderByDesc('employee_attendance_entries.created_at');
@@ -260,17 +245,14 @@ class EmployeeAttendanceResource extends TenantResource
             return false;
         }
 
-        return match ($record->getAttribute('attendance_source')) {
-            'coach' => CoachAttendanceEntry::query()
-                ->where('tenant_id', $user->tenant_id)
-                ->whereKey($record->getKey())
-                ->exists(),
-            'employee' => EmployeeAttendanceEntry::query()
-                ->where('tenant_id', $user->tenant_id)
-                ->whereKey($record->getKey())
-                ->exists(),
-            default => false,
+        $source = $record->getAttribute('attendance_source') ?? match (true) {
+            $record instanceof CoachAttendanceEntry => 'coach',
+            $record instanceof EmployeeAttendanceEntry => 'employee',
+            default => null,
         };
+
+        return in_array($source, ['coach', 'employee'], true)
+            && (string) $record->getAttribute('tenant_id') === (string) $user->tenant_id;
     }
 
     public static function getPages(): array

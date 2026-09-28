@@ -35,6 +35,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component as LivewireComponent;
@@ -79,6 +80,19 @@ class EmployeeResource extends TenantResource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
+            ->with([
+                'user:id,tenant_id',
+                'user.roles:id,tenant_id,name',
+                'coachProfile' => fn (HasOne $query): HasOne => $query
+                    ->select(['id', 'employee_id', 'photo_path'])
+                    ->withCount([
+                        'squadAssignments',
+                        'scheduleTemplates',
+                        'trainingSessions',
+                        'attendanceEntries',
+                    ]),
+            ])
+            ->withCount(['attendanceEntries', 'leaveRequests'])
             ->orderByDesc('employees.created_at')
             ->orderByDesc('employees.id');
     }
@@ -93,7 +107,7 @@ class EmployeeResource extends TenantResource
             TextColumn::make('religion')->label('Agama')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::religion($state)),
             TextColumn::make('role_name')
                 ->label('Peran')
-                ->state(fn (Employee $record): string => $record->user?->roles()->pluck('name')->join(', ') ?: 'Belum ditetapkan')
+                ->state(fn (Employee $record): string => $record->user?->roles->pluck('name')->join(', ') ?: 'Belum ditetapkan')
                 ->badge()
                 ->color(fn (string $state): string => $state === 'Belum ditetapkan' ? 'gray' : 'info')
                 ->toggleable(isToggledHiddenByDefault: true),

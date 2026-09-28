@@ -52,11 +52,13 @@ use App\Models\Squad;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\TrainingPeriod;
+use App\Models\TrainingScheduleTemplate;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Support\DocumentStorage;
 use App\Support\StudentValueLabel;
 use CharrafiMed\GlobalSearchModal\SearchEngine;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
@@ -637,6 +639,68 @@ test('academic periods always span four months', function (): void {
     expect($period->start_date->toDateString())->toBe('2026-01-01')
         ->and($period->end_date->toDateString())->toBe('2026-04-30')
         ->and($period->getAttributes())->not->toHaveKey('reference_year');
+});
+
+test('academic period table selects only fields required by the tenant UI', function (): void {
+    $tenant = Tenant::factory()->create();
+    $adminRole = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach($adminRole);
+    $this->actingAs($admin);
+
+    $query = TrainingPeriodResource::getEloquentQuery();
+
+    expect(array_slice($query->getQuery()->columns, 0, 6))->toBe([
+        'training_periods.id',
+        'training_periods.tenant_id',
+        'training_periods.name',
+        'training_periods.start_date',
+        'training_periods.end_date',
+        'training_periods.is_active',
+    ])
+        ->and($query->getQuery()->columns)->toHaveCount(9)
+        ->and($query->whereKey('__missing__')->exists())->toBeFalse();
+});
+
+test('academic period deletion is disabled when related data exists', function (): void {
+    $tenant = Tenant::factory()->create();
+    $adminRole = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach($adminRole);
+    $freePeriod = TrainingPeriod::factory()->create([
+        'tenant_id' => $tenant->id,
+        'is_active' => false,
+    ]);
+    $usedPeriod = TrainingPeriod::factory()->create([
+        'tenant_id' => $tenant->id,
+        'is_active' => true,
+    ]);
+    TrainingScheduleTemplate::factory()->create([
+        'tenant_id' => $tenant->id,
+        'training_period_id' => $usedPeriod->id,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($admin)
+        ->test(ManageTrainingPeriods::class)
+        ->assertTableActionEnabled('deletePeriod', $freePeriod)
+        ->assertTableActionDisabled('deletePeriod', $usedPeriod)
+        ->callAction(TestAction::make('deletePeriod')->table($freePeriod));
+
+    expect(TrainingPeriod::query()->whereKey($freePeriod->id)->exists())->toBeFalse()
+        ->and($usedPeriod->refresh()->hasRelatedRecords())->toBeTrue()
+        ->and($usedPeriod->deletionRestrictionMessage())->toContain('template jadwal (1)');
 });
 
 test('period action errors are converted into safe notifications', function (): void {

@@ -229,9 +229,13 @@ class AppPanelProvider extends PanelProvider
             ->take(2)
             ->implode('');
 
+        $roleName = $user instanceof User && $user->relationLoaded('roles')
+            ? $user->roles->first()?->name
+            : ($user instanceof User ? $user->roles()->value('roles.name') : null);
+
         return view('filament.ssb.sidebar-account-footer', [
             'user' => $user,
-            'roleName' => $user instanceof User ? $user->roles()->value('roles.name') : null,
+            'roleName' => $roleName,
             'mascotUrl' => SidebarMascot::randomUrl(),
             'avatarUrl' => null,
             'initials' => $initials,

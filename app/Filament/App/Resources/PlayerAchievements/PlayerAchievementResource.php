@@ -31,6 +31,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
@@ -203,7 +204,13 @@ class PlayerAchievementResource extends TenantResource
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery()->with([
+            'achievementType',
             'squad.ageClass',
+            'student.squadMemberships' => function (HasMany $membershipQuery): void {
+                $membershipQuery
+                    ->active()
+                    ->orderByDesc('starts_at');
+            },
             'student.squadMemberships.squad.ageClass',
         ]);
         $user = auth()->user();

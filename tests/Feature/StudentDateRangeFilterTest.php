@@ -10,6 +10,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Filament\Tables\Enums\FiltersLayout;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
@@ -50,6 +51,31 @@ test('student list provides a date range modal filter', function (): void {
 
     expect($component->instance()->getTable()->getFiltersLayout())
         ->toBe(FiltersLayout::Dropdown);
+});
+
+test('student list eager loads account and deletion counters', function (): void {
+    $account = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $account->id,
+    ]);
+
+    Model::preventLazyLoading();
+
+    try {
+        $record = StudentResource::getEloquentQuery()
+            ->whereKey($student->id)
+            ->firstOrFail();
+
+        $username = $record->user?->username;
+        $relatedRecords = $record->relatedRecordCounts();
+    } finally {
+        Model::preventLazyLoading(false);
+    }
+
+    expect($username)->toBe($account->username)
+        ->and($relatedRecords)->toBe([])
+        ->and($record->hasRelatedRecords())->toBeFalse();
 });
 
 test('student summary cards follow the active date range filter', function (): void {

@@ -137,6 +137,10 @@ class StudentLeaveResource extends TenantResource
             return 'Disetujui Coach';
         }
 
+        if ($record->status === 'approved' && $record->approval_source === 'auto') {
+            return 'Disetujui otomatis';
+        }
+
         if ($record->admin_reviewed_at !== null) {
             return $record->status === 'approved' ? 'Disetujui Admin' : 'Ditolak Admin';
         }
@@ -151,7 +155,7 @@ class StudentLeaveResource extends TenantResource
     private static function approvalColor(StudentLeaveRequest $record): string
     {
         return match (static::approvalLabel($record)) {
-            'Disetujui Coach', 'Disetujui Admin', 'Disetujui' => 'success',
+            'Disetujui Coach', 'Disetujui Admin', 'Disetujui otomatis', 'Disetujui' => 'success',
             'Ditolak Coach', 'Ditolak Admin', 'Ditolak' => 'danger',
             'Menunggu Persetujuan' => 'warning',
             default => 'gray',
@@ -278,6 +282,7 @@ class StudentLeaveResource extends TenantResource
     {
         $query = parent::getEloquentQuery();
         $user = auth()->user();
+        $coachProfileId = null;
 
         if ($user instanceof User && static::isCoachScoped($user)) {
             $coachProfileId = $user->coachProfile?->getKey();
@@ -295,8 +300,47 @@ class StudentLeaveResource extends TenantResource
             });
         }
 
+        $query->select([
+            'student_leave_requests.id',
+            'student_leave_requests.tenant_id',
+            'student_leave_requests.student_id',
+            'student_leave_requests.start_date',
+            'student_leave_requests.end_date',
+            'student_leave_requests.reason',
+            'student_leave_requests.attachment_path',
+            'student_leave_requests.status',
+            'student_leave_requests.coach_reviewed_by',
+            'student_leave_requests.coach_reviewed_at',
+            'student_leave_requests.coach_review_notes',
+            'student_leave_requests.admin_reviewed_by',
+            'student_leave_requests.admin_reviewed_at',
+            'student_leave_requests.admin_review_notes',
+            'student_leave_requests.auto_approve_at',
+            'student_leave_requests.approval_source',
+            'student_leave_requests.created_at',
+            'student_leave_requests.updated_at',
+        ]);
+
+        if ($coachProfileId !== null) {
+            $query->withExists([
+                'student as coach_accessible' => function (Builder $studentQuery) use ($coachProfileId): void {
+                    $studentQuery->whereHas('squadMemberships', function (Builder $membershipQuery) use ($coachProfileId): void {
+                        $membershipQuery
+                            ->where('status', 'active')
+                            ->whereHas('squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery
+                                ->active()
+                                ->where('coach_profile_id', $coachProfileId));
+                    });
+                },
+            ]);
+        }
+
         return $query
-            ->with(['student', 'coachReviewedBy', 'adminReviewedBy'])
+            ->with([
+                'student:id,name',
+                'coachReviewedBy:id,email',
+                'adminReviewedBy:id,email',
+            ])
             ->orderByDesc('student_leave_requests.created_at')
             ->orderByDesc('student_leave_requests.id');
     }
@@ -351,6 +395,20 @@ class StudentLeaveResource extends TenantResource
 
     protected static function recordIsAccessible(Model $record): bool
     {
+        $user = auth()->user();
+
+        if (! $user instanceof User || $user->tenant_id === null || (string) $record->getAttribute('tenant_id') !== (string) $user->tenant_id) {
+            return false;
+        }
+
+        if (! static::isCoachScoped($user)) {
+            return true;
+        }
+
+        if (array_key_exists('coach_accessible', $record->getAttributes())) {
+            return (bool) $record->getAttribute('coach_accessible');
+        }
+
         return static::getEloquentQuery()->whereKey($record->getKey())->exists();
     }
 

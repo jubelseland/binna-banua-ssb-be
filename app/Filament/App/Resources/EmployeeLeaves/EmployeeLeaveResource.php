@@ -6,6 +6,7 @@ use App\Actions\Leave\ReviewEmployeeLeave;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\Employee;
 use App\Models\EmployeeLeaveRequest;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\EmployeeLeaveService;
 use App\Support\DocumentStorage;
@@ -240,8 +241,8 @@ class EmployeeLeaveResource extends TenantResource
         $until = $data['date_until'] ?? $data['until'] ?? null;
 
         return $query
-            ->when(filled($from), fn (Builder $query): Builder => $query->whereDate('end_date', '>=', $from))
-            ->when(filled($until), fn (Builder $query): Builder => $query->whereDate('start_date', '<=', $until));
+            ->when(filled($from), fn (Builder $query): Builder => $query->where('end_date', '>=', $from))
+            ->when(filled($until), fn (Builder $query): Builder => $query->where('start_date', '<=', $until));
     }
 
     /** @return array<string, string> */
@@ -272,9 +273,9 @@ class EmployeeLeaveResource extends TenantResource
             return '-';
         }
 
-        $roleNames = $employee->user?->roles()
-            ->whereNotIn('roles.code', ['admin', 'siswa'])
-            ->pluck('roles.name')
+        $roleNames = $employee->user?->roles
+            ->reject(fn (Role $role): bool => in_array($role->code, ['admin', 'siswa'], true))
+            ->pluck('name')
             ->filter()
             ->values()
             ->all() ?? [];
@@ -406,7 +407,13 @@ class EmployeeLeaveResource extends TenantResource
 
         return app(EmployeeLeaveService::class)
             ->queryForWeb($user)
-            ->with(['employee.user.roles', 'employee.coachProfile', 'reviewedBy'])
+            ->with([
+                'employee:id,user_id,employee_number,full_name',
+                'employee.user:id,tenant_id',
+                'employee.user.roles:id,tenant_id,code,name',
+                'employee.coachProfile:id,employee_id',
+                'reviewedBy:id,email',
+            ])
             ->orderByDesc('employee_leave_requests.created_at')
             ->orderByDesc('employee_leave_requests.id');
     }
@@ -415,7 +422,9 @@ class EmployeeLeaveResource extends TenantResource
     {
         $user = auth()->user();
 
-        return $user instanceof User && static::getEloquentQuery()->whereKey($record->getKey())->exists();
+        return $user instanceof User
+            && $user->tenant_id !== null
+            && (string) $record->getAttribute('tenant_id') === (string) $user->tenant_id;
     }
 
     private static function canReview(Model $record, bool $approve): bool

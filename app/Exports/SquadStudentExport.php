@@ -26,7 +26,7 @@ final class SquadStudentExport extends SafeExcelValueBinder implements FromColle
             ->where('tenant_id', $this->actor->tenant_id)
             ->where('squad_id', $this->squad->getKey())
             ->where('status', StudentSquadMembership::STATUS_ACTIVE)
-            ->with('student')
+            ->with('student:id,name,nisn,nik,birth_date')
             ->orderBy('starts_at')
             ->get()
             ->map(fn (StudentSquadMembership $membership): array => [
