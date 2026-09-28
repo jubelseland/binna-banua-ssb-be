@@ -54,7 +54,10 @@ class StudentDocumentsRelationManager extends RelationManager
                     ->label('File')
                     ->state(fn (StudentDocument $record): string => $record->original_name ?: basename($record->file_path)),
             ])
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->orderByDesc('created_at')->orderByDesc('id'))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->with('student:id,nationality')
+                ->orderByDesc('created_at')
+                ->orderByDesc('id'))
             ->headerActions([
                 Action::make('createDocument')
                     ->label('Upload Dokumen')

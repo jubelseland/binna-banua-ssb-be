@@ -38,7 +38,7 @@ class ManageSchedules extends ManageTenantRecords
     {
         $filters = [];
 
-        foreach (['squad_id', 'day_of_week', 'is_active'] as $filter) {
+        foreach (['squad_id', 'training_period_id', 'day_of_week', 'is_active'] as $filter) {
             if (filled(data_get($this->tableFilters, "{$filter}.value"))) {
                 $filters[$filter] = ['value' => data_get($this->tableFilters, "{$filter}.value")];
             }

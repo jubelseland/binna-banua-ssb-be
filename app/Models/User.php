@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasOneThrough;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
@@ -83,7 +84,11 @@ class User extends Authenticatable implements FilamentUser, HasName, HasPasskeys
     {
         return $this->belongsToMany(Role::class, 'user_roles')
             ->using(UserRole::class)
-            ->where('roles.tenant_id', $this->tenant_id)
+            ->whereExists(fn (QueryBuilder $query): QueryBuilder => $query
+                ->selectRaw('1')
+                ->from('users')
+                ->whereColumn('users.id', 'user_roles.user_id')
+                ->whereColumn('users.tenant_id', 'roles.tenant_id'))
             ->withTimestamps('created_at', false);
     }
 
@@ -120,17 +125,23 @@ class User extends Authenticatable implements FilamentUser, HasName, HasPasskeys
 
     public function roleNames(): array
     {
-        return $this->roles()->pluck('code')->all();
+        return $this->relationLoaded('roles')
+            ? $this->loadedRoles()->pluck('code')->all()
+            : $this->roles()->pluck('code')->all();
     }
 
     public function hasRole(string $role): bool
     {
-        return $this->roles()->where('roles.code', $role)->exists();
+        return $this->relationLoaded('roles')
+            ? $this->loadedRoles()->pluck('code')->contains($role)
+            : $this->roles()->where('roles.code', $role)->exists();
     }
 
     public function hasAnyRole(string ...$roles): bool
     {
-        return $this->roles()->whereIn('roles.code', $roles)->exists();
+        return $this->relationLoaded('roles')
+            ? $this->loadedRoles()->pluck('code')->intersect($roles)->isNotEmpty()
+            : $this->roles()->whereIn('roles.code', $roles)->exists();
     }
 
     public function hasPermission(string $permission): bool
@@ -148,6 +159,12 @@ class User extends Authenticatable implements FilamentUser, HasName, HasPasskeys
             ->unique()
             ->values()
             ->all();
+    }
+
+    /** @return Collection<int, Role> */
+    private function loadedRoles(): Collection
+    {
+        return $this->getRelation('roles');
     }
 
     public function forgetPermissionCache(): void

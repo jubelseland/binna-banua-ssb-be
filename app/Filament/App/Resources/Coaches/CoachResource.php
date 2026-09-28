@@ -67,7 +67,10 @@ class CoachResource extends TenantResource
     {
         return $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
-                ->with('squads')
+                ->with([
+                    'employee:id,tenant_id,full_name,birth_place,gender,religion,is_active',
+                    'squads',
+                ])
                 ->orderBy(
                     Employee::select('full_name')
                         ->whereColumn('employees.id', 'coach_profiles.employee_id'),

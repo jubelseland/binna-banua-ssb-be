@@ -66,6 +66,7 @@ class ProgressionRulesRelationManager extends RelationManager
                     ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->with(['toSquad:id,age_class_id,name', 'toSquad.ageClass:id,name,age'])
                 ->orderByDesc('is_active')
                 ->orderByDesc('id'))
             ->headerActions([
@@ -76,7 +77,7 @@ class ProgressionRulesRelationManager extends RelationManager
                         'class' => 'ssb-add-progression-modal',
                     ])
                     ->schema($this->formComponents())
-                    ->visible(fn (): bool => static::canManage())
+                    ->visible(fn (): bool => static::canManage() && ! $this->hasActiveProgressionRule($fromSquad))
                     ->action(function (array $data) use ($fromSquad): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User && $fromSquad instanceof Squad, 403);
@@ -146,18 +147,36 @@ class ProgressionRulesRelationManager extends RelationManager
                 ->label('Tim tujuan')
                 ->options(function (): array {
                     $fromSquad = $this->getOwnerRecord();
+                    $user = auth()->user();
                     $fromAge = $fromSquad instanceof Squad
                         ? $fromSquad->loadMissing('ageClass')->ageClass?->age
                         : null;
 
-                    if (! $fromSquad instanceof Squad || $fromAge === null) {
+                    if (! $fromSquad instanceof Squad || ! $user instanceof User || $fromAge === null) {
+                        return [];
+                    }
+
+                    $currentRule = $this->getMountedTableActionRecord();
+                    $currentRuleId = $currentRule instanceof SquadProgressionRule
+                        ? $currentRule->getKey()
+                        : null;
+                    $unavailableTargetIds = SquadProgressionRule::query()
+                        ->where('tenant_id', $user->tenant_id)
+                        ->where('from_squad_id', $fromSquad->getKey())
+                        ->where('is_active', true)
+                        ->when($currentRuleId !== null, fn (Builder $ruleQuery): Builder => $ruleQuery->where('id', '!=', $currentRuleId))
+                        ->pluck('to_squad_id')
+                        ->all();
+
+                    if ($currentRuleId === null && $unavailableTargetIds !== []) {
                         return [];
                     }
 
                     return Squad::query()
-                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->where('tenant_id', $user->tenant_id)
                         ->where('is_active', true)
                         ->whereHas('ageClass', fn (Builder $ageQuery): Builder => $ageQuery->where('age', $fromAge + 1))
+                        ->when($unavailableTargetIds !== [], fn (Builder $squadQuery): Builder => $squadQuery->whereNotIn('id', $unavailableTargetIds))
                         ->with('ageClass')
                         ->orderBy('name')
                         ->get()
@@ -185,6 +204,21 @@ class ProgressionRulesRelationManager extends RelationManager
         $user = auth()->user();
 
         return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission('squad.progression.manage'));
+    }
+
+    private function hasActiveProgressionRule(mixed $fromSquad): bool
+    {
+        $user = auth()->user();
+
+        if (! $fromSquad instanceof Squad || ! $user instanceof User || $user->tenant_id === null) {
+            return false;
+        }
+
+        return SquadProgressionRule::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('from_squad_id', $fromSquad->getKey())
+            ->where('is_active', true)
+            ->exists();
     }
 
     /** @return array<int, Component> */

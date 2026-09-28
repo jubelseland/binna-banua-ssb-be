@@ -11,6 +11,9 @@ use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -62,6 +65,14 @@ test('employee leave table and summary use the selected date range', function ()
             'date_until' => '2030-09-20',
         ],
     ];
+    $summaryQueryCount = 0;
+    $summarySql = null;
+    DB::listen(function (QueryExecuted $query) use (&$summaryQueryCount, &$summarySql): void {
+        if (str_contains(strtolower($query->sql), 'as total') && str_contains($query->sql, 'employee_leave_requests')) {
+            $summaryQueryCount++;
+            $summarySql = strtolower($query->sql);
+        }
+    });
     $stats = (new ReflectionMethod(EmployeeLeaveSummaryStats::class, 'getStats'))->invoke($widget);
 
     expect(collect($stats)->firstWhere(fn (object $stat): bool => $stat->getLabel() === 'Total pengajuan')->getValue())
@@ -69,7 +80,9 @@ test('employee leave table and summary use the selected date range', function ()
         ->and(collect($stats)->firstWhere(fn (object $stat): bool => $stat->getLabel() === 'Total pengajuan')->getDescription())
         ->toBe('Sesuai rentang tanggal')
         ->and(collect($stats)->firstWhere(fn (object $stat): bool => $stat->getLabel() === 'Menunggu persetujuan')->getValue())
-        ->toBe('0');
+        ->toBe('0')
+        ->and($summaryQueryCount)->toBe(1)
+        ->and($summarySql)->not->toContain('order by');
 });
 
 test('employee leave date range filter applies overlapping leave periods', function (): void {
@@ -115,6 +128,33 @@ test('employee leave table shows the latest submissions first', function (): voi
 
     expect(EmployeeLeaveResource::getEloquentQuery()->pluck('id')->all())
         ->toBe([$newer->id, $older->id]);
+});
+
+test('employee leave table eager loads employee role data', function (): void {
+    $role = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'pelatih')->firstOrFail();
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $user->roles()->attach($role);
+    $employee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+    $leave = EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+    ]);
+
+    Model::preventLazyLoading();
+
+    try {
+        $record = EmployeeLeaveResource::getEloquentQuery()->whereKey($leave->id)->firstOrFail();
+        $roleNames = $record->employee->user->roles->pluck('name')->all();
+        $record->employee->coachProfile;
+        $record->reviewedBy;
+    } finally {
+        Model::preventLazyLoading(false);
+    }
+
+    expect($roleNames)->toContain($role->name);
 });
 
 test('employee leave navigation badge counts submitted requests in the current tenant', function (): void {

@@ -150,7 +150,8 @@ class ManageSquads extends ManageTenantRecords
     public static function exportSquadOptions(): array
     {
         return SquadResource::getEloquentQuery()
-            ->with('ageClass')
+            ->select(['id', 'tenant_id', 'age_class_id', 'name'])
+            ->with('ageClass:id,name,age')
             ->orderBy('name')
             ->get()
             ->mapWithKeys(function (Squad $squad): array {

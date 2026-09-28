@@ -60,6 +60,7 @@ class StudentSquadMembershipsRelationManager extends RelationManager
                 TextColumn::make('source')->label('Sumber')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge(),
             ])
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->with(['squad:id,age_class_id,name', 'squad.ageClass:id,name'])
                 ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
                 ->orderByDesc('starts_at')
                 ->orderByDesc('id'))

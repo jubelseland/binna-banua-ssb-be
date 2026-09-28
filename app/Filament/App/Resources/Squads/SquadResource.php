@@ -5,6 +5,7 @@ namespace App\Filament\App\Resources\Squads;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\AgeClass;
 use App\Models\Squad;
+use App\Models\SquadProgressionRule;
 use App\Models\User;
 use App\Services\NameCodeGenerator;
 use BackedEnum;
@@ -26,6 +27,7 @@ use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 use UnitEnum;
 
@@ -124,15 +126,46 @@ class SquadResource extends TenantResource
     public static function table(Table $table): Table
     {
         return parent::table($table)->columns([
-            TextColumn::make('name')->label('Nama')->searchable()->sortable(),
-            TextColumn::make('code')->label('Kode Tim')->searchable()->sortable(),
-            TextColumn::make('ageClass.name')->label('Kelompok Usia')->searchable()->sortable(),
-            TextColumn::make('active_members_count')->label('Siswa Aktif')->badge()->sortable(),
+            TextColumn::make('code')
+                ->label('Kode Tim')
+                ->searchable()
+                ->sortable()
+                ->width('12rem')
+                ->wrap()
+                ->grow(false),
+            TextColumn::make('name')
+                ->label('Nama Tim')
+                ->searchable()
+                ->sortable()
+                ->width('20rem')
+                ->wrap()
+                ->formatStateUsing(fn (?string $state, Squad $record): string => static::teamNameLabel($record)),
+            TextColumn::make('transfer_arrow')
+                ->label('')
+                ->state(fn (): string => '->')
+                ->width('3rem')
+                ->alignCenter()
+                ->grow(false),
+            TextColumn::make('transfer_to')
+                ->label('Tim Transfer')
+                ->state(fn (Squad $record): string => static::transferDestinationLabel($record))
+                ->width('20rem')
+                ->wrap(),
+            TextColumn::make('active_members_count')
+                ->label('Siswa Aktif')
+                ->badge()
+                ->sortable()
+                ->width('7rem')
+                ->alignCenter()
+                ->grow(false),
             TextColumn::make('is_active')
                 ->label('Status')
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
                 ->badge()
-                ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
+                ->color(fn (bool $state): string => $state ? 'success' : 'gray')
+                ->width('6rem')
+                ->alignCenter()
+                ->grow(false),
             TextColumn::make('deletion_status')
                 ->label('Keterangan')
                 ->state(fn (Squad $record): ?string => $record->hasRelatedRecords()
@@ -145,8 +178,8 @@ class SquadResource extends TenantResource
                     ? $record->deletionRestrictionMessage()
                     : null),
         ])
-            ->groups([Group::make('ageClass.name')->label('Kelompok usia')])
-            ->defaultGroup('ageClass.name')
+            ->groups([Group::make('ageClass.age')->label('Usia')])
+            ->defaultGroup('ageClass.age')
             ->groupingSettingsHidden()
             ->filters([
                 SelectFilter::make('age_class_id')
@@ -263,12 +296,62 @@ class SquadResource extends TenantResource
 
             $query->whereHas('coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery
                 ->active()
-                ->where('coach_profile_id', $coachProfileId));
+                ->where('coach_profile_id', $coachProfileId))
+                ->withExists([
+                    'coachAssignments as coach_accessible' => fn (Builder $assignmentQuery): Builder => $assignmentQuery
+                        ->active()
+                        ->where('coach_profile_id', $coachProfileId),
+                ]);
         }
 
         return $query
+            ->with([
+                'ageClass:id,tenant_id,name,age',
+                'progressionRulesFrom' => fn (HasMany $progressionQuery): HasMany => $progressionQuery
+                    ->where('is_active', true)
+                    ->with([
+                        'toSquad:id,age_class_id,name',
+                        'toSquad.ageClass:id,name,age',
+                    ]),
+            ])
+            ->withCount([
+                'memberships',
+                'coachAssignments',
+                'progressionRulesFrom',
+                'progressionRulesTo',
+                'scheduleTemplates',
+                'trainingSessions',
+                'tournamentTeams',
+                'billingRules',
+                'playerAchievements',
+            ])
             ->orderByDesc('squads.created_at')
             ->orderByDesc('squads.id');
+    }
+
+    public static function transferDestinationLabel(Squad $record): string
+    {
+        $rule = $record->progressionRulesFrom
+            ->first(fn (SquadProgressionRule $progressionRule): bool => $progressionRule->is_active);
+        $targetSquad = $rule?->toSquad;
+
+        if (! $targetSquad instanceof Squad) {
+            return 'Masih belum ada';
+        }
+
+        return $targetSquad->name . ' - ' . static::ageClassLabel($targetSquad->ageClass);
+    }
+
+    public static function teamNameLabel(Squad $record): string
+    {
+        return $record->name . ' - ' . static::ageClassLabel($record->ageClass);
+    }
+
+    public static function ageClassLabel(?AgeClass $ageClass): string
+    {
+        return $ageClass?->age !== null
+            ? 'U-' . $ageClass->age
+            : 'Usia belum diatur';
     }
 
     /** @param array<string, mixed> $filters */
@@ -292,6 +375,20 @@ class SquadResource extends TenantResource
 
     protected static function recordIsAccessible(Model $record): bool
     {
+        $user = auth()->user();
+
+        if (! $user instanceof User || $user->tenant_id === null || (string) $record->getAttribute('tenant_id') !== (string) $user->tenant_id) {
+            return false;
+        }
+
+        if (! static::isCoachScoped($user)) {
+            return true;
+        }
+
+        if (array_key_exists('coach_accessible', $record->getAttributes())) {
+            return (bool) $record->getAttribute('coach_accessible');
+        }
+
         return static::getEloquentQuery()->whereKey($record->getKey())->exists();
     }
 }

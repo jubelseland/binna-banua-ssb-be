@@ -99,13 +99,14 @@ class StudentResource extends TenantResource
         $until = $data['until'] ?? null;
 
         return $query
-            ->when(filled($from), fn (Builder $query): Builder => $query->whereDate('join_date', '>=', $from))
-            ->when(filled($until), fn (Builder $query): Builder => $query->whereDate('join_date', '<=', $until));
+            ->when(filled($from), fn (Builder $query): Builder => $query->where('join_date', '>=', $from))
+            ->when(filled($until), fn (Builder $query): Builder => $query->where('join_date', '<=', $until));
     }
 
     public static function getNavigationBadge(): ?string
     {
         $studentsRequiringAttention = static::getEloquentQuery()
+            ->reorder()
             ->where(function (Builder $query): void {
                 $query
                     ->where('registration_status', '!=', 'accepted')
@@ -177,16 +178,51 @@ class StudentResource extends TenantResource
                     ->whereHas('squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery
                         ->active()
                         ->where('coach_profile_id', $coachProfileId));
-            });
+            })->withExists([
+                'squadMemberships as coach_accessible' => function (Builder $membershipQuery) use ($coachProfileId): void {
+                    $membershipQuery
+                        ->where('status', 'active')
+                        ->whereHas('squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery
+                            ->active()
+                            ->where('coach_profile_id', $coachProfileId));
+                },
+            ]);
         }
 
         return $query
+            ->with('user:id,tenant_id,username')
+            ->withCount([
+                'squadMemberships',
+                'attendanceEntries',
+                'leaveRequests',
+                'reports',
+                'achievements',
+                'financeBills',
+                'feeOverrides',
+                'scholarships',
+                'injuries',
+                'tournamentRosters',
+            ])
             ->orderByDesc('students.created_at')
             ->orderByDesc('students.id');
     }
 
     protected static function recordIsAccessible(Model $record): bool
     {
+        $user = auth()->user();
+
+        if (! $user instanceof User || $user->tenant_id === null || (string) $record->getAttribute('tenant_id') !== (string) $user->tenant_id) {
+            return false;
+        }
+
+        if (! static::isCoachScoped($user)) {
+            return true;
+        }
+
+        if (array_key_exists('coach_accessible', $record->getAttributes())) {
+            return (bool) $record->getAttribute('coach_accessible');
+        }
+
         return static::getEloquentQuery()->whereKey($record->getKey())->exists();
     }
 
