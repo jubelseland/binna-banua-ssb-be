@@ -184,7 +184,36 @@
                             x-bind:class="'ssb-notification-reference-icon ssb-notification-reference-icon--' + item.status"
                             class="ssb-notification-reference-icon"
                         >
-                            <x-filament::icon icon="heroicon-o-bell" class="h-5 w-5" />
+                            <span x-show="item.icon === 'payment'" x-cloak>
+                                <x-filament::icon icon="heroicon-o-banknotes" class="h-5 w-5" />
+                            </span>
+                            <span x-show="item.icon === 'announcement'" x-cloak>
+                                <x-filament::icon icon="heroicon-o-megaphone" class="h-5 w-5" />
+                            </span>
+                            <span x-show="item.icon === 'training'" x-cloak>
+                                <x-filament::icon icon="heroicon-o-calendar-days" class="h-5 w-5" />
+                            </span>
+                            <span x-show="item.icon === 'attendance'" x-cloak>
+                                <x-filament::icon icon="heroicon-o-clipboard-document-check" class="h-5 w-5" />
+                            </span>
+                            <span x-show="item.icon === 'leave'" x-cloak>
+                                <x-filament::icon icon="heroicon-o-document-text" class="h-5 w-5" />
+                            </span>
+                            <span x-show="item.icon === 'injury'" x-cloak>
+                                <x-filament::icon icon="heroicon-o-heart" class="h-5 w-5" />
+                            </span>
+                            <span x-show="item.icon === 'marketplace'" x-cloak>
+                                <x-filament::icon icon="heroicon-o-shopping-cart" class="h-5 w-5" />
+                            </span>
+                            <span x-show="item.icon === 'scholarship'" x-cloak>
+                                <x-filament::icon icon="heroicon-o-academic-cap" class="h-5 w-5" />
+                            </span>
+                            <span x-show="item.icon === 'achievement'" x-cloak>
+                                <x-filament::icon icon="heroicon-o-trophy" class="h-5 w-5" />
+                            </span>
+                            <span x-show="item.icon === 'default'" x-cloak>
+                                <x-filament::icon icon="heroicon-o-bell" class="h-5 w-5" />
+                            </span>
                         </div>
 
                         <div class="ssb-notification-reference-copy">
