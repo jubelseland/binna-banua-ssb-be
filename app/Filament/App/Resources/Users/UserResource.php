@@ -266,6 +266,20 @@ class UserResource extends TenantResource
     {
         return parent::getEloquentQuery()
             ->with('roles')
+            ->selectRaw(<<<'SQL'
+                users.*,
+                CASE
+                    WHEN EXISTS (SELECT 1 FROM students WHERE students.user_id = users.id) THEN 'student'
+                    WHEN EXISTS (SELECT 1 FROM employees WHERE employees.user_id = users.id) THEN 'employee'
+                    WHEN EXISTS (SELECT 1 FROM student_attendance_entries WHERE student_attendance_entries.recorded_by = users.id) THEN 'student_attendance'
+                    WHEN EXISTS (SELECT 1 FROM tournament_rosters WHERE tournament_rosters.assigned_by = users.id) THEN 'tournament_roster'
+                    WHEN EXISTS (SELECT 1 FROM player_reports WHERE player_reports.uploaded_by = users.id) THEN 'player_report'
+                    WHEN EXISTS (SELECT 1 FROM promotion_runs WHERE promotion_runs.executed_by = users.id) THEN 'promotion_run'
+                    WHEN EXISTS (SELECT 1 FROM announcements WHERE announcements.created_by = users.id) THEN 'announcement'
+                    WHEN EXISTS (SELECT 1 FROM marketplace_orders WHERE marketplace_orders.buyer_user_id = users.id) THEN 'marketplace_order'
+                    ELSE NULL
+                END AS deletion_reference
+            SQL)
             ->orderBy('email')
             ->orderBy('id');
     }

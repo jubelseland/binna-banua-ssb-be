@@ -19,6 +19,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\HasApiTokens;
 use LogicException;
 use Spatie\LaravelPasskeys\Models\Concerns\HasPasskeys;
@@ -202,7 +203,7 @@ class User extends Authenticatable implements FilamentUser, HasName, HasPasskeys
             return false;
         }
 
-        return ! $this->isLastSuperAdmin();
+        return ! $this->isLastSuperAdmin() && $this->deletionReferenceMessage() === null;
     }
 
     public function deletionRestrictionMessage(?User $actor = null): string
@@ -215,7 +216,28 @@ class User extends Authenticatable implements FilamentUser, HasName, HasPasskeys
             return 'Super Admin terakhir tidak dapat dihapus. Tambahkan Super Admin lain terlebih dahulu.';
         }
 
-        return 'Pengguna ini tidak dapat dihapus.';
+        return $this->deletionReferenceMessage() ?? 'Pengguna ini tidak dapat dihapus.';
+    }
+
+    public function deletionReferenceMessage(): ?string
+    {
+        if (array_key_exists('deletion_reference', $this->attributes)) {
+            return $this->deletionReferenceLabel($this->getAttribute('deletion_reference'));
+        }
+
+        $reference = match (true) {
+            $this->student()->exists() => 'student',
+            $this->employee()->exists() => 'employee',
+            DB::table('student_attendance_entries')->where('recorded_by', $this->getKey())->exists() => 'student_attendance',
+            DB::table('tournament_rosters')->where('assigned_by', $this->getKey())->exists() => 'tournament_roster',
+            DB::table('player_reports')->where('uploaded_by', $this->getKey())->exists() => 'player_report',
+            DB::table('promotion_runs')->where('executed_by', $this->getKey())->exists() => 'promotion_run',
+            DB::table('announcements')->where('created_by', $this->getKey())->exists() => 'announcement',
+            DB::table('marketplace_orders')->where('buyer_user_id', $this->getKey())->exists() => 'marketplace_order',
+            default => null,
+        };
+
+        return $this->deletionReferenceLabel($reference);
     }
 
     public function hasPermission(string $permission): bool
@@ -239,6 +261,21 @@ class User extends Authenticatable implements FilamentUser, HasName, HasPasskeys
     private function loadedRoles(): Collection
     {
         return $this->getRelation('roles');
+    }
+
+    private function deletionReferenceLabel(mixed $reference): ?string
+    {
+        return match ($reference) {
+            'student' => 'Pengguna tidak dapat dihapus karena masih terhubung dengan data siswa.',
+            'employee' => 'Pengguna tidak dapat dihapus karena masih terhubung dengan data official atau pelatih.',
+            'student_attendance' => 'Pengguna tidak dapat dihapus karena tercatat sebagai pencatat absensi siswa.',
+            'tournament_roster' => 'Pengguna tidak dapat dihapus karena tercatat sebagai pengelola roster turnamen.',
+            'player_report' => 'Pengguna tidak dapat dihapus karena tercatat sebagai pengunggah rapor siswa.',
+            'promotion_run' => 'Pengguna tidak dapat dihapus karena tercatat sebagai pelaksana jalur kenaikan.',
+            'announcement' => 'Pengguna tidak dapat dihapus karena masih tercatat sebagai pembuat pengumuman.',
+            'marketplace_order' => 'Pengguna tidak dapat dihapus karena masih memiliki riwayat pesanan marketplace.',
+            default => null,
+        };
     }
 
     public function forgetPermissionCache(): void
