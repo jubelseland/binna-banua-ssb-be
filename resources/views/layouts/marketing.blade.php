@@ -4,8 +4,8 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#1A2744">
-        <link rel="icon" type="image/png" href="{{ asset('images/landing/bb-logo.png') }}">
-        <link rel="apple-touch-icon" href="{{ asset('images/landing/bb-logo.png') }}">
+        <link rel="icon" type="image/png" href="{{ secure_asset('images/landing/bb-logo.png') }}">
+        <link rel="apple-touch-icon" href="{{ secure_asset('images/landing/bb-logo.png') }}">
         <meta
             name="description"
             content="Bina Banua membantu pengelola Sekolah Sepak Bola merapikan operasional harian dan memberi orang tua akses ke perkembangan anak."

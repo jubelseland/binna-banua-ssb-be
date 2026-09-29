@@ -133,7 +133,7 @@ class NotificationDestinationResolver
             return null;
         }
 
-        return route($routeName, filled($search) ? ['tableSearch' => $search] : []);
+        return route($routeName, filled($search) ? ['search' => $search] : []);
     }
 
     private function sourceSearchTerm(Notification $notification): ?string

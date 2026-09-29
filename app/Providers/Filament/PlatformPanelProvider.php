@@ -27,7 +27,7 @@ class PlatformPanelProvider extends PanelProvider
             ->authGuard('platform')
             ->login()
             ->brandName('SIMS-SSB Platform')
-            ->favicon(asset('images/landing/bb-logo.png'))
+            ->favicon(secure_asset('images/landing/bb-logo.png'))
             ->darkMode(false)
             ->pages([
                 Dashboard::class,
