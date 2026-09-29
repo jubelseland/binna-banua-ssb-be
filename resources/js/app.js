@@ -1,4 +1,11 @@
 import Alpine from 'alpinejs'
+import { createInfiniteScroll } from './hooks/infinite-scroll'
+
+window.SsbHooks = {
+    ...(window.SsbHooks ?? {}),
+    createInfiniteScroll,
+}
+window.dispatchEvent(new CustomEvent('SsbHooksReady'))
 
 Alpine.data('howItWorks', (total = 3) => ({
     active: 0,

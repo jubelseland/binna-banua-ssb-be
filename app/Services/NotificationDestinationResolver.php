@@ -3,8 +3,13 @@
 namespace App\Services;
 
 use App\Models\CoachAttendanceEntry;
+use App\Models\EmployeeAttendanceEntry;
+use App\Models\EmployeeLeaveRequest;
 use App\Models\FinancePaymentAttempt;
+use App\Models\Injury;
 use App\Models\Notification;
+use App\Models\StudentAttendanceEntry;
+use App\Models\StudentLeaveRequest;
 use App\Models\TrainingSession;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Route;
@@ -32,6 +37,23 @@ class NotificationDestinationResolver
 
             if (Route::has($routeName)) {
                 return route($routeName, ['record' => $notification->source_id]);
+            }
+        }
+
+        $sourceIndexRoutes = [
+            StudentAttendanceEntry::class => 'filament.ssb.resources.student-attendances.index',
+            CoachAttendanceEntry::class => 'filament.ssb.resources.coach-attendances.index',
+            EmployeeAttendanceEntry::class => 'filament.ssb.resources.employee-attendances.index',
+            StudentLeaveRequest::class => 'filament.ssb.resources.student-leaves.index',
+            EmployeeLeaveRequest::class => 'filament.ssb.resources.employee-leaves.index',
+            Injury::class => 'filament.ssb.resources.injuries.index',
+        ];
+
+        if ($notification->source_id !== null && isset($sourceIndexRoutes[$notification->source_type])) {
+            $routeName = $sourceIndexRoutes[$notification->source_type];
+
+            if (Route::has($routeName)) {
+                return route($routeName, ['search' => $notification->source_id]);
             }
         }
 

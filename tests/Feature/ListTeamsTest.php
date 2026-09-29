@@ -358,6 +358,40 @@ test('team table shows why a related team cannot be deleted', function (): void 
     expect($squad->fresh()->is_active)->toBeFalse();
 });
 
+test('data tim supports bulk status changes and skips related teams during deletion', function (): void {
+    $squads = Squad::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+        'is_active' => true,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageSquads::class)
+        ->assertTableBulkActionExists('activateSquads')
+        ->assertTableBulkActionExists('deactivateSquads')
+        ->assertTableBulkActionExists('deleteSquads')
+        ->callTableBulkAction('deactivateSquads', $squads)
+        ->assertNotified();
+
+    expect(Squad::query()->whereKey($squads->pluck('id'))->pluck('is_active')->unique()->all())
+        ->toEqual([false]);
+
+    $blocked = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $free = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    TrainingScheduleTemplate::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => null,
+        'squad_id' => $blocked->id,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageSquads::class)
+        ->callTableBulkAction('deleteSquads', collect([$blocked, $free]))
+        ->assertNotified('Menghapus 1 dari 2 Tim');
+
+    expect(Squad::query()->whereKey($blocked->id)->exists())->toBeTrue()
+        ->and(Squad::query()->whereKey($free->id)->exists())->toBeFalse();
+});
+
 test('list tim assigns one or many students whose age matches the team', function (): void {
     $ageClass = AgeClass::factory()->create([
         'tenant_id' => $this->tenant->id,

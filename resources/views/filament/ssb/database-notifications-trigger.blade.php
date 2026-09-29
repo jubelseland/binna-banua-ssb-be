@@ -3,11 +3,11 @@
     use Filament\View\PanelsIconAlias;
     use Illuminate\Support\Number;
 
-    $displayUnreadNotificationsCount = $unreadNotificationsCount > 99 ? '99+' : $unreadNotificationsCount;
+    $displayUnreadNotificationsCount = $unreadNotificationsCount;
 @endphp
 
 <x-filament::icon-button
-    :badge="$unreadNotificationsCount ? $displayUnreadNotificationsCount : null"
+    :badge="null"
     color="gray"
     :icon="Heroicon::OutlinedBell"
     :icon-alias="PanelsIconAlias::TOPBAR_OPEN_DATABASE_NOTIFICATIONS_BUTTON"
@@ -18,4 +18,17 @@
         : __('filament-panels::layout.actions.open_database_notifications.label')
     "
     class="fi-topbar-database-notifications-btn"
-/>
+>
+    @if ($unreadNotificationsCount)
+        <x-slot name="badge">
+            <x-filament::badge
+                color="primary"
+                size="xs"
+                x-show="unreadCount > 0"
+                x-text="unreadCount"
+            >
+                {{ $displayUnreadNotificationsCount }}
+            </x-filament::badge>
+        </x-slot>
+    @endif
+</x-filament::icon-button>

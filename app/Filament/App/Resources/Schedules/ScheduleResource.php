@@ -13,6 +13,8 @@ use App\Support\RichEditorStorage;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
@@ -32,6 +34,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Throwable;
 use UnitEnum;
 
@@ -221,6 +224,49 @@ class ScheduleResource extends TenantResource
 
                         $action->halt();
                     }),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('deleteSchedules')
+                        ->label('Hapus jadwal terpilih')
+                        ->color('danger')
+                        ->icon(Heroicon::OutlinedTrash)
+                        ->requiresConfirmation()
+                        ->action(function (Collection $records): void {
+                            abort_unless(static::allows('schedule.delete'), 403);
+
+                            $totalRecords = $records
+                                ->filter(fn (mixed $record): bool => $record instanceof TrainingScheduleTemplate)
+                                ->count();
+                            $deletableRecords = $records->filter(
+                                fn (mixed $record): bool => $record instanceof TrainingScheduleTemplate && static::canDeleteListedRecord($record),
+                            );
+                            $blockedRecords = $deletableRecords->filter(
+                                fn (TrainingScheduleTemplate $record): bool => $record->hasAttendanceActivity(),
+                            );
+                            $deletedRecords = $deletableRecords->reject(
+                                fn (TrainingScheduleTemplate $record): bool => $record->hasAttendanceActivity(),
+                            );
+
+                            $deletedRecords->each(fn (TrainingScheduleTemplate $record): mixed => $record->delete());
+
+                            $deletedCount = $deletedRecords->count();
+                            $blockedCount = $blockedRecords->count();
+                            $notification = Notification::make()
+                                ->title("Menghapus {$deletedCount} dari {$totalRecords} jadwal")
+                                ->body($blockedCount > 0 ? "{$blockedCount} jadwal tidak dapat dihapus." : null);
+
+                            if ($deletedCount > 0) {
+                                $notification->success()->send();
+
+                                return;
+                            }
+
+                            $notification->warning()->send();
+                        })
+                        ->deselectRecordsAfterCompletion()
+                        ->visible(fn (): bool => static::allows('schedule.delete')),
+                ]),
             ]);
     }
 

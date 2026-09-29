@@ -68,7 +68,7 @@ class MarketplaceQrisResource extends TenantResource
                         ->directory('marketplace/qris')
                         ->maxSize(ImageStorage::MAX_SIZE_KB)
                         ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
-                        ->helperText('Gunakan gambar QRIS yang jelas dan mudah dipindai. Maksimal ' . number_format(ImageStorage::MAX_SIZE_KB / 1024, 0) . ' MB.')
+                        ->helperText('Gunakan gambar QRIS yang jelas dan mudah dipindai. ' . ImageStorage::uploadHelperText())
                         ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => ImageStorage::storeWithVisibility($file, 'marketplace/qris', 'public'))
                         ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, 'marketplace/qris'))
                         ->required(fn (string $operation): bool => $operation === 'create')

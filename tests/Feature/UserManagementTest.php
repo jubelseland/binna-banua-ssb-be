@@ -2,6 +2,7 @@
 
 use App\Filament\App\Resources\Users\Pages\ManageUsers;
 use App\Filament\App\Resources\Users\UserResource;
+use App\Models\Announcement;
 use App\Models\Notification;
 use App\Models\Role;
 use App\Models\Tenant;
@@ -123,8 +124,7 @@ test('user deletion protects the current account and allows removing another sup
 
     expect(User::query()->find($otherSuperAdmin->id))->toBeNull();
 
-    $seededSuperAdmin->delete();
-    expect(User::query()->find($seededSuperAdmin->id))->toBeNull();
+    $seededSuperAdmin->roles()->detach($adminRole);
 
     $this->actingAs($regularUser);
     expect(fn (): ?bool => $this->admin->fresh()->delete())
@@ -143,6 +143,30 @@ test('user deletion removes personal notifications before deleting the account',
     expect($user->delete())->toBeTrue()
         ->and(User::query()->find($user->id))->toBeNull()
         ->and(Notification::query()->find($notification->id))->toBeNull();
+});
+
+test('user deletion is disabled when the user owns protected business data', function (): void {
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    Announcement::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'created_by' => $user->id,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageUsers::class)
+        ->assertTableActionVisible('delete', $user)
+        ->assertTableActionDisabled('delete', $user)
+        ->tap(function ($test) use ($user): void {
+            $actions = collect($test->instance()->getTable()->getRecordActions())->keyBy(
+                static fn (object $action): string => $action->getName(),
+            );
+
+            expect($actions['delete']->record($user)->getTooltip())
+                ->toContain('pembuat pengumuman');
+        });
+
+    expect($user->fresh()->deletionRestrictionMessage())
+        ->toContain('pembuat pengumuman');
 });
 
 test('system roles cannot be deleted outside the dashboard action', function (): void {

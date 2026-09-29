@@ -69,3 +69,24 @@ test('scholarship without related records can be deleted', function (): void {
 
     expect(Scholarship::query()->find($scholarship->getKey()))->toBeNull();
 });
+
+test('scholarships support bulk deletion and skip scholarships with related records', function (): void {
+    $freeScholarship = Scholarship::factory()->create(['tenant_id' => $this->tenant->id]);
+    $usedScholarship = Scholarship::factory()->create(['tenant_id' => $this->tenant->id]);
+    $billType = BillType::factory()->create(['tenant_id' => $this->tenant->id]);
+    ScholarshipBillType::query()->create([
+        'tenant_id' => $this->tenant->id,
+        'scholarship_id' => $usedScholarship->id,
+        'bill_type_id' => $billType->id,
+        'created_at' => now(),
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageScholarships::class)
+        ->assertTableBulkActionExists('deleteScholarships')
+        ->callTableBulkAction('deleteScholarships', collect([$usedScholarship, $freeScholarship]))
+        ->assertNotified('Menghapus 1 dari 2 beasiswa');
+
+    expect(Scholarship::query()->whereKey($usedScholarship->id)->exists())->toBeTrue()
+        ->and(Scholarship::query()->whereKey($freeScholarship->id)->exists())->toBeFalse();
+});

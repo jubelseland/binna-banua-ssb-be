@@ -19,6 +19,7 @@ use Filament\Notifications\Notification as FilamentNotification;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Pagination\Paginator;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -56,6 +57,69 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             self::NOTIFICATIONS_PER_PAGE,
             pageName: 'database-notifications-page',
         );
+    }
+
+    public function getNotificationsCount(): int
+    {
+        return $this->getNotificationsQuery()->count();
+    }
+
+    /**
+     * @return array{data: array<int, array<string, mixed>>, meta: array{page: int, per_page: int, total: int, unread_count: int, has_more: bool}}
+     */
+    public function getNotificationFeed(int $page = 1, string $filter = 'all'): array
+    {
+        $page = max(1, $page);
+        $filter = $filter === 'unread' ? 'unread' : 'all';
+        $query = $this->getNotificationsQuery();
+
+        if ($filter === 'unread') {
+            $query->whereNull('read_at');
+        }
+
+        $total = $query->count();
+        $notifications = $query
+            ->forPage($page, self::NOTIFICATIONS_PER_PAGE)
+            ->get();
+
+        return [
+            'data' => $notifications
+                ->map(fn (SsbNotification $notification): array => $this->getNotificationPayload($notification))
+                ->values()
+                ->all(),
+            'meta' => [
+                'page' => $page,
+                'per_page' => self::NOTIFICATIONS_PER_PAGE,
+                'total' => $total,
+                'unread_count' => $this->getUnreadNotificationsCount(),
+                'has_more' => $page * self::NOTIFICATIONS_PER_PAGE < $total,
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getNotificationPayload(SsbNotification $notification): array
+    {
+        $filamentNotification = $this->getNotification($notification);
+
+        return [
+            'id' => (string) $notification->getKey(),
+            'read' => ! $notification->unread(),
+            'title' => $this->notificationText($filamentNotification->getTitle()) ?: 'Notifikasi',
+            'body' => $this->notificationText($filamentNotification->getBody()),
+            'date' => $notification->created_at?->diffForHumans() ?? '',
+            'status' => $filamentNotification->getStatus() ?? 'info',
+            'url' => $this->getNotificationUrl($notification),
+            'openUrl' => route('notifications.open', ['notification' => $notification->getKey()]),
+            'markReadUrl' => route('notifications.read', ['notification' => $notification->getKey()]),
+            'deleteUrl' => route('notifications.destroy', ['notification' => $notification->getKey()]),
+            'x' => 0,
+            'dragging' => false,
+            'moved' => false,
+            'gone' => false,
+        ];
     }
 
     public function markNotificationAsRead(string $id): void
@@ -467,6 +531,13 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
     public function getNotificationUrl(SsbNotification $notification): ?string
     {
         return app(NotificationDestinationResolver::class)->forFilament($notification);
+    }
+
+    private function notificationText(mixed $value): string
+    {
+        $value = $value instanceof Htmlable ? $value->toHtml() : (string) ($value ?? '');
+
+        return trim(strip_tags($value));
     }
 
     private function financePaymentNotificationUrl(SsbNotification $notification): ?string

@@ -114,6 +114,7 @@ class StudentLeaveResource extends TenantResource
                 ->openable()
                 ->maxSize(DocumentStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
+                ->helperText(DocumentStorage::uploadHelperText())
                 ->disabled()
                 ->dehydrated(false)
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, 'students/leaves'))

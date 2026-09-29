@@ -70,3 +70,21 @@ test('bill type without related data can be deleted', function (): void {
 
     expect(BillType::query()->find($billType->getKey()))->toBeNull();
 });
+
+test('bill types support bulk deletion and skip types with related finance data', function (): void {
+    $freeType = BillType::factory()->create(['tenant_id' => $this->tenant->id]);
+    $usedType = BillType::factory()->create(['tenant_id' => $this->tenant->id]);
+    FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'bill_type_id' => $usedType->id,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageBillTypes::class)
+        ->assertTableBulkActionExists('deleteBillTypes')
+        ->callTableBulkAction('deleteBillTypes', collect([$usedType, $freeType]))
+        ->assertNotified('Menghapus 1 dari 2 jenis tagihan');
+
+    expect(BillType::query()->whereKey($usedType->id)->exists())->toBeTrue()
+        ->and(BillType::query()->whereKey($freeType->id)->exists())->toBeFalse();
+});

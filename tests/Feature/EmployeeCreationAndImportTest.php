@@ -7,11 +7,13 @@ use App\Filament\App\Resources\Coaches\CoachResource;
 use App\Filament\App\Resources\Coaches\Pages\ManageCoaches;
 use App\Filament\App\Resources\Employees\EmployeeResource;
 use App\Filament\App\Resources\Employees\Pages\EditEmployee;
+use App\Filament\App\Resources\Employees\Pages\ManageEmployees;
 use App\Filament\App\Resources\Roles\RoleResource;
 use App\Imports\EmployeeImport;
 use App\Models\CoachProfile;
 use App\Models\CoachSquadAssignment;
 use App\Models\Employee;
+use App\Models\EmployeeAttendanceEntry;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Squad;
@@ -111,6 +113,49 @@ test('employee table shows the newest employees first', function (): void {
 
     expect(EmployeeResource::getEloquentQuery()->whereKey([$newer->id, $older->id])->pluck('id')->all())
         ->toBe([$newer->id, $older->id]);
+});
+
+test('employee list supports bulk status changes and skips related records during deletion', function (): void {
+    $employees = Employee::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+        'is_active' => true,
+        'employment_status' => 'active',
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageEmployees::class)
+        ->assertTableBulkActionExists('activateEmployees')
+        ->assertTableBulkActionExists('deactivateEmployees')
+        ->assertTableBulkActionExists('deleteEmployees')
+        ->callTableBulkAction('deactivateEmployees', $employees)
+        ->assertNotified();
+
+    expect(Employee::query()->whereKey($employees->pluck('id'))->pluck('is_active')->unique()->all())
+        ->toEqual([false])
+        ->and(Employee::query()->whereKey($employees->pluck('id'))->pluck('employment_status')->unique()->all())
+        ->toEqual(['inactive']);
+
+    $blocked = Employee::factory()->create(['tenant_id' => $this->tenant->id]);
+    $free = Employee::factory()->create(['tenant_id' => $this->tenant->id]);
+    $currentUserEmployee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $this->admin->id,
+    ]);
+    EmployeeAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $blocked->id,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageEmployees::class)
+        ->callTableBulkAction('deleteEmployees', collect([$blocked, $free, $currentUserEmployee]))
+        ->assertNotified('Menghapus 1 dari 3 Official/Pelatih');
+
+    expect(Employee::query()->whereKey($blocked->id)->exists())->toBeTrue()
+        ->and(Employee::query()->whereKey($currentUserEmployee->id)->exists())->toBeTrue()
+        ->and(Employee::query()->whereKey($free->id)->exists())->toBeFalse();
 });
 
 test('employee table eager loads roles and deletion counters', function (): void {

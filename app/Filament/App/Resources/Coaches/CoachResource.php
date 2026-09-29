@@ -198,6 +198,7 @@ class CoachResource extends TenantResource
                 ->previewable(false)
                 ->maxSize(ImageStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                ->helperText(ImageStorage::uploadHelperText())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => CoachPhotoStorage::store($file))
                 ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, 'coaches/photos')),
         ];

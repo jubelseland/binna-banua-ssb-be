@@ -386,7 +386,7 @@ class EmployeeLeaveResource extends TenantResource
                 ->visibility('private')
                 ->nullable()
                 ->previewable(false)
-                ->helperText('Opsional. Dapat berupa dokumen atau gambar.')
+                ->helperText('Opsional. Dapat berupa dokumen atau gambar. ' . DocumentStorage::uploadHelperText())
                 ->imagePreviewHeight('320px')
                 ->openable()
                 ->maxSize(DocumentStorage::MAX_SIZE_KB)

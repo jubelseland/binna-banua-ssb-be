@@ -221,16 +221,28 @@ test('bulk notification read action stays in the notification header', function 
 
     expect($view)
         ->toContain('<div class="ssb-notification-header__actions">')
-        ->toContain('wire:click="markAllNotificationsAsRead"')
+        ->toContain('x-on:click="markAll()"')
         ->and($headerEnd)->toBeInt()
         ->and($notificationList)->toBeInt()
-        ->and(strpos($view, 'wire:click="markAllNotificationsAsRead"'))->toBeLessThan($headerEnd)
+        ->and(strpos($view, 'x-on:click="markAll()"'))->toBeLessThan($headerEnd)
         ->and(substr($view, $notificationList))->not->toContain('markAllNotificationsAsRead');
 
     expect(file_get_contents(base_path('resources/css/filament/ssb/theme.css')))
         ->toContain('grid-template-columns: minmax(0, 1fr) auto;')
         ->toContain('grid-column: 2;')
-        ->toContain('justify-self: end;');
+        ->toContain('justify-self: end;')
+        ->toContain('box-shadow: 0 4px 12px rgb(15 23 42 / 0.1);');
+
+    expect($view)
+        ->toContain('getNotificationFeed')
+        ->toContain('x-ref="notificationList"')
+        ->toContain('x-on:click.stop="handleClick($event, item.id)"')
+        ->not->toContain('x-on:click.prevent.stop="handleClick(item.id)"')
+        ->toContain("event.pointerType === 'mouse'")
+        ->not->toContain('x-filament::pagination');
+
+    expect(file_get_contents(base_path('resources/js/hooks/infinite-scroll.js')))
+        ->toContain('createInfiniteScroll');
 });
 
 test('module modals cover the sidebar with a full application layer', function (): void {
@@ -335,6 +347,34 @@ test('tenant dashboard keeps the protected visual shell and renders canonical da
         ->assertSee('ssb-operations-snapshot__pie-chart', false)
         ->assertSee('Ringkasan keuangan')
         ->assertSee('Agenda latihan hari ini');
+});
+
+test('dashboard charts hide x overflow and expose interactive data tooltips', function (): void {
+    $tenant = Tenant::factory()->create();
+    $role = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    $user->roles()->attach($role->id);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $html = Livewire::actingAs($user)
+        ->test(SsbOperationsSnapshot::class)
+        ->html();
+    $theme = file_get_contents(resource_path('css/filament/ssb/theme.css'));
+    $chartCss = Str::before(Str::after($theme, '.fi-panel-ssb .ssb-operations-snapshot__chart {'), '}');
+
+    expect($chartCss)
+        ->toContain('overflow: hidden;')
+        ->not->toContain('overflow-x: auto;')
+        ->and($html)->toContain('ssb-operations-snapshot__data-point')
+        ->and($html)->toContain('data-tooltip=')
+        ->and($html)->toContain('tabindex="0"')
+        ->and($html)->toContain('<title>');
 });
 
 test('dashboard range switch refreshes every chart and dashboard summary', function (): void {

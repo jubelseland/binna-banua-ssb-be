@@ -10,6 +10,8 @@ use App\Models\User;
 use App\Services\NameCodeGenerator;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
@@ -28,6 +30,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use UnitEnum;
 
@@ -247,6 +250,88 @@ class SquadResource extends TenantResource
 
                         $action->halt();
                     }),
+            ])->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('activateSquads')
+                        ->label('Aktifkan Tim terpilih')
+                        ->icon(Heroicon::OutlinedPlayCircle)
+                        ->action(function (Collection $records): void {
+                            abort_unless(static::allows('squad.update'), 403);
+
+                            $ids = $records->pluck('id')->filter()->values()->all();
+                            Squad::query()
+                                ->where('tenant_id', auth()->user()?->tenant_id)
+                                ->whereKey($ids)
+                                ->update(['is_active' => true]);
+
+                            Notification::make()
+                                ->success()
+                                ->title(count($ids) . ' Tim berhasil diaktifkan')
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion()
+                        ->visible(fn (): bool => static::allows('squad.update')),
+                    BulkAction::make('deactivateSquads')
+                        ->label('Nonaktifkan Tim terpilih')
+                        ->icon(Heroicon::OutlinedPauseCircle)
+                        ->color('warning')
+                        ->requiresConfirmation()
+                        ->action(function (Collection $records): void {
+                            abort_unless(static::allows('squad.update'), 403);
+
+                            $ids = $records->pluck('id')->filter()->values()->all();
+                            Squad::query()
+                                ->where('tenant_id', auth()->user()?->tenant_id)
+                                ->whereKey($ids)
+                                ->update(['is_active' => false]);
+
+                            Notification::make()
+                                ->success()
+                                ->title(count($ids) . ' Tim berhasil dinonaktifkan')
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion()
+                        ->visible(fn (): bool => static::allows('squad.update')),
+                    BulkAction::make('deleteSquads')
+                        ->label('Hapus Tim terpilih')
+                        ->color('danger')
+                        ->icon(Heroicon::OutlinedTrash)
+                        ->requiresConfirmation()
+                        ->action(function (Collection $records): void {
+                            abort_unless(static::canManageDeleteAny(), 403);
+
+                            $totalRecords = $records
+                                ->filter(fn (mixed $record): bool => $record instanceof Squad)
+                                ->count();
+                            $deletableRecords = $records->filter(
+                                fn (mixed $record): bool => $record instanceof Squad && static::canManageDelete($record),
+                            );
+                            $blockedRecords = $deletableRecords->filter(
+                                fn (Squad $record): bool => $record->hasRelatedRecords(),
+                            );
+                            $deletedRecords = $deletableRecords->reject(
+                                fn (Squad $record): bool => $record->hasRelatedRecords(),
+                            );
+
+                            $deletedRecords->each(fn (Squad $record): mixed => $record->delete());
+
+                            $deletedCount = $deletedRecords->count();
+                            $blockedCount = $blockedRecords->count();
+                            $notification = Notification::make()
+                                ->title("Menghapus {$deletedCount} dari {$totalRecords} Tim")
+                                ->body($blockedCount > 0 ? "{$blockedCount} Tim tidak dapat dihapus." : null);
+
+                            if ($deletedCount > 0) {
+                                $notification->success()->send();
+
+                                return;
+                            }
+
+                            $notification->warning()->send();
+                        })
+                        ->deselectRecordsAfterCompletion()
+                        ->visible(fn (): bool => static::canManageDeleteAny()),
+                ]),
             ]);
     }
 
@@ -260,6 +345,11 @@ class SquadResource extends TenantResource
     public static function canManageDelete(Model $record): bool
     {
         return $record instanceof Squad && parent::canDelete($record);
+    }
+
+    private static function canManageDeleteAny(): bool
+    {
+        return static::allows('squad.delete');
     }
 
     public static function getPages(): array
