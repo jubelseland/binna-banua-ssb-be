@@ -269,7 +269,7 @@ test('payment notification opens the payment verification table', function (): v
     $component = Livewire::actingAs($user)->test(SsbDatabaseNotifications::class);
 
     expect($component->instance()->getNotificationUrl($notification))
-        ->toBe(route('filament.ssb.resources.finance-payment-attempts.index', ['tableSearch' => $bill->student->name]));
+        ->toBe(route('filament.ssb.resources.finance-payment-attempts.index', ['search' => $bill->student->name]));
 });
 
 test('leave notifications open their tables by searching the subject name', function (): void {
@@ -311,9 +311,9 @@ test('leave notifications open their tables by searching the subject name', func
     $component = Livewire::actingAs($user)->test(SsbDatabaseNotifications::class);
 
     expect($component->instance()->getNotificationUrl($studentNotification))
-        ->toBe(route('filament.ssb.resources.student-leaves.index', ['tableSearch' => $student->name]))
+        ->toBe(route('filament.ssb.resources.student-leaves.index', ['search' => $student->name]))
         ->and($component->instance()->getNotificationUrl($employeeNotification))
-        ->toBe(route('filament.ssb.resources.employee-leaves.index', ['tableSearch' => $employee->full_name]));
+        ->toBe(route('filament.ssb.resources.employee-leaves.index', ['search' => $employee->full_name]));
 });
 
 test('web notification inbox keeps read notifications and paginates older records', function (): void {

@@ -18,6 +18,7 @@
 >
     @php
         $firebaseWebConfig = config('services.firebase.web');
+        $pushTokenUrl = secure_url('app/push-tokens');
         $firebasePublicConfig = [
             'enabled' => (bool) ($firebaseWebConfig['enabled'] ?? false),
             'apiKey' => $firebaseWebConfig['api_key'] ?? null,
@@ -27,8 +28,8 @@
             'messagingSenderId' => $firebaseWebConfig['messaging_sender_id'] ?? null,
             'appId' => $firebaseWebConfig['app_id'] ?? null,
             'vapidKey' => $firebaseWebConfig['vapid_key'] ?? null,
-            'registerUrl' => route('filament.push-tokens.store'),
-            'removeUrl' => url('app/push-tokens'),
+            'registerUrl' => $pushTokenUrl,
+            'removeUrl' => $pushTokenUrl,
         ];
     @endphp
     <script id="ssb-firebase-web-config" type="application/json">
@@ -71,8 +72,8 @@
             type="button"
             class="ssb-toolbar-action"
             data-ssb-push-enable
-            data-register-url="{{ route('filament.push-tokens.store') }}"
-            data-remove-url="{{ url('app/push-tokens') }}"
+            data-register-url="{{ $pushTokenUrl }}"
+            data-remove-url="{{ $pushTokenUrl }}"
             hidden
             aria-label="Aktifkan notifikasi browser"
             title="Aktifkan notifikasi browser"
