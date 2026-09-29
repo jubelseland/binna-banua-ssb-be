@@ -222,6 +222,30 @@ test('web notification bell shows the exact unread count above ninety-nine', fun
         ->not->toContain('99+');
 });
 
+test('web notification payload uses an icon for each module', function (): void {
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $expectedIcons = collect([
+        'finance_bill_issued' => 'payment',
+        'student_leave_submitted' => 'leave',
+        'student_injury_submitted' => 'injury',
+        'marketplace_order_created' => 'marketplace',
+        'training_schedule_changed' => 'training',
+    ]);
+    $notifications = $expectedIcons->keys()->map(fn (string $type): Notification => Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'type' => $type,
+    ]));
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $component = Livewire::actingAs($user)->test(SsbDatabaseNotifications::class);
+
+    foreach ($notifications as $notification) {
+        expect($component->instance()->getNotificationPayload($notification)['icon'])
+            ->toBe($expectedIcons[$notification->type]);
+    }
+});
+
 test('payment notification opens the payment verification table', function (): void {
     $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create(['tenant_id' => $this->tenant->id]);

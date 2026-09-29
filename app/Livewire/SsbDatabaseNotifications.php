@@ -111,6 +111,7 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             'body' => $this->notificationText($filamentNotification->getBody()),
             'date' => $notification->created_at?->diffForHumans() ?? '',
             'status' => $filamentNotification->getStatus() ?? 'info',
+            'icon' => $this->notificationIcon($notification),
             'url' => $this->getNotificationUrl($notification),
             'openUrl' => route('notifications.open', ['notification' => $notification->getKey()]),
             'markReadUrl' => route('notifications.read', ['notification' => $notification->getKey()]),
@@ -606,6 +607,25 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             str_contains($notification->type, 'pending'),
             str_contains($notification->type, 'submitted') => 'warning',
             default => 'info',
+        };
+    }
+
+    private function notificationIcon(SsbNotification $notification): string
+    {
+        return match (true) {
+            $notification->type === 'announcement' => 'announcement',
+            str_starts_with($notification->type, 'finance_') => 'payment',
+            str_starts_with($notification->type, 'training_schedule_') => 'training',
+            str_starts_with($notification->type, 'student_attendance_'),
+            str_starts_with($notification->type, 'employee_check_'),
+            str_starts_with($notification->type, 'coach_check_') => 'attendance',
+            str_starts_with($notification->type, 'student_leave_'),
+            str_starts_with($notification->type, 'employee_leave_') => 'leave',
+            str_starts_with($notification->type, 'student_injury_') => 'injury',
+            str_starts_with($notification->type, 'marketplace_order_') => 'marketplace',
+            str_contains($notification->type, 'scholarship') => 'scholarship',
+            str_contains($notification->type, 'achievement') => 'achievement',
+            default => 'default',
         };
     }
 }
