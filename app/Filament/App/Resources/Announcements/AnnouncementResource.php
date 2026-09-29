@@ -26,6 +26,7 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
@@ -107,6 +108,10 @@ class AnnouncementResource extends TenantResource
                         'published' => 'success',
                         default => 'gray',
                     }),
+                TextColumn::make('targets_count')
+                    ->label('Jumlah target')
+                    ->numeric()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('published_at')->label('Dipublikasikan')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('expires_at')->label('Berakhir')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
             ])
@@ -206,7 +211,15 @@ class AnnouncementResource extends TenantResource
                 ])
                 ->defaultItems(1)
                 ->addActionLabel('Tambah Target')
-                ->addable(fn (Get $get): bool => ! static::hasGlobalAllTarget($get)),
+                ->addable(fn (Repeater $component): bool => ! static::hasGlobalAllTargetValues($component->getRawState())),
+            ...($isCreate ? [
+                Toggle::make('publish_now')
+                    ->label('Publikasikan sekarang')
+                    ->helperText('Aktifkan untuk langsung menerbitkan pengumuman setelah disimpan. Jika nonaktif, pengumuman disimpan sebagai draft.')
+                    ->default(false)
+                    ->visible(fn (): bool => static::canPublish())
+                    ->columnSpanFull(),
+            ] : []),
         ];
     }
 
@@ -439,9 +452,11 @@ class AnnouncementResource extends TenantResource
         return false;
     }
 
-    private static function hasGlobalAllTarget(Get $get): bool
+    private static function hasGlobalAllTargetValues(mixed $targets): bool
     {
-        $targets = static::repeaterTargets($get);
+        if (! is_array($targets)) {
+            return false;
+        }
 
         foreach ($targets as $target) {
             if (($target['target_type'] ?? null) === 'all'
@@ -489,7 +504,7 @@ class AnnouncementResource extends TenantResource
         return TenantTimezone::forUser($user instanceof User ? $user : null);
     }
 
-    private static function canPublish(): bool
+    public static function canPublish(): bool
     {
         $user = auth()->user();
 
@@ -521,6 +536,7 @@ class AnnouncementResource extends TenantResource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
+            ->withCount('targets')
             ->orderByRaw('CASE WHEN published_at IS NULL THEN 1 ELSE 0 END')
             ->orderByDesc('announcements.published_at')
             ->orderByDesc('announcements.created_at')

@@ -83,12 +83,15 @@ test('payment method used by a payment attempt cannot be deleted', function (): 
 
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
 
-    Livewire::actingAs($admin)
+    $component = Livewire::actingAs($admin)
         ->test(ManagePaymentMethods::class)
         ->assertTableActionVisible('delete', $method)
         ->assertTableActionDisabled('delete', $method);
 
+    $record = $component->instance()->getTableRecords()->firstWhere('id', $method->id);
+
     expect(PaymentMethodResource::canDelete($method))->toBeFalse()
+        ->and(array_key_exists('payment_attempts_count', $record->getAttributes()))->toBeTrue()
         ->and(fn (): ?bool => $method->delete())
         ->toThrow(LogicException::class, 'Metode pembayaran tidak dapat dihapus');
 });

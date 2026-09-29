@@ -8,7 +8,7 @@ test('landing page wires lenis and fade reveals onto each section', function ():
     expect($html)
         ->toContain('data-landing')
         ->toContain('/build/assets/landing-')
-        ->toContain('images/logo/bina-banua-favicon.png')
+        ->toContain('images/landing/bb-logo.png')
         ->toContain('js-landing')
         ->toContain('data-landing-reveal')
         ->toContain('id="fitur"')

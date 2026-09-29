@@ -5,6 +5,7 @@ namespace App\Filament\App\Resources\MarketplaceOrders;
 use App\Actions\Marketplace\CompleteMarketplaceOrder;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\MarketplaceOrder;
+use App\Models\MarketplaceOrderItem;
 use App\Models\User;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -12,8 +13,10 @@ use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
@@ -52,6 +55,41 @@ class MarketplaceOrderResource extends TenantResource
     public static function form(Schema $schema): Schema
     {
         return $schema->components(static::completionFormComponents());
+    }
+
+    public static function infolist(Schema $schema): Schema
+    {
+        return $schema->components([
+            Section::make('Informasi pesanan')
+                ->schema([
+                    TextEntry::make('order_number')->label('Nomor pesanan'),
+                    TextEntry::make('buyer.email')->label('Pembeli'),
+                    TextEntry::make('status')
+                        ->label('Status pesanan')
+                        ->formatStateUsing(fn (?string $state): string => static::statusLabels()[$state] ?? '-')
+                        ->badge()
+                        ->color(fn (?string $state): string => static::statusColor($state)),
+                    TextEntry::make('payment_method')
+                        ->label('Metode pembayaran')
+                        ->formatStateUsing(fn (?string $state): string => static::paymentMethodLabels()[$state] ?? '-')
+                        ->badge(),
+                    TextEntry::make('created_at')
+                        ->label('Tanggal pesanan')
+                        ->dateTime('d M Y, H:i')
+                        ->timezone(fn (): string => static::tenantTimezone()),
+                    TextEntry::make('completed_at')
+                        ->label('Tanggal selesai')
+                        ->dateTime('d M Y, H:i')
+                        ->timezone(fn (): string => static::tenantTimezone())
+                        ->placeholder('-'),
+                    TextEntry::make('sale_note')
+                        ->label('Catatan penjualan')
+                        ->placeholder('-')
+                        ->columnSpanFull(),
+                ])
+                ->columns(2)
+                ->columnSpanFull(),
+        ]);
     }
 
     /** @return array<int, Component> */
@@ -109,9 +147,16 @@ class MarketplaceOrderResource extends TenantResource
                     ->label('Pembeli')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('order_items_count')
-                    ->label('Item')
-                    ->counts('orderItems')
+                TextColumn::make('product_summary')
+                    ->label('Produk, varian & ukuran')
+                    ->state(fn (MarketplaceOrder $record): array => $record->orderItems
+                        ->map(fn (MarketplaceOrderItem $item): string => static::orderItemSummary($item))
+                        ->values()
+                        ->all())
+                    ->listWithLineBreaks(),
+                TextColumn::make('total_quantity')
+                    ->label('Total unit')
+                    ->state(fn (MarketplaceOrder $record): int => (int) $record->orderItems->sum('quantity'))
                     ->numeric(),
                 TextColumn::make('status')
                     ->label('Status pesanan')
@@ -151,7 +196,9 @@ class MarketplaceOrderResource extends TenantResource
                 ViewAction::make()
                     ->icon(Heroicon::OutlinedEye)
                     ->iconButton()
-                    ->tooltip('Lihat detail pesanan'),
+                    ->tooltip('Lihat detail pesanan')
+                    ->modalHeading('Detail pesanan')
+                    ->modalWidth(Width::SevenExtraLarge),
                 static::completeAction()
                     ->iconButton(),
             ])
@@ -261,10 +308,36 @@ class MarketplaceOrderResource extends TenantResource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
-            ->with(['buyer'])
+            ->with([
+                'buyer',
+                'orderItems:id,marketplace_order_id,product_name_snapshot,variant_name_snapshot,size_snapshot,unit_price_snapshot,quantity',
+            ])
             ->withCount('orderItems')
             ->orderByDesc('marketplace_orders.created_at')
             ->orderByDesc('marketplace_orders.id');
+    }
+
+    private static function snapshotLabel(mixed $snapshot): string
+    {
+        if (is_array($snapshot)) {
+            return (string) (data_get($snapshot, 'id')
+                ?? data_get($snapshot, 'en')
+                ?? '-');
+        }
+
+        return filled($snapshot) ? (string) $snapshot : '-';
+    }
+
+    private static function orderItemSummary(MarketplaceOrderItem $item): string
+    {
+        $attributes = array_values(array_filter([
+            static::snapshotLabel($item->variant_name_snapshot),
+            static::snapshotLabel($item->size_snapshot),
+        ], fn (string $value): bool => $value !== '-'));
+        $product = static::snapshotLabel($item->product_name_snapshot);
+        $details = $attributes === [] ? '' : ' - ' . implode(' / ', $attributes);
+
+        return $product . $details . ' (' . number_format((int) $item->quantity, 0, ',', '.') . ' unit)';
     }
 
     public static function statusColor(?string $status): string

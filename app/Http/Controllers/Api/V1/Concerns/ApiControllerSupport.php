@@ -18,6 +18,8 @@ use App\Services\AttendanceQrService;
 use App\Services\AttendanceStatusService;
 use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
+use App\Support\StudentAge;
+use App\Support\StudentValueLabel;
 use App\Support\TenantTimezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -498,6 +500,29 @@ trait ApiControllerSupport
             $path = $payload['attachment_path'];
             $payload['attachment_path'] = is_string($path) && filled($path)
                 ? (Str::startsWith($path, ['http://', 'https://', 'data:']) ? $path : DocumentStorage::temporaryUrl($path))
+                : null;
+        }
+
+        return $payload;
+    }
+
+    protected function studentLeavePayload(mixed $payload): mixed
+    {
+        return $this->addStudentAge(StudentValueLabel::payload($payload));
+    }
+
+    protected function addStudentAge(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        $payload = array_map($this->addStudentAge(...), $payload);
+
+        if (is_array($payload['student'] ?? null)) {
+            $birthDate = $payload['student']['birth_date'] ?? null;
+            $payload['student']['age'] = filled($birthDate)
+                ? StudentAge::fromBirthDate(CarbonImmutable::parse((string) $birthDate))
                 : null;
         }
 

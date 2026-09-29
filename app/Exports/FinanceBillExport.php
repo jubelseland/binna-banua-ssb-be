@@ -20,7 +20,11 @@ final class FinanceBillExport extends SafeExcelValueBinder implements FromCollec
     public function collection(): Collection
     {
         return $this->query
-            ->with(['student', 'billType'])
+            ->with([
+                'student:id,name',
+                'billType:id,name',
+            ])
+            ->withSum('payments', 'amount_paid')
             ->orderByDesc('issued_at')
             ->orderBy('invoice_number')
             ->get()

@@ -42,8 +42,8 @@
         return Promise.all([
             self.registration.showNotification(title, {
                 body,
-                icon: '/images/logo/bina-banua-favicon.png',
-                badge: '/images/logo/bina-banua-favicon.png',
+                icon: '/images/landing/bb-logo.png',
+                badge: '/images/landing/bb-logo.png',
                 renotify: true,
                 requireInteraction: false,
                 silent: false,

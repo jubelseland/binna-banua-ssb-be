@@ -350,7 +350,7 @@ trait EmployeePwaEndpoints
             ->where('tenant_id', $user->tenant_id)
             ->with('student');
 
-        return $this->success($this->leaveAttachmentUrls(StudentValueLabel::payload($this->paginateOrGet($query, $request))));
+        return $this->success($this->leaveAttachmentUrls($this->studentLeavePayload($this->paginateOrGet($query, $request))));
     }
 
     public function employeeStudentLeave(Request $request, string $leave): JsonResponse
@@ -366,7 +366,7 @@ trait EmployeePwaEndpoints
             throw $this->notFound('Izin siswa tidak ditemukan');
         }
 
-        return $this->success($this->leaveAttachmentUrls(StudentValueLabel::payload($record->toArray())));
+        return $this->success($this->leaveAttachmentUrls($this->studentLeavePayload($record->toArray())));
     }
 
     public function approveEmployeeStudentLeave(Request $request, string $leave): JsonResponse

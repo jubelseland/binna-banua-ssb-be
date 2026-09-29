@@ -16,6 +16,7 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\RichEditor;
+use Filament\Forms\Components\Toggle;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -206,6 +207,9 @@ test('announcement expiry starts tomorrow in the tenant timezone', function (): 
 test('create announcement form hides status input and table shows indonesian status badges', function (): void {
     $createComponents = collect(AnnouncementResource::announcementFormComponents(isCreate: true));
     expect($createComponents->first(fn (object $c): bool => $c->getName() === 'status'))->toBeNull();
+    expect($createComponents->first(fn (object $c): bool => $c->getName() === 'publish_now'))
+        ->toBeInstanceOf(Toggle::class)
+        ->and($createComponents->last()->getName())->toBe('publish_now');
 
     $viewComponents = collect(AnnouncementResource::announcementFormComponents(isCreate: false));
     expect($viewComponents->first(fn (object $c): bool => $c->getName() === 'status'))->not->toBeNull()
@@ -244,6 +248,21 @@ test('create announcement form hides status input and table shows indonesian sta
 
     $created = Announcement::query()->where('title->id', 'Pengumuman Tanpa Status Input')->firstOrFail();
     expect($created->status)->toBe('draft');
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageAnnouncements::class)
+        ->callAction('createAnnouncement', [
+            'title_id' => 'Pengumuman Langsung Terbit',
+            'content_id' => 'Konten Terbit',
+            'publish_now' => true,
+            'targets' => [['target_type' => 'all', 'target_id' => null]],
+        ])
+        ->assertHasNoFormErrors()
+        ->assertNotified();
+
+    $published = Announcement::query()->where('title->id', 'Pengumuman Langsung Terbit')->firstOrFail();
+    expect($published->status)->toBe('published')
+        ->and($published->published_at)->not->toBeNull();
 
     Livewire::actingAs($this->admin)
         ->test(ManageAnnouncements::class)

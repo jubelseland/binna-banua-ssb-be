@@ -61,7 +61,9 @@ class PaymentMethod extends Model
 
     public function hasPaymentAttempts(): bool
     {
-        return $this->paymentAttempts()->exists();
+        return array_key_exists('payment_attempts_count', $this->getAttributes())
+            ? (int) $this->getAttribute('payment_attempts_count') > 0
+            : $this->paymentAttempts()->exists();
     }
 
     public function deletionRestrictionMessage(): string

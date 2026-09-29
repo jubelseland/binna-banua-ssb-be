@@ -19,6 +19,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -116,7 +117,7 @@ class UserResource extends TenantResource
                     ->sortable(),
                 TextColumn::make('role_name')
                     ->label('Peran')
-                    ->state(fn (User $record): string => $record->roles()->value('roles.name') ?? 'Belum diterapkan')
+                    ->state(fn (User $record): string => $record->roles->first()?->name ?? 'Belum diterapkan')
                     ->badge()
                     ->color(fn (string $state): string => $state === 'Belum diterapkan' ? 'gray' : 'info'),
                 TextColumn::make('is_active')
@@ -229,16 +230,44 @@ class UserResource extends TenantResource
                     ->label('Hapus Pengguna')
                     ->icon(Heroicon::OutlinedTrash)
                     ->iconButton()
-                    ->tooltip('Hapus pengguna')
-                    ->visible(fn (User $record): bool => static::canDelete($record)),
+                    ->tooltip(function (User $record): string {
+                        $actor = auth()->user() instanceof User ? auth()->user() : null;
+
+                        return static::canDelete($record) ? 'Hapus pengguna' : $record->deletionRestrictionMessage($actor);
+                    })
+                    ->visible(fn (User $record): bool => static::canShowDelete($record))
+                    ->disabled(fn (User $record): bool => ! static::canDelete($record))
+                    ->before(function (User $record, DeleteAction $action): void {
+                        if (static::canDelete($record)) {
+                            return;
+                        }
+
+                        Notification::make()
+                            ->warning()
+                            ->title('Pengguna tidak dapat dihapus')
+                            ->body($record->deletionRestrictionMessage(auth()->user() instanceof User ? auth()->user() : null))
+                            ->send();
+
+                        $action->halt();
+                    }),
             ]);
     }
 
     public static function canDelete(Model $record): bool
     {
         return $record instanceof User
-            && ! $record->hasRole('admin')
-            && parent::canDelete($record);
+            && parent::canDelete($record)
+            && static::canDeleteSuperAdmin($record)
+            && $record->canBeDeletedBy(auth()->user() instanceof User ? auth()->user() : null);
+    }
+
+    /** @return Builder<User> */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->with('roles')
+            ->orderBy('email')
+            ->orderBy('id');
     }
 
     public static function getPages(): array
@@ -255,6 +284,30 @@ class UserResource extends TenantResource
         return $user instanceof User
             && (string) $record->tenant_id === (string) $user->tenant_id
             && ($user->hasRole('admin') || $user->hasPermission($permission));
+    }
+
+    private static function canShowDelete(User $record): bool
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User
+            || (string) $user->getKey() === (string) $record->getKey()
+            || ! parent::canDelete($record)) {
+            return false;
+        }
+
+        return ! $record->isSuperAdmin() || $user->hasRole('admin');
+    }
+
+    private static function canDeleteSuperAdmin(User $record): bool
+    {
+        if (! $record->isSuperAdmin()) {
+            return true;
+        }
+
+        $user = auth()->user();
+
+        return $user instanceof User && $user->hasRole('admin');
     }
 
     private static function authorizeStatus(User $record, string $permission): void

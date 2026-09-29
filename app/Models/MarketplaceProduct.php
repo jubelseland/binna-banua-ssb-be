@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Support\Str;
+use LogicException;
 
 class MarketplaceProduct extends Model
 {
@@ -48,6 +49,10 @@ class MarketplaceProduct extends Model
         });
 
         static::deleting(function (MarketplaceProduct $product): void {
+            if ($product->hasOrderItems()) {
+                throw new LogicException($product->deletionRestrictionMessage());
+            }
+
             $product->variantImagePathsPendingDeletion = $product->variants()
                 ->whereNotNull('image_path')
                 ->pluck('image_path')
@@ -123,6 +128,18 @@ class MarketplaceProduct extends Model
     public function orderItems(): HasMany
     {
         return $this->hasMany(MarketplaceOrderItem::class);
+    }
+
+    public function hasOrderItems(): bool
+    {
+        return (int) ($this->getAttribute('order_items_count') ?? $this->orderItems()->count()) > 0;
+    }
+
+    public function deletionRestrictionMessage(): string
+    {
+        $count = (int) ($this->getAttribute('order_items_count') ?? $this->orderItems()->count());
+
+        return "Produk tidak dapat dihapus karena sudah tercatat pada {$count} item pembelian. Nonaktifkan produk jika tidak ingin ditampilkan di toko.";
     }
 
     /** @return HasMany<MarketplaceProductVariant, $this> */

@@ -178,7 +178,12 @@ class FinancePaymentAttemptResource extends TenantResource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
-            ->with(['financeBill.student', 'paymentMethod', 'payment'])
+            ->with([
+                'financeBill:id,student_id,invoice_number,title,status',
+                'financeBill.student:id,name',
+                'paymentMethod:id,name',
+                'payment:id,payment_attempt_id,settled_at',
+            ])
             ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
             ->latest('created_at');
     }
