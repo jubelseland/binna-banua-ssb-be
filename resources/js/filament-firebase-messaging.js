@@ -104,12 +104,10 @@ const unlockAudioOnFirstInteraction = () => {
 }
 
 window.addEventListener('pointerdown', unlockAudioOnFirstInteraction, {
-    once: true,
     capture: true,
 })
 
 window.addEventListener('keydown', unlockAudioOnFirstInteraction, {
-    once: true,
     capture: true,
 })
 
@@ -275,12 +273,13 @@ const removeFid = async (fid) => {
     try {
         await fetch(runtimeConfig.removeUrl + '/' + encodeURIComponent(fid), {
             method: 'DELETE',
-            headers: {
-                Accept: 'application/json',
-                'X-CSRF-TOKEN': csrfToken() ?? '',
-            },
-            keepalive: true,
-        })
+        headers: {
+            Accept: 'application/json',
+            'X-CSRF-TOKEN': csrfToken() ?? '',
+        },
+        credentials: 'same-origin',
+        keepalive: true,
+    })
     } catch (error) {
         console.warn('Firebase Messaging FID removal failed.', error)
     }
@@ -300,6 +299,7 @@ const uploadFid = async (fid) => {
             'Content-Type': 'application/json',
             'X-CSRF-TOKEN': csrfToken() ?? '',
         },
+        credentials: 'same-origin',
         body: JSON.stringify({
             fid,
             platform: 'web',
@@ -322,6 +322,7 @@ const initializeMessaging = async () => {
         onRegistered(messaging, (fid) => {
             uploadFid(fid).catch((error) => {
                 console.error('Firebase Installation ID upload failed.', error)
+                setEnableButtonState({ visible: true })
             })
         })
 
@@ -379,6 +380,8 @@ const registerFid = async (requestPermission = false) => {
         return
     }
 
+    setEnableButtonState({ visible: true })
+
     const serviceWorkerRegistration = await initializeMessaging()
 
     await register(messaging, {
@@ -399,7 +402,13 @@ const initialize = async () => {
     }
 
     if (Notification.permission === 'granted') {
-        await registerFid()
+        try {
+            await registerFid()
+        } catch (error) {
+            setEnableButtonState({ visible: true })
+            throw error
+        }
+
         return
     }
 

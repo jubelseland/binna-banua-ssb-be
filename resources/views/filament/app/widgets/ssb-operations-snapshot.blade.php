@@ -1,5 +1,5 @@
 <x-filament-widgets::widget class="fi-wi-operations-snapshot">
-    <div class="ssb-operations-snapshot" wire:poll.visible.10s>
+    <div class="ssb-operations-snapshot">
         <div class="ssb-operations-snapshot__header">
             <div class="ssb-operations-snapshot__heading">
                 <span class="ssb-operations-snapshot__heading-icon">
@@ -267,9 +267,16 @@
                                     $pointX = $lineChartLeft + (($lineChartWidth - $lineChartLeft - $lineChartRight) * $index / $lineChartDenominator);
                                     $pointY = $lineChartBottom - (($lineChartBottom - $lineChartTop) * $point['total'] / $sessionMax);
                                 @endphp
-                                <circle cx="{{ round($pointX, 2) }}" cy="{{ round($pointY, 2) }}" r="3.5" class="ssb-operations-snapshot__line-point" tabindex="0" role="img" aria-label="{{ $point['label'] }}: {{ $point['total'] }} sesi">
+                                <g class="ssb-operations-snapshot__line-point" tabindex="0" role="img"
+                                    aria-label="{{ $point['label'] }}: {{ $point['total'] }} sesi"
+                                    data-tooltip="{{ $point['label'] }} · {{ $point['total'] }} sesi">
                                     <title>{{ $point['label'] }}: {{ $point['total'] }} sesi</title>
-                                </circle>
+                                    <circle cx="{{ round($pointX, 2) }}" cy="{{ round($pointY, 2) }}" r="12" class="ssb-operations-snapshot__line-point-hit" />
+                                    <circle cx="{{ round($pointX, 2) }}" cy="{{ round($pointY, 2) }}" r="3.5" class="ssb-operations-snapshot__line-point-visible" />
+                                    <foreignObject x="{{ max(0, round($pointX - 80, 2)) }}" y="{{ max(0, round($pointY - 58, 2)) }}" width="160" height="48" class="ssb-operations-snapshot__line-tooltip" aria-hidden="true">
+                                        <div xmlns="http://www.w3.org/1999/xhtml">{{ $point['label'] }} · {{ $point['total'] }} sesi</div>
+                                    </foreignObject>
+                                </g>
                             @endforeach
                         </svg>
                         <div class="ssb-operations-snapshot__line-labels">

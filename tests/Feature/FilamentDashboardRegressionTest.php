@@ -332,7 +332,7 @@ test('tenant dashboard keeps the protected visual shell and renders canonical da
     $response = $this->actingAs($user)->get('/app/dashboard');
 
     $response->assertOk()
-        ->assertSee('wire:poll.visible.10s', false)
+        ->assertDontSee('wire:poll.visible.10s', false)
         ->assertSee('Ringkasan Eksekutif &amp; Operasional', false)
         ->assertSee('Dashboard Direksi')
         ->assertSee('Siswa aktif')
@@ -373,6 +373,8 @@ test('dashboard charts hide x overflow and expose interactive data tooltips', fu
         ->not->toContain('overflow-x: auto;')
         ->and($html)->toContain('ssb-operations-snapshot__data-point')
         ->and($html)->toContain('data-tooltip=')
+        ->and($html)->toContain('ssb-operations-snapshot__line-point-hit')
+        ->and($html)->toContain('<foreignObject')
         ->and($html)->toContain('tabindex="0"')
         ->and($html)->toContain('<title>');
 });
