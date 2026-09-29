@@ -1772,6 +1772,8 @@
     [data-fi-modal-id="database-notifications"] .fi-modal-close-btn {
         top: 0.6rem !important;
         right: 0.65rem !important;
+        z-index: 5;
+        pointer-events: auto;
     }
 
     [data-fi-modal-id="database-notifications"]
@@ -5363,6 +5365,90 @@
         [data-fi-modal-id="database-notifications"] .ssb-notification-reference-hint {
             flex-direction: column;
             gap: 0.2rem;
+        }
+    }
+
+    @media (max-width: 639px) {
+        [data-fi-modal-id="database-notifications"] .fi-modal-window-ctn {
+            inset: max(0.5rem, env(safe-area-inset-top))
+                max(0.5rem, env(safe-area-inset-right))
+                max(0.5rem, env(safe-area-inset-bottom))
+                max(0.5rem, env(safe-area-inset-left));
+            align-items: flex-start;
+            padding: 0;
+        }
+
+        [data-fi-modal-id="database-notifications"] .fi-modal-window {
+            width: 100% !important;
+            max-width: 32rem !important;
+            height: calc(100dvh - 1rem) !important;
+            max-height: calc(100dvh - 1rem);
+            border-radius: 0.75rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .fi-modal-content {
+            min-height: 0;
+        }
+
+        [data-fi-modal-id="database-notifications"] .fi-no-notifications {
+            flex: 1 1 auto;
+            min-height: 0;
+            max-height: none;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header {
+            padding: 0.65rem 3.5rem 0.4rem 0.75rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-card {
+            gap: 0.5rem;
+            padding: 0.55rem 0.75rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-icon {
+            width: 2.1rem;
+            height: 2.1rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-title {
+            font-size: 0.74rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-body {
+            font-size: 0.67rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-hint {
+            flex-wrap: wrap;
+            padding-right: 0.75rem;
+            padding-left: 0.75rem;
+        }
+    }
+
+    @media (max-width: 480px) {
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header__tabs {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            align-items: start;
+            gap: 0.25rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-tabs {
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-header__actions {
+            justify-content: flex-start;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-read-all {
+            min-height: 2rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .fi-modal-close-btn {
+            top: 0.45rem !important;
+            right: 0.45rem !important;
         }
     }
 }
