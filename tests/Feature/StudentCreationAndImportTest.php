@@ -3,6 +3,7 @@
 use App\Actions\Student\CreateStudentWithAccount;
 use App\Exports\StudentImportTemplateExport;
 use App\Filament\App\Resources\Students\Pages\EditStudent;
+use App\Filament\App\Resources\Students\Pages\ManageStudents;
 use App\Imports\StudentImport;
 use App\Models\Role;
 use App\Models\Student;
@@ -76,6 +77,65 @@ test('creating a student can link an existing available siswa account', function
     expect($student->user_id)->toBe($account->id)
         ->and($account->fresh()->hasRole('siswa'))->toBeTrue()
         ->and(User::query()->count())->toBe($userCount);
+});
+
+test('student list supports bulk player status and safe deletion actions', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->assertTableBulkActionExists('activateStudents')
+        ->assertTableBulkActionExists('deactivateStudents')
+        ->assertTableBulkActionExists('alumniStudents')
+        ->assertTableBulkActionExists('deleteStudents');
+
+    $pending = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'registration_status' => 'accepted',
+        'player_status' => 'pending',
+    ]);
+    $active = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'registration_status' => 'accepted',
+        'player_status' => 'active',
+    ]);
+    $inactive = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'registration_status' => 'accepted',
+        'player_status' => 'inactive',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->callTableBulkAction('activateStudents', collect([$pending]))
+        ->assertNotified('Mengaktifkan 1 dari 1 siswa');
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->callTableBulkAction('deactivateStudents', collect([$active]))
+        ->assertNotified('Menonaktifkan 1 dari 1 siswa');
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->callTableBulkAction('alumniStudents', collect([$inactive]))
+        ->assertNotified('Menetapkan alumni untuk 1 dari 1 siswa');
+
+    $currentUserStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $this->admin->id,
+    ]);
+    $freeStudent = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->callTableBulkAction('deleteStudents', collect([$currentUserStudent, $freeStudent]))
+        ->assertNotified('Menghapus 1 dari 2 siswa');
+
+    expect(Student::query()->whereKey($currentUserStudent->id)->exists())->toBeTrue()
+        ->and(Student::query()->whereKey($freeStudent->id)->exists())->toBeFalse()
+        ->and($pending->refresh()->player_status)->toBe('active')
+        ->and($active->refresh()->player_status)->toBe('inactive')
+        ->and($inactive->refresh()->player_status)->toBe('alumni');
 });
 
 test('student creation reports duplicate NIK and NISN on their corresponding fields', function (): void {

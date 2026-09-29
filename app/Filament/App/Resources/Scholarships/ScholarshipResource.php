@@ -5,6 +5,8 @@ namespace App\Filament\App\Resources\Scholarships;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\Scholarship;
 use BackedEnum;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
@@ -22,6 +24,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use UnitEnum;
 
 class ScholarshipResource extends TenantResource
@@ -173,6 +176,49 @@ class ScholarshipResource extends TenantResource
 
                         $action->halt();
                     }),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('deleteScholarships')
+                        ->label('Hapus beasiswa terpilih')
+                        ->color('danger')
+                        ->icon(Heroicon::OutlinedTrash)
+                        ->requiresConfirmation()
+                        ->action(function (Collection $records): void {
+                            abort_unless(static::allows('scholarship.manage'), 403);
+
+                            $totalRecords = $records
+                                ->filter(fn (mixed $record): bool => $record instanceof Scholarship)
+                                ->count();
+                            $deletableRecords = $records->filter(
+                                fn (mixed $record): bool => $record instanceof Scholarship && static::canDelete($record),
+                            );
+                            $blockedRecords = $deletableRecords->filter(
+                                fn (Scholarship $record): bool => $record->hasRelatedRecords(),
+                            );
+                            $deletedRecords = $deletableRecords->reject(
+                                fn (Scholarship $record): bool => $record->hasRelatedRecords(),
+                            );
+
+                            $deletedRecords->each(fn (Scholarship $record): mixed => $record->delete());
+
+                            $deletedCount = $deletedRecords->count();
+                            $blockedCount = $blockedRecords->count();
+                            $notification = Notification::make()
+                                ->title("Menghapus {$deletedCount} dari {$totalRecords} beasiswa")
+                                ->body($blockedCount > 0 ? "{$blockedCount} beasiswa tidak dapat dihapus." : null);
+
+                            if ($deletedCount > 0) {
+                                $notification->success()->send();
+
+                                return;
+                            }
+
+                            $notification->warning()->send();
+                        })
+                        ->deselectRecordsAfterCompletion()
+                        ->visible(fn (): bool => static::allows('scholarship.manage')),
+                ]),
             ]);
     }
 

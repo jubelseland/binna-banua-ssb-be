@@ -6,6 +6,8 @@ use App\Filament\App\Resources\TenantResource;
 use App\Models\BillType;
 use App\Services\NameCodeGenerator;
 use BackedEnum;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
@@ -22,6 +24,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use UnitEnum;
 
 class BillTypeResource extends TenantResource
@@ -157,6 +160,49 @@ class BillTypeResource extends TenantResource
 
                         $action->halt();
                     }),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('deleteBillTypes')
+                        ->label('Hapus jenis tagihan terpilih')
+                        ->color('danger')
+                        ->icon(Heroicon::OutlinedTrash)
+                        ->requiresConfirmation()
+                        ->action(function (Collection $records): void {
+                            abort_unless(static::allows('bill_type.manage'), 403);
+
+                            $totalRecords = $records
+                                ->filter(fn (mixed $record): bool => $record instanceof BillType)
+                                ->count();
+                            $deletableRecords = $records->filter(
+                                fn (mixed $record): bool => $record instanceof BillType && static::canDelete($record),
+                            );
+                            $blockedRecords = $deletableRecords->filter(
+                                fn (BillType $record): bool => $record->hasRelatedRecords(),
+                            );
+                            $deletedRecords = $deletableRecords->reject(
+                                fn (BillType $record): bool => $record->hasRelatedRecords(),
+                            );
+
+                            $deletedRecords->each(fn (BillType $record): mixed => $record->delete());
+
+                            $deletedCount = $deletedRecords->count();
+                            $blockedCount = $blockedRecords->count();
+                            $notification = Notification::make()
+                                ->title("Menghapus {$deletedCount} dari {$totalRecords} jenis tagihan")
+                                ->body($blockedCount > 0 ? "{$blockedCount} jenis tagihan tidak dapat dihapus." : null);
+
+                            if ($deletedCount > 0) {
+                                $notification->success()->send();
+
+                                return;
+                            }
+
+                            $notification->warning()->send();
+                        })
+                        ->deselectRecordsAfterCompletion()
+                        ->visible(fn (): bool => static::allows('bill_type.manage')),
+                ]),
             ]);
     }
 

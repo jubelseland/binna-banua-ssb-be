@@ -123,6 +123,7 @@ class TenantProfile extends EditTenantProfile
                                             ->previewable(false)
                                             ->maxSize(ImageStorage::MAX_SIZE_KB)
                                             ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                                            ->helperText(ImageStorage::uploadHelperText())
                                             ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => TenantLogoStorage::store($file))
                                             ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, TenantLogoStorage::DIRECTORY))
                                             ->disabled(fn (): bool => ! $this->canUpdateProfile()),

@@ -230,11 +230,21 @@ class StudentResource extends TenantResource
     {
         return $record instanceof Student
             && static::canManageDelete($record)
-            && ! $record->hasRelatedRecords();
+            && ! $record->hasRelatedRecords()
+            && ! static::isCurrentUserStudent($record);
     }
 
     public static function canManageDelete(Model $record): bool
     {
         return $record instanceof Student && parent::canDelete($record);
+    }
+
+    private static function isCurrentUserStudent(Student $record): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User
+            && $record->user_id !== null
+            && (string) $record->user_id === (string) $user->getKey();
     }
 }

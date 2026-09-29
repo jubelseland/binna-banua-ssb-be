@@ -61,6 +61,20 @@ test('prestasi dapat dihapus dari tabel', function (): void {
     expect(PlayerAchievement::query()->find($achievement->getKey()))->toBeNull();
 });
 
+test('prestasi dapat dihapus secara bulk dari tabel', function (): void {
+    $achievements = PlayerAchievement::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManagePlayerAchievements::class)
+        ->assertTableBulkActionExists('deleteAchievements')
+        ->callTableBulkAction('deleteAchievements', $achievements)
+        ->assertNotified('Menghapus 2 dari 2 prestasi');
+
+    expect(PlayerAchievement::query()->whereKey($achievements->pluck('id'))->exists())->toBeFalse();
+});
+
 test('data prestasi eager loads every relationship used by the table', function (): void {
     $achievement = PlayerAchievement::factory()->create(['tenant_id' => $this->tenant->id]);
     $achievement->student()->update(['tenant_id' => $this->tenant->id]);

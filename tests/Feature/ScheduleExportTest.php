@@ -274,3 +274,39 @@ test('jadwal deletion detects opened sessions and attendance activity', function
         ->test(ManageSchedules::class)
         ->assertTableActionDisabled('delete', $schedule);
 });
+
+test('jadwal supports bulk deletion and skips schedules with attendance activity', function (): void {
+    $period = TrainingPeriod::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('is_active', true)
+        ->first() ?? TrainingPeriod::factory()->active()->create([
+            'tenant_id' => $this->tenant->id,
+        ]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $blockedSchedule = TrainingScheduleTemplate::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $period->id,
+        'squad_id' => $squad->id,
+    ]);
+    $freeSchedule = TrainingScheduleTemplate::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $period->id,
+        'squad_id' => $squad->id,
+    ]);
+    TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $period->id,
+        'squad_id' => $squad->id,
+        'schedule_template_id' => $blockedSchedule->id,
+        'attendance_opened_at' => now(),
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageSchedules::class)
+        ->assertTableBulkActionExists('deleteSchedules')
+        ->callTableBulkAction('deleteSchedules', collect([$blockedSchedule, $freeSchedule]))
+        ->assertNotified('Menghapus 1 dari 2 jadwal');
+
+    expect(TrainingScheduleTemplate::query()->whereKey($blockedSchedule->id)->exists())->toBeTrue()
+        ->and(TrainingScheduleTemplate::query()->whereKey($freeSchedule->id)->exists())->toBeFalse();
+});

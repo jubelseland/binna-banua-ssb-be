@@ -12,6 +12,8 @@ use App\Services\PlayerReportService;
 use App\Support\DocumentStorage;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
@@ -26,6 +28,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
@@ -119,6 +122,7 @@ class PlayerReportResource extends TenantResource
             ->previewable(false)
             ->maxSize(DocumentStorage::MAX_SIZE_KB)
             ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
+            ->helperText(DocumentStorage::uploadHelperText())
             ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, 'students/reports'))
             ->dehydrateStateUsing(fn (mixed $state): mixed => DocumentStorage::guardPath($state, 'students/reports'))
             ->storeFileNamesIn('original_name')
@@ -191,6 +195,43 @@ class PlayerReportResource extends TenantResource
                     ->iconButton()
                     ->tooltip('Hapus Rapor')
                     ->visible(fn (PlayerReport $record): bool => static::canDelete($record)),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('deleteReports')
+                        ->label('Hapus rapor terpilih')
+                        ->color('danger')
+                        ->icon(Heroicon::OutlinedTrash)
+                        ->requiresConfirmation()
+                        ->action(function (Collection $records): void {
+                            abort_unless(static::allows('report.delete'), 403);
+
+                            $totalRecords = $records
+                                ->filter(fn (mixed $record): bool => $record instanceof PlayerReport)
+                                ->count();
+                            $deletableRecords = $records->filter(
+                                fn (mixed $record): bool => $record instanceof PlayerReport && static::canDelete($record),
+                            );
+
+                            $deletableRecords->each(fn (PlayerReport $record): mixed => $record->delete());
+
+                            $deletedCount = $deletableRecords->count();
+                            $blockedCount = $totalRecords - $deletedCount;
+                            $notification = Notification::make()
+                                ->title("Menghapus {$deletedCount} dari {$totalRecords} rapor")
+                                ->body($blockedCount > 0 ? "{$blockedCount} rapor tidak dapat dihapus." : null);
+
+                            if ($deletedCount > 0) {
+                                $notification->success()->send();
+
+                                return;
+                            }
+
+                            $notification->warning()->send();
+                        })
+                        ->deselectRecordsAfterCompletion()
+                        ->visible(fn (): bool => static::allows('report.delete')),
+                ]),
             ]);
     }
 

@@ -151,7 +151,7 @@ class MarketplaceProductResource extends TenantResource
                         'type' => 'image',
                         'label' => 'Gambar produk',
                         'directory' => 'marketplace-products',
-                        'helperText' => 'Format JPG, PNG, GIF, atau WebP. Maksimal 5 MB dan otomatis dikonversi ke WebP.',
+                        'helperText' => 'Gambar akan otomatis dikonversi ke WebP.',
                         'previewable' => false,
                     ])
                         ->columnSpanFull(),

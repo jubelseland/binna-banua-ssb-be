@@ -183,6 +183,7 @@ class AnnouncementResource extends TenantResource
                 ->previewable(false)
                 ->maxSize(ImageStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                ->helperText(ImageStorage::uploadHelperText())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => static::storeAttachment($file))
                 ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, 'announcements/attachments')),
             DateTimePicker::make('expires_at')

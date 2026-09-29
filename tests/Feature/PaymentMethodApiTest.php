@@ -95,3 +95,25 @@ test('payment method used by a payment attempt cannot be deleted', function (): 
         ->and(fn (): ?bool => $method->delete())
         ->toThrow(LogicException::class, 'Metode pembayaran tidak dapat dihapus');
 });
+
+test('payment methods support bulk deletion and skip methods used by payment attempts', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $freeMethod = PaymentMethod::factory()->create(['tenant_id' => $this->tenant->id]);
+    $usedMethod = PaymentMethod::factory()->create(['tenant_id' => $this->tenant->id]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'payment_method_id' => $usedMethod->id,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($admin)
+        ->test(ManagePaymentMethods::class)
+        ->assertTableBulkActionExists('deletePaymentMethods')
+        ->callTableBulkAction('deletePaymentMethods', collect([$usedMethod, $freeMethod]))
+        ->assertNotified('Menghapus 1 dari 2 metode pembayaran');
+
+    expect(PaymentMethod::query()->whereKey($usedMethod->id)->exists())->toBeTrue()
+        ->and(PaymentMethod::query()->whereKey($freeMethod->id)->exists())->toBeFalse();
+});

@@ -105,7 +105,7 @@ class StudentForm
                             ->visibility('private')
                             ->maxSize(ImageStorage::MAX_SIZE_KB)
                             ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
-                            ->helperText('Kosongkan jika tidak ingin mengubah foto. Foto akan dikompres ke WebP otomatis.')
+                            ->helperText('Kosongkan jika tidak ingin mengubah foto. Foto akan dikompres ke WebP otomatis. ' . ImageStorage::uploadHelperText())
                             ->saveUploadedFileUsing(function (TemporaryUploadedFile $file, ?Student $record): string {
                                 $newPhotoPath = StudentPhotoStorage::store($file);
 
