@@ -5,10 +5,13 @@ namespace App\Filament\App\Resources\Scholarships;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\Scholarship;
 use BackedEnum;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -18,6 +21,7 @@ use Filament\Support\RawJs;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 class ScholarshipResource extends TenantResource
@@ -41,6 +45,8 @@ class ScholarshipResource extends TenantResource
     protected static ?string $createPermission = 'scholarship.manage';
 
     protected static ?string $updatePermission = 'scholarship.manage';
+
+    protected static ?string $deletePermission = 'scholarship.manage';
 
     public static function form(Schema $schema): Schema
     {
@@ -139,12 +145,52 @@ class ScholarshipResource extends TenantResource
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
                 ->badge()
                 ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
-        ])->modifyQueryUsing(fn (Builder $query): Builder => $query->orderBy('name')->orderBy('id'));
+        ])->modifyQueryUsing(fn (Builder $query): Builder => $query
+            ->withCount(['billTypes', 'studentScholarships'])
+            ->orderBy('name')
+            ->orderBy('id'))
+            ->recordActions([
+                EditAction::make()
+                    ->visible(fn (Scholarship $record): bool => static::canEdit($record)),
+                DeleteAction::make()
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip(fn (Scholarship $record): string => $record->hasRelatedRecords()
+                        ? $record->deletionRestrictionMessage()
+                        : 'Hapus beasiswa')
+                    ->visible(fn (Scholarship $record): bool => static::canManageDelete($record))
+                    ->disabled(fn (Scholarship $record): bool => ! static::canDelete($record))
+                    ->before(function (Scholarship $record, DeleteAction $action): void {
+                        if (static::canDelete($record)) {
+                            return;
+                        }
+
+                        Notification::make()
+                            ->warning()
+                            ->title('Beasiswa tidak dapat dihapus')
+                            ->body($record->deletionRestrictionMessage())
+                            ->send();
+
+                        $action->halt();
+                    }),
+            ]);
     }
 
     public static function getRelations(): array
     {
         return [RelationManagers\ScholarshipBillTypesRelationManager::class];
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return $record instanceof Scholarship
+            && static::canManageDelete($record)
+            && ! $record->hasRelatedRecords();
+    }
+
+    public static function canManageDelete(Model $record): bool
+    {
+        return $record instanceof Scholarship && parent::canDelete($record);
     }
 
     public static function getPages(): array

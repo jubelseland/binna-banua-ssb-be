@@ -101,30 +101,35 @@ class PaymentMethodResource extends TenantResource
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
                 ->badge()
                 ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
-        ])->modifyQueryUsing(fn (Builder $query): Builder => $query->orderBy('sort_order')->orderBy('name')->orderBy('id'))->recordActions([
-            EditAction::make()->visible(fn (PaymentMethod $record): bool => static::canEdit($record)),
-            DeleteAction::make()
-                ->icon(Heroicon::OutlinedTrash)
-                ->iconButton()
-                ->tooltip(fn (PaymentMethod $record): string => $record->hasPaymentAttempts()
-                    ? $record->deletionRestrictionMessage()
-                    : 'Hapus metode pembayaran')
-                ->visible(fn (PaymentMethod $record): bool => static::canManageDelete($record))
-                ->disabled(fn (PaymentMethod $record): bool => ! static::canDelete($record))
-                ->before(function (PaymentMethod $record, DeleteAction $action): void {
-                    if (static::canDelete($record)) {
-                        return;
-                    }
+        ])->modifyQueryUsing(fn (Builder $query): Builder => $query
+            ->withCount('paymentAttempts')
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->orderBy('id'))
+            ->recordActions([
+                EditAction::make()->visible(fn (PaymentMethod $record): bool => static::canEdit($record)),
+                DeleteAction::make()
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip(fn (PaymentMethod $record): string => $record->hasPaymentAttempts()
+                        ? $record->deletionRestrictionMessage()
+                        : 'Hapus metode pembayaran')
+                    ->visible(fn (PaymentMethod $record): bool => static::canManageDelete($record))
+                    ->disabled(fn (PaymentMethod $record): bool => ! static::canDelete($record))
+                    ->before(function (PaymentMethod $record, DeleteAction $action): void {
+                        if (static::canDelete($record)) {
+                            return;
+                        }
 
-                    Notification::make()
-                        ->warning()
-                        ->title('Metode pembayaran tidak dapat dihapus')
-                        ->body($record->deletionRestrictionMessage())
-                        ->send();
+                        Notification::make()
+                            ->warning()
+                            ->title('Metode pembayaran tidak dapat dihapus')
+                            ->body($record->deletionRestrictionMessage())
+                            ->send();
 
-                    $action->halt();
-                }),
-        ]);
+                        $action->halt();
+                    }),
+            ]);
     }
 
     public static function canDelete(Model $record): bool

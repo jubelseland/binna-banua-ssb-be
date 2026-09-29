@@ -6,7 +6,9 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 
 class MarketplaceProductVariantSize extends Model
 {
@@ -34,6 +36,12 @@ class MarketplaceProductVariantSize extends Model
                 throw ValidationException::withMessages(['size' => 'Ukuran lain tidak dapat digabung dengan All Size.']);
             }
         });
+
+        static::deleting(function (MarketplaceProductVariantSize $size): void {
+            if ($size->hasOrderItems()) {
+                throw new LogicException($size->deletionRestrictionMessage());
+            }
+        });
     }
 
     /** @return BelongsTo<Tenant, $this> */
@@ -46,6 +54,22 @@ class MarketplaceProductVariantSize extends Model
     public function variant(): BelongsTo
     {
         return $this->belongsTo(MarketplaceProductVariant::class, 'marketplace_product_variant_id');
+    }
+
+    /** @return HasMany<MarketplaceOrderItem, $this> */
+    public function orderItems(): HasMany
+    {
+        return $this->hasMany(MarketplaceOrderItem::class, 'marketplace_product_variant_size_id');
+    }
+
+    public function hasOrderItems(): bool
+    {
+        return $this->orderItems()->exists();
+    }
+
+    public function deletionRestrictionMessage(): string
+    {
+        return 'Ukuran varian tidak dapat dihapus karena sudah digunakan pada histori pesanan.';
     }
 
     public function getPriceAttribute(mixed $value): mixed

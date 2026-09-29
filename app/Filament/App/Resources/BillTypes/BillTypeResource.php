@@ -6,10 +6,13 @@ use App\Filament\App\Resources\TenantResource;
 use App\Models\BillType;
 use App\Services\NameCodeGenerator;
 use BackedEnum;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
@@ -18,6 +21,7 @@ use Filament\Support\RawJs;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 class BillTypeResource extends TenantResource
@@ -35,6 +39,8 @@ class BillTypeResource extends TenantResource
     protected static ?string $modelLabel = 'Jenis Tagihan';
 
     protected static ?string $pluralModelLabel = 'Jenis Tagihan';
+
+    protected static ?string $deletePermission = 'bill_type.manage';
 
     protected static string $viewPermission = 'bill_type.view';
 
@@ -123,7 +129,35 @@ class BillTypeResource extends TenantResource
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
                 ->badge()
                 ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
-        ])->modifyQueryUsing(fn (Builder $query): Builder => $query->orderBy('name')->orderBy('id'));
+        ])->modifyQueryUsing(fn (Builder $query): Builder => $query
+            ->withCount(['billingRules', 'studentFeeOverrides', 'financeBills', 'scholarships'])
+            ->orderBy('name')
+            ->orderBy('id'))
+            ->recordActions([
+                EditAction::make()
+                    ->visible(fn (BillType $record): bool => static::canEdit($record)),
+                DeleteAction::make()
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip(fn (BillType $record): string => $record->hasRelatedRecords()
+                        ? $record->deletionRestrictionMessage()
+                        : 'Hapus jenis tagihan')
+                    ->visible(fn (BillType $record): bool => static::canManageDelete($record))
+                    ->disabled(fn (BillType $record): bool => ! static::canDelete($record))
+                    ->before(function (BillType $record, DeleteAction $action): void {
+                        if (static::canDelete($record)) {
+                            return;
+                        }
+
+                        Notification::make()
+                            ->warning()
+                            ->title('Jenis tagihan tidak dapat dihapus')
+                            ->body($record->deletionRestrictionMessage())
+                            ->send();
+
+                        $action->halt();
+                    }),
+            ]);
     }
 
     /** @return array<string, string> */
@@ -147,6 +181,18 @@ class BillTypeResource extends TenantResource
             'code',
             100,
         );
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return $record instanceof BillType
+            && static::canManageDelete($record)
+            && ! $record->hasRelatedRecords();
+    }
+
+    public static function canManageDelete(Model $record): bool
+    {
+        return $record instanceof BillType && parent::canDelete($record);
     }
 
     public static function getPages(): array

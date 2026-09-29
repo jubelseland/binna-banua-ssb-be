@@ -355,7 +355,9 @@ test('marketplace category delete explains why categories with products are prot
 
     expect($category->hasProducts())->toBeTrue()
         ->and($category->deletionRestrictionMessage())
-        ->toBe('Kategori tidak dapat dihapus karena masih digunakan oleh produk. Pindahkan atau hapus produk terlebih dahulu.');
+        ->toBe('Kategori tidak dapat dihapus karena masih digunakan oleh produk. Pindahkan atau hapus produk terlebih dahulu.')
+        ->and(fn (): ?bool => $category->delete())
+        ->toThrow(LogicException::class, 'Kategori tidak dapat dihapus');
 });
 
 test('marketplace product form manages variants and stores product images on s3', function (): void {

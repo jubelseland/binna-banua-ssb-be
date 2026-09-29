@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
+use LogicException;
 
 class MarketplaceProductVariant extends Model
 {
@@ -48,6 +49,12 @@ class MarketplaceProductVariant extends Model
         static::deleted(function (MarketplaceProductVariant $variant): void {
             ImageStorage::delete($variant->getRawOriginal('image_path'), 'marketplace-product-variants');
         });
+
+        static::deleting(function (MarketplaceProductVariant $variant): void {
+            if ($variant->hasOrderItems()) {
+                throw new LogicException($variant->deletionRestrictionMessage());
+            }
+        });
     }
 
     public static function generateUniqueSku(?string $productName = null): string
@@ -80,6 +87,16 @@ class MarketplaceProductVariant extends Model
     public function orderItems(): HasMany
     {
         return $this->hasMany(MarketplaceOrderItem::class, 'marketplace_product_variant_id');
+    }
+
+    public function hasOrderItems(): bool
+    {
+        return $this->orderItems()->exists();
+    }
+
+    public function deletionRestrictionMessage(): string
+    {
+        return 'Varian tidak dapat dihapus karena sudah digunakan pada histori pesanan.';
     }
 
     /** @return HasMany<MarketplaceProductVariantSize, $this> */

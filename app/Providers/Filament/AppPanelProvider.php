@@ -46,6 +46,7 @@ class AppPanelProvider extends PanelProvider
             ->login(SsbLogin::class)
             ->passwordReset()
             ->brandName('SIMS-SSB')
+            ->favicon(asset('images/landing/bb-logo.png'))
             ->viteTheme('resources/css/filament/ssb/theme.css')
             ->renderHook(
                 PanelsRenderHook::HEAD_START,

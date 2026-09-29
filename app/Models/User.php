@@ -20,6 +20,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
+use LogicException;
 use Spatie\LaravelPasskeys\Models\Concerns\HasPasskeys;
 use Spatie\LaravelPasskeys\Models\Concerns\InteractsWithPasskeys;
 
@@ -50,6 +51,20 @@ class User extends Authenticatable implements FilamentUser, HasName, HasPasskeys
     public function getPassKeyDisplayName(): string
     {
         return $this->getFilamentName();
+    }
+
+    protected static function booted(): void
+    {
+        static::deleting(function (User $user): void {
+            $actor = auth()->user();
+            $actor = $actor instanceof User ? $actor : null;
+
+            if (! $user->canBeDeletedBy($actor)) {
+                throw new LogicException($user->deletionRestrictionMessage($actor));
+            }
+
+            $user->notifications()->delete();
+        });
     }
 
     public function setEmailAttribute(mixed $value): void
@@ -97,6 +112,13 @@ class User extends Authenticatable implements FilamentUser, HasName, HasPasskeys
         return $this->hasMany(Notification::class);
     }
 
+    public function delete(): ?bool
+    {
+        return $this->getConnection()->transaction(
+            fn (): ?bool => parent::delete(),
+        );
+    }
+
     public function userPushTokens(): HasMany
     {
         return $this->hasMany(UserPushToken::class);
@@ -142,6 +164,58 @@ class User extends Authenticatable implements FilamentUser, HasName, HasPasskeys
         return $this->relationLoaded('roles')
             ? $this->loadedRoles()->pluck('code')->intersect($roles)->isNotEmpty()
             : $this->roles()->whereIn('roles.code', $roles)->exists();
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->hasRole('admin');
+    }
+
+    public function superAdminCount(): int
+    {
+        if (blank($this->tenant_id)) {
+            return 0;
+        }
+
+        return static::query()
+            ->where('tenant_id', $this->tenant_id)
+            ->whereExists(function (QueryBuilder $query): void {
+                $query
+                    ->selectRaw('1')
+                    ->from('user_roles')
+                    ->join('roles', 'roles.id', '=', 'user_roles.role_id')
+                    ->whereColumn('user_roles.user_id', 'users.id')
+                    ->where('roles.tenant_id', $this->tenant_id)
+                    ->where('roles.code', 'admin');
+            })
+            ->count();
+    }
+
+    public function isLastSuperAdmin(): bool
+    {
+        return $this->isSuperAdmin() && $this->superAdminCount() <= 1;
+    }
+
+    public function canBeDeletedBy(?User $actor = null): bool
+    {
+        if ($actor instanceof User && (string) $actor->getKey() === (string) $this->getKey()) {
+            return false;
+        }
+
+        return ! $this->isLastSuperAdmin();
+    }
+
+    public function deletionRestrictionMessage(?User $actor = null): string
+    {
+        if ($actor instanceof User && (string) $actor->getKey() === (string) $this->getKey()) {
+            return 'Akun yang sedang login tidak dapat dihapus.';
+        }
+
+        if ($this->isLastSuperAdmin()) {
+            return 'Super Admin terakhir tidak dapat dihapus. Tambahkan Super Admin lain terlebih dahulu.';
+        }
+
+        return 'Pengguna ini tidak dapat dihapus.';
     }
 
     public function hasPermission(string $permission): bool
