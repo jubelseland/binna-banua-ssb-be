@@ -127,6 +127,47 @@ test('notification API can delete one notification and all notifications', funct
     expect(Notification::query()->where('tenant_id', $tenant->id)->where('user_id', $user->id)->count())->toBe(0);
 });
 
+test('web notification actions use the scoped read, delete, and read-all endpoints', function (): void {
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $otherUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $readNotification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+    $deletedNotification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+    $remainingNotification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+    $otherNotification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $otherUser->id,
+    ]);
+
+    $this->actingAs($user)
+        ->patchJson(route('notifications.read', ['notification' => $readNotification]))
+        ->assertOk()
+        ->assertJsonPath('data.id', (string) $readNotification->id);
+
+    $this->actingAs($user)
+        ->deleteJson(route('notifications.destroy', ['notification' => $deletedNotification]))
+        ->assertOk()
+        ->assertJsonPath('data.id', (string) $deletedNotification->id);
+
+    $this->actingAs($user)
+        ->postJson(route('notifications.read-all'))
+        ->assertOk()
+        ->assertJsonPath('data.updated_count', 1);
+
+    expect($readNotification->refresh()->read_at)->not->toBeNull()
+        ->and(Notification::query()->whereKey($deletedNotification->id)->exists())->toBeFalse()
+        ->and($remainingNotification->refresh()->read_at)->not->toBeNull()
+        ->and($otherNotification->refresh()->read_at)->toBeNull();
+});
+
 test('web notification bell reads app notifications and opens the related module', function (): void {
     $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $announcement = Announcement::factory()->create(['tenant_id' => $this->tenant->id]);
@@ -150,6 +191,7 @@ test('web notification bell reads app notifications and opens the related module
 
     expect($component->instance()->getUnreadNotificationsCount())->toBe(1)
         ->and($component->instance()->getNotificationUrl($linkedNotification))->toBe($announcementUrl)
+        ->and($component->instance()->getNotificationPayload($linkedNotification)['url'])->toBe($announcementUrl)
         ->and($component->instance()->getNotification($linkedNotification)->getBody())->toContain('Direksi Demo');
 
     $component->call('openNotification', $linkedNotification->id)
@@ -157,9 +199,17 @@ test('web notification bell reads app notifications and opens the related module
         ->assertRedirect($announcementUrl);
 
     expect($linkedNotification->refresh()->read_at)->not->toBeNull();
+
+    $linkedNotification->update(['read_at' => null]);
+
+    $this->actingAs($user)
+        ->get(route('notifications.open', ['notification' => $linkedNotification]))
+        ->assertRedirect($announcementUrl);
+
+    expect($linkedNotification->refresh()->read_at)->not->toBeNull();
 });
 
-test('web notification bell caps unread counts above ninety-nine', function (): void {
+test('web notification bell shows the exact unread count above ninety-nine', function (): void {
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
 
     $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
@@ -168,8 +218,8 @@ test('web notification bell caps unread counts above ninety-nine', function (): 
     $rendered = $trigger?->with(['unreadNotificationsCount' => 150])->render();
 
     expect($rendered)
-        ->toContain('99+')
-        ->not->toContain('>150<');
+        ->toContain('150')
+        ->not->toContain('99+');
 });
 
 test('payment notification opens the payment verification table', function (): void {
@@ -218,6 +268,40 @@ test('web notification inbox keeps read notifications and paginates older record
         ->and($notifications->hasPages())->toBeTrue()
         ->and($notifications->getCollection()->pluck('id'))->toContain($readNotification->id)
         ->and($component->instance()->getUnreadNotificationsCount())->toBe(20);
+});
+
+test('web notification inbox feed returns every page with total counts', function (): void {
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $readNotification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'read_at' => now()->subMinute(),
+    ]);
+    Notification::factory()->count(21)->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $component = Livewire::actingAs($user)->test(SsbDatabaseNotifications::class);
+    $firstPage = $component->instance()->getNotificationFeed();
+    $secondPage = $component->instance()->getNotificationFeed(2);
+    $unreadPage = $component->instance()->getNotificationFeed(1, 'unread');
+
+    expect($firstPage['data'])->toHaveCount(20)
+        ->and($secondPage['data'])->toHaveCount(2)
+        ->and($firstPage['meta'])->toMatchArray([
+            'page' => 1,
+            'per_page' => 20,
+            'total' => 22,
+            'unread_count' => 21,
+            'has_more' => true,
+        ])
+        ->and($secondPage['meta']['has_more'])->toBeFalse()
+        ->and($unreadPage['meta']['total'])->toBe(21)
+        ->and(collect($unreadPage['data'])->pluck('id')->all())
+        ->not->toContain((string) $readNotification->id);
 });
 
 test('web notification details enrich legacy session and coach notifications from their source records', function (): void {

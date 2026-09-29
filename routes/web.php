@@ -14,6 +14,7 @@ use App\Http\Controllers\GlobalSquadStudentImportTemplateController;
 use App\Http\Controllers\InjuryExportController;
 use App\Http\Controllers\MarketplaceOrderExportController;
 use App\Http\Controllers\MarketplaceProductExportController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PlayerAchievementExportController;
 use App\Http\Controllers\PlayerReportExportController;
 use App\Http\Controllers\ScheduleExportController;
@@ -39,6 +40,10 @@ Route::middleware('auth')
 Route::middleware('auth')->group(function (): void {
     Route::post('app/push-tokens', [FilamentPushTokenController::class, 'store'])->name('filament.push-tokens.store');
     Route::delete('app/push-tokens/{registration}', [FilamentPushTokenController::class, 'destroy'])->name('filament.push-tokens.destroy');
+    Route::get('app/notifications/{notification}/open', [NotificationController::class, 'open'])->name('notifications.open');
+    Route::patch('app/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
+    Route::delete('app/notifications/{notification}', [NotificationController::class, 'destroy'])->name('notifications.destroy');
+    Route::post('app/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
     Route::get('app/students/export', StudentExportController::class)->name('students.export');
     Route::get('app/employees/import-template', EmployeeImportTemplateController::class)->name('employees.import-template');
     Route::get('app/employees/export', EmployeeExportController::class)->name('employees.export');

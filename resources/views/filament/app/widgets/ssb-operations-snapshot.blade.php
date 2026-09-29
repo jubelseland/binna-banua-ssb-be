@@ -107,8 +107,11 @@
                         @php
                             $attendancePointTotal = max(1, $point['total']);
                         @endphp
-                        <div class="ssb-operations-snapshot__chart-column"
-                            title="{{ $point['label'] }}: {{ $point['rate'] }}">
+                        <div class="ssb-operations-snapshot__chart-column ssb-operations-snapshot__data-point"
+                            tabindex="0"
+                            role="img"
+                            aria-label="{{ $point['label'] }}: {{ $point['rate'] }}. Hadir {{ $point['present'] }}, terlambat {{ $point['late'] }}, tidak hadir {{ $point['absent'] }}."
+                            data-tooltip="{{ $point['label'] }} · {{ $point['rate'] }} | Hadir: {{ $point['present'] }} · Terlambat: {{ $point['late'] }} · Tidak hadir: {{ $point['absent'] }}">
                             <div class="ssb-operations-snapshot__chart-bar"
                                 style="height: {{ max(4, round(($point['total'] / $attendanceMax) * 100)) }}%">
                                 <span class="is-present"
@@ -174,7 +177,11 @@
                             @php
                                 $personnelPointTotal = max(1, $point['total']);
                             @endphp
-                            <div class="ssb-operations-snapshot__chart-column" title="{{ $point['label'] }}: {{ $point['rate'] }}">
+                            <div class="ssb-operations-snapshot__chart-column ssb-operations-snapshot__data-point"
+                                tabindex="0"
+                                role="img"
+                                aria-label="{{ $point['label'] }}: {{ $point['rate'] }}. Hadir {{ $point['present'] }}, terlambat {{ $point['late'] }}, tidak hadir {{ $point['absent'] }}."
+                                data-tooltip="{{ $point['label'] }} · {{ $point['rate'] }} | Hadir: {{ $point['present'] }} · Terlambat: {{ $point['late'] }} · Tidak hadir: {{ $point['absent'] }}">
                                 <div class="ssb-operations-snapshot__chart-bar" style="height: {{ max(4, round(($point['total'] / $personnelMax) * 100)) }}%">
                                     <span class="is-present" style="height: {{ round(($point['present'] / $personnelPointTotal) * 100, 2) }}%"></span>
                                     <span class="is-late" style="height: {{ round(($point['late'] / $personnelPointTotal) * 100, 2) }}%"></span>
@@ -260,7 +267,7 @@
                                     $pointX = $lineChartLeft + (($lineChartWidth - $lineChartLeft - $lineChartRight) * $index / $lineChartDenominator);
                                     $pointY = $lineChartBottom - (($lineChartBottom - $lineChartTop) * $point['total'] / $sessionMax);
                                 @endphp
-                                <circle cx="{{ round($pointX, 2) }}" cy="{{ round($pointY, 2) }}" r="3.5" class="ssb-operations-snapshot__line-point">
+                                <circle cx="{{ round($pointX, 2) }}" cy="{{ round($pointY, 2) }}" r="3.5" class="ssb-operations-snapshot__line-point" tabindex="0" role="img" aria-label="{{ $point['label'] }}: {{ $point['total'] }} sesi">
                                     <title>{{ $point['label'] }}: {{ $point['total'] }} sesi</title>
                                 </circle>
                             @endforeach
@@ -285,7 +292,7 @@
                     <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedChartPie" class="h-5 w-5 text-gray-400" />
                 </div>
                 <div wire:key="dashboard-session-status-chart-{{ $range }}" class="ssb-operations-snapshot__pie-chart-layout" wire:loading.class="is-loading">
-                    <div class="ssb-operations-snapshot__pie-chart" style="background: {{ $pieBackground }}" role="img" aria-label="Status sesi latihan pada {{ $rangeLabel }}">
+                    <div class="ssb-operations-snapshot__pie-chart" style="background: {{ $pieBackground }}" role="img" aria-label="Status sesi latihan pada {{ $rangeLabel }}: {{ number_format($sessionStatusTotal, 0, ',', '.') }} total sesi" title="Status sesi latihan pada {{ $rangeLabel }}: {{ number_format($sessionStatusTotal, 0, ',', '.') }} total sesi">
                         <div>
                             <strong>{{ number_format($sessionStatusTotal, 0, ',', '.') }}</strong>
                             <span>Total sesi</span>
@@ -293,7 +300,11 @@
                     </div>
                     <div class="ssb-operations-snapshot__chart-legend">
                         @foreach ($sessionAnalytics['statuses'] as $legend)
-                            <div>
+                            <div class="ssb-operations-snapshot__data-point"
+                                tabindex="0"
+                                role="img"
+                                aria-label="{{ $legend['label'] }}: {{ number_format($legend['value'], 0, ',', '.') }} sesi ({{ number_format($sessionStatusTotal > 0 ? ($legend['value'] / $sessionStatusTotal) * 100 : 0, 1, ',', '.') }}%)"
+                                data-tooltip="{{ $legend['label'] }} · {{ number_format($legend['value'], 0, ',', '.') }} sesi ({{ number_format($sessionStatusTotal > 0 ? ($legend['value'] / $sessionStatusTotal) * 100 : 0, 1, ',', '.') }}%)">
                                 <span class="ssb-operations-snapshot__legend-label"><i style="background: {{ $legend['color'] }}"></i>{{ $legend['label'] }}</span>
                                 <strong>{{ number_format($legend['value'], 0, ',', '.') }} <small>({{ number_format($sessionStatusTotal > 0 ? ($legend['value'] / $sessionStatusTotal) * 100 : 0, 1, ',', '.') }}%)</small></strong>
                             </div>
