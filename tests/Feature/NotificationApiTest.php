@@ -5,10 +5,13 @@ use App\Models\Announcement;
 use App\Models\CoachAttendanceEntry;
 use App\Models\CoachProfile;
 use App\Models\Employee;
+use App\Models\EmployeeLeaveRequest;
 use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
 use App\Models\Notification;
 use App\Models\Squad;
+use App\Models\Student;
+use App\Models\StudentLeaveRequest;
 use App\Models\Tenant;
 use App\Models\TrainingSession;
 use App\Models\User;
@@ -266,7 +269,51 @@ test('payment notification opens the payment verification table', function (): v
     $component = Livewire::actingAs($user)->test(SsbDatabaseNotifications::class);
 
     expect($component->instance()->getNotificationUrl($notification))
-        ->toBe(route('filament.ssb.resources.finance-payment-attempts.index', ['search' => $attempt->getKey()]));
+        ->toBe(route('filament.ssb.resources.finance-payment-attempts.index', ['tableSearch' => $bill->student->name]));
+});
+
+test('leave notifications open their tables by searching the subject name', function (): void {
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Tujuan Notifikasi',
+    ]);
+    $studentLeave = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+    ]);
+    $employee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'full_name' => 'Official Tujuan Notifikasi',
+    ]);
+    $employeeLeave = EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+    ]);
+    $studentNotification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'type' => 'student_leave_submitted',
+        'data' => ['student_leave_id' => (string) $studentLeave->id],
+        'source_type' => StudentLeaveRequest::class,
+        'source_id' => $studentLeave->id,
+    ]);
+    $employeeNotification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'type' => 'employee_leave_submitted',
+        'data' => ['employee_leave_id' => (string) $employeeLeave->id],
+        'source_type' => EmployeeLeaveRequest::class,
+        'source_id' => $employeeLeave->id,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $component = Livewire::actingAs($user)->test(SsbDatabaseNotifications::class);
+
+    expect($component->instance()->getNotificationUrl($studentNotification))
+        ->toBe(route('filament.ssb.resources.student-leaves.index', ['tableSearch' => $student->name]))
+        ->and($component->instance()->getNotificationUrl($employeeNotification))
+        ->toBe(route('filament.ssb.resources.employee-leaves.index', ['tableSearch' => $employee->full_name]));
 });
 
 test('web notification inbox keeps read notifications and paginates older records', function (): void {
