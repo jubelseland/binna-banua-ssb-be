@@ -40,6 +40,12 @@ class AppPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
+        Vite::usePreloadTagAttributes(static function (?string $source, string $url): array | false {
+            $path = parse_url($url, PHP_URL_PATH) ?: $source;
+
+            return is_string($path) && str_ends_with($path, '.css') ? false : [];
+        });
+
         return $panel
             ->id('ssb')
             ->path('app')
@@ -47,6 +53,7 @@ class AppPanelProvider extends PanelProvider
             ->passwordReset()
             ->brandName('SIMS-SSB')
             ->favicon(secure_asset('images/landing/bb-logo.png'))
+            ->font(null, null, null, [])
             ->viteTheme('resources/css/filament/ssb/theme.css')
             ->renderHook(
                 PanelsRenderHook::HEAD_START,

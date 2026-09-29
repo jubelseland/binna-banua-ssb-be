@@ -573,6 +573,8 @@ test('filament embeds firebase web configuration from runtime Laravel config', f
         ->assertSee('runtime-vapid-key', false)
         ->assertSee('data-ssb-push-enable', false)
         ->assertSee('Aktifkan notifikasi browser', false)
+        ->assertSee('rel="stylesheet"', false)
+        ->assertDontSee('rel="preload"', false)
         ->assertDontSee('FIREBASE_CREDENTIALS', false)
         ->assertDontSee('private_key', false);
 });

@@ -4187,18 +4187,54 @@
     }
 
     .fi-panel-ssb .ssb-operations-snapshot__line-point {
+        cursor: help;
+        outline: none;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-point-hit {
+        fill: transparent;
+        pointer-events: all;
+        stroke: transparent;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-point-visible {
         fill: #fff;
         stroke: #2563eb;
         stroke-width: 2;
         vector-effect: non-scaling-stroke;
     }
 
-    .fi-panel-ssb .ssb-operations-snapshot__line-point:hover,
-    .fi-panel-ssb .ssb-operations-snapshot__line-point:focus-visible {
-        cursor: help;
+    .fi-panel-ssb .ssb-operations-snapshot__line-point:hover .ssb-operations-snapshot__line-point-visible,
+    .fi-panel-ssb .ssb-operations-snapshot__line-point:focus-visible .ssb-operations-snapshot__line-point-visible {
         fill: #dbeafe;
-        outline: none;
         r: 5.5;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-tooltip {
+        overflow: visible;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 120ms ease;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-point:hover .ssb-operations-snapshot__line-tooltip,
+    .fi-panel-ssb .ssb-operations-snapshot__line-point:focus-visible .ssb-operations-snapshot__line-tooltip {
+        opacity: 1;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-tooltip > div {
+        display: block;
+        width: max-content;
+        margin: 0 auto;
+        border-radius: 0.5rem;
+        background: #0f172a;
+        padding: 0.45rem 0.6rem;
+        color: #fff;
+        font-size: 0.65rem;
+        font-weight: 600;
+        line-height: 1.1;
+        text-align: center;
+        white-space: nowrap;
     }
 
     .fi-panel-ssb .ssb-operations-snapshot__line-labels {
