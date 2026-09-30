@@ -36,7 +36,8 @@ const isConfigured = runtimeConfig.enabled === true
     && Boolean(runtimeConfig.removeUrl)
 
 const fidStorageKey = 'ssb-filament-firebase-installation-id'
-const notificationAudio = new Audio('/audio/notifikasi.mp3')
+const notificationAudioUrl = '/audio/notifikasi.mp3'
+const notificationAudio = new Audio(notificationAudioUrl)
 notificationAudio.preload = 'auto'
 notificationAudio.volume = 0.8
 
@@ -46,8 +47,36 @@ let pendingUnregister = null
 let audioContext = null
 let audioUnlocked = false
 let audioUnlockPromise = null
+let notificationAudioDataPromise = null
+let decodedNotificationAudioPromise = null
 
 const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content
+
+const loadNotificationAudioData = () => {
+    notificationAudioDataPromise ??= fetch(notificationAudioUrl, {
+        cache: 'force-cache',
+        credentials: 'same-origin',
+    }).then((response) => {
+        if (!response.ok) {
+            throw new Error('Notification audio request failed with status ' + response.status + '.')
+        }
+
+        return response.arrayBuffer()
+    })
+
+    return notificationAudioDataPromise
+}
+
+const decodeNotificationAudio = async () => {
+    if (!audioContext) {
+        throw new Error('AudioContext is not available.')
+    }
+
+    decodedNotificationAudioPromise ??= loadNotificationAudioData()
+        .then((audioData) => audioContext.decodeAudioData(audioData.slice(0)))
+
+    return decodedNotificationAudioPromise
+}
 
 const unlockNotificationAudio = async () => {
     if (audioUnlocked) {
@@ -61,33 +90,27 @@ const unlockNotificationAudio = async () => {
     audioUnlockPromise = (async () => {
         const AudioContext = window.AudioContext ?? window.webkitAudioContext
 
-        if (AudioContext) {
-            audioContext ??= new AudioContext()
+        if (!AudioContext) {
+            return
         }
 
-        const wasMuted = notificationAudio.muted
-        let audioPlayback
+        audioContext ??= new AudioContext()
 
         try {
-            notificationAudio.muted = true
-            notificationAudio.currentTime = 0
-            audioPlayback = notificationAudio.play()
-
-            if (audioContext?.state === 'suspended') {
+            if (audioContext.state === 'suspended') {
                 await audioContext.resume()
             }
 
-            await audioPlayback
-            notificationAudio.pause()
-            notificationAudio.currentTime = 0
-            audioUnlocked = true
+            audioUnlocked = audioContext.state === 'running'
         } catch (error) {
             console.warn('Notification audio unlock failed.', error)
-            audioUnlocked = audioContext?.state === 'running'
-        } finally {
-            notificationAudio.muted = wasMuted
         }
 
+        if (audioUnlocked) {
+            await decodeNotificationAudio().catch((error) => {
+                console.warn('Notification MP3 preload failed; HTML audio fallback remains available.', error)
+            })
+        }
     })()
 
     try {
@@ -113,7 +136,7 @@ window.addEventListener('keydown', unlockAudioOnFirstInteraction, {
 
 const playGeneratedNotificationSound = () => {
     if (!audioContext || audioContext.state !== 'running') {
-        return
+        return false
     }
 
     const oscillator = audioContext.createOscillator()
@@ -131,31 +154,52 @@ const playGeneratedNotificationSound = () => {
     gain.connect(audioContext.destination)
     oscillator.start(now)
     oscillator.stop(now + 0.2)
+
+    return true
 }
 
 const playNotificationSound = async () => {
-    if (!audioUnlocked) {
-        console.warn('Notification sound skipped: audio is not unlocked. Interact with the SSB tab once.')
+    console.info('[SSB Push] Notification sound requested.')
+
+    if (audioContext?.state === 'suspended') {
+        try {
+            await audioContext.resume()
+        } catch (error) {
+            console.warn('[SSB Push] AudioContext resume failed.', error)
+        }
+    }
+
+    if (audioContext?.state === 'running') {
+        try {
+            const source = audioContext.createBufferSource()
+            source.buffer = await decodeNotificationAudio()
+            source.connect(audioContext.destination)
+            source.start()
+            console.info('[SSB Push] Notification MP3 played through AudioContext.')
+
+            return
+        } catch (error) {
+            console.warn('[SSB Push] AudioContext MP3 playback failed.', error)
+        }
+    }
+
+    try {
+        notificationAudio.currentTime = 0
+        await notificationAudio.play()
+        console.info('[SSB Push] Notification MP3 played through HTML audio fallback.')
+
+        return
+    } catch (error) {
+        console.warn('[SSB Push] HTML audio playback failed.', error)
+    }
+
+    if (playGeneratedNotificationSound()) {
+        console.info('[SSB Push] Generated notification sound played.')
 
         return
     }
 
-    try {
-        if (audioContext?.state === 'suspended') {
-            await audioContext.resume()
-        }
-
-        if (notificationAudio.readyState > 0) {
-            notificationAudio.currentTime = 0
-            await notificationAudio.play()
-
-            return
-        }
-    } catch (error) {
-        console.warn('MP3 notification sound failed, using generated sound.', error)
-    }
-
-    playGeneratedNotificationSound()
+    console.warn('[SSB Push] Notification sound was blocked. Interact once with the SSB dashboard and verify Chrome site sound settings.')
 }
 
 const refreshDatabaseNotifications = () => {
@@ -241,6 +285,11 @@ if ('serviceWorker' in navigator) {
         if (event.data?.type !== 'ssb-firebase-notification') {
             return
         }
+
+        console.info('[SSB Push] Background notification received from service worker.', {
+            notificationId: event.data.data?.notification_id ?? null,
+            playSound: event.data.playSound === true,
+        })
 
         handleNotificationData(event.data.data ?? {}, {
             playSound: event.data.playSound === true,
@@ -341,6 +390,10 @@ const initializeMessaging = async () => {
 
         onMessage(messaging, (message) => {
             const data = message.data ?? {}
+
+            console.info('[SSB Push] Foreground notification received.', {
+                notificationId: data.notification_id ?? null,
+            })
 
             broadcastNotificationData(data)
             handleNotificationData(data, { playSound: true })
