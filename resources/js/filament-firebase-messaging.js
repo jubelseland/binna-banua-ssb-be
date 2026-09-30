@@ -135,6 +135,8 @@ const playGeneratedNotificationSound = () => {
 
 const playNotificationSound = async () => {
     if (!audioUnlocked) {
+        console.warn('Notification sound skipped: audio is not unlocked. Interact with the SSB tab once.')
+
         return
     }
 
