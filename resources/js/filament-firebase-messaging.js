@@ -44,6 +44,7 @@ notificationAudio.volume = 0.8
 let messaging = null
 let initialized = false
 let pendingUnregister = null
+let registrationRecoveryInProgress = false
 let audioContext = null
 let audioUnlocked = false
 let audioUnlockPromise = null
@@ -361,8 +362,55 @@ const uploadFid = async (fid) => {
         throw new Error('Firebase Installation ID registration failed with status ' + response.status + '.')
     }
 
+    const responseData = await response.json()
+
     window.localStorage.setItem(fidStorageKey, fid)
     setEnableButtonState({ visible: true, active: true })
+
+    if (responseData.requires_firebase_refresh === true) {
+        await recoverFirebaseRegistration(fid)
+    }
+}
+
+const waitForFirebaseUnregistration = async () => {
+    pendingUnregister = {}
+    const unregistered = new Promise((resolve) => {
+        pendingUnregister.resolve = resolve
+    })
+
+    await unregister(messaging)
+    await Promise.race([
+        unregistered,
+        new Promise((resolve) => window.setTimeout(resolve, 2000)),
+    ])
+}
+
+const recoverFirebaseRegistration = async (staleFid) => {
+    if (registrationRecoveryInProgress || !messaging) {
+        return
+    }
+
+    registrationRecoveryInProgress = true
+    console.warn('[SSB Push] Recovering Firebase registration rejected by FCM.', {
+        firebaseInstallationId: staleFid,
+    })
+
+    try {
+        await waitForFirebaseUnregistration()
+        const serviceWorkerRegistration = await navigator.serviceWorker.register('/firebase-messaging-sw.js')
+
+        await register(messaging, {
+            vapidKey: runtimeConfig.vapidKey,
+            serviceWorkerRegistration,
+        })
+
+        console.info('[SSB Push] Firebase registration recovery completed.')
+    } catch (error) {
+        console.error('[SSB Push] Firebase registration recovery failed.', error)
+        setEnableButtonState({ visible: true })
+    } finally {
+        registrationRecoveryInProgress = false
+    }
 }
 
 const initializeMessaging = async () => {
@@ -476,17 +524,8 @@ window.ssbUnregisterFilamentPush = async () => {
     const storedFid = window.localStorage.getItem(fidStorageKey)
 
     if (messaging && initialized) {
-        pendingUnregister = {}
-        const unregistered = new Promise((resolve) => {
-            pendingUnregister.resolve = resolve
-        })
-
         try {
-            await unregister(messaging)
-            await Promise.race([
-                unregistered,
-                new Promise((resolve) => window.setTimeout(resolve, 800)),
-            ])
+            await waitForFirebaseUnregistration()
         } catch (error) {
             console.warn('Firebase Messaging unregister failed.', error)
         }
