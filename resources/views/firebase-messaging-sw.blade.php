@@ -51,13 +51,13 @@
             }),
             self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
                 const visibleClient = clients.find((client) => client.visibilityState === 'visible');
-                const soundClient = visibleClient;
+                const soundClient = visibleClient ?? clients[0];
 
                 clients.forEach((client) => {
                     client.postMessage({
                         type: 'ssb-firebase-notification',
                         data,
-                        playSound: soundClient !== undefined && client === soundClient,
+                        playSound: client === soundClient,
                     });
                 });
             }),
