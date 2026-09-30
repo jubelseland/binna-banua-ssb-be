@@ -64,10 +64,36 @@ test('filament push registration uses the web session and client type', function
             'platform' => 'web',
         ])
         ->assertOk()
+        ->assertJsonPath('requires_firebase_refresh', false)
         ->assertJsonPath('data.client_type', UserPushToken::CLIENT_FILAMENT);
 
     expect(UserPushToken::query()->where('firebase_installation_id', 'filament-fid')->value('user_id'))
         ->toBe($user->id);
+});
+
+test('filament registration requests automatic Firebase recovery after a not found response', function (): void {
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $registration = app(PushRegistrationService::class)->registerFirebaseInstallation(
+        $user,
+        'stale-filament-fid',
+        'web',
+        UserPushToken::CLIENT_FILAMENT,
+    );
+    $registration->update([
+        'is_active' => false,
+        'last_error_code' => 'NotFound',
+    ]);
+
+    $this->withoutMiddleware(PreventRequestForgery::class)
+        ->actingAs($user)
+        ->postJson('/app/push-tokens', [
+            'fid' => 'stale-filament-fid',
+            'platform' => 'web',
+        ])
+        ->assertOk()
+        ->assertJsonPath('requires_firebase_refresh', true)
+        ->assertJsonPath('data.is_active', true)
+        ->assertJsonPath('data.last_error_code', null);
 });
 
 test('pwa registration accepts and removes a Firebase Installation ID', function (): void {
@@ -612,6 +638,8 @@ test('filament firebase client attempts mp3 playback without a memory flag hard 
         ->toContain('audioContext.decodeAudioData(audioData.slice(0))')
         ->toContain('audioContext.createBufferSource()')
         ->toContain('await notificationAudio.play()')
+        ->toContain('await recoverFirebaseRegistration(fid)')
+        ->toContain('await waitForFirebaseUnregistration()')
         ->toContain("'[SSB Push] Foreground notification received.'")
         ->toContain("'[SSB Push] Background notification received from service worker.'")
         ->not->toContain('if (!audioUnlocked) {');
