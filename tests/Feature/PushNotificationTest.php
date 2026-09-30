@@ -597,8 +597,24 @@ test('firebase messaging service worker uses the same public runtime config', fu
         ->assertSee('runtime-project', false)
         ->assertSee('const soundClient = visibleClient ?? clients[0];', false)
         ->assertSee('playSound: client === soundClient', false)
+        ->assertSee('silent: false', false)
+        ->assertDontSee('renotify: true', false)
         ->assertDontSee('FIREBASE_CREDENTIALS', false)
         ->assertDontSee('private_key', false);
+});
+
+test('filament firebase client attempts mp3 playback without a memory flag hard stop', function (): void {
+    $client = file_get_contents(resource_path('js/filament-firebase-messaging.js'));
+
+    expect($client)
+        ->toBeString()
+        ->toContain('fetch(notificationAudioUrl')
+        ->toContain('audioContext.decodeAudioData(audioData.slice(0))')
+        ->toContain('audioContext.createBufferSource()')
+        ->toContain('await notificationAudio.play()')
+        ->toContain("'[SSB Push] Foreground notification received.'")
+        ->toContain("'[SSB Push] Background notification received from service worker.'")
+        ->not->toContain('if (!audioUnlocked) {');
 });
 
 test('firebase disabled keeps database notifications working without dispatching push', function (): void {

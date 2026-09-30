@@ -44,7 +44,6 @@
                 body,
                 icon: '/images/landing/bb-logo.png',
                 badge: '/images/landing/bb-logo.png',
-                renotify: true,
                 requireInteraction: false,
                 silent: false,
                 data,
