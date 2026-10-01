@@ -160,8 +160,6 @@ const playGeneratedNotificationSound = () => {
 }
 
 const playNotificationSound = async () => {
-    console.info('[SSB Push] Notification sound requested.')
-
     if (audioContext?.state === 'suspended') {
         try {
             await audioContext.resume()
@@ -176,7 +174,6 @@ const playNotificationSound = async () => {
             source.buffer = await decodeNotificationAudio()
             source.connect(audioContext.destination)
             source.start()
-            console.info('[SSB Push] Notification MP3 played through AudioContext.')
 
             return
         } catch (error) {
@@ -187,7 +184,6 @@ const playNotificationSound = async () => {
     try {
         notificationAudio.currentTime = 0
         await notificationAudio.play()
-        console.info('[SSB Push] Notification MP3 played through HTML audio fallback.')
 
         return
     } catch (error) {
@@ -195,8 +191,6 @@ const playNotificationSound = async () => {
     }
 
     if (playGeneratedNotificationSound()) {
-        console.info('[SSB Push] Generated notification sound played.')
-
         return
     }
 
@@ -287,11 +281,6 @@ if ('serviceWorker' in navigator) {
             return
         }
 
-        console.info('[SSB Push] Background notification received from service worker.', {
-            notificationId: event.data.data?.notification_id ?? null,
-            playSound: event.data.playSound === true,
-        })
-
         handleNotificationData(event.data.data ?? {}, {
             playSound: event.data.playSound === true,
         })
@@ -368,7 +357,7 @@ const uploadFid = async (fid) => {
     setEnableButtonState({ visible: true, active: true })
 
     if (responseData.requires_firebase_refresh === true) {
-        await recoverFirebaseRegistration(fid)
+        await recoverFirebaseRegistration()
     }
 }
 
@@ -385,15 +374,12 @@ const waitForFirebaseUnregistration = async () => {
     ])
 }
 
-const recoverFirebaseRegistration = async (staleFid) => {
+const recoverFirebaseRegistration = async () => {
     if (registrationRecoveryInProgress || !messaging) {
         return
     }
 
     registrationRecoveryInProgress = true
-    console.warn('[SSB Push] Recovering Firebase registration rejected by FCM.', {
-        firebaseInstallationId: staleFid,
-    })
 
     try {
         await waitForFirebaseUnregistration()
@@ -403,8 +389,6 @@ const recoverFirebaseRegistration = async (staleFid) => {
             vapidKey: runtimeConfig.vapidKey,
             serviceWorkerRegistration,
         })
-
-        console.info('[SSB Push] Firebase registration recovery completed.')
     } catch (error) {
         console.error('[SSB Push] Firebase registration recovery failed.', error)
         setEnableButtonState({ visible: true })
@@ -438,10 +422,6 @@ const initializeMessaging = async () => {
 
         onMessage(messaging, (message) => {
             const data = message.data ?? {}
-
-            console.info('[SSB Push] Foreground notification received.', {
-                notificationId: data.notification_id ?? null,
-            })
 
             broadcastNotificationData(data)
             handleNotificationData(data, { playSound: true })

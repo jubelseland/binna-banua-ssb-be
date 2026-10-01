@@ -638,10 +638,11 @@ test('filament firebase client attempts mp3 playback without a memory flag hard 
         ->toContain('audioContext.decodeAudioData(audioData.slice(0))')
         ->toContain('audioContext.createBufferSource()')
         ->toContain('await notificationAudio.play()')
-        ->toContain('await recoverFirebaseRegistration(fid)')
+        ->toContain('await recoverFirebaseRegistration()')
         ->toContain('await waitForFirebaseUnregistration()')
-        ->toContain("'[SSB Push] Foreground notification received.'")
-        ->toContain("'[SSB Push] Background notification received from service worker.'")
+        ->not->toContain('firebaseInstallationId: staleFid')
+        ->not->toContain("'[SSB Push] Foreground notification received.'")
+        ->not->toContain("'[SSB Push] Background notification received from service worker.'")
         ->not->toContain('if (!audioUnlocked) {');
 });
 
