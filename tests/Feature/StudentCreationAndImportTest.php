@@ -19,6 +19,7 @@ use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Excel as ExcelFormat;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Validators\ValidationException as ExcelValidationException;
+use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 beforeEach(function (): void {
     $this->seed();
@@ -344,6 +345,10 @@ test('student import template is downloadable for an administrator', function ()
             'no_telp',
             'email_akun',
         )
+        ->and($sheets[0]->columnFormats())->toMatchArray([
+            'B:B' => 'yyyy-mm-dd',
+            'J:J' => 'yyyy-mm-dd',
+        ])
         ->and($sheets[1]->array())->toHaveCount(7);
 
     $import = new StudentImport($this->admin);
@@ -359,7 +364,7 @@ test('student import creates students and accounts from the template columns', f
         {
             return [[
                 'Raka Import',
-                '2013-07-15',
+                ExcelDate::PHPToExcel(new DateTimeImmutable('2013-07-15')),
                 'Jakarta',
                 'Islam',
                 '1234567890123456',
@@ -398,12 +403,49 @@ test('student import creates students and accounts from the template columns', f
         ->and($student->user->username)->toMatch('/^raka\.import\d{5}$/')
         ->and($student->user->email)->toBeNull()
         ->and(Hash::check('150713', $student->user->password))->toBeTrue()
+        ->and($student->registration_status)->toBe('accepted')
+        ->and($student->player_status)->toBe('active')
         ->and($student->user->hasRole('siswa'))->toBeTrue();
 
     $this->postJson('/api/v1/auth/login', [
         'username' => $student->user->username,
         'password' => '150713',
     ])->assertOk();
+});
+
+test('student import rejects ambiguous text dates instead of guessing the password date', function (): void {
+    $export = new class implements FromArray, WithHeadings
+    {
+        public function array(): array
+        {
+            return [array_merge(['Tanggal Ambigu', '15/07/2013'], array_fill(0, 11, null))];
+        }
+
+        public function headings(): array
+        {
+            return (new StudentImportTemplateExport)->sheets()[0]->headings();
+        }
+    };
+
+    $file = UploadedFile::fake()->createWithContent(
+        'ambiguous-student-date.xlsx',
+        Excel::raw($export, ExcelFormat::XLSX),
+    );
+
+    $exception = null;
+
+    try {
+        Excel::import(new StudentImport($this->admin), $file);
+    } catch (ExcelValidationException $validationException) {
+        $exception = $validationException;
+    }
+
+    $messages = collect($exception?->failures() ?? [])
+        ->flatMap(fn ($failure): array => $failure->errors())
+        ->all();
+
+    expect($exception)->toBeInstanceOf(ExcelValidationException::class)
+        ->and($messages)->toContain('Tanggal lahir harus berupa tanggal Excel atau format YYYY-MM-DD. Jangan gunakan format tanggal teks lain yang ambigu.');
 });
 
 test('example', function () {

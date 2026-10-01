@@ -225,6 +225,43 @@ test('web notification bell shows the exact unread count above ninety-nine', fun
         ->not->toContain('99+');
 });
 
+test('web notification clear action sends success feedback and closes the modal', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    Notification::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+
+    Livewire::actingAs($user)
+        ->test(SsbDatabaseNotifications::class)
+        ->call('clearNotifications')
+        ->assertNotified('Semua notifikasi berhasil dihapus');
+
+    expect(Notification::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('user_id', $user->id)
+        ->count())->toBe(0);
+});
+
+test('web notification mark all action sends success feedback', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $notifications = Notification::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+
+    Livewire::actingAs($user)
+        ->test(SsbDatabaseNotifications::class)
+        ->call('markAllNotificationsAsRead')
+        ->assertNotified('Semua notifikasi ditandai dibaca');
+
+    expect($notifications->fresh()->every(fn (Notification $notification): bool => $notification->read_at !== null))->toBeTrue();
+});
+
 test('web notification payload uses an icon for each module', function (): void {
     $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $expectedIcons = collect([

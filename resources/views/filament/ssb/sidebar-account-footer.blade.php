@@ -27,7 +27,10 @@
                         class="ssb-sidebar-user-card__avatar-image"
                     >
                 @else
-                    {{ $initials }}
+                    <x-filament::icon
+                        :icon="\Filament\Support\Icons\Heroicon::OutlinedUserCircle"
+                        class="h-6 w-6"
+                    />
                 @endif
             </div>
 

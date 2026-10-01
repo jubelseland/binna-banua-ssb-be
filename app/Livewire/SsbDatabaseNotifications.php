@@ -145,6 +145,30 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             ->delete();
     }
 
+    public function clearNotifications(): void
+    {
+        parent::clearNotifications();
+
+        FilamentNotification::make()
+            ->success()
+            ->title('Semua notifikasi berhasil dihapus')
+            ->send();
+
+        $this->dispatch('close-modal', id: 'database-notifications');
+    }
+
+    public function markAllNotificationsAsRead(): void
+    {
+        parent::markAllNotificationsAsRead();
+
+        FilamentNotification::make()
+            ->success()
+            ->title('Semua notifikasi ditandai dibaca')
+            ->send();
+
+        $this->dispatch('notifications-marked-all-as-read');
+    }
+
     public function getNotification(DatabaseNotification | SsbNotification $notification): FilamentNotification
     {
         if ($notification instanceof DatabaseNotification) {
@@ -229,7 +253,7 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
         $actorName = $session->attendanceOpenedBy?->getFilamentName() ?? match ($data['action'] ?? '') {
             'completed' => 'Sistem otomatis',
             'extra' => 'Sistem penjadwalan',
-            default => 'Sistem SSB',
+            default => 'Sistem Akademi',
         };
         $data['actor_name'] ??= $actorName;
         $data['actor_label'] ??= $session->attendanceOpenedBy instanceof Model ? 'Pelaku aktivitas' : 'Sumber aktivitas';

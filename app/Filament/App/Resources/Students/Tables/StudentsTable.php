@@ -426,6 +426,7 @@ class StudentsTable
     {
         return Group::make('age')
             ->label('Kelompok usia')
+            ->collapsible()
             ->titlePrefixedWithLabel(false)
             ->getTitleFromRecordUsing(fn (Student $record): string => $record->birth_date === null
                 ? 'Usia belum diisi'

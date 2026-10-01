@@ -1,5 +1,6 @@
 @php
-    $loginUrl = url('/app/login');
+    $loginUrl = auth()->check() ? route('filament.ssb.pages.dashboard') : route('filament.ssb.auth.login');
+    $loginLabel = auth()->check() ? 'Buka Dashboard' : 'Masuk';
     $links = [
         ['href' => '#fitur', 'label' => 'Fitur'],
         ['href' => '#untuk-siapa', 'label' => 'Untuk siapa'],
@@ -14,9 +15,9 @@
     <div class="mx-auto flex max-w-6xl items-center justify-between gap-3">
         <a
             href="{{ route('home') }}"
-            class="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-line/80 bg-white/90 px-2.5 py-1.5 shadow-sm backdrop-blur-xl"
+            class="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-line/80 bg-white/90 px-3 py-2 shadow-sm backdrop-blur-xl"
         >
-            <x-marketing.brand-marks />
+            <x-marketing.brand-marks :show-name="false" :large="true" />
         </a>
 
         <nav class="pointer-events-auto hidden md:block" aria-label="Navigasi utama">
@@ -41,7 +42,7 @@
                 href="{{ $loginUrl }}"
                 class="hidden h-10 items-center rounded-full bg-pitch px-4 text-sm font-semibold text-white hover:bg-moss md:inline-flex"
             >
-                Masuk
+                {{ $loginLabel }}
             </a>
 
             <button
@@ -66,7 +67,7 @@
         <div class="absolute inset-y-0 right-0 flex w-80 flex-col bg-paper shadow-2xl">
             <div class="flex items-center justify-between px-5 py-4">
                 <p class="text-sm font-semibold">
-                    <x-marketing.brand-marks />
+                    <x-marketing.brand-marks :show-name="false" :large="true" />
                 </p>
                 <button type="button" class="rounded-full p-2 hover:bg-mist" @click="open = false" aria-label="Tutup menu">
                     <svg class="size-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -83,7 +84,7 @@
             </nav>
             <div class="mt-auto p-4">
                 <a href="{{ $loginUrl }}" class="flex h-11 items-center justify-center rounded-xl bg-pitch text-sm font-semibold text-white">
-                    Masuk
+                    {{ $loginLabel }}
                 </a>
             </div>
         </div>

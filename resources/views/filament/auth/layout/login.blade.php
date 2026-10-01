@@ -27,9 +27,9 @@
             <div class="sky-login-sky-veil-left" aria-hidden="true"></div>
             @if ($productBrand)
                 <div class="sky-login-copy">
-                    <p class="sky-login-copy-badge">Sistem operasional SSB</p>
+                    <p class="sky-login-copy-badge">Sistem operasional Akademi</p>
                     <h2 class="sky-login-copy-title">Rapikan operasional lapangan.</h2>
-                    <p class="sky-login-copy-text">Satu panel untuk siswa, jadwal, dan tagihan Bina Banua.</p>
+                    <p class="sky-login-copy-text">Satu panel untuk siswa, jadwal, dan tagihan Binna Banua.</p>
                 </div>
             @endif
         </aside>
@@ -47,7 +47,7 @@
                 </main>
 
                 @if ($productBrand)
-                    <p class="sky-login-footnote">Akun dibuat admin SSB · Tanpa daftar mandiri</p>
+                    <p class="sky-login-footnote">Akun dibuat admin Akademi · Tanpa daftar mandiri</p>
                 @endif
             </div>
         </div>

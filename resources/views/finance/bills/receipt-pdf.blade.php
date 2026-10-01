@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Kwitansi {{ $tenant?->name ?? 'SSB' }} — {{ $receiptNumber }}</title>
+    <title>Kwitansi {{ $tenant?->name ?? 'Akademi' }} — {{ $receiptNumber }}</title>
     <style>
         @page {
             size: 210mm 130mm;
@@ -284,7 +284,7 @@
 </head>
 <body>
     <main class="paper">
-        <div class="watermark">{{ $tenant?->name ?? 'SSB' }}</div>
+        <div class="watermark">{{ $tenant?->name ?? 'Akademi' }}</div>
 
         <div class="content">
             <table class="header">
@@ -299,16 +299,16 @@
                                 <td class="logo-cell">
                                     <div class="logo">
                                         @if (filled($logoDataUri ?: $logoUrl))
-                                            <img src="{{ $logoDataUri ?: $logoUrl }}" alt="Logo {{ $tenant?->name ?? 'SSB' }}">
+                                            <img src="{{ $logoDataUri ?: $logoUrl }}" alt="Logo {{ $tenant?->name ?? 'Akademi' }}">
                                         @else
-                                            {{ \Illuminate\Support\Str::limit($tenant?->name ?? 'SSB', 12, '') }}
+                                            {{ \Illuminate\Support\Str::limit($tenant?->name ?? 'Akademi', 12, '') }}
                                         @endif
                                     </div>
                                 </td>
                                 <td class="tenant-cell">
-                                    <div class="tenant-name">{{ $tenant?->name ?? 'SSB' }}</div>
+                                    <div class="tenant-name">{{ $tenant?->name ?? 'Akademi' }}</div>
                                     <div class="tenant-contact">
-                                        {{ $headerAddress ?: 'Alamat SSB belum diatur' }}
+                                        {{ $headerAddress ?: 'Alamat Akademi belum diatur' }}
                                         @if (filled($tenant?->phone))
                                             · Telp. {{ $tenant->phone }}
                                         @endif
@@ -380,7 +380,7 @@
                     <td class="signature-cell">
                         <div class="signature-date">{{ $receiptPlace }}, {{ $paidAt ?? '-' }}</div>
                         <div class="signature-line"></div>
-                        <div class="signature-title">Bendahara SSB</div>
+                        <div class="signature-title">Bendahara Akademi</div>
                     </td>
                 </tr>
             </table>

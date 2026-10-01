@@ -1595,13 +1595,14 @@
 
     [data-fi-modal-id="database-notifications"] .fi-modal-window-ctn {
         position: fixed;
-        inset: 3.75rem 0.75rem 1rem;
+        inset: 4.5rem 2rem 1rem auto;
         display: flex;
         align-items: flex-start;
-        justify-content: flex-start;
+        justify-content: flex-end;
         min-height: auto;
         padding: 0;
         pointer-events: auto;
+        z-index: 41;
         scrollbar-width: none;
         -ms-overflow-style: none;
     }
@@ -2072,9 +2073,89 @@
         color: #334155;
     }
 
+    .fi-panel-ssb .ssb-notification-confirmation {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+        background: rgb(15 23 42 / 0.28);
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__dialog {
+        width: min(100%, 25rem);
+        padding: 1.5rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 1rem;
+        background: #ffffff;
+        box-shadow: 0 20px 45px rgb(15 23 42 / 0.2);
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__icon {
+        display: flex;
+        width: 2.5rem;
+        height: 2.5rem;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 1rem;
+        border-radius: 9999px;
+        background: #fef3c7;
+        color: #d97706;
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__dialog h2 {
+        color: #0f172a;
+        font-size: 1rem;
+        font-weight: 700;
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__dialog p {
+        margin-top: 0.5rem;
+        color: #64748b;
+        font-size: 0.875rem;
+        line-height: 1.5;
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 0.625rem;
+        margin-top: 1.5rem;
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__cancel,
+    .fi-panel-ssb .ssb-notification-confirmation__confirm {
+        min-height: 2.25rem;
+        padding: 0.5rem 0.875rem;
+        border-radius: 0.5rem;
+        font-size: 0.8125rem;
+        font-weight: 650;
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__cancel {
+        border: 1px solid #cbd5e1;
+        color: #475569;
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__cancel:hover {
+        background: #f8fafc;
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__confirm {
+        background: #dc2626;
+        color: #ffffff;
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__confirm:hover {
+        background: #b91c1c;
+    }
+
     @media (max-width: 639px) {
         [data-fi-modal-id="database-notifications"] .fi-modal-window-ctn {
-            padding: 4.5rem 0.75rem 0.75rem;
+            inset: 4.5rem 0.75rem 0.75rem;
+            justify-content: flex-end;
         }
 
         [data-fi-modal-id="database-notifications"] .fi-modal-window {
@@ -2461,8 +2542,8 @@
 
     .fi-panel-ssb .ssb-sidebar-collapse-toggle {
         display: inline-flex;
-        width: 2.25rem;
-        height: 2.25rem;
+        width: 3rem;
+        height: 3rem;
         flex: none;
         align-items: center;
         justify-content: center;
@@ -2480,8 +2561,8 @@
 
     .fi-panel-ssb .ssb-sidebar-collapse-toggle__logo {
         display: block;
-        width: 2rem;
-        height: 2rem;
+        width: 3rem;
+        height: 3rem;
         flex: none;
         border-radius: 9999px;
         object-fit: contain;
@@ -2625,11 +2706,16 @@
 
     .fi-panel-ssb .ssb-brand-logo__image {
         display: block;
-        width: 2.35rem;
-        height: 2.35rem;
+        width: 2.5rem;
+        height: 2.5rem;
         flex: none;
         object-fit: contain;
         object-position: center;
+    }
+
+    .fi-panel-ssb .ssb-brand-logo__image--brand {
+        width: 3rem;
+        height: 3rem;
     }
 
     .fi-panel-ssb .ssb-brand-logo--tenant {
@@ -2948,6 +3034,7 @@
             min-width: 0;
             flex: 1;
             margin-left: 0.75rem;
+            transform: translateX(-0.75rem);
         }
 
         .fi-panel-ssb .fi-sidebar-nav {
@@ -3020,31 +3107,38 @@
             padding-inline: 0.5rem;
         }
 
-        .fi-panel-ssb .fi-sidebar:not(.fi-sidebar-open) .ssb-brand-logo {
-            gap: 0;
+        .fi-panel-ssb .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-header-logo-ctn {
+            transform: none;
         }
 
-        .fi-panel-ssb
-            .fi-sidebar:not(.fi-sidebar-open)
-            .ssb-brand-logo__separator,
-        .fi-panel-ssb
-            .fi-sidebar:not(.fi-sidebar-open)
-            .ssb-brand-logo__image:nth-of-type(2),
-        .fi-panel-ssb .fi-sidebar:not(.fi-sidebar-open) .ssb-brand-logo__name {
+        .fi-panel-ssb .fi-sidebar:not(.fi-sidebar-open) .ssb-brand-logo {
             display: none;
         }
 
         .fi-panel-ssb .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-nav {
-            padding-inline: 0.85rem;
+            min-height: 0;
+            flex: 1 1 auto;
+            gap: 0.15rem;
+            padding: 0.35rem 0.85rem;
+            overflow-y: auto;
+        }
+
+        .fi-panel-ssb
+            .fi-sidebar:not(.fi-sidebar-open)
+            .fi-sidebar-nav-groups {
+            min-height: 0;
+            flex: 1 1 auto;
+            gap: 0.15rem;
+            justify-content: space-between;
         }
 
         .fi-panel-ssb .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-item-btn,
         .fi-panel-ssb
             .fi-sidebar:not(.fi-sidebar-open)
             .fi-sidebar-group-dropdown-trigger-btn {
-            width: 2.9rem;
-            height: 2.9rem;
-            min-height: 2.9rem;
+            width: 2.3rem;
+            height: 2.3rem;
+            min-height: 2.3rem;
             justify-content: center;
             margin-inline: auto;
             padding: 0.2rem;
@@ -3071,7 +3165,34 @@
             height: 0;
         }
 
+        .fi-panel-ssb .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-nav {
+            scrollbar-width: thin;
+            scrollbar-color: #cbd5e1 transparent;
+        }
+
+        .fi-panel-ssb
+            .fi-sidebar:not(.fi-sidebar-open)
+            .fi-sidebar-nav::-webkit-scrollbar {
+            display: block;
+            width: 0.3rem;
+        }
+
+        .fi-panel-ssb
+            .fi-sidebar:not(.fi-sidebar-open)
+            .fi-sidebar-nav::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .fi-panel-ssb
+            .fi-sidebar:not(.fi-sidebar-open)
+            .fi-sidebar-nav::-webkit-scrollbar-thumb {
+            border-radius: 9999px;
+            background: #cbd5e1;
+        }
+
         .fi-panel-ssb .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-footer {
+            min-height: 0;
+            flex: 0 0 auto;
             align-items: center;
             justify-content: center;
             flex-direction: row;

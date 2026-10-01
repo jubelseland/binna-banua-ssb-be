@@ -14,8 +14,10 @@
         class="h-5 w-5"
     />
     <img
-        src="{{ secure_asset('images/landing/bb-logo.png') }}"
+        src="/images/landing/bb-logo.png"
         alt="Buka sidebar"
+        width="48"
+        height="48"
         x-show="! $store.sidebar.isOpen"
         class="ssb-sidebar-collapse-toggle__logo"
         loading="lazy"

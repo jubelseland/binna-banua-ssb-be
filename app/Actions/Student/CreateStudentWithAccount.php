@@ -78,7 +78,7 @@ final class CreateStudentWithAccount
         $tenantId = $actor->tenant_id;
 
         if ($tenantId === null || (string) $student->tenant_id !== (string) $tenantId) {
-            throw ValidationException::withMessages(['name' => 'Siswa tidak ditemukan pada SSB Anda.']);
+            throw ValidationException::withMessages(['name' => 'Siswa tidak ditemukan pada Akademi Anda.']);
         }
 
         return DB::transaction(function () use ($tenantId, $student, $data): Student {
