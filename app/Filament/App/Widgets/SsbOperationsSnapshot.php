@@ -95,7 +95,7 @@ class SsbOperationsSnapshot extends Widget
             ],
             [
                 'label' => 'Kalender',
-                'description' => 'Lihat agenda SSB',
+                'description' => 'Lihat agenda Akademi',
                 'url' => CalendarEventResource::getUrl('index'),
                 'icon' => Heroicon::OutlinedCalendar,
             ],

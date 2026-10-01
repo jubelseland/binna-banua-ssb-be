@@ -77,7 +77,7 @@ const navigationTourSteps = [
         selector: '#ssb-tour-data-master',
         title: '1. Data Master',
         description:
-            'Kelola Profil SSB & Pengaturan untuk identitas SSB, absensi, dan pengaturan dasar.',
+            'Kelola Profil Akademi & Pengaturan untuk identitas Akademi, absensi, dan pengaturan dasar.',
     },
     {
         selector: '#ssb-tour-personel',
@@ -152,13 +152,13 @@ const listPageSteps = (resourceName) => [
 const pageTourDefinitions = [
     {
         matches: (path) => path === '/app/profile',
-        title: 'Profil SSB & Pengaturan',
+        title: 'Profil Akademi & Pengaturan',
         description:
-            'Lengkapi identitas SSB, titik lokasi, dan pengaturan absensi yang digunakan oleh sistem.',
+            'Lengkapi identitas Akademi, titik lokasi, dan pengaturan absensi yang digunakan oleh sistem.',
         steps: [
             {
                 selector: '.fi-page-content',
-                title: 'Pengaturan SSB',
+                title: 'Pengaturan Akademi',
                 description:
                     'Isi data dari bagian atas ke bawah. Periksa kembali lokasi dan pengaturan absensi sebelum menyimpan perubahan.',
             },
@@ -369,6 +369,27 @@ const appendExistingStep = (steps, step) => {
     })
 }
 
+const applySidebarItemTooltips = () => {
+    document
+        .querySelectorAll(
+            '.fi-sidebar-item-btn, .fi-sidebar-group-dropdown-trigger-btn',
+        )
+        .forEach((item) => {
+            const labelElement = item.querySelector(
+                '.fi-sidebar-item-label, .fi-sidebar-group-label',
+            )
+            const label = labelElement?.textContent?.replace(/\s+/g, ' ').trim()
+
+            if (label && item.getAttribute('title') !== label) {
+                item.setAttribute('title', label)
+            }
+
+            if (label && labelElement?.getAttribute('title') !== label) {
+                labelElement.setAttribute('title', label)
+            }
+        })
+}
+
 const buildPageTourSteps = () => {
     const definition = getCurrentPageDefinition()
     const steps = []
@@ -464,8 +485,12 @@ const startSsbTour = () => {
 window.startSsbTour = startSsbTour
 
 normalizeNotificationBellBadge()
+applySidebarItemTooltips()
 
-new MutationObserver(normalizeNotificationBellBadge).observe(document.body, {
+new MutationObserver(() => {
+    normalizeNotificationBellBadge()
+    applySidebarItemTooltips()
+}).observe(document.body, {
     childList: true,
     characterData: true,
     subtree: true,

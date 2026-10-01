@@ -1,11 +1,14 @@
 <?php
 
+use App\Models\Employee;
+use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Support\PasskeyCeremonyStore;
 use Database\Seeders\SystemRoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\PersonalAccessToken;
 use ParagonIE\ConstantTime\Base64UrlSafe;
 use Spatie\LaravelPasskeys\Models\Passkey;
 
@@ -17,8 +20,50 @@ beforeEach(function (): void {
     $this->seed(SystemRoleSeeder::class);
 });
 
-test('sanctum api tokens expire after one hour', function (): void {
+test('sanctum api tokens use a one hour default expiration', function (): void {
     expect(config('sanctum.expiration'))->toBe(60);
+});
+
+test('employee and coach api tokens do not expire', function (): void {
+    $employee = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $employee->id,
+    ]);
+    $employee->roles()->attach(Role::factory()->create(['tenant_id' => $this->tenant->id]));
+    $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $employeeToken = $employee->createToken('employee')->plainTextToken;
+    $coachToken = $coach->createToken('coach')->plainTextToken;
+    $studentToken = $student->createToken('student')->plainTextToken;
+
+    PersonalAccessToken::findToken($employeeToken)?->forceFill([
+        'created_at' => now()->subHours(2),
+    ])->save();
+    PersonalAccessToken::findToken($coachToken)?->forceFill([
+        'created_at' => now()->subHours(2),
+    ])->save();
+    PersonalAccessToken::findToken($studentToken)?->forceFill([
+        'created_at' => now()->subHours(2),
+    ])->save();
+
+    expect(PersonalAccessToken::findToken($studentToken)?->created_at->lt(now()->subHour()))->toBeTrue();
+
+    $this->withToken($employeeToken)
+        ->getJson('/api/v1/auth/me')
+        ->assertSuccessful();
+
+    $this->app['auth']->forgetGuards();
+
+    $this->withToken($coachToken)
+        ->getJson('/api/v1/auth/me')
+        ->assertSuccessful();
+
+    $this->app['auth']->forgetGuards();
+
+    $this->withToken($studentToken)
+        ->getJson('/api/v1/auth/me')
+        ->assertUnauthorized();
 });
 
 test('authenticated users receive platform passkey registration options', function (): void {

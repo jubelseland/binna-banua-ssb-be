@@ -142,6 +142,7 @@ test('student table groups by age and colors registration and player statuses', 
     $table = $component->instance()->getTable();
 
     expect($table->getDefaultGroup()?->getId())->toBe('age')
+        ->and($table->getDefaultGroup()?->isCollapsible())->toBeTrue()
         ->and($table->areGroupingSettingsHidden())->toBeTrue()
         ->and($table->getColumn('registration_status')->getColor('accepted'))->toBe('success')
         ->and($table->getColumn('registration_status')->getColor('rejected'))->toBe('danger')

@@ -6,7 +6,7 @@
             'eyebrow' => 'Panel admin',
             'caption' => 'Satu tempat untuk data berat. Bukan spreadsheet tercecer.',
             'image' => 'sec4.jpeg',
-            'alt' => 'Pengelola menyiapkan data SSB dari web',
+            'alt' => 'Pengelola menyiapkan data Akademi dari web',
         ],
         [
             'title' => 'Pelatih input di lapangan',
@@ -14,7 +14,7 @@
             'eyebrow' => 'Sesi latihan',
             'caption' => 'Setelah peluit, datanya sudah ada. Bukan diketik ulang malam hari.',
             'image' => 'sec2.jpeg',
-            'alt' => 'Pemain SSB sedang latihan',
+            'alt' => 'Pemain Akademi sedang latihan',
         ],
         [
             'title' => 'Orang tua pantau dari HP',

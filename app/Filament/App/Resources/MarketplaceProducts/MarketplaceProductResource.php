@@ -122,7 +122,7 @@ class MarketplaceProductResource extends TenantResource
                                 ->columnSpan(1),
                             TextInput::make('name_id')
                                 ->label('Nama produk')
-                                ->placeholder('Contoh: Jersey Latihan SSB')
+                                ->placeholder('Contoh: Jersey Latihan Akademi')
                                 ->required()
                                 ->maxLength(200)
                                 ->columnSpan(1),

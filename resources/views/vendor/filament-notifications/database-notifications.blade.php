@@ -18,12 +18,12 @@
     x-data="ssbNotificationPanel(
         @js($notificationStates),
         @js(csrf_token()),
-        @js(route('notifications.read-all')),
         @js($totalNotificationsCount),
         @js($unreadNotificationsCount),
         @js($notifications->hasMorePages())
     )"
     x-init="init()"
+    x-on:notifications-marked-all-as-read.window="markAllLocally()"
 >
     <x-filament::modal
         aria-labelledby="database-notifications.heading"
@@ -35,10 +35,14 @@
             ])
         "
         id="database-notifications"
-        slide-over
         sticky-header
         teleport="body"
         width="md"
+        :extra-modal-overlay-attribute-bag="
+            new FilamentComponentAttributeBag([
+                'x-on:click' => '$dispatch(\'close-modal\', { id: \'database-notifications\' })',
+            ])
+        "
         :attributes="
             new FilamentComponentAttributeBag([
                 'wire:poll.' . $pollingInterval => $pollingInterval ? '' : false,
@@ -72,12 +76,11 @@
                         </p>
                     </div>
 
-                    @if ($this->clearNotificationsAction?->isVisible())
+                    @if ($totalNotificationsCount > 0)
                         <button
                             type="button"
-                            wire:click="clearNotifications"
-                            wire:confirm="Hapus semua notifikasi?"
-                            wire:loading.attr="disabled"
+                            x-on:click="askConfirmation('clear')"
+                            x-bind:disabled="busy"
                             aria-label="Hapus semua notifikasi"
                             title="Hapus semua"
                             class="ssb-notification-header__delete"
@@ -113,15 +116,17 @@
                     </nav>
 
                     <div class="ssb-notification-header__actions">
-                        <button
-                            type="button"
-                            x-on:click="markAll()"
-                            x-bind:disabled="unreadCount === 0 || busy"
-                            class="ssb-notification-reference-read-all"
-                        >
-                            <x-filament::icon icon="heroicon-o-check" class="h-4 w-4" />
-                            Tandai semua dibaca
-                        </button>
+                        @if ($unreadNotificationsCount > 0)
+                            <button
+                                type="button"
+                                x-on:click="askConfirmation('read-all')"
+                                x-bind:disabled="busy"
+                                class="ssb-notification-reference-read-all"
+                            >
+                                <x-filament::icon icon="heroicon-o-check" class="h-3.5 w-3.5" />
+                                Tandai semua dibaca
+                            </button>
+                        @endif
                     </div>
                 </div>
             </div>
@@ -284,6 +289,8 @@
         </div>
     </x-filament::modal>
 
+    <x-ssb-confirmation-modal />
+
     <div
         x-show="toast.show"
         x-transition.opacity
@@ -294,10 +301,9 @@
 
 @script
     <script>
-        Alpine.data('ssbNotificationPanel', (initialItems, csrfToken, markAllUrl, totalCount, unreadCount, hasMore) => ({
+        Alpine.data('ssbNotificationPanel', (initialItems, csrfToken, totalCount, unreadCount, hasMore) => ({
             items: initialItems,
             csrfToken,
-            markAllUrl,
             filter: 'all',
             nextPage: 2,
             totalCount,
@@ -309,6 +315,13 @@
             busy: false,
             loadingMore: false,
             toast: { show: false, message: '' },
+            confirmation: {
+                open: false,
+                action: null,
+                title: '',
+                message: '',
+                confirmLabel: 'Konfirmasi',
+            },
 
             get visibleCount() {
                 return this.visibleItems().filter((item) => ! item.gone).length
@@ -366,6 +379,56 @@
                 this.hasMore = true
                 this.filteredTotal = 0
                 this.loadMore()
+            },
+
+            askConfirmation(action) {
+                if (this.busy) {
+                    return
+                }
+
+                this.confirmation = action === 'clear'
+                    ? {
+                        open: true,
+                        action,
+                        title: 'Hapus semua notifikasi?',
+                        message: 'Semua notifikasi akan dihapus dan tidak dapat dipulihkan.',
+                        confirmLabel: 'Hapus semua',
+                    }
+                    : {
+                        open: true,
+                        action,
+                        title: 'Tandai semua notifikasi sudah dibaca?',
+                        message: 'Semua notifikasi yang belum dibaca akan ditandai sebagai sudah dibaca.',
+                        confirmLabel: 'Tandai semua',
+                    }
+            },
+
+            cancelConfirmation() {
+                this.confirmation.open = false
+            },
+
+            async confirmConfirmation() {
+                const action = this.confirmation.action
+
+                if (! action || this.busy) {
+                    return
+                }
+
+                this.cancelConfirmation()
+                this.busy = true
+
+                try {
+                    if (action === 'clear') {
+                        await this.$wire.clearNotifications()
+                    } else {
+                        await this.$wire.markAllNotificationsAsRead()
+                        this.markAllLocally()
+                    }
+                } catch (error) {
+                    this.showToast('Notifikasi gagal diperbarui')
+                } finally {
+                    this.busy = false
+                }
             },
 
             async loadMore() {
@@ -503,24 +566,10 @@
                 }
             },
 
-            async markAll() {
-                if (this.unreadCount === 0 || this.busy) {
-                    return
-                }
-
-                this.busy = true
-
-                try {
-                    await this.request('POST', this.markAllUrl)
-                    Object.values(this.items).forEach((item) => item.read = true)
-                    this.unreadCount = 0
-                    this.filteredTotal = this.filter === 'unread' ? 0 : this.filteredTotal
-                    this.showToast('Semua notifikasi ditandai dibaca')
-                } catch (error) {
-                    this.showToast('Notifikasi gagal diperbarui')
-                } finally {
-                    this.busy = false
-                }
+            markAllLocally() {
+                Object.values(this.items).forEach((item) => item.read = true)
+                this.unreadCount = 0
+                this.filteredTotal = this.filter === 'unread' ? 0 : this.filteredTotal
             },
 
             async remove(id, width) {

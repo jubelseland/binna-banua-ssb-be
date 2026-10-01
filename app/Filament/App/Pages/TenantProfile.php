@@ -50,13 +50,13 @@ class TenantProfile extends EditTenantProfile
 
     protected static string | UnitEnum | null $navigationGroup = 'Data Master';
 
-    protected static ?string $navigationLabel = 'Profil SSB & Pengaturan';
+    protected static ?string $navigationLabel = 'Profil Akademi & Pengaturan';
 
     protected static ?int $navigationSort = -1;
 
     public static function getLabel(): string
     {
-        return 'Profil SSB & Pengaturan';
+        return 'Profil Akademi & Pengaturan';
     }
 
     public function getBreadcrumbs(): array
@@ -79,7 +79,7 @@ class TenantProfile extends EditTenantProfile
 
     public function getSubheading(): string | Htmlable | null
     {
-        return 'Kelola identitas SSB, absensi, dan pengaturan dasar.';
+        return 'Kelola identitas Akademi, absensi, dan pengaturan dasar.';
     }
 
     public static function canAccess(): bool
@@ -95,28 +95,28 @@ class TenantProfile extends EditTenantProfile
     {
         return $this->defaultForm($schema)
             ->components([
-                Tabs::make('Pengaturan SSB')
+                Tabs::make('Pengaturan Akademi')
                     ->contained(false)
                     ->persistTabInQueryString('pengaturan')
                     ->extraAttributes([
                         'class' => 'ssb-profile-tabs',
                     ])
                     ->tabs([
-                        Tab::make('Profil SSB')
+                        Tab::make('Profil Akademi')
                             ->icon(Heroicon::OutlinedBuildingOffice2)
                             ->schema([
-                                Section::make('Profil SSB')
-                                    ->description('Informasi utama SSB yang digunakan di dashboard dan aplikasi.')
+                                Section::make('Profil Akademi')
+                                    ->description('Informasi utama Akademi yang digunakan di dashboard dan aplikasi.')
                                     ->icon(Heroicon::OutlinedBuildingOffice2)
                                     ->iconSize(IconSize::Small)
                                     ->schema([
                                         TextInput::make('name')
-                                            ->label('Nama SSB')
-                                            ->placeholder('Contoh: SSB Bina Banua')
+                                            ->label('Nama Akademi')
+                                            ->placeholder('Contoh: Akademi Binna Banua')
                                             ->helperText('Nama ini tampil pada identitas panel admin.')
                                             ->required(),
                                         FileUpload::make('logo_path')
-                                            ->label('Logo SSB')
+                                            ->label('Logo Akademi')
                                             ->image()
                                             ->disk('s3')
                                             ->visibility('public')
@@ -130,13 +130,13 @@ class TenantProfile extends EditTenantProfile
                                     ])
                                     ->columns(1),
                                 Section::make('Alamat Utama')
-                                    ->description('Alamat resmi SSB yang digunakan pada header dan tanggal kwitansi. Data ini terpisah dari lokasi absensi.')
+                                    ->description('Alamat resmi Akademi yang digunakan pada header dan tanggal kwitansi. Data ini terpisah dari lokasi absensi.')
                                     ->icon(Heroicon::OutlinedMapPin)
                                     ->iconSize(IconSize::Small)
                                     ->schema([
                                         Textarea::make('main_address')
                                             ->label('Alamat Lengkap')
-                                            ->placeholder('Jalan, nomor, dan patokan alamat resmi SSB')
+                                            ->placeholder('Jalan, nomor, dan patokan alamat resmi Akademi')
                                             ->rows(3)
                                             ->nullable()
                                             ->columnSpanFull(),
@@ -155,13 +155,13 @@ class TenantProfile extends EditTenantProfile
                                     ])
                                     ->columns(2),
                                 Section::make('Informasi Kontak')
-                                    ->description('Gunakan kontak aktif untuk kebutuhan komunikasi SSB.')
+                                    ->description('Gunakan kontak aktif untuk kebutuhan komunikasi Akademi.')
                                     ->icon(Heroicon::OutlinedPhone)
                                     ->iconSize(IconSize::Small)
                                     ->schema([
                                         TextInput::make('email')
                                             ->label('Email')
-                                            ->placeholder('email@ssb.id')
+                                            ->placeholder('email@akademi.id')
                                             ->email()
                                             ->nullable(),
                                         TextInput::make('phone')
@@ -218,7 +218,7 @@ class TenantProfile extends EditTenantProfile
                                             ->required(),
                                         TextInput::make('attendance_radius_meters')
                                             ->label('Radius Absensi')
-                                            ->helperText('Jarak maksimal Official dari salah satu titik lokasi SSB.')
+                                            ->helperText('Jarak maksimal Official dari salah satu titik lokasi Akademi.')
                                             ->numeric()
                                             ->integer()
                                             ->minValue(1)
@@ -232,7 +232,7 @@ class TenantProfile extends EditTenantProfile
                             ->icon(Heroicon::OutlinedCog6Tooth)
                             ->schema([
                                 Section::make('Konfigurasi Umum')
-                                    ->description('Tentukan pengaturan dasar yang digunakan oleh panel SSB.')
+                                    ->description('Tentukan pengaturan dasar yang digunakan oleh panel Akademi.')
                                     ->icon(Heroicon::OutlinedCog6Tooth)
                                     ->iconSize(IconSize::Small)
                                     ->schema([
@@ -329,10 +329,10 @@ class TenantProfile extends EditTenantProfile
         return Tab::make("Titik Lokasi {$slot}")
             ->icon($isPrimary ? Heroicon::OutlinedMap : Heroicon::OutlinedMapPin)
             ->schema([
-                Section::make($isPrimary ? 'Informasi Lokasi SSB' : "Informasi Titik Lokasi {$slot}")
+                Section::make($isPrimary ? 'Informasi Lokasi Akademi' : "Informasi Titik Lokasi {$slot}")
                     ->iconSize(IconSize::Small)
                     ->description($isPrimary
-                        ? 'Lengkapi alamat SSB dan tentukan titik lokasi melalui Google Maps.'
+                        ? 'Lengkapi alamat Akademi dan tentukan titik lokasi melalui Google Maps.'
                         : 'Tentukan titik lokasi tambahan yang juga diperbolehkan untuk absensi staff.')
                     ->headerActions([
                         Action::make("removeAttendanceLocation{$slot}")

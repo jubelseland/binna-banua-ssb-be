@@ -57,12 +57,12 @@ class ManageStudents extends ManageTenantRecords
                 ->label('Import Siswa')
                 ->icon(Heroicon::OutlinedArrowUpTray)
                 ->modalHeading('Import Data Siswa')
-                ->modalDescription('Unduh template, isi data siswa, lalu unggah file Excel. Kolom bertanda * wajib diisi. Import otomatis membuat akun siswa baru.')
+                ->modalDescription('Unduh template, isi data siswa, lalu unggah file Excel. Kolom bertanda * wajib diisi. Import otomatis menetapkan status Diterima dan Aktif serta membuat akun siswa baru.')
                 ->modalWidth('3xl')
                 ->modalSubmitActionLabel('Import Siswa')
                 ->schema([
                     Section::make('1. Unduh template')
-                        ->description('Gunakan sheet Data Siswa untuk mengisi data baru. Sheet Contoh Data berisi seluruh pilihan status. Import otomatis membuat akun baru.')
+                        ->description('Gunakan sheet Data Siswa untuk mengisi data baru. Sheet Contoh Data berisi contoh pengisian. Status siswa otomatis Diterima dan Aktif, lalu sistem membuat akun baru.')
                         ->schema([
                             SchemaActions::make([
                                 Action::make('downloadTemplate')
