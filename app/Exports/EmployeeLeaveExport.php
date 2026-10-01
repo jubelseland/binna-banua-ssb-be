@@ -22,7 +22,24 @@ final class EmployeeLeaveExport extends SafeExcelValueBinder implements FromColl
     public function collection(): Collection
     {
         return $this->query
-            ->with(['employee', 'reviewedBy'])
+            ->select([
+                'id',
+                'employee_id',
+                'start_date',
+                'end_date',
+                'status',
+                'reason',
+                'reviewed_by',
+                'reviewed_at',
+                'review_notes',
+                'leave_type',
+            ])
+            ->without(['employee.user.roles', 'employee.coachProfile'])
+            ->with([
+                'employee:id,employee_number,full_name',
+                'reviewedBy:id,email',
+            ])
+            ->reorder()
             ->orderBy('start_date')
             ->orderBy('end_date')
             ->get()

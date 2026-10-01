@@ -23,9 +23,25 @@ final class StudentExport extends SafeExcelValueBinder implements FromCollection
     /** @return Collection<int, array<int, mixed>> */
     public function collection(): Collection
     {
-        $query = Student::query()
-            ->where('tenant_id', $this->actor->tenant_id)
-            ->with('user');
+        $query = StudentResource::getEloquentQuery()
+            ->select([
+                'id',
+                'tenant_id',
+                'user_id',
+                'name',
+                'birth_date',
+                'birth_place',
+                'religion',
+                'nik',
+                'nisn',
+                'gender',
+                'address',
+                'phone',
+                'join_date',
+                'registration_status',
+                'player_status',
+            ])
+            ->with('user:id,tenant_id,username,email');
 
         if (is_array($this->filters['date_range'] ?? null)) {
             StudentResource::applyDateRangeFilter($query, $this->filters['date_range']);

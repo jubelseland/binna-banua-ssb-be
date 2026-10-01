@@ -3,12 +3,17 @@
 use App\Actions\Employee\CreateEmployeeWithAccount;
 use App\Exports\EmployeeExport;
 use App\Exports\EmployeeImportTemplateExport;
+use App\Filament\App\Resources\Coaches\CoachResource;
+use App\Filament\App\Resources\Coaches\Pages\ManageCoaches;
 use App\Filament\App\Resources\Employees\EmployeeResource;
 use App\Filament\App\Resources\Employees\Pages\EditEmployee;
+use App\Filament\App\Resources\Employees\Pages\ManageEmployees;
 use App\Filament\App\Resources\Roles\RoleResource;
 use App\Imports\EmployeeImport;
+use App\Models\CoachProfile;
 use App\Models\CoachSquadAssignment;
 use App\Models\Employee;
+use App\Models\EmployeeAttendanceEntry;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Squad;
@@ -17,6 +22,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\EmployeeNumberService;
 use Filament\Facades\Filament;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -107,6 +113,117 @@ test('employee table shows the newest employees first', function (): void {
 
     expect(EmployeeResource::getEloquentQuery()->whereKey([$newer->id, $older->id])->pluck('id')->all())
         ->toBe([$newer->id, $older->id]);
+});
+
+test('employee list supports bulk status changes and skips related records during deletion', function (): void {
+    $employees = Employee::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+        'is_active' => true,
+        'employment_status' => 'active',
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageEmployees::class)
+        ->assertTableBulkActionExists('activateEmployees')
+        ->assertTableBulkActionExists('deactivateEmployees')
+        ->assertTableBulkActionExists('deleteEmployees')
+        ->callTableBulkAction('deactivateEmployees', $employees)
+        ->assertNotified();
+
+    expect(Employee::query()->whereKey($employees->pluck('id'))->pluck('is_active')->unique()->all())
+        ->toEqual([false])
+        ->and(Employee::query()->whereKey($employees->pluck('id'))->pluck('employment_status')->unique()->all())
+        ->toEqual(['inactive']);
+
+    $blocked = Employee::factory()->create(['tenant_id' => $this->tenant->id]);
+    $free = Employee::factory()->create(['tenant_id' => $this->tenant->id]);
+    $currentUserEmployee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $this->admin->id,
+    ]);
+    EmployeeAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $blocked->id,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageEmployees::class)
+        ->callTableBulkAction('deleteEmployees', collect([$blocked, $free, $currentUserEmployee]))
+        ->assertNotified('Menghapus 1 dari 3 Official/Pelatih');
+
+    expect(Employee::query()->whereKey($blocked->id)->exists())->toBeTrue()
+        ->and(Employee::query()->whereKey($currentUserEmployee->id)->exists())->toBeTrue()
+        ->and(Employee::query()->whereKey($free->id)->exists())->toBeFalse();
+});
+
+test('employee table eager loads roles and deletion counters', function (): void {
+    $officialRole = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->firstOrFail();
+    $coachRole = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'pelatih')->firstOrFail();
+
+    $officialUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $officialUser->roles()->attach($officialRole);
+    $official = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $officialUser->id,
+    ]);
+
+    $coachUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $coachUser->roles()->attach($coachRole);
+    $coach = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $coachUser->id,
+    ]);
+    CoachProfile::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $coach->id,
+    ]);
+
+    Model::preventLazyLoading();
+
+    try {
+        $records = EmployeeResource::getEloquentQuery()
+            ->whereKey([$official->id, $coach->id])
+            ->get();
+
+        foreach ($records as $record) {
+            $record->user?->roles->pluck('name')->all();
+            $record->hasRelatedRecords();
+        }
+    } finally {
+        Model::preventLazyLoading(false);
+    }
+
+    expect($records->firstWhere('id', $official->id)->user->roles->pluck('name')->all())
+        ->toContain($officialRole->name)
+        ->and($records->firstWhere('id', $coach->id)->coachProfile)->not->toBeNull();
+});
+
+test('coach table eager loads employee and squad data', function (): void {
+    $employee = Employee::factory()->create(['tenant_id' => $this->tenant->id]);
+    $coach = CoachProfile::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    Model::preventLazyLoading();
+
+    try {
+        $component = Livewire::actingAs($this->admin)
+            ->test(ManageCoaches::class)
+            ->assertCanSeeTableRecords([$coach]);
+        $record = $component->instance()->getTableRecords()->firstWhere('id', $coach->id);
+        $employeeName = $record->employee->full_name;
+        $squadNames = $record->squads->pluck('name')->all();
+    } finally {
+        Model::preventLazyLoading(false);
+    }
+
+    expect($employeeName)->toBe($employee->full_name)
+        ->and($squadNames)->toBeArray()
+        ->and(CoachResource::getNavigationLabel())->toBe('List Pelatih');
 });
 
 test('creating an employee with the pelatih role supports coach profiles', function (): void {

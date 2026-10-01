@@ -10,6 +10,7 @@ use App\Models\User;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -118,7 +119,41 @@ class TrainingPeriodResource extends TenantResource
                             'Periode akademik dinonaktifkan',
                         );
                     }),
+                DeleteAction::make('deletePeriod')
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip(fn (TrainingPeriod $record): string => $record->hasRelatedRecords()
+                        ? $record->deletionRestrictionMessage()
+                        : 'Hapus periode akademik')
+                    ->visible(fn (TrainingPeriod $record): bool => static::canEdit($record))
+                    ->disabled(fn (TrainingPeriod $record): bool => $record->hasRelatedRecords())
+                    ->before(function (TrainingPeriod $record, DeleteAction $action): void {
+                        if (! $record->hasRelatedRecords()) {
+                            return;
+                        }
+
+                        Notification::make()
+                            ->warning()
+                            ->title('Periode akademik tidak dapat dihapus')
+                            ->body($record->deletionRestrictionMessage())
+                            ->send();
+
+                        $action->halt();
+                    }),
             ]);
+    }
+
+    /** @return Builder<TrainingPeriod> */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->select([
+            'training_periods.id',
+            'training_periods.tenant_id',
+            'training_periods.name',
+            'training_periods.start_date',
+            'training_periods.end_date',
+            'training_periods.is_active',
+        ])->withCount(['scheduleTemplates', 'trainingSessions', 'reports']);
     }
 
     /** @return array<int, Component> */

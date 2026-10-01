@@ -36,52 +36,108 @@ const isConfigured = runtimeConfig.enabled === true
     && Boolean(runtimeConfig.removeUrl)
 
 const fidStorageKey = 'ssb-filament-firebase-installation-id'
-const notificationAudio = new Audio('/audio/notifikasi.mp3')
+const notificationAudioUrl = '/audio/notifikasi.mp3'
+const notificationAudio = new Audio(notificationAudioUrl)
 notificationAudio.preload = 'auto'
 notificationAudio.volume = 0.8
 
 let messaging = null
 let initialized = false
 let pendingUnregister = null
+let registrationRecoveryInProgress = false
 let audioContext = null
 let audioUnlocked = false
+let audioUnlockPromise = null
+let notificationAudioDataPromise = null
+let decodedNotificationAudioPromise = null
 
 const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content
 
-const unlockNotificationAudio = async () => {
-    const AudioContext = window.AudioContext ?? window.webkitAudioContext
-
-    if (AudioContext) {
-        audioContext ??= new AudioContext()
-    }
-
-    const wasMuted = notificationAudio.muted
-    let audioPlayback
-
-    try {
-        notificationAudio.muted = true
-        notificationAudio.currentTime = 0
-        audioPlayback = notificationAudio.play()
-
-        if (audioContext?.state === 'suspended') {
-            await audioContext.resume()
+const loadNotificationAudioData = () => {
+    notificationAudioDataPromise ??= fetch(notificationAudioUrl, {
+        cache: 'force-cache',
+        credentials: 'same-origin',
+    }).then((response) => {
+        if (!response.ok) {
+            throw new Error('Notification audio request failed with status ' + response.status + '.')
         }
 
-        await audioPlayback
-        notificationAudio.pause()
-        notificationAudio.currentTime = 0
-        audioUnlocked = true
-    } catch (error) {
-        console.warn('Notification audio unlock failed.', error)
-        audioUnlocked = audioContext?.state === 'running'
+        return response.arrayBuffer()
+    })
+
+    return notificationAudioDataPromise
+}
+
+const decodeNotificationAudio = async () => {
+    if (!audioContext) {
+        throw new Error('AudioContext is not available.')
+    }
+
+    decodedNotificationAudioPromise ??= loadNotificationAudioData()
+        .then((audioData) => audioContext.decodeAudioData(audioData.slice(0)))
+
+    return decodedNotificationAudioPromise
+}
+
+const unlockNotificationAudio = async () => {
+    if (audioUnlocked) {
+        return
+    }
+
+    if (audioUnlockPromise) {
+        return audioUnlockPromise
+    }
+
+    audioUnlockPromise = (async () => {
+        const AudioContext = window.AudioContext ?? window.webkitAudioContext
+
+        if (!AudioContext) {
+            return
+        }
+
+        audioContext ??= new AudioContext()
+
+        try {
+            if (audioContext.state === 'suspended') {
+                await audioContext.resume()
+            }
+
+            audioUnlocked = audioContext.state === 'running'
+        } catch (error) {
+            console.warn('Notification audio unlock failed.', error)
+        }
+
+        if (audioUnlocked) {
+            await decodeNotificationAudio().catch((error) => {
+                console.warn('Notification MP3 preload failed; HTML audio fallback remains available.', error)
+            })
+        }
+    })()
+
+    try {
+        await audioUnlockPromise
     } finally {
-        notificationAudio.muted = wasMuted
+        audioUnlockPromise = null
     }
 }
 
+const unlockAudioOnFirstInteraction = () => {
+    unlockNotificationAudio().catch((error) => {
+        console.warn('Notification audio unlock failed.', error)
+    })
+}
+
+window.addEventListener('pointerdown', unlockAudioOnFirstInteraction, {
+    capture: true,
+})
+
+window.addEventListener('keydown', unlockAudioOnFirstInteraction, {
+    capture: true,
+})
+
 const playGeneratedNotificationSound = () => {
     if (!audioContext || audioContext.state !== 'running') {
-        return
+        return false
     }
 
     const oscillator = audioContext.createOscillator()
@@ -99,23 +155,46 @@ const playGeneratedNotificationSound = () => {
     gain.connect(audioContext.destination)
     oscillator.start(now)
     oscillator.stop(now + 0.2)
+
+    return true
 }
 
-const playNotificationSound = () => {
-    if (!audioUnlocked) {
-        return
+const playNotificationSound = async () => {
+    if (audioContext?.state === 'suspended') {
+        try {
+            await audioContext.resume()
+        } catch (error) {
+            console.warn('[SSB Push] AudioContext resume failed.', error)
+        }
     }
 
-    if (notificationAudio.readyState > 0) {
+    if (audioContext?.state === 'running') {
+        try {
+            const source = audioContext.createBufferSource()
+            source.buffer = await decodeNotificationAudio()
+            source.connect(audioContext.destination)
+            source.start()
+
+            return
+        } catch (error) {
+            console.warn('[SSB Push] AudioContext MP3 playback failed.', error)
+        }
+    }
+
+    try {
         notificationAudio.currentTime = 0
-        notificationAudio.play().catch(() => {
-            playGeneratedNotificationSound()
-        })
+        await notificationAudio.play()
 
+        return
+    } catch (error) {
+        console.warn('[SSB Push] HTML audio playback failed.', error)
+    }
+
+    if (playGeneratedNotificationSound()) {
         return
     }
 
-    playGeneratedNotificationSound()
+    console.warn('[SSB Push] Notification sound was blocked. Interact once with the SSB dashboard and verify Chrome site sound settings.')
 }
 
 const refreshDatabaseNotifications = () => {
@@ -145,7 +224,7 @@ const handleNotificationData = (data, { playSound = false } = {}) => {
     }
 
     if (playSound) {
-        playNotificationSound()
+        void playNotificationSound()
     }
 
     refreshDatabaseNotifications()
@@ -235,12 +314,13 @@ const removeFid = async (fid) => {
     try {
         await fetch(runtimeConfig.removeUrl + '/' + encodeURIComponent(fid), {
             method: 'DELETE',
-            headers: {
-                Accept: 'application/json',
-                'X-CSRF-TOKEN': csrfToken() ?? '',
-            },
-            keepalive: true,
-        })
+        headers: {
+            Accept: 'application/json',
+            'X-CSRF-TOKEN': csrfToken() ?? '',
+        },
+        credentials: 'same-origin',
+        keepalive: true,
+    })
     } catch (error) {
         console.warn('Firebase Messaging FID removal failed.', error)
     }
@@ -260,6 +340,7 @@ const uploadFid = async (fid) => {
             'Content-Type': 'application/json',
             'X-CSRF-TOKEN': csrfToken() ?? '',
         },
+        credentials: 'same-origin',
         body: JSON.stringify({
             fid,
             platform: 'web',
@@ -270,8 +351,50 @@ const uploadFid = async (fid) => {
         throw new Error('Firebase Installation ID registration failed with status ' + response.status + '.')
     }
 
+    const responseData = await response.json()
+
     window.localStorage.setItem(fidStorageKey, fid)
     setEnableButtonState({ visible: true, active: true })
+
+    if (responseData.requires_firebase_refresh === true) {
+        await recoverFirebaseRegistration()
+    }
+}
+
+const waitForFirebaseUnregistration = async () => {
+    pendingUnregister = {}
+    const unregistered = new Promise((resolve) => {
+        pendingUnregister.resolve = resolve
+    })
+
+    await unregister(messaging)
+    await Promise.race([
+        unregistered,
+        new Promise((resolve) => window.setTimeout(resolve, 2000)),
+    ])
+}
+
+const recoverFirebaseRegistration = async () => {
+    if (registrationRecoveryInProgress || !messaging) {
+        return
+    }
+
+    registrationRecoveryInProgress = true
+
+    try {
+        await waitForFirebaseUnregistration()
+        const serviceWorkerRegistration = await navigator.serviceWorker.register('/firebase-messaging-sw.js')
+
+        await register(messaging, {
+            vapidKey: runtimeConfig.vapidKey,
+            serviceWorkerRegistration,
+        })
+    } catch (error) {
+        console.error('[SSB Push] Firebase registration recovery failed.', error)
+        setEnableButtonState({ visible: true })
+    } finally {
+        registrationRecoveryInProgress = false
+    }
 }
 
 const initializeMessaging = async () => {
@@ -282,6 +405,7 @@ const initializeMessaging = async () => {
         onRegistered(messaging, (fid) => {
             uploadFid(fid).catch((error) => {
                 console.error('Firebase Installation ID upload failed.', error)
+                setEnableButtonState({ visible: true })
             })
         })
 
@@ -339,6 +463,8 @@ const registerFid = async (requestPermission = false) => {
         return
     }
 
+    setEnableButtonState({ visible: true })
+
     const serviceWorkerRegistration = await initializeMessaging()
 
     await register(messaging, {
@@ -359,7 +485,13 @@ const initialize = async () => {
     }
 
     if (Notification.permission === 'granted') {
-        await registerFid()
+        try {
+            await registerFid()
+        } catch (error) {
+            setEnableButtonState({ visible: true })
+            throw error
+        }
+
         return
     }
 
@@ -372,17 +504,8 @@ window.ssbUnregisterFilamentPush = async () => {
     const storedFid = window.localStorage.getItem(fidStorageKey)
 
     if (messaging && initialized) {
-        pendingUnregister = {}
-        const unregistered = new Promise((resolve) => {
-            pendingUnregister.resolve = resolve
-        })
-
         try {
-            await unregister(messaging)
-            await Promise.race([
-                unregistered,
-                new Promise((resolve) => window.setTimeout(resolve, 800)),
-            ])
+            await waitForFirebaseUnregistration()
         } catch (error) {
             console.warn('Firebase Messaging unregister failed.', error)
         }

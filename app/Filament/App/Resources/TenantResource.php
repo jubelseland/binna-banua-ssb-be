@@ -430,11 +430,12 @@ abstract class TenantResource extends Resource
                 ->previewable(false)
                 ->maxSize(ImageStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                ->helperText(ImageStorage::uploadHelperText())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => ImageStorage::storeWithVisibility($file, $directory, $visibility))
                 ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, $directory));
 
             if (is_array($definition) && isset($definition['helperText'])) {
-                $image->helperText((string) $definition['helperText']);
+                $image->helperText(trim((string) $definition['helperText']) . ' ' . ImageStorage::uploadHelperText());
             }
 
             if (is_array($definition) && isset($definition['imagePreviewHeight'])) {
@@ -471,11 +472,16 @@ abstract class TenantResource extends Resource
                 ->previewable(false)
                 ->maxSize(DocumentStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes($acceptedMimeTypes)
+                ->helperText(DocumentStorage::uploadHelperText())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, $directory))
                 ->dehydrateStateUsing(fn (mixed $state): mixed => DocumentStorage::guardPath($state, $directory));
 
             if (is_array($definition) && isset($definition['file_name_field'])) {
                 $document->storeFileNamesIn((string) $definition['file_name_field']);
+            }
+
+            if (is_array($definition) && isset($definition['helperText'])) {
+                $document->helperText(trim((string) $definition['helperText']) . ' ' . DocumentStorage::uploadHelperText());
             }
 
             if (is_array($definition) && ($definition['required'] ?? false) === true) {

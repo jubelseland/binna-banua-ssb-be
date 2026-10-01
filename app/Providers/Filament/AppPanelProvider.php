@@ -40,12 +40,20 @@ class AppPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
+        Vite::usePreloadTagAttributes(static function (?string $source, string $url): array | false {
+            $path = parse_url($url, PHP_URL_PATH) ?: $source;
+
+            return is_string($path) && str_ends_with($path, '.css') ? false : [];
+        });
+
         return $panel
             ->id('ssb')
             ->path('app')
             ->login(SsbLogin::class)
             ->passwordReset()
             ->brandName('SIMS-SSB')
+            ->favicon(secure_asset('images/landing/bb-logo.png'))
+            ->font(null, null, null, [])
             ->viteTheme('resources/css/filament/ssb/theme.css')
             ->renderHook(
                 PanelsRenderHook::HEAD_START,
@@ -229,9 +237,13 @@ class AppPanelProvider extends PanelProvider
             ->take(2)
             ->implode('');
 
+        $roleName = $user instanceof User && $user->relationLoaded('roles')
+            ? $user->roles->first()?->name
+            : ($user instanceof User ? $user->roles()->value('roles.name') : null);
+
         return view('filament.ssb.sidebar-account-footer', [
             'user' => $user,
-            'roleName' => $user instanceof User ? $user->roles()->value('roles.name') : null,
+            'roleName' => $roleName,
             'mascotUrl' => SidebarMascot::randomUrl(),
             'avatarUrl' => null,
             'initials' => $initials,

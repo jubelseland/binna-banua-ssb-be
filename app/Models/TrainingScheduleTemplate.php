@@ -5,11 +5,13 @@ namespace App\Models;
 use App\Models\Concerns\HasTranslatedAttributes;
 use App\Models\Concerns\ManagesRichEditorAttachments;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use LogicException;
 
 class TrainingScheduleTemplate extends Model
 {
@@ -32,6 +34,15 @@ class TrainingScheduleTemplate extends Model
     protected static function translatedAttributeFormats(): array
     {
         return ['training_focus_description' => 'html'];
+    }
+
+    protected static function booted(): void
+    {
+        static::deleting(function (TrainingScheduleTemplate $schedule): void {
+            if ($schedule->hasAttendanceActivity()) {
+                throw new LogicException($schedule->deletionRestrictionMessage());
+            }
+        });
     }
 
     /** @param string|array{id?: string|null, en?: string|null}|null $value */
@@ -94,6 +105,55 @@ class TrainingScheduleTemplate extends Model
     public function sessions(): HasMany
     {
         return $this->hasMany(TrainingSession::class, 'schedule_template_id');
+    }
+
+    public function hasRelatedRecords(): bool
+    {
+        $count = array_key_exists('sessions_count', $this->getAttributes())
+            ? (int) $this->getAttribute('sessions_count')
+            : $this->sessions()->count();
+
+        return $count > 0;
+    }
+
+    public function hasAttendanceActivity(): bool
+    {
+        return $this->attendanceActivitySessionsCount() > 0;
+    }
+
+    public function deletionRestrictionMessage(): string
+    {
+        if ($this->hasAttendanceActivity()) {
+            $count = $this->attendanceActivitySessionsCount();
+
+            return "Jadwal tidak dapat dihapus karena {$count} sesi sudah dibuka atau memiliki data absensi pelatih/siswa.";
+        }
+
+        $count = array_key_exists('sessions_count', $this->getAttributes())
+            ? (int) $this->getAttribute('sessions_count')
+            : $this->sessions()->count();
+
+        return "Jadwal tidak dapat dihapus karena masih memiliki sesi latihan terkait ({$count}).";
+    }
+
+    private function attendanceActivitySessionsCount(): int
+    {
+        if (array_key_exists('attendance_activity_sessions_count', $this->getAttributes())) {
+            return (int) $this->getAttribute('attendance_activity_sessions_count');
+        }
+
+        return $this->sessions()
+            ->where(function (Builder $query): void {
+                $query
+                    ->whereNotNull('attendance_opened_at')
+                    ->orWhereHas('coachAttendanceEntries', function (Builder $entryQuery): void {
+                        $entryQuery
+                            ->whereNotNull('check_in_at')
+                            ->orWhereNotNull('check_out_at');
+                    })
+                    ->orWhereHas('studentAttendanceEntries', fn (Builder $entryQuery): Builder => $entryQuery->whereNotNull('checked_at'));
+            })
+            ->count();
     }
 
     public function isSquadSchedule(): bool

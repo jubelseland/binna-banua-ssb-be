@@ -65,6 +65,7 @@ class StudentMembershipsRelationManager extends RelationManager
                 TextColumn::make('source')->label('Sumber')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge(),
             ])
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->with('student:id,name,birth_date')
                 ->where('status', static::$showHistory ? StudentSquadMembership::STATUS_ENDED : StudentSquadMembership::STATUS_ACTIVE)
                 ->orderByDesc('starts_at')
                 ->orderByDesc('id'))

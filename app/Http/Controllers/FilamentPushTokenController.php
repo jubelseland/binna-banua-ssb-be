@@ -19,9 +19,15 @@ final class FilamentPushTokenController extends Controller
             'fid' => ['required', 'string', 'max:500'],
             'platform' => ['required', 'string', 'max:20'],
         ]);
+        $requiresFirebaseRefresh = $registrations->requiresFirebaseRefresh(
+            $user,
+            $data['fid'],
+            UserPushToken::CLIENT_FILAMENT,
+        );
 
         return response()->json([
             'success' => true,
+            'requires_firebase_refresh' => $requiresFirebaseRefresh,
             'data' => $registrations->registerFirebaseInstallation(
                 $user,
                 $data['fid'],

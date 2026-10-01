@@ -46,14 +46,25 @@ class CalendarEventCalendarWidget extends CalendarWidget
         $tenantId = $user instanceof User ? $user->tenant_id : null;
 
         return CalendarEvent::query()
+            ->select([
+                'calendar_events.id',
+                'calendar_events.tenant_id',
+                'calendar_events.title',
+                'calendar_events.type',
+                'calendar_events.start_date',
+                'calendar_events.end_date',
+                'calendar_events.affects_training',
+            ])
             ->when(
                 $tenantId !== null,
                 fn (Builder $query): Builder => $query->where('tenant_id', $tenantId),
                 fn (Builder $query): Builder => $query->whereKey('__no_tenant__'),
             )
-            ->whereDate('end_date', '>=', $info->start->toDateString())
-            ->whereDate('start_date', '<=', $info->end->toDateString())
-            ->orderBy('start_date');
+            ->where('end_date', '>=', $info->start->toDateString())
+            ->where('start_date', '<=', $info->end->toDateString())
+            ->orderBy('start_date')
+            ->orderBy('end_date')
+            ->orderBy('id');
     }
 
     protected function onDateClick(DateClickInfo $info): void

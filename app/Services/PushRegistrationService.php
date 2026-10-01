@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\UserPushToken;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 class PushRegistrationService
@@ -85,10 +86,23 @@ class PushRegistrationService
             ->where(function (Builder $query) use ($identifier): void {
                 $query->where('firebase_installation_id', $identifier)
                     ->orWhere('token', $identifier);
+
+                if (Str::isUuid($identifier)) {
+                    $query->orWhere('id', $identifier);
+                }
             })
             ->first();
 
         $this->deactivateRegistration($registration);
+    }
+
+    public function requiresFirebaseRefresh(User $user, string $firebaseInstallationId, string $clientType): bool
+    {
+        return $this->registrationQuery($user, $clientType)
+            ->where('firebase_installation_id', $firebaseInstallationId)
+            ->where('is_active', false)
+            ->where('last_error_code', 'NotFound')
+            ->exists();
     }
 
     private function registrationQuery(User $user, ?string $clientType = null): Builder

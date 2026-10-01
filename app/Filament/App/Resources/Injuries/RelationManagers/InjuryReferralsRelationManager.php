@@ -118,6 +118,7 @@ class InjuryReferralsRelationManager extends RelationManager
                 ->previewable(false)
                 ->maxSize(DocumentStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
+                ->helperText(DocumentStorage::uploadHelperText())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, 'injuries/referrals'))
                 ->dehydrateStateUsing(fn (mixed $state): mixed => DocumentStorage::guardPath($state, 'injuries/referrals')),
             Textarea::make('follow_up_notes')->label('Catatan tindak lanjut')->rows(3),

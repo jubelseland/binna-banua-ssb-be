@@ -1,8 +1,11 @@
 <?php
 
 use App\Exports\FinanceBillExport;
+use App\Filament\App\Resources\FinanceBills\FinanceBillResource;
 use App\Filament\App\Resources\FinanceBills\Pages\ManageFinanceBills;
+use App\Models\BillType;
 use App\Models\FinanceBill;
+use App\Models\FinancePayment;
 use App\Models\Role;
 use App\Models\Student;
 use App\Models\Tenant;
@@ -68,6 +71,29 @@ test('student bills provide an excel export action and respect the selected stat
             && $rows->first()[1] === 'Siswa Export Tagihan'
             && $rows->first()[11] === 'Lunas';
     });
+});
+
+test('student bills eager load table relationships and payment totals', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $billType = BillType::factory()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'bill_type_id' => $billType->id,
+    ]);
+    FinancePayment::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'amount_paid' => 125000,
+    ]);
+
+    $record = FinanceBillResource::getEloquentQuery()
+        ->whereKey($bill->getKey())
+        ->firstOrFail();
+
+    expect($record->relationLoaded('student'))->toBeTrue()
+        ->and($record->relationLoaded('billType'))->toBeTrue()
+        ->and($record->payments_sum_amount_paid)->toEqual('125000.00');
 });
 
 test('finance bill export route is protected and available by name', function (): void {

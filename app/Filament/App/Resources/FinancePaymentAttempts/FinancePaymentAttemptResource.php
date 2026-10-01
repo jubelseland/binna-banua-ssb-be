@@ -178,7 +178,12 @@ class FinancePaymentAttemptResource extends TenantResource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
-            ->with(['financeBill.student', 'paymentMethod', 'payment'])
+            ->with([
+                'financeBill:id,student_id,invoice_number,title,status',
+                'financeBill.student:id,name',
+                'paymentMethod:id,name',
+                'payment:id,payment_attempt_id,settled_at',
+            ])
             ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
             ->latest('created_at');
     }
@@ -196,9 +201,9 @@ class FinancePaymentAttemptResource extends TenantResource
 
     public static function getNavigationBadge(): ?string
     {
-        $pendingCount = static::getEloquentQuery()->where('status', 'pending')->count();
+        $unpaidCount = static::getEloquentQuery()->where('status', '!=', 'paid')->count();
 
-        return $pendingCount > 0 ? (string) $pendingCount : null;
+        return $unpaidCount > 0 ? (string) $unpaidCount : null;
     }
 
     public static function getNavigationBadgeColor(): string | array | null

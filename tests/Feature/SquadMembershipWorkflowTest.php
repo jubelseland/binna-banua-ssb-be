@@ -65,6 +65,26 @@ test('age class creation validates duplicate age within the tenant', function ()
     expect(AgeClass::query()->where('tenant_id', $this->tenant->id)->where('age', 14)->count())->toBe(1);
 });
 
+test('age class used by a squad cannot be deleted', function (): void {
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+    ]);
+
+    expect($ageClass->hasRelatedRecords())->toBeTrue()
+        ->and($ageClass->deletionRestrictionMessage())
+        ->toBe('Kelompok usia tidak dapat dihapus karena sudah digunakan pada tim. Nonaktifkan kelompok usia.')
+        ->and(AgeClassResource::canDelete($ageClass))->toBeFalse()
+        ->and(fn (): ?bool => $ageClass->delete())
+        ->toThrow(LogicException::class);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageAgeClasses::class)
+        ->assertTableActionVisible('delete', $squad->ageClass)
+        ->assertTableActionDisabled('delete', $squad->ageClass);
+});
+
 test('student squad membership can be assigned from the student profile', function (): void {
     $student = Student::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -151,13 +171,65 @@ test('progression destination options show the target age class', function (): v
     $formComponentsMethod = new ReflectionMethod(ProgressionRulesRelationManager::class, 'formComponents');
     $formComponentsMethod->setAccessible(true);
     $components = $formComponentsMethod->invoke($manager);
-
     expect($components[0]->getOptions())
         ->toHaveKey($toSquad->id)
         ->not->toHaveKeys([$inactiveToSquad->id, $age14Squad->id]);
 
     expect($components[0]->getOptions())
         ->toMatchArray([$toSquad->id => 'Tim Utama U13 — Kelompok Usia 13 (U-13)']);
+});
+
+test('progression destination options hide active targets already used by the source team', function (): void {
+    $this->actingAs($this->admin);
+
+    $fromAge = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 12, 'code' => 'u_12_duplicate_target']);
+    $toAge = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 13, 'code' => 'u_13_duplicate_target']);
+    $fromSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $fromAge->id]);
+    $selectedTarget = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $toAge->id]);
+    $availableTarget = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $toAge->id]);
+
+    SquadProgressionRule::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'from_squad_id' => $fromSquad->id,
+        'to_squad_id' => $selectedTarget->id,
+        'is_active' => true,
+    ]);
+
+    $manager = (new ReflectionMethod(ProgressionRulesRelationManager::class, 'formComponents'))
+        ->getDeclaringClass()
+        ->newInstanceWithoutConstructor();
+    $ownerRecord = new ReflectionProperty(ProgressionRulesRelationManager::class, 'ownerRecord');
+    $ownerRecord->setAccessible(true);
+    $ownerRecord->setValue($manager, $fromSquad);
+    $formComponentsMethod = new ReflectionMethod(ProgressionRulesRelationManager::class, 'formComponents');
+    $formComponentsMethod->setAccessible(true);
+    $components = $formComponentsMethod->invoke($manager);
+
+    expect($components[0]->getOptions())->toBeEmpty();
+});
+
+test('progression add action is hidden while an active rule exists and returns after deletion', function (): void {
+    $fromAge = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 12, 'code' => 'u_12_add_visibility']);
+    $toAge = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 13, 'code' => 'u_13_add_visibility']);
+    $fromSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $fromAge->id]);
+    $toSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $toAge->id]);
+    $rule = SquadProgressionRule::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'from_squad_id' => $fromSquad->id,
+        'to_squad_id' => $toSquad->id,
+        'is_active' => true,
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ProgressionRulesRelationManager::class, [
+            'ownerRecord' => $fromSquad,
+            'pageClass' => ViewSquad::class,
+        ])
+        ->assertTableActionHidden('addRule');
+
+    $component
+        ->callAction(TestAction::make('deleteRule')->table($rule))
+        ->assertTableActionVisible('addRule');
 });
 
 test('progression tab lists only students ready for the destination age', function (): void {

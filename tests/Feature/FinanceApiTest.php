@@ -170,7 +170,8 @@ test('finance bills dashboard highlights bills without payment attempts', functi
         'student_id' => $student->student->id,
         'amount_due' => 400000,
         'original_amount' => 400000,
-        'status' => 'overdue',
+        'due_date' => today()->subDay()->toDateString(),
+        'status' => 'issued',
     ]);
     $submittedBill = FinanceBill::factory()->create([
         'tenant_id' => $this->tenant->id,

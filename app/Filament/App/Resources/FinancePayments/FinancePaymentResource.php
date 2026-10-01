@@ -51,8 +51,10 @@ class FinancePaymentResource extends TenantResource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()->with([
-            'financeBill.student',
-            'paymentAttempt.paymentMethod',
+            'financeBill:id,student_id,invoice_number,title,status',
+            'financeBill.student:id,name',
+            'paymentAttempt:id,payment_method_id',
+            'paymentAttempt.paymentMethod:id,name',
         ])->orderByDesc('finance_payments.paid_at')
             ->orderByDesc('finance_payments.created_at')
             ->orderByDesc('finance_payments.id');

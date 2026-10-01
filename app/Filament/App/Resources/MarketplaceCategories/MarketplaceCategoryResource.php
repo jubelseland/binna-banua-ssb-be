@@ -129,7 +129,9 @@ class MarketplaceCategoryResource extends TenantResource
                 ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             TextColumn::make('deletion_status')
                 ->label('Keterangan')
-                ->state(fn (MarketplaceCategory $record): ?string => $record->hasProducts() ? 'Digunakan produk' : null)
+                ->state(fn (MarketplaceCategory $record): ?string => $record->hasProducts()
+                    ? 'Digunakan oleh ' . number_format((int) $record->products_count, 0, ',', '.') . ' produk'
+                    : null)
                 ->badge()
                 ->color('warning')
                 ->tooltip(fn (MarketplaceCategory $record): ?string => $record->hasProducts()
@@ -161,6 +163,12 @@ class MarketplaceCategoryResource extends TenantResource
                     $action->halt();
                 }),
         ]);
+    }
+
+    /** @return Builder<MarketplaceCategory> */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->withCount('products');
     }
 
     private static function iconFor(MarketplaceCategory $record): string

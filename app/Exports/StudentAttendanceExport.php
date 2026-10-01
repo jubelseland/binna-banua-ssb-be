@@ -25,7 +25,20 @@ class StudentAttendanceExport extends SafeExcelValueBinder implements FromCollec
     public function collection(): Collection
     {
         return $this->query
-            ->with(['trainingSession', 'student'])
+            ->select([
+                'id',
+                'training_session_id',
+                'student_id',
+                'status',
+                'source',
+                'checked_at',
+                'notes',
+            ])
+            ->setEagerLoads([])
+            ->with([
+                'trainingSession:id,session_date',
+                'student:id,name',
+            ])
             ->get()
             ->map(fn (StudentAttendanceEntry $entry): array => [
                 $entry->trainingSession?->session_date?->format('Y-m-d'),

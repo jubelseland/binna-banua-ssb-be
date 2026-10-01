@@ -66,7 +66,9 @@ class StudentAttendanceResource extends TenantResource
                 ->label('Sesi latihan')
                 ->options(function (): array {
                     $user = auth()->user();
-                    $query = TrainingSession::query()->where('tenant_id', $user?->tenant_id);
+                    $query = TrainingSession::query()
+                        ->select(['id', 'session_date', 'start_time', 'end_time', 'status', 'coach_profile_id', 'squad_id', 'tournament_team_id', 'attendance_closed_at'])
+                        ->where('tenant_id', $user?->tenant_id);
 
                     if ($user instanceof User && static::isCoachScoped($user)) {
                         $coachProfileId = $user->coachProfile?->getKey();
@@ -195,12 +197,27 @@ class StudentAttendanceResource extends TenantResource
         }
 
         return $query
+            ->select([
+                'student_attendance_entries.id',
+                'student_attendance_entries.tenant_id',
+                'student_attendance_entries.training_session_id',
+                'student_attendance_entries.student_id',
+                'student_attendance_entries.status',
+                'student_attendance_entries.source',
+                'student_attendance_entries.checked_at',
+                'student_attendance_entries.notes',
+            ])
             ->with([
-                'trainingSession',
+                'trainingSession:id,session_date,start_time,end_time,status,attendance_closed_at',
+                'student:id,name',
                 'student.squadMemberships' => function (Relation $membershipQuery): void {
                     $membershipQuery
+                        ->select(['id', 'student_id', 'squad_id'])
                         ->where('status', 'active')
-                        ->with('squad.ageClass');
+                        ->with([
+                            'squad:id,name,age_class_id',
+                            'squad.ageClass:id,name',
+                        ]);
                 },
             ])
             ->orderByDesc(

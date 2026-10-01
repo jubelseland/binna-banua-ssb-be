@@ -20,7 +20,12 @@ final class MarketplaceProductExport extends SafeExcelValueBinder implements Fro
     public function collection(): Collection
     {
         return $this->query
-            ->with(['category', 'sizes', 'variants.sizes'])
+            ->with([
+                'category:id,name',
+                'sizes:id,marketplace_product_id,size,stock_quantity,is_active',
+                'variants:id,marketplace_product_id,name,sku,is_active',
+                'variants.sizes:id,marketplace_product_variant_id,size,stock_quantity,is_active',
+            ])
             ->orderBy('marketplace_products.created_at')
             ->get()
             ->map(fn (MarketplaceProduct $product): array => $this->mapProduct($product));

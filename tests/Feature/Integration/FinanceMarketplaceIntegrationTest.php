@@ -3,6 +3,8 @@
 use App\Actions\Finance\CreateFinanceBill;
 use App\Actions\Finance\SettleFinancePayment;
 use App\Actions\Marketplace\CompleteMarketplaceOrder;
+use App\Jobs\DispatchNotificationPushes;
+use App\Jobs\SendNotificationPush;
 use App\Models\AgeClass;
 use App\Models\BillingRule;
 use App\Models\BillType;
@@ -13,6 +15,7 @@ use App\Models\MarketplaceOrder;
 use App\Models\MarketplaceProduct;
 use App\Models\MarketplaceProductVariant;
 use App\Models\MarketplaceProductVariantSize;
+use App\Models\Notification;
 use App\Models\PaymentMethod;
 use App\Models\Role;
 use App\Models\Scholarship;
@@ -23,6 +26,8 @@ use App\Models\StudentScholarship;
 use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Models\UserPushToken;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function (): void {
     $this->seed();
@@ -156,8 +161,16 @@ test('finance payment attempts settle in parts and reject duplicate pending subm
 });
 
 test('marketplace order, stock rollback, cancellation and completion are atomic', function (): void {
+    config()->set('services.firebase.enabled', true);
+    Queue::fake();
+
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $adminRegistration = UserPushToken::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $admin->id,
+        'is_active' => true,
+    ]);
     $buyer = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $otherBuyer = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $category = MarketplaceCategory::factory()->create(['tenant_id' => $this->tenant->id]);
@@ -167,6 +180,33 @@ test('marketplace order, stock rollback, cancellation and completion are atomic'
     $adminToken = $admin->createToken('phase-12-marketplace')->plainTextToken;
 
     $order = $this->withToken($buyerToken)->postJson('/api/v1/pwa/marketplace/orders', ['items' => [['product_id' => $product->id, 'quantity' => 1]]])->assertCreated()->json('data');
+    $adminNotification = Notification::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('user_id', $admin->id)
+        ->where('type', 'marketplace_order_created')
+        ->where('source_id', $order['id'])
+        ->firstOrFail();
+
+    expect($adminNotification->title_id)->toContain('Pesanan baru')
+        ->and($adminNotification->data)->toMatchArray([
+            'order_id' => $order['id'],
+            'order_number' => $order['order_number'],
+            'status' => 'pending',
+        ]);
+
+    Queue::assertPushed(
+        DispatchNotificationPushes::class,
+        fn (DispatchNotificationPushes $job): bool => $job->notificationId === $adminNotification->id,
+    );
+
+    (new DispatchNotificationPushes($adminNotification->id))->handle();
+
+    Queue::assertPushed(
+        SendNotificationPush::class,
+        fn (SendNotificationPush $job): bool => $job->notificationId === $adminNotification->id
+            && $job->registrationId === $adminRegistration->id,
+    );
+
     $this->app['auth']->forgetGuards();
     $this->withToken($otherToken)->postJson('/api/v1/pwa/marketplace/orders', ['items' => [['product_id' => $product->id, 'quantity' => 1]]])->assertStatus(422);
     expect($product->refresh()->stock_quantity)->toBe(0)->and(MarketplaceOrder::query()->count())->toBe(1);

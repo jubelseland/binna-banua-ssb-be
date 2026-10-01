@@ -7,10 +7,12 @@ use App\Exports\SquadStudentImportTemplateExport;
 use App\Exports\SquadStudentImportTemplateSheet;
 use App\Filament\App\Resources\Squads\Pages\ManageSquads;
 use App\Filament\App\Resources\Squads\SquadResource;
+use App\Filament\App\Widgets\TeamSummaryStats;
 use App\Imports\SquadStudentImport;
 use App\Models\AgeClass;
 use App\Models\Role;
 use App\Models\Squad;
+use App\Models\SquadProgressionRule;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\TrainingScheduleTemplate;
@@ -18,6 +20,7 @@ use App\Models\User;
 use App\Services\SquadMembershipService;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -48,6 +51,113 @@ test('data tim page is available from the sidebar route', function (): void {
         ->assertSee('Buat Data Tim');
 });
 
+test('data tim loads deletion counters before evaluating row state', function (): void {
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Kelompok Usia Eager Loading',
+        'age' => 13,
+        'code' => 'u_13_eager_loading',
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+    ]);
+
+    $record = SquadResource::getEloquentQuery()
+        ->whereKey($squad->getKey())
+        ->firstOrFail();
+
+    expect($record->relationLoaded('ageClass'))->toBeTrue()
+        ->and(array_key_exists('memberships_count', $record->getAttributes()))->toBeTrue()
+        ->and(array_key_exists('schedule_templates_count', $record->getAttributes()))->toBeTrue()
+        ->and(array_key_exists('player_achievements_count', $record->getAttributes()))->toBeTrue();
+
+    /** @var DatabaseManager $database */
+    $database = app('db');
+    $database->enableQueryLog();
+    $database->flushQueryLog();
+
+    try {
+        expect($record->hasRelatedRecords())->toBeFalse()
+            ->and($database->getQueryLog())->toBeEmpty();
+    } finally {
+        $database->disableQueryLog();
+    }
+});
+
+test('data tim table shows the active progression destination with its age class', function (): void {
+    $fromAge = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Kelompok Usia 12',
+        'age' => 12,
+        'code' => 'u_12_progression_table',
+    ]);
+    $toAge = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Kelompok Usia 13',
+        'age' => 13,
+        'code' => 'u_13_progression_table',
+    ]);
+    $fromSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Tim U12 Utama',
+        'code' => 'tim_u12_utama_table',
+        'age_class_id' => $fromAge->id,
+    ]);
+    $toSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Tim U13 Utama',
+        'code' => 'tim_u13_utama_table',
+        'age_class_id' => $toAge->id,
+    ]);
+    SquadProgressionRule::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'from_squad_id' => $fromSquad->id,
+        'to_squad_id' => $toSquad->id,
+        'is_active' => true,
+    ]);
+    $withoutRule = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Tim Tanpa Jalur',
+        'code' => 'tim_tanpa_jalur_table',
+        'age_class_id' => $fromAge->id,
+    ]);
+
+    $records = SquadResource::getEloquentQuery()
+        ->whereKey([$fromSquad->id, $withoutRule->id])
+        ->get()
+        ->keyBy('id');
+
+    expect($records->get($fromSquad->id)->relationLoaded('progressionRulesFrom'))->toBeTrue()
+        ->and($records->get($fromSquad->id)->progressionRulesFrom->first()->toSquad->relationLoaded('ageClass'))->toBeTrue()
+        ->and(SquadResource::teamNameLabel($records->get($fromSquad->id)))->toBe('Tim U12 Utama - U-12')
+        ->and(SquadResource::transferDestinationLabel($records->get($fromSquad->id)))->toBe('Tim U13 Utama - U-13')
+        ->and(SquadResource::transferDestinationLabel($records->get($withoutRule->id)))->toBe('Masih belum ada');
+});
+
+test('data tim summary combines team counts without changing their meaning', function (): void {
+    $activeSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'is_active' => true]);
+    Squad::factory()->create(['tenant_id' => $this->tenant->id, 'is_active' => false]);
+    Squad::factory()->create(['tenant_id' => $this->tenant->id, 'is_active' => true]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $activeSquad->memberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'starts_at' => now()->toDateString(),
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+
+    $method = new ReflectionMethod(TeamSummaryStats::class, 'getViewData');
+    $summary = $method->invoke(new TeamSummaryStats);
+    $cards = collect($summary['cards'])->keyBy('label');
+
+    expect($cards->get('Tim aktif')['value'])->toBe('2')
+        ->and($cards->get('Siswa dalam tim')['value'])->toBe('1')
+        ->and($cards->get('Tim nonaktif')['value'])->toBe('1')
+        ->and($cards->get('Tim tanpa siswa')['value'])->toBe('1');
+});
+
 test('manajemen tim places export and import actions in the page header', function (): void {
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
 
@@ -58,9 +168,15 @@ test('manajemen tim places export and import actions in the page header', functi
         ->assertActionExists('create')
         ->assertTableHeaderActionsExistInOrder([]);
 
-    expect($component->instance()->getTable()->getColumn('ageClass.name'))
+    expect($component->instance()->getTable()->getColumn('code'))
         ->not->toBeNull()
-        ->and($component->instance()->getTable()->getColumn('code'))
+        ->and($component->instance()->getTable()->getColumn('name'))
+        ->not->toBeNull()
+        ->and($component->instance()->getTable()->getColumn('transfer_arrow')?->getLabel())
+        ->toBe('')
+        ->and($component->instance()->getTable()->getColumn('transfer_arrow'))
+        ->not->toBeNull()
+        ->and($component->instance()->getTable()->getColumn('transfer_to'))
         ->not->toBeNull()
         ->and($component->instance()->getTable()->getColumn('active_members_count'))
         ->not->toBeNull();
@@ -95,9 +211,9 @@ test('data tim groups records by age class', function (): void {
     $table = $component->instance()->getTable();
 
     expect($table->getDefaultGroup()?->getId())
-        ->toBe('ageClass.name')
-        ->and($table->getGroup('ageClass.name')?->getLabel())
-        ->toBe('Kelompok usia')
+        ->toBe('ageClass.age')
+        ->and($table->getGroup('ageClass.age')?->getLabel())
+        ->toBe('Usia')
         ->and($table->areGroupingSettingsHidden())
         ->toBeTrue();
 });
@@ -240,6 +356,40 @@ test('team table shows why a related team cannot be deleted', function (): void 
         ->assertNotified();
 
     expect($squad->fresh()->is_active)->toBeFalse();
+});
+
+test('data tim supports bulk status changes and skips related teams during deletion', function (): void {
+    $squads = Squad::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+        'is_active' => true,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageSquads::class)
+        ->assertTableBulkActionExists('activateSquads')
+        ->assertTableBulkActionExists('deactivateSquads')
+        ->assertTableBulkActionExists('deleteSquads')
+        ->callTableBulkAction('deactivateSquads', $squads)
+        ->assertNotified();
+
+    expect(Squad::query()->whereKey($squads->pluck('id'))->pluck('is_active')->unique()->all())
+        ->toEqual([false]);
+
+    $blocked = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $free = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    TrainingScheduleTemplate::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => null,
+        'squad_id' => $blocked->id,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageSquads::class)
+        ->callTableBulkAction('deleteSquads', collect([$blocked, $free]))
+        ->assertNotified('Menghapus 1 dari 2 Tim');
+
+    expect(Squad::query()->whereKey($blocked->id)->exists())->toBeTrue()
+        ->and(Squad::query()->whereKey($free->id)->exists())->toBeFalse();
 });
 
 test('list tim assigns one or many students whose age matches the team', function (): void {

@@ -13,6 +13,8 @@ use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
@@ -20,6 +22,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -31,6 +34,8 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
@@ -107,6 +112,7 @@ class PlayerAchievementResource extends TenantResource
                 ->previewable(false)
                 ->maxSize(ImageStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                ->helperText(ImageStorage::uploadHelperText())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => ImageStorage::storeWithVisibility($file, 'students/certificates', 'private'))
                 ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, 'students/certificates')),
             Textarea::make('notes')->label('Catatan')->rows(3),
@@ -178,6 +184,43 @@ class PlayerAchievementResource extends TenantResource
                     ->iconButton()
                     ->tooltip('Hapus prestasi')
                     ->visible(fn (Model $record): bool => static::canDelete($record)),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('deleteAchievements')
+                        ->label('Hapus prestasi terpilih')
+                        ->color('danger')
+                        ->icon(Heroicon::OutlinedTrash)
+                        ->requiresConfirmation()
+                        ->action(function (Collection $records): void {
+                            abort_unless(static::allows('achievement.delete'), 403);
+
+                            $totalRecords = $records
+                                ->filter(fn (mixed $record): bool => $record instanceof PlayerAchievement)
+                                ->count();
+                            $deletableRecords = $records->filter(
+                                fn (mixed $record): bool => $record instanceof PlayerAchievement && static::canDelete($record),
+                            );
+
+                            $deletableRecords->each(fn (PlayerAchievement $record): mixed => $record->delete());
+
+                            $deletedCount = $deletableRecords->count();
+                            $blockedCount = $totalRecords - $deletedCount;
+                            $notification = Notification::make()
+                                ->title("Menghapus {$deletedCount} dari {$totalRecords} prestasi")
+                                ->body($blockedCount > 0 ? "{$blockedCount} prestasi tidak dapat dihapus." : null);
+
+                            if ($deletedCount > 0) {
+                                $notification->success()->send();
+
+                                return;
+                            }
+
+                            $notification->warning()->send();
+                        })
+                        ->deselectRecordsAfterCompletion()
+                        ->visible(fn (): bool => static::allows('achievement.delete')),
+                ]),
             ]);
     }
 
@@ -203,7 +246,13 @@ class PlayerAchievementResource extends TenantResource
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery()->with([
+            'achievementType',
             'squad.ageClass',
+            'student.squadMemberships' => function (HasMany $membershipQuery): void {
+                $membershipQuery
+                    ->active()
+                    ->orderByDesc('starts_at');
+            },
             'student.squadMemberships.squad.ageClass',
         ]);
         $user = auth()->user();

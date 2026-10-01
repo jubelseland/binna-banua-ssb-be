@@ -19,6 +19,7 @@ use Filament\Notifications\Notification as FilamentNotification;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Pagination\Paginator;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -56,6 +57,70 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             self::NOTIFICATIONS_PER_PAGE,
             pageName: 'database-notifications-page',
         );
+    }
+
+    public function getNotificationsCount(): int
+    {
+        return $this->getNotificationsQuery()->count();
+    }
+
+    /**
+     * @return array{data: array<int, array<string, mixed>>, meta: array{page: int, per_page: int, total: int, unread_count: int, has_more: bool}}
+     */
+    public function getNotificationFeed(int $page = 1, string $filter = 'all'): array
+    {
+        $page = max(1, $page);
+        $filter = $filter === 'unread' ? 'unread' : 'all';
+        $query = $this->getNotificationsQuery();
+
+        if ($filter === 'unread') {
+            $query->whereNull('read_at');
+        }
+
+        $total = $query->count();
+        $notifications = $query
+            ->forPage($page, self::NOTIFICATIONS_PER_PAGE)
+            ->get();
+
+        return [
+            'data' => $notifications
+                ->map(fn (SsbNotification $notification): array => $this->getNotificationPayload($notification))
+                ->values()
+                ->all(),
+            'meta' => [
+                'page' => $page,
+                'per_page' => self::NOTIFICATIONS_PER_PAGE,
+                'total' => $total,
+                'unread_count' => $this->getUnreadNotificationsCount(),
+                'has_more' => $page * self::NOTIFICATIONS_PER_PAGE < $total,
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getNotificationPayload(SsbNotification $notification): array
+    {
+        $filamentNotification = $this->getNotification($notification);
+
+        return [
+            'id' => (string) $notification->getKey(),
+            'read' => ! $notification->unread(),
+            'title' => $this->notificationText($filamentNotification->getTitle()) ?: 'Notifikasi',
+            'body' => $this->notificationText($filamentNotification->getBody()),
+            'date' => $notification->created_at?->diffForHumans() ?? '',
+            'status' => $filamentNotification->getStatus() ?? 'info',
+            'icon' => $this->notificationIcon($notification),
+            'url' => $this->getNotificationUrl($notification),
+            'openUrl' => route('notifications.open', ['notification' => $notification->getKey()]),
+            'markReadUrl' => route('notifications.read', ['notification' => $notification->getKey()]),
+            'deleteUrl' => route('notifications.destroy', ['notification' => $notification->getKey()]),
+            'x' => 0,
+            'dragging' => false,
+            'moved' => false,
+            'gone' => false,
+        ];
     }
 
     public function markNotificationAsRead(string $id): void
@@ -242,7 +307,9 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
      */
     private function presentStudentLeaveNotification(SsbNotification $notification, string $title, string $message, array $data): array
     {
-        if (filled($data['subject_name'] ?? null) && filled($data['leave_period'] ?? null)) {
+        if (filled($data['subject_name'] ?? null) && filled($data['leave_period'] ?? null) && filled($data['reason'] ?? null)) {
+            $message = $this->appendMessageContext($message, 'Catatan: ' . $data['reason'] . '.');
+
             return compact('title', 'message', 'data');
         }
 
@@ -256,6 +323,7 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
         $data['subject_name'] = $studentName;
         $data['subject_label'] ??= 'Siswa';
         $data['leave_period'] ??= $this->datePeriod($leave?->start_date, $leave?->end_date);
+        $data['reason'] ??= $leave?->reason;
         $reviewer = $leave?->coachReviewedBy?->getFilamentName() ?? $leave?->adminReviewedBy?->getFilamentName();
         if ($reviewer !== null) {
             $data['actor_name'] ??= $reviewer;
@@ -263,6 +331,7 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
         }
         $title = $this->appendTitleContext($title, $studentName);
         $message = $this->appendMessageContext($message, 'Siswa: ' . $studentName . '; ' . ($data['leave_period'] ?? 'Periode izin tidak tersedia') . ($reviewer === null ? '' : '; Direview oleh: ' . $reviewer . '.'));
+        $message = $this->appendMessageContext($message, filled($data['reason'] ?? null) ? 'Catatan: ' . $data['reason'] . '.' : null);
 
         return compact('title', 'message', 'data');
     }
@@ -465,6 +534,13 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
         return app(NotificationDestinationResolver::class)->forFilament($notification);
     }
 
+    private function notificationText(mixed $value): string
+    {
+        $value = $value instanceof Htmlable ? $value->toHtml() : (string) ($value ?? '');
+
+        return trim(strip_tags($value));
+    }
+
     private function financePaymentNotificationUrl(SsbNotification $notification): ?string
     {
         if ($notification->type !== 'finance_payment_attempt_created') {
@@ -531,6 +607,25 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             str_contains($notification->type, 'pending'),
             str_contains($notification->type, 'submitted') => 'warning',
             default => 'info',
+        };
+    }
+
+    private function notificationIcon(SsbNotification $notification): string
+    {
+        return match (true) {
+            $notification->type === 'announcement' => 'announcement',
+            str_starts_with($notification->type, 'finance_') => 'payment',
+            str_starts_with($notification->type, 'training_schedule_') => 'training',
+            str_starts_with($notification->type, 'student_attendance_'),
+            str_starts_with($notification->type, 'employee_check_'),
+            str_starts_with($notification->type, 'coach_check_') => 'attendance',
+            str_starts_with($notification->type, 'student_leave_'),
+            str_starts_with($notification->type, 'employee_leave_') => 'leave',
+            str_starts_with($notification->type, 'student_injury_') => 'injury',
+            str_starts_with($notification->type, 'marketplace_order_') => 'marketplace',
+            str_contains($notification->type, 'scholarship') => 'scholarship',
+            str_contains($notification->type, 'achievement') => 'achievement',
+            default => 'default',
         };
     }
 }

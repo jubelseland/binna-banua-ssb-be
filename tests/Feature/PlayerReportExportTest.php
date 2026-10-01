@@ -81,3 +81,32 @@ test('data rapor export applies the selected academic period', function (): void
             && $rows->first()[0] === $selectedReport->student->name;
     });
 });
+
+test('data rapor dapat dihapus secara bulk dari tabel', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $period = TrainingPeriod::factory()->create(['tenant_id' => $this->tenant->id]);
+    $otherPeriod = TrainingPeriod::factory()->create(['tenant_id' => $this->tenant->id]);
+    $reportAttributes = [
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'uploaded_by' => $this->admin->id,
+    ];
+    $reports = collect([
+        PlayerReport::factory()->create([
+            ...$reportAttributes,
+            'training_period_id' => $period->id,
+        ]),
+        PlayerReport::factory()->create([
+            ...$reportAttributes,
+            'training_period_id' => $otherPeriod->id,
+        ]),
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManagePlayerReports::class)
+        ->assertTableBulkActionExists('deleteReports')
+        ->callTableBulkAction('deleteReports', $reports)
+        ->assertNotified('Menghapus 2 dari 2 rapor');
+
+    expect(PlayerReport::query()->whereKey($reports->pluck('id'))->exists())->toBeFalse();
+});

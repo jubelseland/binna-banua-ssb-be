@@ -1,5 +1,6 @@
 <?php
 
+use App\Filament\App\Pages\TenantProfile;
 use App\Filament\App\Widgets\SsbOperationsSnapshot;
 use App\Models\CoachAttendanceEntry;
 use App\Models\CoachProfile;
@@ -8,6 +9,7 @@ use App\Models\EmployeeAttendanceEntry;
 use App\Models\FinanceBill;
 use App\Models\Notification;
 use App\Models\Role;
+use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
 use App\Models\Tenant;
@@ -16,7 +18,10 @@ use App\Models\TrainingSession;
 use App\Models\User;
 use App\Queries\TenantDashboardQuery;
 use Filament\Facades\Filament;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 
@@ -58,6 +63,91 @@ test('tenant dashboard builds official and coach attendance trends', function ()
         ->and($dashboard['attendance']['trend'][count($dashboard['attendance']['trend']) - 1]['total'])->toBe(1)
         ->and($dashboard['sessionAnalytics']['total'])->toBe(1)
         ->and($dashboard['sessionAnalytics']['trend'][count($dashboard['sessionAnalytics']['trend']) - 1]['total'])->toBe(1);
+});
+
+test('tenant dashboard does not lazily load schedule relationships', function (): void {
+    $tenant = Tenant::factory()->create();
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    $squad = Squad::factory()->create(['tenant_id' => $tenant->id]);
+    $coach = CoachProfile::factory()->create([
+        'tenant_id' => $tenant->id,
+        'employee_id' => Employee::factory()->create(['tenant_id' => $tenant->id])->id,
+    ]);
+
+    TrainingSession::factory()->count(3)->create([
+        'tenant_id' => $tenant->id,
+        'squad_id' => $squad->id,
+        'coach_profile_id' => $coach->id,
+        'session_date' => today(),
+    ]);
+
+    $user->load('tenant.settings');
+    Model::preventLazyLoading();
+
+    try {
+        $dashboard = app(TenantDashboardQuery::class)->for($user);
+    } finally {
+        Model::preventLazyLoading(false);
+    }
+
+    expect($dashboard['schedule'])->toHaveCount(3)
+        ->and($dashboard['schedule'][0]['group'])->toBe($squad->name)
+        ->and($dashboard['schedule'][0]['coach'])->toBe($coach->employee->full_name);
+});
+
+test('tenant profile persists attendance locations in one batch', function (): void {
+    $tenant = Tenant::factory()->create();
+    $role = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    $user->roles()->attach($role->id);
+    $this->actingAs($user);
+
+    $page = app(TenantProfile::class);
+    $handleRecordUpdate = new ReflectionMethod(TenantProfile::class, 'handleRecordUpdate');
+    $locationQueries = [];
+    DB::listen(function (QueryExecuted $query) use (&$locationQueries): void {
+        if (str_contains(strtolower($query->sql), 'tenant_locations')) {
+            $locationQueries[] = $query->sql;
+        }
+    });
+
+    $handleRecordUpdate->invoke($page, $tenant, [
+        'name' => 'SSB Baru',
+        'attendance_location_count' => 2,
+        'location_name' => 'Lapangan Utama',
+        'location_address' => 'Alamat Utama',
+        'location_province' => 'Jawa Barat',
+        'location_city' => 'Bandung',
+        'location_district' => 'Coblong',
+        'location_postal_code' => '40132',
+        'maps_place_id' => 'primary-place',
+        'maps_formatted_address' => 'Alamat Google Utama',
+        'maps_latitude' => '-6.9000000',
+        'maps_longitude' => '107.6000000',
+        'location_two_name' => 'Lapangan Cabang',
+        'location_two_address' => 'Alamat Cabang',
+        'location_two_place_id' => 'secondary-place',
+        'location_two_maps_formatted_address' => 'Alamat Google Cabang',
+        'location_two_latitude' => '-6.9100000',
+        'location_two_longitude' => '107.6100000',
+        'timezone' => 'Asia/Jakarta',
+        'work_start_time' => '07:00',
+        'late_tolerance_minutes' => 30,
+        'attendance_radius_meters' => 100,
+        'attendance_require_selfie' => true,
+    ]);
+    $locationQueryCount = count($locationQueries);
+
+    expect(TenantLocation::query()->where('tenant_id', $tenant->id)->count())->toBe(2)
+        ->and(TenantLocation::query()->where('tenant_id', $tenant->id)->where('slot', 2)->value('name'))->toBe('Lapangan Cabang')
+        ->and($locationQueryCount)->toBe(3);
+    $this->assertDatabaseHas('tenant_settings', ['tenant_id' => $tenant->id, 'timezone' => 'Asia/Jakarta']);
+    $this->assertDatabaseHas('attendance_settings', ['tenant_id' => $tenant->id, 'radius_meters' => 100]);
 });
 
 test('dashboard activity prioritizes notifications delivered to the acting user', function (): void {
@@ -131,16 +221,28 @@ test('bulk notification read action stays in the notification header', function 
 
     expect($view)
         ->toContain('<div class="ssb-notification-header__actions">')
-        ->toContain('wire:click="markAllNotificationsAsRead"')
+        ->toContain('x-on:click="markAll()"')
         ->and($headerEnd)->toBeInt()
         ->and($notificationList)->toBeInt()
-        ->and(strpos($view, 'wire:click="markAllNotificationsAsRead"'))->toBeLessThan($headerEnd)
+        ->and(strpos($view, 'x-on:click="markAll()"'))->toBeLessThan($headerEnd)
         ->and(substr($view, $notificationList))->not->toContain('markAllNotificationsAsRead');
 
     expect(file_get_contents(base_path('resources/css/filament/ssb/theme.css')))
         ->toContain('grid-template-columns: minmax(0, 1fr) auto;')
         ->toContain('grid-column: 2;')
-        ->toContain('justify-self: end;');
+        ->toContain('justify-self: end;')
+        ->toContain('box-shadow: 0 4px 12px rgb(15 23 42 / 0.1);');
+
+    expect($view)
+        ->toContain('getNotificationFeed')
+        ->toContain('x-ref="notificationList"')
+        ->toContain('x-on:click.stop="handleClick($event, item.id)"')
+        ->not->toContain('x-on:click.prevent.stop="handleClick(item.id)"')
+        ->toContain("event.pointerType === 'mouse'")
+        ->not->toContain('x-filament::pagination');
+
+    expect(file_get_contents(base_path('resources/js/hooks/infinite-scroll.js')))
+        ->toContain('createInfiniteScroll');
 });
 
 test('module modals cover the sidebar with a full application layer', function (): void {
@@ -230,7 +332,7 @@ test('tenant dashboard keeps the protected visual shell and renders canonical da
     $response = $this->actingAs($user)->get('/app/dashboard');
 
     $response->assertOk()
-        ->assertSee('wire:poll.visible.10s', false)
+        ->assertDontSee('wire:poll.visible.10s', false)
         ->assertSee('Ringkasan Eksekutif &amp; Operasional', false)
         ->assertSee('Dashboard Direksi')
         ->assertSee('Siswa aktif')
@@ -245,6 +347,36 @@ test('tenant dashboard keeps the protected visual shell and renders canonical da
         ->assertSee('ssb-operations-snapshot__pie-chart', false)
         ->assertSee('Ringkasan keuangan')
         ->assertSee('Agenda latihan hari ini');
+});
+
+test('dashboard charts hide x overflow and expose interactive data tooltips', function (): void {
+    $tenant = Tenant::factory()->create();
+    $role = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    $user->roles()->attach($role->id);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $html = Livewire::actingAs($user)
+        ->test(SsbOperationsSnapshot::class)
+        ->html();
+    $theme = file_get_contents(resource_path('css/filament/ssb/theme.css'));
+    $chartCss = Str::before(Str::after($theme, '.fi-panel-ssb .ssb-operations-snapshot__chart {'), '}');
+
+    expect($chartCss)
+        ->toContain('overflow: hidden;')
+        ->not->toContain('overflow-x: auto;')
+        ->and($html)->toContain('ssb-operations-snapshot__data-point')
+        ->and($html)->toContain('data-tooltip=')
+        ->and($html)->toContain('ssb-operations-snapshot__line-point-hit')
+        ->and($html)->toContain('<foreignObject')
+        ->and($html)->toContain('tabindex="0"')
+        ->and($html)->toContain('<title>');
 });
 
 test('dashboard range switch refreshes every chart and dashboard summary', function (): void {

@@ -70,7 +70,7 @@ class ManageEmployees extends ManageTenantRecords
                             ])->fullWidth(),
                         ]),
                     Section::make('2. Unggah file')
-                        ->description('Format yang didukung: XLSX, XLS, atau CSV. Maksimal 10 MB.')
+                        ->description('Format yang didukung: XLSX, XLS, atau CSV. Ukuran maksimal 10 MB (tidak ada batas minimum).')
                         ->schema([
                             FileUpload::make('file')
                                 ->label('File Excel Official')
@@ -82,7 +82,7 @@ class ManageEmployees extends ManageTenantRecords
                                 ->storeFiles(false)
                                 ->maxSize(10240)
                                 ->required()
-                                ->helperText('Unggah sheet pertama dari template setelah diisi. Sheet contoh tidak diproses.'),
+                                ->helperText('Unggah sheet pertama dari template setelah diisi. Sheet contoh tidak diproses. Format: XLSX, XLS, CSV. Ukuran maksimal 10 MB.'),
                         ]),
                 ])
                 ->action(function (array $data, Component $livewire): void {

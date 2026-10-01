@@ -30,6 +30,7 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
@@ -122,6 +123,7 @@ class TenantProfile extends EditTenantProfile
                                             ->previewable(false)
                                             ->maxSize(ImageStorage::MAX_SIZE_KB)
                                             ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                                            ->helperText(ImageStorage::uploadHelperText())
                                             ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => TenantLogoStorage::store($file))
                                             ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, TenantLogoStorage::DIRECTORY))
                                             ->disabled(fn (): bool => ! $this->canUpdateProfile()),
@@ -413,15 +415,19 @@ class TenantProfile extends EditTenantProfile
 
     protected function mutateFormDataBeforeFill(array $data): array
     {
-        $settings = $this->tenant->settings;
-        $attendance = $this->tenant->attendanceSettings;
-        $locations = $this->tenant->locations->keyBy('slot');
+        $tenant = $this->tenant;
+        abort_unless($tenant instanceof Tenant, 404);
+
+        $tenant->loadMissing(['settings', 'attendanceSettings', 'locations']);
+        $settings = $tenant->settings;
+        $attendance = $tenant->attendanceSettings;
+        $locations = $tenant->locations->keyBy('slot');
         $primaryLocation = $locations->get(1);
         $locationCount = max(1, min(self::MAX_ATTENDANCE_LOCATIONS, (int) ($locations->max('slot') ?? 1)));
         $defaults = [
             'attendance_location_count' => $locationCount,
             'timezone' => $settings?->timezone ?: TenantTimezone::DEFAULT,
-            'location_address' => $primaryLocation?->address ?? $this->tenant->address,
+            'location_address' => $primaryLocation?->address ?? $tenant->address,
             'location_name' => $primaryLocation?->name ?? 'Lokasi 1',
             'location_province' => $primaryLocation?->province,
             'location_city' => $primaryLocation?->city,
@@ -481,6 +487,12 @@ class TenantProfile extends EditTenantProfile
 
         if ($this->canUpdateLocation()) {
             $tenant->locations()->where('slot', '>', $locationCount)->delete();
+            $existingLocations = $tenant->locations()
+                ->whereIn('slot', range(1, $locationCount))
+                ->get()
+                ->keyBy('slot');
+            $now = now();
+            $locationRows = [];
 
             for ($slot = 1; $slot <= $locationCount; $slot++) {
                 $fields = $this->attendanceLocationFieldNames($slot);
@@ -489,7 +501,11 @@ class TenantProfile extends EditTenantProfile
 
                 abort_unless($latitude !== null && $longitude !== null, 422);
 
-                $tenant->locations()->updateOrCreate(['slot' => $slot], [
+                $existingLocation = $existingLocations->get($slot);
+                $locationRows[] = [
+                    'id' => $existingLocation?->getKey() ?? (string) Str::uuid(),
+                    'tenant_id' => $tenant->getKey(),
+                    'slot' => $slot,
                     'name' => $data[$fields['name']],
                     'address' => $data[$fields['address']] ?? null,
                     'province' => $slot === 1 ? ($data[$fields['province']] ?? null) : null,
@@ -501,18 +517,37 @@ class TenantProfile extends EditTenantProfile
                     'maps_embed_url' => "https://maps.google.com/maps?q={$latitude},{$longitude}&z=16&output=embed",
                     'maps_latitude' => $latitude,
                     'maps_longitude' => $longitude,
-                ]);
+                    'created_at' => $existingLocation?->created_at ?? $now,
+                    'updated_at' => $now,
+                ];
 
                 if ($slot === 1) {
                     $primaryLatitude = $latitude;
                     $primaryLongitude = $longitude;
                 }
             }
+
+            $tenant->locations()->upsert(
+                $locationRows,
+                ['tenant_id', 'slot'],
+                [
+                    'name',
+                    'address',
+                    'province',
+                    'city',
+                    'district',
+                    'postal_code',
+                    'maps_place_id',
+                    'maps_formatted_address',
+                    'maps_embed_url',
+                    'maps_latitude',
+                    'maps_longitude',
+                    'updated_at',
+                ],
+            );
         }
 
         if ($this->canUpdateSettings()) {
-            $settings = $tenant->settings;
-
             $tenant->settings()->updateOrCreate([], [
                 'timezone' => $data['timezone'],
             ]);

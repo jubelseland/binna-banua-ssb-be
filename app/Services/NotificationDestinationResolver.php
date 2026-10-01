@@ -3,8 +3,13 @@
 namespace App\Services;
 
 use App\Models\CoachAttendanceEntry;
+use App\Models\EmployeeAttendanceEntry;
+use App\Models\EmployeeLeaveRequest;
 use App\Models\FinancePaymentAttempt;
+use App\Models\Injury;
 use App\Models\Notification;
+use App\Models\StudentAttendanceEntry;
+use App\Models\StudentLeaveRequest;
 use App\Models\TrainingSession;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Route;
@@ -35,6 +40,23 @@ class NotificationDestinationResolver
             }
         }
 
+        $sourceIndexRoutes = [
+            StudentAttendanceEntry::class => 'filament.ssb.resources.student-attendances.index',
+            CoachAttendanceEntry::class => 'filament.ssb.resources.coach-attendances.index',
+            EmployeeAttendanceEntry::class => 'filament.ssb.resources.employee-attendances.index',
+            StudentLeaveRequest::class => 'filament.ssb.resources.student-leaves.index',
+            EmployeeLeaveRequest::class => 'filament.ssb.resources.employee-leaves.index',
+            Injury::class => 'filament.ssb.resources.injuries.index',
+        ];
+
+        if ($notification->source_id !== null && isset($sourceIndexRoutes[$notification->source_type])) {
+            $routeName = $sourceIndexRoutes[$notification->source_type];
+
+            if (Route::has($routeName)) {
+                return $this->indexUrl($routeName, $this->sourceSearchTerm($notification));
+            }
+        }
+
         if ($notification->source_type === TrainingSession::class) {
             $routeName = 'filament.ssb.resources.training-sessions.index';
 
@@ -52,7 +74,7 @@ class NotificationDestinationResolver
             default => null,
         };
 
-        return $routeName !== null && Route::has($routeName) ? route($routeName) : null;
+        return $routeName !== null ? $this->indexUrl($routeName, $this->sourceSearchTerm($notification)) : null;
     }
 
     private function financePaymentNotificationUrl(Notification $notification): ?string
@@ -68,7 +90,11 @@ class NotificationDestinationResolver
             return null;
         }
 
-        return route($routeName, ['search' => $attempt->getKey()]);
+        $search = $attempt->financeBill?->student?->name
+            ?? $notification->data['subject_name']
+            ?? $attempt->financeBill?->invoice_number;
+
+        return $this->indexUrl($routeName, is_string($search) ? $search : null);
     }
 
     private function trainingSessionNotificationUrl(Notification $notification): ?string
@@ -99,6 +125,39 @@ class NotificationDestinationResolver
         }
 
         return route('filament.ssb.resources.training-sessions.index') . '?' . http_build_query($query);
+    }
+
+    private function indexUrl(string $routeName, ?string $search): ?string
+    {
+        if (! Route::has($routeName)) {
+            return null;
+        }
+
+        return route($routeName, filled($search) ? ['search' => $search] : []);
+    }
+
+    private function sourceSearchTerm(Notification $notification): ?string
+    {
+        $data = is_array($notification->data) ? $notification->data : [];
+        $sourceType = $notification->source_type;
+
+        $search = match ($sourceType) {
+            StudentAttendanceEntry::class => $this->notificationSource($notification, StudentAttendanceEntry::class, 'student_attendance_id', ['student'])?->student?->name,
+            CoachAttendanceEntry::class => $this->notificationSource($notification, CoachAttendanceEntry::class, 'coach_attendance_id', ['coachProfile.employee'])?->coachProfile?->employee?->full_name,
+            EmployeeAttendanceEntry::class => $this->notificationSource($notification, EmployeeAttendanceEntry::class, 'employee_attendance_id', ['employee'])?->employee?->full_name,
+            StudentLeaveRequest::class => $this->notificationSource($notification, StudentLeaveRequest::class, 'student_leave_id', ['student'])?->student?->name,
+            EmployeeLeaveRequest::class => $this->notificationSource($notification, EmployeeLeaveRequest::class, 'employee_leave_id', ['employee'])?->employee?->full_name,
+            Injury::class => $this->notificationSource($notification, Injury::class, 'injury_id', ['student'])?->student?->name,
+            default => null,
+        };
+
+        if (is_string($search) && filled($search)) {
+            return $search;
+        }
+
+        $subjectName = $data['subject_name'] ?? null;
+
+        return is_string($subjectName) && filled($subjectName) ? $subjectName : null;
     }
 
     /**

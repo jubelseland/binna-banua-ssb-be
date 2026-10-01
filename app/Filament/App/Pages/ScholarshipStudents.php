@@ -135,7 +135,10 @@ class ScholarshipStudents extends SsbListPage implements HasTable
 
         return StudentScholarship::query()
             ->where('student_scholarships.tenant_id', $user instanceof User ? $user->tenant_id : '__no_tenant__')
-            ->with(['student', 'scholarship'])
+            ->with([
+                'student:id,name,nisn,nik',
+                'scholarship:id,name,discount_type,discount_value',
+            ])
             ->orderByDesc('student_scholarships.is_active')
             ->orderByDesc('student_scholarships.starts_on')
             ->orderByDesc('student_scholarships.id');

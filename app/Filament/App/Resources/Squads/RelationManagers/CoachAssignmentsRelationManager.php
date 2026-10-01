@@ -59,6 +59,7 @@ class CoachAssignmentsRelationManager extends RelationManager
                     ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->with(['coachProfile:id,employee_id', 'coachProfile.employee:id,full_name'])
                 ->where('is_active', ! static::$showHistory)
                 ->orderByDesc('starts_at')
                 ->orderByDesc('id'))

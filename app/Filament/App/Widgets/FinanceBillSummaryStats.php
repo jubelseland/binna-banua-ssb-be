@@ -5,6 +5,7 @@ namespace App\Filament\App\Widgets;
 use App\Filament\App\Resources\FinanceBills\Pages\ManageFinanceBills;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\Concerns\InteractsWithPageTable;
+use Illuminate\Database\Eloquent\Builder;
 
 class FinanceBillSummaryStats extends ModuleSummaryStats
 {
@@ -26,7 +27,13 @@ class FinanceBillSummaryStats extends ModuleSummaryStats
         $query = $this->getPageTableQuery()
             ->where('finance_bills.tenant_id', $tenantId);
         $withoutPaymentAttempt = (clone $query)->whereDoesntHave('paymentAttempts');
-        $overdueWithoutPaymentAttempt = (clone $withoutPaymentAttempt)->where('status', 'overdue');
+        $overdueWithoutPaymentAttempt = (clone $withoutPaymentAttempt)
+            ->whereIn('status', ['issued', 'partially_paid', 'overdue'])
+            ->where(function (Builder $query): void {
+                $query
+                    ->where('status', 'overdue')
+                    ->orWhereDate('due_date', '<', today());
+            });
         $withoutPaymentAttemptCount = $withoutPaymentAttempt->count();
         $overdueWithoutPaymentAttemptCount = $overdueWithoutPaymentAttempt->count();
         $overdueWithoutPaymentAttemptAmount = (clone $overdueWithoutPaymentAttempt)->sum('amount_due');
