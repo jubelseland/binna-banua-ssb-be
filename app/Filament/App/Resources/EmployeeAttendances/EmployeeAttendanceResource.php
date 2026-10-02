@@ -102,6 +102,7 @@ class EmployeeAttendanceResource extends TenantResource
             ])
             ->groups([static::employeeGroup()])
             ->defaultGroup('employee.full_name')
+            ->defaultSort('created_at', 'desc')
             ->groupingSettingsHidden()
             ->filters([
                 static::periodFilter(),
@@ -298,7 +299,7 @@ class EmployeeAttendanceResource extends TenantResource
             default => 'seluruh data',
         };
 
-        return "Persentase Official: hadir + terlambat dibanding hari kerja efektif; Pelatih: present + late dibanding sesi latihan efektif (izin resmi tidak dihitung). Rentang: {$rangeLabel}.";
+        return "Persentase kehadiran pada periode ini. Official dihitung dari hari kerja, Pelatih dari sesi latihan. Periode: {$rangeLabel}.";
     }
 
     private static function formatAttendanceDate(mixed $date, string $fallback): string
@@ -325,7 +326,8 @@ class EmployeeAttendanceResource extends TenantResource
         }
 
         return $query
-            ->whereBetween('attendance_date', [$period->start_date->toDateString(), $period->end_date->toDateString()])
+            ->whereDate('attendance_date', '>=', $period->start_date->toDateString())
+            ->whereDate('attendance_date', '<=', $period->end_date->toDateString())
             ->where(function (Builder $periodQuery) use ($period): void {
                 $periodQuery
                     ->where('attendance_source', 'employee')
@@ -339,6 +341,10 @@ class EmployeeAttendanceResource extends TenantResource
             ->label('Nama')
             ->collapsible()
             ->titlePrefixedWithLabel(false)
+            ->orderQueryUsing(fn (Builder $query): Builder => $query
+                ->reorder()
+                ->orderByDesc('employee_attendance_entries.created_at')
+                ->orderByDesc('employee_attendance_entries.id'))
             ->getTitleFromRecordUsing(fn (EmployeeAttendanceEntry $record): string => static::attendanceGroupTitle($record));
     }
 

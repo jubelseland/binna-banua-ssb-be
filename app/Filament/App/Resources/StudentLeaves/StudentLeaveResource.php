@@ -226,7 +226,11 @@ class StudentLeaveResource extends TenantResource
                 Group::make('student.name')
                     ->label('Siswa')
                     ->collapsible()
-                    ->titlePrefixedWithLabel(false),
+                    ->titlePrefixedWithLabel(false)
+                    ->orderQueryUsing(fn (Builder $query): Builder => $query
+                        ->reorder()
+                        ->orderByDesc('student_leave_requests.created_at')
+                        ->orderByDesc('student_leave_requests.id')),
             ])
             ->defaultGroup('student.name')
             ->defaultSort('created_at', 'desc')

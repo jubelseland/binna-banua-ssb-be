@@ -60,7 +60,7 @@ test('employee attendance table filters by an inclusive date range', function ()
             ],
         ])
         ->assertTableFilterExists('date_range')
-        ->assertSee('Rentang: filter tanggal 10/09/2026 s/d 10/09/2026')
+        ->assertSee('Periode: filter tanggal 10/09/2026 s/d 10/09/2026')
         ->assertSee('employee-attendances/export?date_from=2026-09-10&amp;date_until=2026-09-10', false)
         ->assertCanSeeTableRecords([$included])
         ->assertCanNotSeeTableRecords([$excluded]);
@@ -153,6 +153,18 @@ test('employee attendance table uses the active period and shows period attendan
         'tenant_id' => $this->tenant->id,
         'employee_id' => $official->id,
         'attendance_date' => '2026-09-14',
+        'created_at' => '2026-09-14 08:00:00',
+        'status' => 'present',
+    ]);
+    $latestOfficial = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'full_name' => 'Official Terbaru',
+    ]);
+    $latestOfficialEntry = EmployeeAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $latestOfficial->id,
+        'attendance_date' => '2026-09-15',
+        'created_at' => '2026-09-15 12:00:00',
         'status' => 'present',
     ]);
     $outsidePeriod = EmployeeAttendanceEntry::factory()->create([
@@ -188,6 +200,7 @@ test('employee attendance table uses the active period and shows period attendan
         'tenant_id' => $this->tenant->id,
         'training_session_id' => $session->id,
         'coach_profile_id' => $coach->id,
+        'created_at' => '2026-09-14 08:00:00',
         'status' => 'present',
     ]);
 
@@ -196,15 +209,17 @@ test('employee attendance table uses the active period and shows period attendan
 
     $component
         ->assertTableFilterExists('training_period_id')
-        ->assertSee('Persentase Official: hadir + terlambat dibanding hari kerja efektif; Pelatih: present + late dibanding sesi latihan efektif')
-        ->assertSee('Rentang: Periode Akademik')
-        ->assertCanSeeTableRecords([$officialEntry, $coachEntry])
+        ->assertSee('Persentase kehadiran pada periode ini. Official dihitung dari hari kerja, Pelatih dari sesi latihan')
+        ->assertSee('Periode: Periode Akademik')
+        ->assertCanSeeTableRecords([$officialEntry, $latestOfficialEntry, $coachEntry])
         ->assertCanNotSeeTableRecords([$outsidePeriod]);
 
     $group = $component->instance()->getTable()->getDefaultGroup();
     $records = $component->instance()->getTableRecords();
 
-    expect($group?->getTitle($records->firstWhere('id', $officialEntry->id)))
+    expect($records->pluck('id')->first())
+        ->toBe($latestOfficialEntry->id)
+        ->and($group?->getTitle($records->firstWhere('id', $officialEntry->id)))
         ->toBe('Official Periode Aktif (Persentase: 50.0%)')
         ->and($group?->getTitle($records->firstWhere('id', $coachEntry->id)))
         ->toBe('Pelatih Periode Aktif (Persentase: 50.0%)')
