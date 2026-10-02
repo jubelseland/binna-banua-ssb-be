@@ -12,12 +12,12 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Pages\Concerns\ExposesTableToWidgets;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -77,8 +77,20 @@ class ScholarshipStudents extends SsbListPage implements HasTable
                 TextColumn::make('scholarship.name')->label('Kategori beasiswa')->badge()->searchable(),
                 TextColumn::make('starts_on')->label('Mulai')->date()->sortable(),
                 TextColumn::make('ends_on')->label('Selesai')->date()->sortable()->toggleable(isToggledHiddenByDefault: true),
-                IconColumn::make('is_active')->label('Aktif')->boolean(),
+                TextColumn::make('is_active')
+                    ->label('Status')
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                    ->badge()
+                    ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
+            ->groups([
+                Group::make('student.name')
+                    ->label('Siswa')
+                    ->collapsible()
+                    ->titlePrefixedWithLabel(false),
+            ])
+            ->defaultGroup('student.name')
+            ->groupingSettingsHidden()
             ->filters([
                 static::dateRangeFilter(),
                 SelectFilter::make('scholarship_id')
@@ -97,7 +109,7 @@ class ScholarshipStudents extends SsbListPage implements HasTable
     public static function dateRangeFilter(): Filter
     {
         return Filter::make('date_range')
-            ->label('Range masa beasiswa')
+            ->label('Rentang masa beasiswa')
             ->schema([
                 DatePicker::make('date_from')->label('Dari tanggal')->native(false),
                 DatePicker::make('date_until')->label('Sampai tanggal')->native(false)->afterOrEqual('date_from'),
@@ -132,7 +144,13 @@ class ScholarshipStudents extends SsbListPage implements HasTable
 
         return StudentScholarship::query()
             ->where('student_scholarships.tenant_id', $user instanceof User ? $user->tenant_id : '__no_tenant__')
-            ->with(['student', 'scholarship']);
+            ->with([
+                'student:id,name,nisn,nik',
+                'scholarship:id,name,discount_type,discount_value',
+            ])
+            ->orderByDesc('student_scholarships.is_active')
+            ->orderByDesc('student_scholarships.starts_on')
+            ->orderByDesc('student_scholarships.id');
     }
 
     /** @return array<string, array<string, mixed>> */

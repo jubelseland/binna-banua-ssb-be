@@ -19,6 +19,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -116,7 +117,7 @@ class UserResource extends TenantResource
                     ->sortable(),
                 TextColumn::make('role_name')
                     ->label('Peran')
-                    ->state(fn (User $record): string => $record->roles()->value('roles.name') ?? 'Belum diterapkan')
+                    ->state(fn (User $record): string => $record->roles->first()?->name ?? 'Belum diterapkan')
                     ->badge()
                     ->color(fn (string $state): string => $state === 'Belum diterapkan' ? 'gray' : 'info'),
                 TextColumn::make('is_active')
@@ -156,7 +157,7 @@ class UserResource extends TenantResource
                     ->visible(fn (User $record): bool => ($user = auth()->user()) instanceof User
                         && ! $record->hasRole('admin')
                         && ($user->hasRole('admin') || $user->hasPermission('user.assign_role')))
-                    ->action(function (User $record, array $data): void {
+                    ->action(function (Action $action, User $record, array $data): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User && ($user->hasRole('admin') || $user->hasPermission('user.assign_role')), 403);
                         abort_unless((string) $record->tenant_id === (string) $user->tenant_id, 404);
@@ -166,10 +167,22 @@ class UserResource extends TenantResource
                             ->whereKey($roleId)
                             ->first() : null;
 
-                        abort_unless(! filled($roleId) || $role instanceof Role, 422, 'Peran tidak valid.');
+                        if (filled($roleId) && ! $role instanceof Role) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Peran tidak valid')
+                                ->body('Peran yang dipilih tidak tersedia pada tenant ini.')
+                                ->send();
+                            $action->halt();
+                        }
 
                         if ($role instanceof Role && ! $role->is_system && $record->employee === null) {
-                            abort(422, 'User Custom Role wajib memiliki data Official.');
+                            Notification::make()
+                                ->danger()
+                                ->title('Data Official diperlukan')
+                                ->body('User Custom Role wajib memiliki data Official sebelum peran dapat diterapkan.')
+                                ->send();
+                            $action->halt();
                         }
 
                         $record->roles()->sync($role instanceof Role ? [$role->getKey()] : []);
@@ -217,16 +230,58 @@ class UserResource extends TenantResource
                     ->label('Hapus Pengguna')
                     ->icon(Heroicon::OutlinedTrash)
                     ->iconButton()
-                    ->tooltip('Hapus pengguna')
-                    ->visible(fn (User $record): bool => static::canDelete($record)),
+                    ->tooltip(function (User $record): string {
+                        $actor = auth()->user() instanceof User ? auth()->user() : null;
+
+                        return static::canDelete($record) ? 'Hapus pengguna' : $record->deletionRestrictionMessage($actor);
+                    })
+                    ->visible(fn (User $record): bool => static::canShowDelete($record))
+                    ->disabled(fn (User $record): bool => ! static::canDelete($record))
+                    ->before(function (User $record, DeleteAction $action): void {
+                        if (static::canDelete($record)) {
+                            return;
+                        }
+
+                        Notification::make()
+                            ->warning()
+                            ->title('Pengguna tidak dapat dihapus')
+                            ->body($record->deletionRestrictionMessage(auth()->user() instanceof User ? auth()->user() : null))
+                            ->send();
+
+                        $action->halt();
+                    }),
             ]);
     }
 
     public static function canDelete(Model $record): bool
     {
         return $record instanceof User
-            && ! $record->hasRole('admin')
-            && parent::canDelete($record);
+            && parent::canDelete($record)
+            && static::canDeleteSuperAdmin($record)
+            && $record->canBeDeletedBy(auth()->user() instanceof User ? auth()->user() : null);
+    }
+
+    /** @return Builder<User> */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->with('roles')
+            ->selectRaw(<<<'SQL'
+                users.*,
+                CASE
+                    WHEN EXISTS (SELECT 1 FROM students WHERE students.user_id = users.id) THEN 'student'
+                    WHEN EXISTS (SELECT 1 FROM employees WHERE employees.user_id = users.id) THEN 'employee'
+                    WHEN EXISTS (SELECT 1 FROM student_attendance_entries WHERE student_attendance_entries.recorded_by = users.id) THEN 'student_attendance'
+                    WHEN EXISTS (SELECT 1 FROM tournament_rosters WHERE tournament_rosters.assigned_by = users.id) THEN 'tournament_roster'
+                    WHEN EXISTS (SELECT 1 FROM player_reports WHERE player_reports.uploaded_by = users.id) THEN 'player_report'
+                    WHEN EXISTS (SELECT 1 FROM promotion_runs WHERE promotion_runs.executed_by = users.id) THEN 'promotion_run'
+                    WHEN EXISTS (SELECT 1 FROM announcements WHERE announcements.created_by = users.id) THEN 'announcement'
+                    WHEN EXISTS (SELECT 1 FROM marketplace_orders WHERE marketplace_orders.buyer_user_id = users.id) THEN 'marketplace_order'
+                    ELSE NULL
+                END AS deletion_reference
+            SQL)
+            ->orderBy('email')
+            ->orderBy('id');
     }
 
     public static function getPages(): array
@@ -243,6 +298,30 @@ class UserResource extends TenantResource
         return $user instanceof User
             && (string) $record->tenant_id === (string) $user->tenant_id
             && ($user->hasRole('admin') || $user->hasPermission($permission));
+    }
+
+    private static function canShowDelete(User $record): bool
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User
+            || (string) $user->getKey() === (string) $record->getKey()
+            || ! parent::canDelete($record)) {
+            return false;
+        }
+
+        return ! $record->isSuperAdmin() || $user->hasRole('admin');
+    }
+
+    private static function canDeleteSuperAdmin(User $record): bool
+    {
+        if (! $record->isSuperAdmin()) {
+            return true;
+        }
+
+        $user = auth()->user();
+
+        return $user instanceof User && $user->hasRole('admin');
     }
 
     private static function authorizeStatus(User $record, string $permission): void

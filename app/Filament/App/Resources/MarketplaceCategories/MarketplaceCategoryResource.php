@@ -21,6 +21,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\HtmlString;
 use UnitEnum;
 
@@ -124,16 +125,19 @@ class MarketplaceCategoryResource extends TenantResource
             TextColumn::make('is_active')
                 ->label('Status')
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
-                ->badge(),
+                ->badge()
+                ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             TextColumn::make('deletion_status')
                 ->label('Keterangan')
-                ->state(fn (MarketplaceCategory $record): ?string => $record->hasProducts() ? 'Digunakan produk' : null)
+                ->state(fn (MarketplaceCategory $record): ?string => $record->hasProducts()
+                    ? 'Digunakan oleh ' . number_format((int) $record->products_count, 0, ',', '.') . ' produk'
+                    : null)
                 ->badge()
                 ->color('warning')
                 ->tooltip(fn (MarketplaceCategory $record): ?string => $record->hasProducts()
                     ? $record->deletionRestrictionMessage()
                     : null),
-        ])->recordActions([
+        ])->modifyQueryUsing(fn (Builder $query): Builder => $query->orderBy('sort_order')->orderBy('id'))->recordActions([
             EditAction::make()
                 ->modalWidth('3xl')
                 ->visible(fn (MarketplaceCategory $record): bool => static::canEdit($record)),
@@ -159,6 +163,12 @@ class MarketplaceCategoryResource extends TenantResource
                     $action->halt();
                 }),
         ]);
+    }
+
+    /** @return Builder<MarketplaceCategory> */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->withCount('products');
     }
 
     private static function iconFor(MarketplaceCategory $record): string

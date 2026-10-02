@@ -8,9 +8,13 @@ use App\Models\Employee;
 use App\Models\EmployeeLeaveRequest;
 use App\Models\Role;
 use App\Models\Tenant;
+use App\Models\TrainingPeriod;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -43,7 +47,7 @@ test('employee leave table and summary use the selected date range', function ()
 
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
 
-    Livewire::actingAs($this->admin)
+    $component = Livewire::actingAs($this->admin)
         ->test(ManageEmployeeLeaves::class)
         ->set('tableFilters', [
             'date_range' => [
@@ -55,6 +59,10 @@ test('employee leave table and summary use the selected date range', function ()
         ->assertCanNotSeeTableRecords([$excluded])
         ->assertSee('employee-leaves/export', false);
 
+    expect($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('employee.full_name')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())->toBeTrue()
+        ->and($component->instance()->getTable()->areGroupingSettingsHidden())->toBeTrue();
+
     $widget = new EmployeeLeaveSummaryStats;
     $widget->tableFilters = [
         'date_range' => [
@@ -62,6 +70,14 @@ test('employee leave table and summary use the selected date range', function ()
             'date_until' => '2030-09-20',
         ],
     ];
+    $summaryQueryCount = 0;
+    $summarySql = null;
+    DB::listen(function (QueryExecuted $query) use (&$summaryQueryCount, &$summarySql): void {
+        if (str_contains(strtolower($query->sql), 'as total') && str_contains($query->sql, 'employee_leave_requests')) {
+            $summaryQueryCount++;
+            $summarySql = strtolower($query->sql);
+        }
+    });
     $stats = (new ReflectionMethod(EmployeeLeaveSummaryStats::class, 'getStats'))->invoke($widget);
 
     expect(collect($stats)->firstWhere(fn (object $stat): bool => $stat->getLabel() === 'Total pengajuan')->getValue())
@@ -69,7 +85,9 @@ test('employee leave table and summary use the selected date range', function ()
         ->and(collect($stats)->firstWhere(fn (object $stat): bool => $stat->getLabel() === 'Total pengajuan')->getDescription())
         ->toBe('Sesuai rentang tanggal')
         ->and(collect($stats)->firstWhere(fn (object $stat): bool => $stat->getLabel() === 'Menunggu persetujuan')->getValue())
-        ->toBe('0');
+        ->toBe('0')
+        ->and($summaryQueryCount)->toBe(1)
+        ->and($summarySql)->not->toContain('order by');
 });
 
 test('employee leave date range filter applies overlapping leave periods', function (): void {
@@ -98,6 +116,136 @@ test('employee leave date range filter applies overlapping leave periods', funct
     ])->pluck('id');
 
     expect($ids)->toContain($overlapping->id)->not->toContain($outside->id);
+});
+
+test('employee leave table shows the latest submissions first', function (): void {
+    $employee = Employee::factory()->create(['tenant_id' => $this->tenant->id]);
+    $older = EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'created_at' => '2026-09-10 08:00:00',
+    ]);
+    $newer = EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'created_at' => '2026-09-11 08:00:00',
+    ]);
+
+    expect(EmployeeLeaveResource::getEloquentQuery()->pluck('id')->all())
+        ->toBe([$newer->id, $older->id]);
+});
+
+test('employee leave table groups one employee history within the active period', function (): void {
+    TrainingPeriod::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->update(['is_active' => false]);
+    $activePeriod = TrainingPeriod::factory()->active()->create([
+        'tenant_id' => $this->tenant->id,
+        'start_date' => '2026-09-01',
+        'end_date' => '2026-09-30',
+    ]);
+    $employee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'full_name' => 'Official Satu Group',
+    ]);
+    $older = EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'start_date' => '2026-09-05',
+        'end_date' => '2026-09-06',
+        'created_at' => '2026-09-10 08:00:00',
+    ]);
+    $newer = EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'start_date' => '2026-09-20',
+        'end_date' => '2026-09-21',
+        'created_at' => '2026-09-11 08:00:00',
+    ]);
+    $latestEmployee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'full_name' => 'Official Group Terbaru',
+    ]);
+    $latest = EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $latestEmployee->id,
+        'start_date' => '2026-09-25',
+        'end_date' => '2026-09-26',
+        'created_at' => '2026-09-12 08:00:00',
+    ]);
+    $outsidePeriod = EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'start_date' => '2026-10-01',
+        'end_date' => '2026-10-02',
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageEmployeeLeaves::class)
+        ->assertTableFilterExists('training_period_id')
+        ->assertCanSeeTableRecords([$older, $newer])
+        ->assertCanNotSeeTableRecords([$outsidePeriod]);
+
+    expect($component->instance()->getTableRecords()->pluck('id')->all())
+        ->toBe([$latest->id, $newer->id, $older->id])
+        ->and($component->instance()->getTable()->getDefaultGroup()?->getId())
+        ->toBe('employee.full_name')
+        ->and($activePeriod->is_active)->toBeTrue();
+});
+
+test('employee leave table eager loads employee role data', function (): void {
+    $role = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'pelatih')->firstOrFail();
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $user->roles()->attach($role);
+    $employee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+    $leave = EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+    ]);
+
+    Model::preventLazyLoading();
+
+    try {
+        $record = EmployeeLeaveResource::getEloquentQuery()->whereKey($leave->id)->firstOrFail();
+        $roleNames = $record->employee->user->roles->pluck('name')->all();
+        $record->employee->coachProfile;
+        $record->reviewedBy;
+    } finally {
+        Model::preventLazyLoading(false);
+    }
+
+    expect($roleNames)->toContain($role->name);
+});
+
+test('employee leave navigation badge counts submitted requests in the current tenant', function (): void {
+    $employee = Employee::factory()->create(['tenant_id' => $this->tenant->id]);
+    EmployeeLeaveRequest::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'status' => 'submitted',
+    ]);
+    EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'status' => 'approved',
+    ]);
+
+    $otherTenant = Tenant::factory()->create();
+    $otherEmployee = Employee::factory()->create(['tenant_id' => $otherTenant->id]);
+    EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $otherTenant->id,
+        'employee_id' => $otherEmployee->id,
+        'status' => 'submitted',
+    ]);
+
+    expect(EmployeeLeaveResource::getNavigationBadge())
+        ->toBe('2')
+        ->and(EmployeeLeaveResource::getNavigationBadgeColor())
+        ->toBe('warning');
 });
 
 test('employee leave export is downloadable and respects the selected range', function (): void {

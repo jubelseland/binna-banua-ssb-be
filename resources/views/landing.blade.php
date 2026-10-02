@@ -1,5 +1,11 @@
 @extends('layouts.marketing')
 
+@php
+    $pwaUrl = app()->environment('production')
+        ? 'https://app.binnabanuafc.com/auth'
+        : 'https://app-dev.binnabanuafc.com/auth';
+@endphp
+
 @section('content')
     <x-marketing.header />
 
@@ -10,14 +16,14 @@
 
             <div class="relative z-10 mx-auto flex max-w-6xl flex-col items-center px-6 pt-36 pb-0 text-center md:pt-44">
                 <span class="rounded-full bg-mist px-3 py-1 text-xs font-semibold tracking-[0.18em] text-pitch uppercase">
-                    Sistem operasional SSB
+                    Sistem operasional Akademi
                 </span>
                 <h1 class="mt-6 max-w-4xl text-4xl leading-[1.05] font-bold tracking-tight text-balance md:text-6xl">
                     Rapikan operasional
                     <span class="mt-1 block text-pitch">Pantau perkembangan anak</span>
                 </h1>
                 <p class="mt-5 max-w-xl text-base text-pretty text-mute md:text-lg">
-                    Bina Banua menyatukan siswa, jadwal, absensi, skill, SPP, dan turnamen. Pengelola kerja dari web,
+                    Binna Banua menyatukan siswa, jadwal, absensi, skill, SPP, dan turnamen. Pengelola kerja dari web,
                     pelatih
                     dan orang tua dari HP.
                 </p>
@@ -28,10 +34,10 @@
                     </a>
                     <a href="#cara-kerja"
                         class="inline-flex h-12 items-center justify-center rounded-xl border border-line bg-white px-8 text-base font-semibold text-ink hover:bg-mist">
-                        Lihat cara kerja
+                        Lihat Tutorial Aplikasi
                     </a>
                 </div>
-                <p class="mt-4 text-sm font-medium text-mute">Akun dibuat admin SSB · Tanpa daftar mandiri</p>
+                <p class="mt-4 text-sm font-medium text-mute">Akun dibuat admin Akademi · Tanpa daftar mandiri</p>
 
                 <div class="landing-hero-preview relative z-20 mt-12 w-full max-w-6xl">
                     <div class="overflow-hidden rounded-t-[1.75rem]">
@@ -50,7 +56,7 @@
                 <p class="px-6 text-center text-xl font-bold text-mute">Dirancang untuk ekosistem sepak bola Indonesia</p>
                 <div class="landing-logo-mask relative mt-8 overflow-hidden">
                     <div class="landing-logo-marquee flex w-max items-center gap-x-14 px-8 md:gap-x-20">
-                        @foreach ([['pssi.png', 'PSSI'], ['bri-liga.svg', 'BRI Liga 1'], ['kemenpora.png', 'Kemenpora'], ['bb-logo.png', 'Bina Banua'], ['pssi.png', 'PSSI'], ['bri-liga.svg', 'BRI Liga 1'], ['kemenpora.png', 'Kemenpora'], ['bb-logo.png', 'Bina Banua']] as [$file, $name])
+                        @foreach ([['pssi.png', 'PSSI'], ['bri-liga.svg', 'BRI Liga 1'], ['kemenpora.png', 'Kemenpora'], ['bb-logo.png', 'Binna Banua'], ['pssi.png', 'PSSI'], ['bri-liga.svg', 'BRI Liga 1'], ['kemenpora.png', 'Kemenpora'], ['bb-logo.png', 'Binna Banua']] as [$file, $name])
                             <div class="flex shrink-0 items-center gap-2 opacity-80">
                                 <img src="{{ asset('images/landing/' . $file) }}" alt=""
                                     class="h-8 w-auto object-contain md:h-9">
@@ -69,12 +75,12 @@
                         Fitur yang dipakai dari ruang admin sampai pinggir lapangan
                     </h2>
                     <p class="mt-3 text-base text-pretty text-mute md:text-lg">
-                        Operasional satu SSB, tanpa direktori publik atau pendaftaran mandiri yang belum diperlukan.
+                        Operasional satu akademi, tanpa direktori publik atau pendaftaran mandiri yang belum diperlukan.
                     </p>
                 </div>
 
                 <div class="grid gap-4 lg:grid-cols-2">
-                    @foreach ([['01', 'Siswa', 'biodata dan kelompok usia', 'Siswa & KU tertata.', 'Kelola biodata, dokumen, dan kelompok usia. Setiap pemain masuk batch yang tepat.', ['Biodata siswa & pelatih', 'Pengelompokan KU', 'Status aktif / alumni'], 'sec3.png'], ['02', 'Lapangan', 'dicatat saat sesi berjalan', 'Jadwal & absensi dari HP.', 'Pelatih isi kehadiran dari PWA ketika latihan masih berlangsung, bukan setelah pulang.', ['Jadwal per kelompok', 'Absensi di lapangan', 'Riwayat kehadiran'], 'login-img.jpeg'], ['03', 'Skill', 'catatan yang ikut tumbuh', 'Penilaian skill yang kebaca orang tua.', 'Teknik, fisik, taktik, dan mental tercatat dari waktu ke waktu.', ['Kurikulum SSB', 'Riwayat perkembangan', 'Dipantau orang tua & siswa'], 'sec1.jpeg'], ['04', 'SPP', 'tagihan yang bisa dibayar', 'SPP dan pembayaran online.', 'Admin generate tagihan. Orang tua lihat riwayat dan bayar dari HP.', ['Tagihan bulanan', 'VA, e-wallet, QRIS', 'Log transaksi terpisah'], 'sec4.jpeg']] as [$code, $tab, $tagline, $title, $description, $points, $image])
+                    @foreach ([['01', 'Siswa', 'biodata dan kelompok usia', 'Siswa & KU tertata.', 'Kelola biodata, dokumen, dan kelompok usia. Setiap pemain masuk batch yang tepat.', ['Biodata siswa & pelatih', 'Pengelompokan KU', 'Status aktif / alumni'], 'sec3.png'], ['02', 'Lapangan', 'dicatat saat sesi berjalan', 'Jadwal & absensi dari HP.', 'Pelatih isi kehadiran dari PWA ketika latihan masih berlangsung, bukan setelah pulang.', ['Jadwal per kelompok', 'Absensi di lapangan', 'Riwayat kehadiran'], 'login-img.jpeg'], ['03', 'Skill', 'catatan yang ikut tumbuh', 'Penilaian skill yang kebaca orang tua.', 'Teknik, fisik, taktik, dan mental tercatat dari waktu ke waktu.', ['Kurikulum Akademi', 'Riwayat perkembangan', 'Dipantau orang tua & siswa'], 'sec1.jpeg'], ['04', 'SPP', 'tagihan yang bisa dibayar', 'SPP dan pembayaran online.', 'Admin generate tagihan. Orang tua lihat riwayat dan bayar dari HP.', ['Tagihan bulanan', 'VA, e-wallet, QRIS', 'Log transaksi terpisah'], 'sec4.jpeg']] as [$code, $tab, $tagline, $title, $description, $points, $image])
                         <article
                             class="relative flex min-h-[26rem] flex-col justify-end overflow-hidden rounded-[1.75rem] text-white md:min-h-[30rem]">
                             <img src="{{ asset('images/landing/'.$image) }}" alt=""
@@ -122,7 +128,7 @@
             </div>
             <div class="relative z-10 mx-auto grid max-w-6xl items-center gap-12 px-6 md:grid-cols-2 md:gap-16">
                 <div>
-                    <h2 class="text-3xl font-bold tracking-tight md:text-4xl">Kenapa Memilih SSB Bina Banua?</h2>
+                    <h2 class="text-3xl font-bold tracking-tight md:text-4xl">Kenapa Memilih Akademi Binna Banua?</h2>
                     <p class="mt-4 mb-8 text-lg text-mute">
                         Dibangun untuk ritme lapangan: data harus rapi tanpa menunda pelatih, dan orang tua tidak perlu
                         bertanya satu per satu.
@@ -168,9 +174,9 @@
                     <p class="mt-4 max-w-md text-lg text-mute">
                         Admin di layar besar. Pelatih, orang tua, dan siswa lewat PWA.
                     </p>
-                    <a href="{{ url('/app/login') }}"
+                    <a href="{{ auth()->check() ? route('filament.ssb.pages.dashboard') : route('filament.ssb.auth.login') }}"
                         class="mt-8 inline-flex h-11 items-center rounded-full bg-pitch px-6 text-sm font-semibold text-white hover:bg-moss">
-                        Masuk
+                        {{ auth()->check() ? 'Buka Dashboard' : 'Masuk' }}
                     </a>
                 </div>
 
@@ -228,24 +234,12 @@
                             </li>
                         @endforeach
                     </ul>
-                    <a id="pwa-download" href="https://app-dev.jubelse.com" target="_blank" rel="noopener noreferrer"
-                        class="mt-8 scroll-mt-28 inline-flex items-center gap-3 rounded-2xl border-0 bg-white/40 px-5 py-3 text-sm font-semibold text-pitch shadow-[0_12px_32px_rgba(255,255,255,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl transition hover:bg-white/55 hover:shadow-[0_14px_36px_rgba(255,255,255,0.3)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
-                        <svg class="h-3.5 w-auto shrink-0" id="Layer_1" data-name="Layer 1"
-                            xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 192.77" role="img"
-                            aria-label="PWA">
-                            <defs>
-                                <style>
-                                    .cls-1 { fill: #3d3d3d; }
-                                    .cls-2 { fill: #5a0fc8; }
-                                </style>
-                            </defs>
-                            <title>PWA</title>
-                            <path class="cls-1"
-                                d="M376.82,158.24l14.79-37.4h42.71L414.05,64.1,439.4,0,512,192.77H458.46l-12.41-34.53Z" />
-                            <path class="cls-2"
-                                d="M331.14,192.77,408.86,0H357.34L304.17,124.57,266.36,0H226.75L186.16,124.57,157.53,67.81l-25.91,79.81,26.31,45.15h50.71L245.32,81.06l35,111.71Z" />
-                            <path class="cls-1"
-                                d="M48.91,126.59H80.65a93.79,93.79,0,0,0,25.68-3.21l8.21-25.29,22.94-70.68a55.61,55.61,0,0,0-6-7.85Q113.84,0,79.8,0H0V192.77H48.91Zm42-82.24q6.9,6.94,6.9,18.59T91.75,81.55q-6.65,7.64-24.5,7.64H48.91V37.4H67.39Q84,37.4,90.92,44.35Z" />
+                    <a id="pwa-download" href="{{ $pwaUrl }}" target="_blank" rel="noopener noreferrer"
+                        aria-label="Unduh aplikasi PWA"
+                        class="mt-8 inline-flex items-center gap-2.5 rounded-2xl bg-pitch px-6 py-3.5 text-sm font-bold text-white shadow-[0_14px_36px_rgba(26,39,68,0.38)] ring-2 ring-white/90 transition hover:bg-moss hover:shadow-[0_16px_40px_rgba(26,39,68,0.48)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+                        <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <path d="M12 3v12m0 0 4-4m-4 4-4-4M5 20h14" stroke="currentColor" stroke-width="2"
+                                stroke-linecap="round" stroke-linejoin="round" />
                         </svg>
                         <span>Unduh aplikasi</span>
                     </a>
@@ -265,7 +259,7 @@
                 </div>
 
                 <div class="flex flex-col gap-3">
-                    @foreach ([['Siapa yang boleh masuk panel web?', 'Hanya admin SSB yang aktif dan punya tenant. Pelatih, orang tua, dan siswa memakai PWA.'], ['Apakah siswa bisa daftar sendiri?', 'Tidak. Akun siswa dibuat admin saat pendaftaran. Kredensial awal dikirim ke orang tua.'], ['Bagaimana data siswa dikelola?', 'Data siswa, jadwal, absensi, perkembangan, dan tagihan dikelola dalam satu sistem dengan akses sesuai peran.'], ['Apakah ini direktori SSB publik?', 'Belum. Fase 1 fokus operasional satu SSB. Direktori dan profil publik menyusul di fase 2.']] as [$question, $answer])
+                    @foreach ([['Siapa yang boleh masuk panel web?', 'Hanya admin Akademi yang aktif dan punya tenant. Pelatih, orang tua, dan siswa memakai PWA.'], ['Apakah siswa bisa daftar sendiri?', 'Tidak. Akun siswa dibuat admin saat pendaftaran. Kredensial awal dikirim ke orang tua.'], ['Bagaimana data siswa dikelola?', 'Data siswa, jadwal, absensi, perkembangan, dan tagihan dikelola dalam satu sistem dengan akses sesuai peran.'], ['Apakah ini direktori Akademi publik?', 'Belum. Fase 1 fokus operasional satu akademi. Direktori dan profil publik menyusul di fase 2.']] as [$question, $answer])
                         <details class="group rounded-3xl border border-line bg-white px-5 shadow-sm md:px-6">
                             <summary class="cursor-pointer list-none py-5 text-base font-semibold md:text-lg">
                                 <span class="flex items-center justify-between gap-4">
@@ -293,7 +287,7 @@
                 <div class="relative z-10 flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between lg:gap-16">
                     <div class="max-w-xl">
                         <h2 class="text-3xl font-bold tracking-tight text-balance md:text-5xl">
-                            Mulai operasional SSB yang lebih rapi hari ini.
+                            Mulai operasional Akademi yang lebih rapi hari ini.
                         </h2>
                         <p class="mt-4 text-base text-white/85 md:text-lg">
                             Masuk ke panel admin dan lanjutkan pekerjaan tim dari satu sistem yang terhubung.

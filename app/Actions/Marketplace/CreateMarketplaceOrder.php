@@ -28,7 +28,7 @@ final class CreateMarketplaceOrder
      */
     public function __invoke(User $buyer, array $data): MarketplaceOrder
     {
-        return DB::transaction(function () use ($buyer, $data): MarketplaceOrder {
+        $order = DB::transaction(function () use ($buyer, $data): MarketplaceOrder {
             $normalizedLines = $this->normalizeLines($data['items']);
             $items = [];
 
@@ -144,7 +144,13 @@ final class CreateMarketplaceOrder
 
             $this->cartService->removeCheckedOutItems($buyer, $normalizedLines);
 
-            return $order->load(['orderItems.product', 'orderItems.variant', 'orderItems.variantSize', 'orderItems.productSize']);
+            return $order->load([
+                'orderItems.product.sizes',
+                'orderItems.product.variants.sizes',
+                'orderItems.variant',
+                'orderItems.variantSize',
+                'orderItems.productSize',
+            ]);
         });
 
         $buyer->loadMissing('student');
@@ -154,7 +160,7 @@ final class CreateMarketplaceOrder
             ->implode(', ');
 
         $this->notifications->createForUsers(
-            $this->notifications->admins((string) $buyer->tenant_id),
+            $this->notifications->marketplaceOrderReviewers((string) $buyer->tenant_id),
             'marketplace_order_created',
             ['id' => 'Pesanan baru · ' . $buyerName, 'en' => 'New order · ' . $buyerName],
             ['id' => 'Siswa ' . $buyerName . ' membuat pesanan ' . $order->order_number . '. Isi pesanan: ' . $itemSummary . '.', 'en' => 'Student ' . $buyerName . ' placed order ' . $order->order_number . '. Order items: ' . $itemSummary . '.'],

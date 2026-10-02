@@ -1,4 +1,6 @@
 @php
+    $loginUrl = auth()->check() ? route('filament.ssb.pages.dashboard') : route('filament.ssb.auth.login');
+    $loginLabel = auth()->check() ? 'Buka Dashboard' : 'Masuk ke aplikasi';
     $links = [
         ['href' => '#fitur', 'label' => 'Fitur'],
         ['href' => '#untuk-siapa', 'label' => 'Untuk siapa'],
@@ -16,7 +18,7 @@
                     <span class="absolute inset-0 rounded-full bg-pitch opacity-60 motion-safe:animate-ping"></span>
                     <span class="relative size-2 rounded-full bg-pitch"></span>
                 </span>
-                Manajemen SSB
+                Manajemen Akademi
                 <span class="h-px w-6 bg-ink/15"></span>
             </div>
 
@@ -33,10 +35,10 @@
 
         <div class="grid grid-cols-1 gap-10 border-b border-line pb-12 md:grid-cols-3">
             <div>
-                <h3 class="mb-3 text-sm text-white">Panel SSB</h3>
-                <a href="{{ url('/app/login') }}"
+                <h3 class="mb-3 text-sm text-white">Panel Akademi</h3>
+                <a href="{{ $loginUrl }}"
                     class="text-lg font-medium text-white transition-colors hover:text-white">
-                    Masuk ke aplikasi
+                    {{ $loginLabel }}
                 </a>
             </div>
             <div>
@@ -47,7 +49,7 @@
             </div>
             <div>
                 <h3 class="mb-3 text-sm text-white">Produk</h3>
-                <p class="text-lg font-medium text-white">Bina Banua — sistem operasional Sekolah Sepak Bola</p>
+                <p class="text-lg font-medium text-white">Binna Banua — sistem operasional akademi sepak bola</p>
             </div>
         </div>
 
@@ -65,16 +67,16 @@
             </div>
             <div>
                 <h3 class="mb-4 text-sm text-white">Akses</h3>
-                <p class="text-sm font-medium text-white">Akun dibuat oleh admin SSB. Tidak ada pendaftaran mandiri.</p>
+                <p class="text-sm font-medium text-white">Akun dibuat oleh admin Akademi. Tidak ada pendaftaran mandiri.</p>
             </div>
             <div>
                 <h3 class="mb-4 hidden text-sm text-white opacity-0 md:block">Copyright</h3>
-                <p class="text-sm font-medium text-white">&copy; {{ now()->year }} Bina Banua</p>
+                <p class="text-sm font-medium text-white">&copy; {{ now()->year }} Binna Banua</p>
             </div>
         </div>
 
         <div class="mt-1 flex w-full items-end justify-center select-none">
-            <p class="landing-wordmark block text-[13.5vw] leading-none font-bold tracking-tighter">BINA BANUA</p>
+            <p class="landing-wordmark block text-[13.5vw] leading-none font-bold tracking-tighter">BINNA BANUA</p>
         </div>
     </div>
 </footer>

@@ -5,6 +5,7 @@ use App\Filament\App\Resources\PlayerReports\PlayerReportResource;
 use App\Models\PlayerReport;
 use App\Models\Role;
 use App\Models\Student;
+use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\TrainingPeriod;
 use App\Models\User;
@@ -69,6 +70,43 @@ test('data rapor period filter is hidden in the standard filter dropdown', funct
         ->toBe(FiltersLayout::Dropdown);
 });
 
+test('upload rapor form uses the active period instead of a period dropdown', function (): void {
+    $activePeriod = TrainingPeriod::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->active()
+        ->first() ?? TrainingPeriod::factory()->active()->create([
+            'tenant_id' => $this->tenant->id,
+        ]);
+    $componentNames = array_map(
+        static fn (object $component): string => $component->getName(),
+        PlayerReportResource::uploadFormComponents(),
+    );
+
+    expect($componentNames)
+        ->toContain('student_id', 'active_period', 'file_path')
+        ->not->toContain('training_period_id')
+        ->and(PlayerReportResource::activeTrainingPeriod()?->is($activePeriod))->toBeTrue();
+});
+
+test('data rapor eager loads every relationship used by the table', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $period = TrainingPeriod::factory()->create(['tenant_id' => $this->tenant->id]);
+    $report = PlayerReport::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'training_period_id' => $period->id,
+        'uploaded_by' => $this->admin->id,
+    ]);
+
+    $record = PlayerReportResource::getEloquentQuery()
+        ->whereKey($report->getKey())
+        ->firstOrFail();
+
+    expect($record->relationLoaded('trainingPeriod'))->toBeTrue()
+        ->and($record->student?->relationLoaded('squadMemberships'))->toBeTrue()
+        ->and($record->student?->squadMemberships->every(fn (StudentSquadMembership $membership): bool => $membership->status === StudentSquadMembership::STATUS_ACTIVE))->toBeTrue();
+});
+
 test('data rapor period filter only offers periods from the current tenant', function (): void {
     $currentTenantPeriod = TrainingPeriod::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -80,7 +118,7 @@ test('data rapor period filter only offers periods from the current tenant', fun
         'name' => 'Periode Tenant Lain',
     ]);
 
-    expect(PlayerReportResource::getNavigationLabel())->toBe('Data Rapor')
+    expect(PlayerReportResource::getNavigationLabel())->toBe('Daftar Rapor')
         ->and(PlayerReportResource::getNavigationGroup())->toBe('Rapor & Prestasi')
         ->and(PlayerReportResource::periodFilter()->getOptions())
         ->toMatchArray([$currentTenantPeriod->id => 'Periode Tenant Saat Ini'])
@@ -90,7 +128,7 @@ test('data rapor period filter only offers periods from the current tenant', fun
 test('data rapor page uses the new spelling consistently', function (): void {
     $this->get('/app/player-reports')
         ->assertOk()
-        ->assertSee('Data Rapor')
+        ->assertSee('Daftar Rapor')
         ->assertSee('Upload Rapor')
         ->assertDontSee('Raport');
 });

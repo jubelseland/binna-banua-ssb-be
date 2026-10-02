@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Models\Squad;
 use App\Models\StudentSquadMembership;
 use App\Models\User;
+use App\Support\StudentAge;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
@@ -25,7 +26,7 @@ final class SquadStudentExport extends SafeExcelValueBinder implements FromColle
             ->where('tenant_id', $this->actor->tenant_id)
             ->where('squad_id', $this->squad->getKey())
             ->where('status', StudentSquadMembership::STATUS_ACTIVE)
-            ->with('student')
+            ->with('student:id,name,nisn,nik,birth_date')
             ->orderBy('starts_at')
             ->get()
             ->map(fn (StudentSquadMembership $membership): array => [
@@ -33,7 +34,7 @@ final class SquadStudentExport extends SafeExcelValueBinder implements FromColle
                 $membership->student?->nisn,
                 $membership->student?->nik,
                 $membership->student?->birth_date?->format('Y-m-d'),
-                $membership->student?->birth_date?->age,
+                StudentAge::fromBirthDate($membership->student?->birth_date),
                 $membership->starts_at?->format('Y-m-d'),
                 $membership->notes,
             ]);

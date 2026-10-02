@@ -18,7 +18,10 @@ final class ScholarshipStudentExport extends SafeExcelValueBinder implements Fro
     public function collection(): Collection
     {
         return $this->query
-            ->with(['student', 'scholarship'])
+            ->with([
+                'student:id,name,nisn,nik',
+                'scholarship:id,name,discount_type,discount_value',
+            ])
             ->orderBy('starts_on')
             ->orderBy('student_id')
             ->get()

@@ -148,10 +148,12 @@ class EloquentTrainingSessionRepository implements TrainingSessionRepositoryInte
         $sessions = $query->clone()->with(['squad', 'coachProfile.employee.user'])->get();
 
         if ($sessions->isNotEmpty()) {
-            $query->update([
-                'status' => TrainingSession::STATUS_CANCELLED,
-                'notes' => $reason,
-            ]);
+            $sessions->each(function (TrainingSession $session) use ($reason): void {
+                $session->update([
+                    'status' => TrainingSession::STATUS_CANCELLED,
+                    'notes' => $reason,
+                ]);
+            });
         }
 
         return $sessions;

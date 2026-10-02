@@ -115,15 +115,18 @@ test('student finance API exposes summary, bills, details, history and receipt d
         ->assertJsonPath('data.receipt_number', $bill->invoice_number)
         ->assertJsonPath('data.bill.invoice_number', $bill->invoice_number)
         ->assertJsonPath('data.bill.status', 'Lunas')
-        ->assertJsonPath('data.download_format', 'html');
+        ->assertJsonPath('data.download_format', 'pdf');
 
     $this->app['auth']->forgetGuards();
-    $this->withToken($token)
-        ->get('/api/v1/pwa/student/bills/' . $bill->id . '/receipt/download')
+    $downloadResponse = $this->withToken($token)
+        ->get('/api/v1/pwa/student/bills/' . $bill->id . '/receipt.pdf');
+
+    $downloadResponse
         ->assertOk()
-        ->assertHeader('Content-Type', 'text/html; charset=UTF-8')
-        ->assertHeader('Content-Disposition', 'attachment; filename="kwitansi-' . $bill->invoice_number . '.html"')
-        ->assertSee('LUNAS');
+        ->assertHeader('Content-Type', 'application/pdf')
+        ->assertHeader('Content-Disposition', 'attachment; filename="kwitansi-' . $bill->invoice_number . '.pdf"');
+
+    expect($downloadResponse->getContent())->toStartWith('%PDF');
 });
 
 test('finance bills dashboard and API use Indonesian bill status labels', function (): void {
@@ -144,7 +147,10 @@ test('finance bills dashboard and API use Indonesian bill status labels', functi
         ->first(fn (object $column): bool => $column->getName() === 'status');
 
     expect($statusColumn)->not->toBeNull()
-        ->and($statusColumn->formatState($bill->status))->toBe('Dibatalkan');
+        ->and($statusColumn->formatState($bill->status))->toBe('Dibatalkan')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('student.name')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())->toBeTrue()
+        ->and($component->instance()->getTable()->areGroupingSettingsHidden())->toBeTrue();
 
     Livewire::actingAs($admin)
         ->test(ViewFinanceBill::class, ['record' => $bill->id])
@@ -167,7 +173,8 @@ test('finance bills dashboard highlights bills without payment attempts', functi
         'student_id' => $student->student->id,
         'amount_due' => 400000,
         'original_amount' => 400000,
-        'status' => 'overdue',
+        'due_date' => today()->subDay()->toDateString(),
+        'status' => 'issued',
     ]);
     $submittedBill = FinanceBill::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -209,8 +216,28 @@ test('finance bills dashboard highlights bills without payment attempts', functi
     Livewire::actingAs($admin)
         ->test(ManageFinanceBills::class)
         ->assertSee('Belum bayar Tagihan')
-        ->assertSee('Yang Sudah Bayar Tagihan');
+        ->assertSee('Yang Sudah Bayar Tagihan')
         ->assertDontSee('Nominal belum diverifikasi');
+});
+
+test('finance bills dashboard exposes only the web receipt action for paid bills', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'status' => 'paid',
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($admin)
+        ->test(ManageFinanceBills::class)
+        ->assertCanSeeTableRecords([$bill])
+        ->assertTableActionVisible('receipt', $bill)
+        ->assertTableActionShouldOpenUrlInNewTab('receipt', $bill)
+        ->assertTableActionHasUrl('receipt', route('finance-bills.receipt.pdf', ['bill' => $bill]), $bill);
 });
 
 test('student finance API rejects overpayment and hides receipts before settlement', function (): void {

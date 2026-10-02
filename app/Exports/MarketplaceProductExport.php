@@ -20,7 +20,12 @@ final class MarketplaceProductExport extends SafeExcelValueBinder implements Fro
     public function collection(): Collection
     {
         return $this->query
-            ->with(['category', 'sizes', 'variants.sizes'])
+            ->with([
+                'category:id,name',
+                'sizes:id,marketplace_product_id,size,stock_quantity,is_active',
+                'variants:id,marketplace_product_id,name,sku,is_active',
+                'variants.sizes:id,marketplace_product_variant_id,size,stock_quantity,is_active',
+            ])
             ->orderBy('marketplace_products.created_at')
             ->get()
             ->map(fn (MarketplaceProduct $product): array => $this->mapProduct($product));
@@ -39,13 +44,32 @@ final class MarketplaceProductExport extends SafeExcelValueBinder implements Fro
             $product->sku,
             $product->category?->name_id,
             $product->price,
-            $product->sizes->isNotEmpty() ? $product->sizes->sum('stock_quantity') : $product->stock_quantity,
+            $this->availableStockQuantity($product),
             $product->sizes->pluck('size')->implode(', ') ?: 'All Size',
             $product->variants
                 ->map(fn (MarketplaceProductVariant $variant): string => $variant->name . ' (' . $variant->sku . ')')
                 ->implode(', ') ?: '-',
-            $product->variants->sum(fn (MarketplaceProductVariant $variant): int => (int) $variant->sizes->sum('stock_quantity')),
+            $product->variants->where('is_active', true)->sum(fn (MarketplaceProductVariant $variant): int => (int) $variant->sizes
+                ->where('is_active', true)
+                ->sum('stock_quantity')),
             $product->is_active ? 'Aktif' : 'Nonaktif',
         ];
+    }
+
+    private function availableStockQuantity(MarketplaceProduct $product): int
+    {
+        $activeSizes = $product->sizes->where('is_active', true);
+
+        if ($activeSizes->isNotEmpty()) {
+            return (int) $activeSizes->sum('stock_quantity');
+        }
+
+        if ($product->variants->where('is_active', true)->isNotEmpty()) {
+            return (int) $product->variants->where('is_active', true)->sum(fn (MarketplaceProductVariant $variant): int => (int) $variant->sizes
+                ->where('is_active', true)
+                ->sum('stock_quantity'));
+        }
+
+        return (int) $product->stock_quantity;
     }
 }

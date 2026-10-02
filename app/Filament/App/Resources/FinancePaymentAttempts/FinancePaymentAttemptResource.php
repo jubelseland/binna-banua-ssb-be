@@ -17,6 +17,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
@@ -95,7 +96,8 @@ class FinancePaymentAttemptResource extends TenantResource
                 TextColumn::make('status')
                     ->label('Status')
                     ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))
-                    ->badge(),
+                    ->badge()
+                    ->color(fn (?string $state): string => static::statusColor($state)),
                 TextColumn::make('external_reference')
                     ->label('Referensi eksternal')
                     ->placeholder('-')
@@ -116,12 +118,20 @@ class FinancePaymentAttemptResource extends TenantResource
                     ->placeholder('-')
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
+            ->groups([
+                Group::make('financeBill.student.name')
+                    ->label('Siswa')
+                    ->collapsible()
+                    ->titlePrefixedWithLabel(false),
+            ])
+            ->defaultGroup('financeBill.student.name')
+            ->groupingSettingsHidden()
             ->filters([
                 SelectFilter::make('status')
                     ->label('Status')
                     ->options([
                         'pending' => 'Menunggu',
-                        'paid' => 'Disetujui',
+                        'paid' => 'Lunas',
                         'failed' => 'Gagal',
                         'expired' => 'Kedaluwarsa',
                         'cancelled' => 'Dibatalkan',
@@ -159,7 +169,7 @@ class FinancePaymentAttemptResource extends TenantResource
                     ->icon(Heroicon::OutlinedDocumentText)
                     ->iconButton()
                     ->tooltip('Lihat kwitansi')
-                    ->url(fn (FinancePaymentAttempt $record): string => route('finance-bills.receipt', ['bill' => $record->financeBill]))
+                    ->url(fn (FinancePaymentAttempt $record): string => route('finance-bills.receipt.pdf', ['bill' => $record->financeBill]))
                     ->openUrlInNewTab()
                     ->visible(function (FinancePaymentAttempt $record): bool {
                         $bill = $record->financeBill;
@@ -173,19 +183,36 @@ class FinancePaymentAttemptResource extends TenantResource
             ->poll('10s');
     }
 
+    /** @return Builder<FinancePaymentAttempt> */
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
-            ->with(['financeBill.student', 'paymentMethod', 'payment'])
+            ->with([
+                'financeBill:id,student_id,invoice_number,title,status',
+                'financeBill.student:id,name',
+                'paymentMethod:id,name',
+                'payment:id,payment_attempt_id,settled_at',
+            ])
             ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
             ->latest('created_at');
     }
 
+    public static function statusColor(?string $status): string
+    {
+        return match ($status) {
+            'paid' => 'success',
+            'pending' => 'warning',
+            'failed', 'cancelled' => 'danger',
+            'expired' => 'gray',
+            default => 'gray',
+        };
+    }
+
     public static function getNavigationBadge(): ?string
     {
-        $pendingCount = static::getEloquentQuery()->where('status', 'pending')->count();
+        $unpaidCount = static::getEloquentQuery()->where('status', '!=', 'paid')->count();
 
-        return $pendingCount > 0 ? (string) $pendingCount : null;
+        return $unpaidCount > 0 ? (string) $unpaidCount : null;
     }
 
     public static function getNavigationBadgeColor(): string | array | null

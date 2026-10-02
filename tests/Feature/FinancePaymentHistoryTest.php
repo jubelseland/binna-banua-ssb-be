@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Finance\CreateFinancePaymentAttempt;
+use App\Exports\FinancePaymentAttemptExport;
 use App\Exports\FinancePaymentExport;
 use App\Filament\App\Resources\FinancePaymentAttempts\FinancePaymentAttemptResource;
 use App\Filament\App\Resources\FinancePaymentAttempts\Pages\ManageFinancePaymentAttempts;
@@ -84,7 +85,77 @@ test('payment history provides a date range sidebar filter and summary cards', f
         ->and($component->instance()->getTable()->getFiltersFormWidth())
         ->toBe(Width::Medium)
         ->and($component->instance()->getTable()->getFilters()['date_range']->getColumns())
-        ->toBe(2);
+        ->toBe(2)
+        ->and($component->instance()->getTable()->getDefaultGroup()?->getId())
+        ->toBe('financeBill.student.name')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())
+        ->toBeTrue()
+        ->and($component->instance()->getTable()->areGroupingSettingsHidden())
+        ->toBeTrue();
+});
+
+test('payment history and verification eager load every relationship used by their tables', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+    ]);
+    $method = PaymentMethod::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('code', 'transfer')
+        ->firstOrFail();
+    $attempt = FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'payment_method_id' => $method->id,
+    ]);
+    $payment = FinancePayment::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'payment_attempt_id' => $attempt->id,
+    ]);
+
+    $attemptRecord = FinancePaymentAttemptResource::getEloquentQuery()
+        ->whereKey($attempt->getKey())
+        ->firstOrFail();
+    $paymentRecord = FinancePaymentResource::getEloquentQuery()
+        ->whereKey($payment->getKey())
+        ->firstOrFail();
+
+    expect($attemptRecord->relationLoaded('financeBill'))->toBeTrue()
+        ->and($attemptRecord->financeBill?->relationLoaded('student'))->toBeTrue()
+        ->and($attemptRecord->relationLoaded('paymentMethod'))->toBeTrue()
+        ->and($attemptRecord->relationLoaded('payment'))->toBeTrue()
+        ->and($paymentRecord->relationLoaded('financeBill'))->toBeTrue()
+        ->and($paymentRecord->financeBill?->relationLoaded('student'))->toBeTrue()
+        ->and($paymentRecord->relationLoaded('paymentAttempt'))->toBeTrue()
+        ->and($paymentRecord->paymentAttempt?->relationLoaded('paymentMethod'))->toBeTrue();
+});
+
+test('payment verification navigation badge counts unpaid attempts in the current tenant', function (): void {
+    FinancePaymentAttempt::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+        'status' => 'pending',
+    ]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'status' => 'failed',
+    ]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'status' => 'paid',
+    ]);
+
+    $otherTenant = Tenant::factory()->create();
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $otherTenant->id,
+        'status' => 'pending',
+    ]);
+
+    expect(FinancePaymentAttemptResource::getNavigationBadge())
+        ->toBe('3')
+        ->and(FinancePaymentAttemptResource::getNavigationBadgeColor())
+        ->toBe('warning');
 });
 
 test('payment verification sidebar lists attempts and can approve them', function (): void {
@@ -123,6 +194,70 @@ test('payment verification sidebar lists attempts and can approve them', functio
 
     expect(FinancePayment::query()->where('payment_attempt_id', $attempt->id)->exists())->toBeTrue();
     expect($studentUser->notifications()->where('type', 'finance_payment_settled')->exists())->toBeTrue();
+});
+
+test('payment verification sidebar exposes only the web receipt action for paid bills', function (): void {
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentUser->student->id,
+        'status' => 'paid',
+    ]);
+    $attempt = FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'status' => 'paid',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageFinancePaymentAttempts::class)
+        ->assertCanSeeTableRecords([$attempt])
+        ->assertTableActionVisible('receipt', $attempt)
+        ->assertTableActionShouldOpenUrlInNewTab('receipt', $attempt)
+        ->assertTableActionHasUrl('receipt', route('finance-bills.receipt.pdf', ['bill' => $bill]), $attempt);
+});
+
+test('payment verification exports attempts with the selected status', function (): void {
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentUser->student->id,
+    ]);
+    $included = FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'status' => 'paid',
+    ]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'status' => 'failed',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageFinancePaymentAttempts::class)
+        ->assertTableFilterExists('status')
+        ->filterTable('status', 'paid')
+        ->assertCanSeeTableRecords([$included]);
+
+    $this->get('/app/finance-payment-attempts')
+        ->assertOk()
+        ->assertSee('Export Excel');
+
+    Excel::fake();
+
+    $this->get(route('finance-payment-attempts.export', [
+        'filters' => ['status' => ['value' => 'paid']],
+    ]))->assertOk();
+
+    Excel::assertDownloaded('riwayat-verifikasi-pembayaran.xlsx', function (FinancePaymentAttemptExport $export) use ($included): bool {
+        $rows = $export->collection();
+
+        return $rows instanceof Collection
+            && $rows->count() === 1
+            && $rows->first()[0] === $included->financeBill->invoice_number
+            && $rows->first()[7] === 'Lunas';
+    });
 });
 
 test('payment verification page shows operational summary cards', function (): void {
@@ -211,7 +346,7 @@ test('payment history shows a receipt action for paid bills', function (): void 
         ->assertCanSeeTableRecords([$payment])
         ->assertTableActionVisible('receipt', $payment)
         ->assertTableActionShouldOpenUrlInNewTab('receipt', $payment)
-        ->assertTableActionHasUrl('receipt', route('finance-bills.receipt', ['bill' => $bill]), $payment);
+        ->assertTableActionHasUrl('receipt', route('finance-bills.receipt.pdf', ['bill' => $bill]), $payment);
 });
 
 test('payment history summary follows the selected date range', function (): void {

@@ -31,7 +31,8 @@ class EditEmployee extends EditRecord
 
         return [
             ...$data,
-            'role_id' => $record->user?->roles()->whereNotIn('roles.code', ['admin', 'siswa'])->value('roles.id'),
+            'user_id' => $record->user_id,
+            'role_id' => $record->user?->roles()->whereNotIn('roles.code', ['siswa'])->value('roles.id'),
             'nik' => $record->nik,
             'ktp_number' => $record->ktp_number,
             'kta_number' => $record->kta_number,
@@ -47,22 +48,17 @@ class EditEmployee extends EditRecord
 
         $roleId = (string) ($data['role_id'] ?? '');
         $licenseNumber = $data['license_number'] ?? null;
-        $hasAdminRole = $record->user?->hasRole('admin') ?? false;
         unset($data['role_id']);
         unset($data['license_number']);
 
         $employeeService = app(EmployeeService::class);
         $employee = $employeeService->update($user, (string) $record->getKey(), $data);
-        $roleCode = $hasAdminRole
-            ? null
-            : (string) Role::query()
-                ->where('tenant_id', $user->tenant_id)
-                ->whereKey($roleId)
-                ->value('code');
+        $roleCode = (string) Role::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereKey($roleId)
+            ->value('code');
 
-        if (! $hasAdminRole) {
-            $employeeService->setRole($user, $employee, $roleId);
-        }
+        $employeeService->setRole($user, $employee, $roleId);
 
         if ($roleCode === 'pelatih') {
             CoachProfile::query()->updateOrCreate(

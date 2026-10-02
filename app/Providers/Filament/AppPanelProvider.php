@@ -2,7 +2,6 @@
 
 namespace App\Providers\Filament;
 
-use App\Filament\App\Pages\ListTeams;
 use App\Filament\App\Pages\ScholarshipStudents;
 use App\Filament\App\Pages\TenantProfile;
 use App\Filament\Pages\Auth\SsbLogin;
@@ -11,6 +10,7 @@ use App\Http\Middleware\SetSingleTenant;
 use App\Livewire\SsbDatabaseNotifications;
 use App\Models\User;
 use App\Support\SidebarMascot;
+use App\Support\SsbAvatarProvider;
 use CharrafiMed\GlobalSearchModal\GlobalSearchModalPlugin;
 use CharrafiMed\GlobalSearchModal\GlobalSearchResult;
 use CharrafiMed\GlobalSearchModal\GlobalSearchResults;
@@ -41,18 +41,27 @@ class AppPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
+        Vite::usePreloadTagAttributes(static function (?string $source, string $url): array | false {
+            $path = parse_url($url, PHP_URL_PATH) ?: $source;
+
+            return is_string($path) && str_ends_with($path, '.css') ? false : [];
+        });
+
         return $panel
             ->id('ssb')
             ->path('app')
             ->login(SsbLogin::class)
             ->passwordReset()
             ->brandName('SIMS-SSB')
+            ->favicon(secure_asset('images/landing/bb-logo.png'))
+            ->font(null, null, null, [])
             ->viteTheme('resources/css/filament/ssb/theme.css')
             ->renderHook(
                 PanelsRenderHook::HEAD_START,
                 fn (): string => '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" referrerpolicy="no-referrer">',
             )
             ->darkMode(false)
+            ->defaultAvatarProvider(SsbAvatarProvider::class)
             ->topbar(false)
             ->userMenu(position: UserMenuPosition::Sidebar)
             ->sidebarCollapsibleOnDesktop()
@@ -97,8 +106,16 @@ class AppPanelProvider extends PanelProvider
                     'resources/js/ssb-tour.js',
                     'resources/js/ssb-google-map-picker.js',
                     'resources/js/training-session-calendar.js',
+                    'resources/js/filament-firebase-messaging.js',
                 ])->toHtml(),
             )
+            ->navigationItems([
+                NavigationItem::make('Beranda')
+                    ->group('Data Master')
+                    ->icon(Heroicon::OutlinedHome)
+                    ->url(fn (): string => route('home'))
+                    ->sort(-2),
+            ])
             ->navigationGroups([
                 NavigationGroup::make('Data Master')
                     ->icon(Heroicon::OutlinedRectangleGroup)
@@ -138,7 +155,6 @@ class AppPanelProvider extends PanelProvider
             ->pages([
                 Dashboard::class,
                 TenantProfile::class,
-                ListTeams::class,
                 ScholarshipStudents::class,
             ])
             ->discoverWidgets(in: app_path('Filament/App/Widgets'), for: 'App\\Filament\\App\\Widgets')
@@ -230,9 +246,13 @@ class AppPanelProvider extends PanelProvider
             ->take(2)
             ->implode('');
 
+        $roleName = $user instanceof User && $user->relationLoaded('roles')
+            ? $user->roles->first()?->name
+            : ($user instanceof User ? $user->roles()->value('roles.name') : null);
+
         return view('filament.ssb.sidebar-account-footer', [
             'user' => $user,
-            'roleName' => $user instanceof User ? $user->roles()->value('roles.name') : null,
+            'roleName' => $roleName,
             'mascotUrl' => SidebarMascot::randomUrl(),
             'avatarUrl' => null,
             'initials' => $initials,

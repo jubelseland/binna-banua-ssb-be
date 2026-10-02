@@ -18,6 +18,7 @@ final class RichEditorStorage
             ->fileAttachmentsVisibility('public')
             ->fileAttachmentsAcceptedFileTypes(ImageStorage::acceptedMimeTypes())
             ->fileAttachmentsMaxSize(ImageStorage::MAX_SIZE_KB)
+            ->helperText(ImageStorage::uploadHelperText())
             ->saveUploadedFileAttachmentUsing(fn (TemporaryUploadedFile $file): string => self::store($file, $directory))
             ->getFileAttachmentUrlUsing(fn (mixed $file): ?string => self::url($file, $directory))
             ->preventFileAttachmentPathTampering();

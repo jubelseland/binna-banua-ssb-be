@@ -6,8 +6,11 @@ use App\Filament\App\Resources\TenantResource;
 use App\Models\AgeClass;
 use App\Services\NameCodeGenerator;
 use BackedEnum;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
@@ -15,6 +18,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use UnitEnum;
 
@@ -115,8 +119,50 @@ class AgeClassResource extends TenantResource
             TextColumn::make('is_active')
                 ->label('Status')
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
-                ->badge(),
-        ]);
+                ->badge()
+                ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
+        ])->modifyQueryUsing(fn (Builder $query): Builder => $query
+            ->withCount('squads')
+            ->orderBy('age')
+            ->orderBy('name')
+            ->orderBy('id'))
+            ->recordActions([
+                EditAction::make()
+                    ->visible(fn (Model $record): bool => static::canEdit($record)),
+                DeleteAction::make()
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip(fn (AgeClass $record): string => $record->hasRelatedRecords()
+                        ? $record->deletionRestrictionMessage()
+                        : 'Hapus kelompok usia')
+                    ->visible(fn (AgeClass $record): bool => static::canManageDelete($record))
+                    ->disabled(fn (AgeClass $record): bool => ! static::canDelete($record))
+                    ->before(function (AgeClass $record, DeleteAction $action): void {
+                        if (static::canDelete($record)) {
+                            return;
+                        }
+
+                        Notification::make()
+                            ->warning()
+                            ->title('Kelompok usia tidak dapat dihapus')
+                            ->body($record->deletionRestrictionMessage())
+                            ->send();
+
+                        $action->halt();
+                    }),
+            ]);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return $record instanceof AgeClass
+            && static::canManageDelete($record)
+            && ! $record->hasRelatedRecords();
+    }
+
+    public static function canManageDelete(Model $record): bool
+    {
+        return $record instanceof AgeClass && parent::canDelete($record);
     }
 
     public static function getPages(): array

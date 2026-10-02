@@ -933,6 +933,11 @@
         gap: 0.75rem;
     }
 
+    .fi-panel-ssb .ssb-operations-snapshot__metric-groups {
+        display: grid;
+        gap: 0.75rem;
+    }
+
     .fi-panel-ssb .ssb-operations-snapshot__metric {
         min-height: 6.4rem;
         padding: 0.9rem 1rem;
@@ -1595,13 +1600,14 @@
 
     [data-fi-modal-id="database-notifications"] .fi-modal-window-ctn {
         position: fixed;
-        inset: 0;
+        inset: 4.5rem 2rem 1rem auto;
         display: flex;
         align-items: flex-start;
         justify-content: flex-end;
-        min-height: 100dvh;
-        padding: 4.75rem 1rem 1rem;
+        min-height: auto;
+        padding: 0;
         pointer-events: auto;
+        z-index: 41;
         scrollbar-width: none;
         -ms-overflow-style: none;
     }
@@ -1610,7 +1616,7 @@
         width: min(22rem, calc(100vw - 1rem)) !important;
         max-width: none !important;
         height: auto !important;
-        max-height: calc(100dvh - 5.25rem);
+        max-height: calc(100dvh - 4.75rem);
         transform: translateY(-0.5rem) scale(0.98);
         border: 1px solid #e2e8f0;
         border-radius: 0.75rem;
@@ -1772,6 +1778,8 @@
     [data-fi-modal-id="database-notifications"] .fi-modal-close-btn {
         top: 0.6rem !important;
         right: 0.65rem !important;
+        z-index: 5;
+        pointer-events: auto;
     }
 
     [data-fi-modal-id="database-notifications"]
@@ -2070,9 +2078,89 @@
         color: #334155;
     }
 
+    .fi-panel-ssb .ssb-notification-confirmation {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+        background: rgb(15 23 42 / 0.28);
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__dialog {
+        width: min(100%, 25rem);
+        padding: 1.5rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 1rem;
+        background: #ffffff;
+        box-shadow: 0 20px 45px rgb(15 23 42 / 0.2);
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__icon {
+        display: flex;
+        width: 2.5rem;
+        height: 2.5rem;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 1rem;
+        border-radius: 9999px;
+        background: #fef3c7;
+        color: #d97706;
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__dialog h2 {
+        color: #0f172a;
+        font-size: 1rem;
+        font-weight: 700;
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__dialog p {
+        margin-top: 0.5rem;
+        color: #64748b;
+        font-size: 0.875rem;
+        line-height: 1.5;
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 0.625rem;
+        margin-top: 1.5rem;
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__cancel,
+    .fi-panel-ssb .ssb-notification-confirmation__confirm {
+        min-height: 2.25rem;
+        padding: 0.5rem 0.875rem;
+        border-radius: 0.5rem;
+        font-size: 0.8125rem;
+        font-weight: 650;
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__cancel {
+        border: 1px solid #cbd5e1;
+        color: #475569;
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__cancel:hover {
+        background: #f8fafc;
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__confirm {
+        background: #dc2626;
+        color: #ffffff;
+    }
+
+    .fi-panel-ssb .ssb-notification-confirmation__confirm:hover {
+        background: #b91c1c;
+    }
+
     @media (max-width: 639px) {
         [data-fi-modal-id="database-notifications"] .fi-modal-window-ctn {
-            padding: 4.5rem 0.75rem 0.75rem;
+            inset: 4.5rem 0.75rem 0.75rem;
+            justify-content: flex-end;
         }
 
         [data-fi-modal-id="database-notifications"] .fi-modal-window {
@@ -2147,6 +2235,32 @@
         overflow-y: auto;
         scrollbar-width: thin;
         scrollbar-color: #cbd5e1 transparent;
+    }
+
+    .fi-panel-ssb .ssb-add-coach-modal {
+        min-height: 22rem;
+    }
+
+    .fi-panel-ssb .ssb-add-coach-modal .fi-modal-content {
+        flex: 1;
+    }
+
+    .fi-panel-ssb .ssb-add-progression-modal {
+        min-height: 20rem;
+    }
+
+    .fi-panel-ssb .ssb-add-progression-modal .fi-modal-content {
+        flex: 1;
+    }
+
+    @media (max-width: 639px) {
+        .fi-panel-ssb .ssb-add-coach-modal {
+            min-height: min(22rem, calc(100dvh - 2rem));
+        }
+
+        .fi-panel-ssb .ssb-add-progression-modal {
+            min-height: min(20rem, calc(100dvh - 2rem));
+        }
     }
 
     .fi-panel-ssb
@@ -2433,8 +2547,8 @@
 
     .fi-panel-ssb .ssb-sidebar-collapse-toggle {
         display: inline-flex;
-        width: 2.25rem;
-        height: 2.25rem;
+        width: 3rem;
+        height: 3rem;
         flex: none;
         align-items: center;
         justify-content: center;
@@ -2452,8 +2566,8 @@
 
     .fi-panel-ssb .ssb-sidebar-collapse-toggle__logo {
         display: block;
-        width: 2rem;
-        height: 2rem;
+        width: 3rem;
+        height: 3rem;
         flex: none;
         border-radius: 9999px;
         object-fit: contain;
@@ -2597,11 +2711,16 @@
 
     .fi-panel-ssb .ssb-brand-logo__image {
         display: block;
-        width: 2.35rem;
-        height: 2.35rem;
+        width: 2.5rem;
+        height: 2.5rem;
         flex: none;
         object-fit: contain;
         object-position: center;
+    }
+
+    .fi-panel-ssb .ssb-brand-logo__image--brand {
+        width: 3rem;
+        height: 3rem;
     }
 
     .fi-panel-ssb .ssb-brand-logo--tenant {
@@ -2920,6 +3039,7 @@
             min-width: 0;
             flex: 1;
             margin-left: 0.75rem;
+            transform: translateX(-0.75rem);
         }
 
         .fi-panel-ssb .fi-sidebar-nav {
@@ -2992,31 +3112,38 @@
             padding-inline: 0.5rem;
         }
 
-        .fi-panel-ssb .fi-sidebar:not(.fi-sidebar-open) .ssb-brand-logo {
-            gap: 0;
+        .fi-panel-ssb .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-header-logo-ctn {
+            transform: none;
         }
 
-        .fi-panel-ssb
-            .fi-sidebar:not(.fi-sidebar-open)
-            .ssb-brand-logo__separator,
-        .fi-panel-ssb
-            .fi-sidebar:not(.fi-sidebar-open)
-            .ssb-brand-logo__image:nth-of-type(2),
-        .fi-panel-ssb .fi-sidebar:not(.fi-sidebar-open) .ssb-brand-logo__name {
+        .fi-panel-ssb .fi-sidebar:not(.fi-sidebar-open) .ssb-brand-logo {
             display: none;
         }
 
         .fi-panel-ssb .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-nav {
-            padding-inline: 0.85rem;
+            min-height: 0;
+            flex: 1 1 auto;
+            gap: 0.15rem;
+            padding: 0.35rem 0.85rem;
+            overflow-y: auto;
+        }
+
+        .fi-panel-ssb
+            .fi-sidebar:not(.fi-sidebar-open)
+            .fi-sidebar-nav-groups {
+            min-height: 0;
+            flex: 1 1 auto;
+            gap: 0.15rem;
+            justify-content: space-between;
         }
 
         .fi-panel-ssb .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-item-btn,
         .fi-panel-ssb
             .fi-sidebar:not(.fi-sidebar-open)
             .fi-sidebar-group-dropdown-trigger-btn {
-            width: 2.9rem;
-            height: 2.9rem;
-            min-height: 2.9rem;
+            width: 2.3rem;
+            height: 2.3rem;
+            min-height: 2.3rem;
             justify-content: center;
             margin-inline: auto;
             padding: 0.2rem;
@@ -3043,7 +3170,34 @@
             height: 0;
         }
 
+        .fi-panel-ssb .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-nav {
+            scrollbar-width: thin;
+            scrollbar-color: #cbd5e1 transparent;
+        }
+
+        .fi-panel-ssb
+            .fi-sidebar:not(.fi-sidebar-open)
+            .fi-sidebar-nav::-webkit-scrollbar {
+            display: block;
+            width: 0.3rem;
+        }
+
+        .fi-panel-ssb
+            .fi-sidebar:not(.fi-sidebar-open)
+            .fi-sidebar-nav::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .fi-panel-ssb
+            .fi-sidebar:not(.fi-sidebar-open)
+            .fi-sidebar-nav::-webkit-scrollbar-thumb {
+            border-radius: 9999px;
+            background: #cbd5e1;
+        }
+
         .fi-panel-ssb .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-footer {
+            min-height: 0;
+            flex: 0 0 auto;
             align-items: center;
             justify-content: center;
             flex-direction: row;
@@ -3076,7 +3230,8 @@
         /* Keep the mobile sidebar off-canvas so it does not reserve page width. */
         .fi-panel-ssb .fi-main-sidebar {
             position: fixed;
-            z-index: 5;
+            /* The open mobile sidebar must stay above Filament's close overlay. */
+            z-index: 30;
             width: var(--sidebar-width);
             max-width: calc(100vw - 1rem);
             flex: none;
@@ -3527,98 +3682,12 @@
         white-space: nowrap;
     }
 
-    .fi-panel-ssb .ssb-operations-snapshot__metrics {
-        grid-template-columns: repeat(6, minmax(0, 1fr));
+    .fi-panel-ssb .ssb-operations-snapshot__metrics--overview {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
-    .fi-panel-ssb .ssb-operations-snapshot__shortcuts {
-        display: grid;
-        gap: 0.75rem;
-    }
-
-    .fi-panel-ssb .ssb-operations-snapshot__section-heading h3,
-    .fi-panel-ssb .ssb-operations-snapshot__section-heading p {
-        margin: 0;
-    }
-
-    .fi-panel-ssb .ssb-operations-snapshot__section-heading h3 {
-        color: #0f172a;
-        font-size: 0.8125rem;
-        font-weight: 700;
-    }
-
-    .fi-panel-ssb .ssb-operations-snapshot__section-heading p {
-        margin-top: 0.2rem;
-        color: #64748b;
-        font-size: 0.7rem;
-    }
-
-    .fi-panel-ssb .ssb-operations-snapshot__shortcut-grid {
-        display: grid;
-        grid-template-columns: repeat(6, minmax(0, 1fr));
-        gap: 0.6rem;
-    }
-
-    .fi-panel-ssb .ssb-operations-snapshot__shortcut {
-        display: flex;
-        min-width: 0;
-        align-items: center;
-        gap: 0.55rem;
-        border: 1px solid #e5e7eb;
-        border-radius: 0.75rem;
-        padding: 0.65rem;
-        background: #ffffff;
-        color: #0f172a;
-        transition:
-            border-color 150ms ease,
-            box-shadow 150ms ease,
-            transform 150ms ease;
-    }
-
-    .fi-panel-ssb .ssb-operations-snapshot__shortcut:hover {
-        border-color: color-mix(in srgb, var(--primary-500) 45%, #e5e7eb);
-        box-shadow: 0 7px 16px rgb(15 23 42 / 0.08);
-        transform: translateY(-1px);
-    }
-
-    .fi-panel-ssb .ssb-operations-snapshot__shortcut-icon {
-        display: inline-flex;
-        flex: none;
-        align-items: center;
-        justify-content: center;
-        width: 2rem;
-        height: 2rem;
-        border-radius: 0.6rem;
-        background: color-mix(in srgb, var(--primary-500) 12%, transparent);
-        color: var(--primary-700);
-    }
-
-    .fi-panel-ssb .ssb-operations-snapshot__shortcut-copy {
-        display: grid;
-        min-width: 0;
-        flex: 1;
-        gap: 0.1rem;
-    }
-
-    .fi-panel-ssb .ssb-operations-snapshot__shortcut-copy span {
-        overflow: hidden;
-        font-size: 0.7rem;
-        font-weight: 700;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .fi-panel-ssb .ssb-operations-snapshot__shortcut-copy small {
-        overflow: hidden;
-        color: #94a3b8;
-        font-size: 0.6rem;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .fi-panel-ssb .ssb-operations-snapshot__shortcut-arrow {
-        flex: none;
-        color: #94a3b8;
+    .fi-panel-ssb .ssb-operations-snapshot__metrics--attendance {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
     /* Dashboard utama: visual hierarchy and operational-first layout. */
@@ -3763,7 +3832,12 @@
         color: #0a477b;
     }
 
-    .fi-panel-ssb .ssb-operations-snapshot__metrics {
+    .fi-panel-ssb .ssb-operations-snapshot__metrics--overview {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.85rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__metrics--attendance {
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 0.85rem;
     }
@@ -3821,13 +3895,21 @@
         overflow: hidden;
         font-size: 0.63rem;
         text-overflow: ellipsis;
-        white-space: nowrap;
+        display: -webkit-box;
+        min-height: 1.6em;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        white-space: normal;
     }
 
     .fi-panel-ssb .ssb-operations-snapshot__panel {
         border-color: #e4ebf2;
         border-radius: 1rem;
         box-shadow: 0 5px 16px rgb(15 23 42 / 0.035);
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__panel-header > div {
+        min-width: 0;
     }
 
     .fi-panel-ssb .ssb-operations-snapshot__panel-header {
@@ -3950,6 +4032,180 @@
         align-items: stretch;
     }
 
+    .fi-panel-ssb .ssb-operations-snapshot__section-heading {
+        position: relative;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.85rem;
+        overflow: hidden;
+        border: 1px solid #dfe8f1;
+        border-radius: 1rem;
+        padding: 0.95rem 1.1rem;
+        background: linear-gradient(110deg, #f8fbff 0%, #ffffff 66%, #f7fbff 100%);
+        box-shadow: 0 8px 20px rgb(15 23 42 / 0.045);
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-heading::after {
+        position: absolute;
+        right: -2.5rem;
+        bottom: -3.5rem;
+        width: 8rem;
+        height: 8rem;
+        border: 1rem solid rgb(37 99 235 / 0.045);
+        border-radius: 9999px;
+        content: '';
+        pointer-events: none;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-heading--finance {
+        border-left: 4px solid #f59e0b;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-heading--attendance {
+        border-left: 4px solid #2563eb;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-icon {
+        position: relative;
+        z-index: 1;
+        display: inline-grid;
+        width: 2.45rem;
+        height: 2.45rem;
+        place-items: center;
+        border-radius: 0.75rem;
+        background: #eaf2ff;
+        color: #2563eb;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-heading--finance .ssb-operations-snapshot__section-icon {
+        background: #fff4df;
+        color: #d97706;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-copy,
+    .fi-panel-ssb .ssb-operations-snapshot__section-meta {
+        position: relative;
+        z-index: 1;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-copy {
+        min-width: 0;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-eyebrow {
+        display: block;
+        margin-bottom: 0.12rem;
+        color: #64748b;
+        font-size: 0.62rem;
+        font-weight: 750;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-copy h3 {
+        margin: 0;
+        color: #0f2742;
+        font-size: 0.95rem;
+        font-weight: 780;
+        letter-spacing: -0.015em;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-copy p {
+        margin: 0.18rem 0 0;
+        color: #64748b;
+        font-size: 0.7rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-meta {
+        display: grid;
+        justify-items: end;
+        gap: 0.28rem;
+        white-space: nowrap;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-meta span,
+    .fi-panel-ssb .ssb-operations-snapshot__section-meta small {
+        border-radius: 9999px;
+        padding: 0.27rem 0.58rem;
+        font-size: 0.62rem;
+        font-weight: 700;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-meta span {
+        background: #eaf2ff;
+        color: #1d4ed8;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-heading--finance .ssb-operations-snapshot__section-meta span {
+        background: #fff4df;
+        color: #b45309;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-meta small {
+        color: #64748b;
+        font-weight: 600;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__finance-summary {
+        display: grid;
+        gap: 0.85rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__finance-card-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__finance-card {
+        display: grid;
+        min-height: 7.2rem;
+        gap: 0.25rem;
+        border: 1px solid #e4ebf2;
+        border-radius: 0.95rem;
+        padding: 1rem;
+        background: #ffffff;
+        box-shadow: 0 5px 14px rgb(15 23 42 / 0.035);
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__finance-card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        color: #475569;
+        font-size: 0.75rem;
+        font-weight: 700;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__finance-card strong {
+        color: #0f172a;
+        font-size: 1.55rem;
+        font-weight: 780;
+        letter-spacing: -0.035em;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__finance-card small {
+        color: #2563eb;
+        font-size: 0.68rem;
+        font-weight: 600;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__attendance-trends {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1.25rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__attendance-trends > .ssb-operations-snapshot__section-heading {
+        grid-column: 1 / -1;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__attendance-trends-grid {
+        display: contents;
+    }
+
     .fi-panel-ssb .ssb-operations-snapshot__panel-value {
         color: var(--primary-700);
         font-size: 1.1rem;
@@ -4003,18 +4259,72 @@
         align-items: end;
         gap: 0.35rem;
         padding: 1rem 1rem 0.8rem;
-        overflow-x: auto;
+        overflow: hidden;
     }
 
     .fi-panel-ssb .ssb-operations-snapshot__chart-column {
         display: flex;
-        min-width: 1.45rem;
+        min-width: 0;
         height: 8.5rem;
-        flex: 1 0 1.45rem;
+        flex: 1 1 0;
         flex-direction: column;
         align-items: center;
         justify-content: end;
         gap: 0.4rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__data-point {
+        position: relative;
+        cursor: help;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__data-point::after {
+        position: absolute;
+        bottom: 1.6rem;
+        left: 50%;
+        z-index: 20;
+        width: max-content;
+        max-width: 16rem;
+        border-radius: 0.5rem;
+        background: #0f172a;
+        padding: 0.45rem 0.6rem;
+        color: #ffffff;
+        content: attr(data-tooltip);
+        font-size: 0.65rem;
+        font-weight: 600;
+        line-height: 1.1;
+        opacity: 0;
+        pointer-events: none;
+        text-align: center;
+        transform: translate(-50%, 0.35rem);
+        transition: opacity 120ms ease, transform 120ms ease;
+        white-space: normal;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__data-point::before {
+        position: absolute;
+        bottom: 1.35rem;
+        left: 50%;
+        z-index: 20;
+        border: 0.3rem solid transparent;
+        border-top-color: #0f172a;
+        content: "";
+        opacity: 0;
+        pointer-events: none;
+        transform: translateX(-50%);
+        transition: opacity 120ms ease;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__data-point:hover::after,
+    .fi-panel-ssb .ssb-operations-snapshot__data-point:focus-visible::after,
+    .fi-panel-ssb .ssb-operations-snapshot__data-point:hover::before,
+    .fi-panel-ssb .ssb-operations-snapshot__data-point:focus-visible::before {
+        opacity: 1;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__data-point:hover::after,
+    .fi-panel-ssb .ssb-operations-snapshot__data-point:focus-visible::after {
+        transform: translate(-50%, 0);
     }
 
     .fi-panel-ssb .ssb-operations-snapshot__chart-bar {
@@ -4036,8 +4346,12 @@
     }
 
     .fi-panel-ssb .ssb-operations-snapshot__chart-column small {
+        width: 100%;
+        overflow: hidden;
         color: #94a3b8;
         font-size: 0.55rem;
+        text-align: center;
+        text-overflow: ellipsis;
         white-space: nowrap;
     }
 
@@ -4100,10 +4414,54 @@
     }
 
     .fi-panel-ssb .ssb-operations-snapshot__line-point {
+        cursor: help;
+        outline: none;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-point-hit {
+        fill: transparent;
+        pointer-events: all;
+        stroke: transparent;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-point-visible {
         fill: #fff;
         stroke: #2563eb;
         stroke-width: 2;
         vector-effect: non-scaling-stroke;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-point:hover .ssb-operations-snapshot__line-point-visible,
+    .fi-panel-ssb .ssb-operations-snapshot__line-point:focus-visible .ssb-operations-snapshot__line-point-visible {
+        fill: #dbeafe;
+        r: 5.5;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-tooltip {
+        overflow: visible;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 120ms ease;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-point:hover .ssb-operations-snapshot__line-tooltip,
+    .fi-panel-ssb .ssb-operations-snapshot__line-point:focus-visible .ssb-operations-snapshot__line-tooltip {
+        opacity: 1;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-tooltip > div {
+        display: block;
+        width: max-content;
+        margin: 0 auto;
+        border-radius: 0.5rem;
+        background: #0f172a;
+        padding: 0.45rem 0.6rem;
+        color: #fff;
+        font-size: 0.65rem;
+        font-weight: 600;
+        line-height: 1.1;
+        text-align: center;
+        white-space: nowrap;
     }
 
     .fi-panel-ssb .ssb-operations-snapshot__line-labels {
@@ -4175,6 +4533,7 @@
     }
 
     .fi-panel-ssb .ssb-operations-snapshot__chart-legend > div {
+        position: relative;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -4340,13 +4699,18 @@
             grid-template-columns: repeat(2, minmax(0, 1fr));
         }
 
-        .fi-panel-ssb .ssb-operations-snapshot__metrics {
+        .fi-panel-ssb .ssb-operations-snapshot__metrics--overview {
             grid-template-columns: repeat(3, minmax(0, 1fr));
         }
 
-        .fi-panel-ssb .ssb-operations-snapshot__shortcut-grid {
+        .fi-panel-ssb .ssb-operations-snapshot__metrics--attendance {
             grid-template-columns: repeat(3, minmax(0, 1fr));
         }
+
+        .fi-panel-ssb .ssb-operations-snapshot__attendance-trends {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
     }
 
     @media (max-width: 767px) {
@@ -4389,10 +4753,24 @@
             gap: 0.4rem;
         }
 
+        .fi-panel-ssb .ssb-operations-snapshot__section-heading {
+            grid-template-columns: auto minmax(0, 1fr);
+            align-items: start;
+            gap: 0.7rem;
+            padding: 0.85rem;
+        }
+
+        .fi-panel-ssb .ssb-operations-snapshot__section-meta {
+            grid-column: 2;
+            justify-items: start;
+            grid-template-columns: repeat(2, max-content);
+        }
+
         .fi-panel-ssb .ssb-operations-snapshot__metrics,
-        .fi-panel-ssb .ssb-operations-snapshot__shortcut-grid,
         .fi-panel-ssb .ssb-operations-snapshot__insight-grid,
-        .fi-panel-ssb .ssb-operations-snapshot__chart-grid {
+        .fi-panel-ssb .ssb-operations-snapshot__chart-grid,
+        .fi-panel-ssb .ssb-operations-snapshot__attendance-trends,
+        .fi-panel-ssb .ssb-operations-snapshot__finance-card-grid {
             grid-template-columns: minmax(0, 1fr);
         }
 
@@ -4424,10 +4802,6 @@
             max-width: 100%;
             overflow: hidden;
             text-overflow: ellipsis;
-        }
-
-        .fi-panel-ssb .ssb-operations-snapshot__shortcut {
-            min-height: 3.25rem;
         }
 
         .fi-panel-ssb .ssb-role-permissions-table__grid {
@@ -4718,6 +5092,641 @@
 
         .fi-panel-ssb .ssb-training-session-calendar__calendar .ec-toolbar {
             min-width: 720px;
+        }
+    }
+}
+
+@layer components {
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header {
+        position: relative;
+        padding: 0.8rem 4.5rem 0;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header__top {
+        display: block;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header .ssb-notification-header__start {
+        display: block;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header .ssb-notification-header__delete {
+        position: absolute;
+        top: 0.8rem;
+        right: 3.25rem;
+        width: 1.5rem;
+        height: 1.5rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header__subtitle {
+        margin-top: 0.15rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header__tabs {
+        margin-top: 0.8rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-card {
+        min-height: 4.25rem;
+        gap: 0.6rem;
+        padding: 0.6rem 1rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-icon {
+        width: 2.35rem;
+        height: 2.35rem;
+        border: 1px solid rgb(14 165 233 / 0.14);
+        border-radius: 9999px;
+        background: #fff;
+        box-shadow: 0 4px 12px rgb(15 23 42 / 0.1);
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-icon--success {
+        border-color: rgb(22 163 74 / 0.2);
+        background: #fff;
+        box-shadow: 0 4px 12px rgb(22 163 74 / 0.14);
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-icon--danger {
+        border-color: rgb(225 29 72 / 0.2);
+        background: #fff;
+        box-shadow: 0 4px 12px rgb(225 29 72 / 0.14);
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-icon--warning {
+        border-color: rgb(217 119 6 / 0.2);
+        background: #fff;
+        box-shadow: 0 4px 12px rgb(217 119 6 / 0.14);
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-icon--info {
+        border-color: rgb(2 132 199 / 0.2);
+        background: #fff;
+        box-shadow: 0 4px 12px rgb(2 132 199 / 0.14);
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-title {
+        font-size: 0.76rem;
+        line-height: 1rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-body {
+        margin-top: 0.1rem;
+        font-size: 0.68rem;
+        line-height: 0.95rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-date {
+        margin-top: 0.15rem;
+        font-size: 0.62rem;
+        line-height: 0.8rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-row {
+        max-height: 10rem;
+    }
+
+    @media (max-width: 480px) {
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header {
+            padding-right: 4.25rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header .ssb-notification-header__delete {
+            right: 3rem;
+        }
+    }
+}
+
+@layer components {
+    [data-fi-modal-id="database-notifications"] .fi-modal-window {
+        width: min(25rem, calc(100vw - 2rem)) !important;
+    }
+
+    [data-fi-modal-id="database-notifications"] .fi-modal-header {
+        min-height: 0;
+        padding: 0 !important;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header {
+        display: block;
+        position: relative;
+        padding: 0.35rem 4.5rem 0 1.25rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header__top {
+        display: block;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header .ssb-notification-header__start {
+        display: block;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header .fi-modal-heading {
+        font-size: 1.05rem;
+        line-height: 1.25rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header__subtitle {
+        margin: 0.1rem 0 0;
+        color: #94a3b8;
+        font-size: 0.75rem;
+        line-height: 1rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .fi-modal-close-btn {
+        top: 0.3rem !important;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header .ssb-notification-header__delete {
+        top: 0.35rem;
+        right: 3.25rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header__tabs {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-top: 0.45rem;
+        border-top: 1px solid #f1f5f9;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-tabs {
+        min-width: 0;
+        flex: 1;
+        gap: 0.7rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header__tabs .ssb-notification-header__actions {
+        display: flex;
+        width: auto;
+        flex: none;
+        justify-content: flex-end;
+        margin-top: 0;
+        padding-right: 0;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-tabs {
+        display: flex;
+        gap: 0.7rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-tab {
+        position: relative;
+        min-height: 2.35rem;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: #94a3b8;
+        font-size: 0.75rem;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-tab::after {
+        position: absolute;
+        right: 0;
+        bottom: -1px;
+        left: 0;
+        height: 2px;
+        border-radius: 9999px;
+        background: var(--primary-600);
+        content: '';
+        opacity: 0;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-tab:hover,
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-tab.is-active {
+        color: #0f172a;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-tab.is-active::after {
+        opacity: 1;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-tab__badge {
+        display: inline-flex;
+        min-width: 1.15rem;
+        min-height: 1.15rem;
+        align-items: center;
+        justify-content: center;
+        margin-left: 0.25rem;
+        padding: 0 0.25rem;
+        border-radius: 9999px;
+        background: #ffe4e6;
+        color: #e11d48;
+        font-size: 0.65rem;
+        line-height: 1;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-read-all {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        min-width: max-content;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--primary-700);
+        font-size: 0.66rem;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-read-all:hover {
+        color: var(--primary-900);
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-read-all:disabled {
+        cursor: not-allowed;
+        opacity: 0.4;
+    }
+
+    [data-fi-modal-id="database-notifications"] .fi-no-notifications {
+        max-height: min(62vh, 34rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 0;
+        scrollbar-color: #cbd5e1 transparent;
+        scrollbar-width: thin;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-sentinel {
+        display: flex;
+        min-height: 2.25rem;
+        align-items: center;
+        justify-content: center;
+        padding: 0.75rem 1rem;
+        color: #94a3b8;
+        font-size: 0.7rem;
+        line-height: 1rem;
+        text-align: center;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-loading {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-loading__spinner {
+        width: 0.8rem;
+        height: 0.8rem;
+        border: 2px solid #cbd5e1;
+        border-top-color: var(--primary-600);
+        border-radius: 9999px;
+        animation: ssb-notification-spin 700ms linear infinite;
+    }
+
+    @keyframes ssb-notification-spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-group__label {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        margin: 0;
+        padding: 0.65rem 1.25rem 0.45rem;
+        background: rgb(255 255 255 / 0.95);
+        color: #94a3b8;
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        backdrop-filter: blur(6px);
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-row {
+        position: relative;
+        display: block;
+        max-height: 10rem;
+        overflow: hidden;
+        border-bottom: 1px solid #f1f5f9;
+        opacity: 1;
+        transition: max-height 300ms ease, opacity 300ms ease;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-swipe {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        color: #fff;
+        font-size: 0.75rem;
+        font-weight: 700;
+        pointer-events: none;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-swipe--delete {
+        justify-content: flex-start;
+        padding-left: 1.25rem;
+        background: #f43f5e;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-swipe--read {
+        justify-content: flex-end;
+        padding-right: 1.25rem;
+        background: #0d9488;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-card {
+        position: relative;
+        display: flex;
+        min-height: 4.25rem;
+        align-items: center;
+        gap: 0.6rem;
+        padding: 0.6rem 1rem;
+        background: #fff;
+        color: inherit;
+        cursor: pointer;
+        text-decoration: none;
+        touch-action: pan-y;
+        user-select: none;
+        -webkit-user-drag: none;
+        outline: none;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-card:hover,
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-card:focus-visible {
+        background: #f8fafc;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-card:focus-visible {
+        box-shadow: inset 0 0 0 2px var(--primary-500);
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-card.is-unread {
+        background: #f0fdfa;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-icon {
+        display: inline-flex;
+        width: 2.35rem;
+        height: 2.35rem;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid rgb(14 165 233 / 0.14);
+        border-radius: 9999px;
+        background: #fff;
+        box-shadow: 0 4px 12px rgb(15 23 42 / 0.1);
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-icon--success {
+        border-color: rgb(22 163 74 / 0.2);
+        background: #fff;
+        color: #16a34a;
+        box-shadow: 0 4px 12px rgb(22 163 74 / 0.14);
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-icon--danger {
+        border-color: rgb(225 29 72 / 0.2);
+        background: #fff;
+        color: #e11d48;
+        box-shadow: 0 4px 12px rgb(225 29 72 / 0.14);
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-icon--warning {
+        border-color: rgb(217 119 6 / 0.2);
+        background: #fff;
+        color: #d97706;
+        box-shadow: 0 4px 12px rgb(217 119 6 / 0.14);
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-icon--info {
+        border-color: rgb(2 132 199 / 0.2);
+        background: #fff;
+        color: #0284c7;
+        box-shadow: 0 4px 12px rgb(2 132 199 / 0.14);
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-copy {
+        min-width: 0;
+        flex: 1;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-title,
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-body,
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-date {
+        margin: 0;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-title {
+        overflow: hidden;
+        color: #334155;
+        font-size: 0.76rem;
+        font-weight: 600;
+        line-height: 1rem;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    [data-fi-modal-id="database-notifications"] .is-unread .ssb-notification-reference-title {
+        color: #0f172a;
+        font-weight: 700;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-body {
+        display: -webkit-box;
+        margin-top: 0.1rem;
+        overflow: hidden;
+        color: #64748b;
+        font-size: 0.68rem;
+        line-height: 0.95rem;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-date {
+        margin-top: 0.15rem;
+        color: #94a3b8;
+        font-size: 0.62rem;
+        line-height: 0.8rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-unread-dot {
+        width: 0.5rem;
+        height: 0.5rem;
+        flex: none;
+        border-radius: 9999px;
+        background: #f43f5e;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-empty {
+        display: grid;
+        justify-items: center;
+        gap: 0.35rem;
+        padding: 4rem 1.25rem;
+        text-align: center;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-empty__icon {
+        display: inline-flex;
+        width: 4rem;
+        height: 4rem;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 0.5rem;
+        border-radius: 9999px;
+        background: #ccfbf1;
+        color: #0f766e;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-empty__title {
+        margin: 0;
+        color: #334155;
+        font-size: 0.85rem;
+        font-weight: 700;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-empty__body {
+        margin: 0;
+        color: #94a3b8;
+        font-size: 0.75rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-hint {
+        display: flex;
+        justify-content: center;
+        gap: 1rem;
+        padding: 0.7rem 1rem;
+        border-top: 1px solid #f1f5f9;
+        background: #f8fafc;
+        color: #94a3b8;
+        font-size: 0.65rem;
+        line-height: 0.9rem;
+        text-align: center;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-hint__delete {
+        color: #f43f5e;
+        font-size: 0.85rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-hint__read {
+        color: #0d9488;
+        font-size: 0.85rem;
+    }
+
+    .fi-panel-ssb .ssb-notification-reference-toast {
+        position: fixed;
+        bottom: 1.5rem;
+        left: 50%;
+        z-index: 60;
+        max-width: calc(100vw - 2rem);
+        padding: 0.55rem 1rem;
+        border-radius: 9999px;
+        background: #1e293b;
+        color: #fff;
+        font-size: 0.75rem;
+        font-weight: 600;
+        box-shadow: 0 10px 25px rgb(15 23 42 / 0.2);
+        pointer-events: none;
+        transform: translateX(-50%);
+    }
+
+    @media (max-width: 480px) {
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header__tabs {
+            align-items: center;
+            flex-direction: row;
+            gap: 0.35rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-read-all {
+            margin-bottom: 0;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-hint {
+            flex-direction: column;
+            gap: 0.2rem;
+        }
+    }
+
+    @media (max-width: 639px) {
+        [data-fi-modal-id="database-notifications"] .fi-modal-window-ctn {
+            inset: max(0.5rem, env(safe-area-inset-top))
+                max(0.5rem, env(safe-area-inset-right))
+                max(0.5rem, env(safe-area-inset-bottom))
+                max(0.5rem, env(safe-area-inset-left));
+            align-items: flex-start;
+            padding: 0;
+        }
+
+        [data-fi-modal-id="database-notifications"] .fi-modal-window {
+            width: 100% !important;
+            max-width: 32rem !important;
+            height: calc(100dvh - 1rem) !important;
+            max-height: calc(100dvh - 1rem);
+            border-radius: 0.75rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .fi-modal-content {
+            min-height: 0;
+        }
+
+        [data-fi-modal-id="database-notifications"] .fi-no-notifications {
+            flex: 1 1 auto;
+            min-height: 0;
+            max-height: none;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header {
+            padding: 0.65rem 3.5rem 0.4rem 0.75rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-card {
+            gap: 0.5rem;
+            padding: 0.55rem 0.75rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-icon {
+            width: 2.1rem;
+            height: 2.1rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-title {
+            font-size: 0.74rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-body {
+            font-size: 0.67rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-hint {
+            flex-wrap: wrap;
+            padding-right: 0.75rem;
+            padding-left: 0.75rem;
+        }
+    }
+
+    @media (max-width: 480px) {
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header__tabs {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            align-items: start;
+            gap: 0.25rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-tabs {
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-header__actions {
+            justify-content: flex-start;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-read-all {
+            min-height: 2rem;
+        }
+
+        [data-fi-modal-id="database-notifications"] .fi-modal-close-btn {
+            top: 0.45rem !important;
+            right: 0.45rem !important;
         }
     }
 }

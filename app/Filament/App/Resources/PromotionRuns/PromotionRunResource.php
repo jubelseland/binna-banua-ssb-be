@@ -15,6 +15,7 @@ use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 class PromotionRunResource extends TenantResource
@@ -39,6 +40,14 @@ class PromotionRunResource extends TenantResource
 
     protected static array $filters = [];
 
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->orderByDesc('promotion_runs.effective_date')
+            ->orderByDesc('promotion_runs.created_at')
+            ->orderByDesc('promotion_runs.id');
+    }
+
     public static function shouldRegisterNavigation(): bool
     {
         return false;
@@ -52,8 +61,8 @@ class PromotionRunResource extends TenantResource
                 ->description('Preview hanya membaca data aktif dan tidak memindahkan siswa atau menyimpan kenaikan.')
                 ->schema([
                     Placeholder::make('preview_effective_date')
-                        ->label('Tanggal efektif')
-                        ->content('Tanggal efektif hanya digunakan saat kenaikan benar-benar dijalankan. Kenaikan otomatis normal berlaku setiap 1 Januari.'),
+                        ->label('Tanggal Mulai Masuk')
+                        ->content('Transfer Pemain hanya digunakan saat kenaikan benar-benar dijalankan. Kenaikan otomatis normal berlaku setiap 1 Januari.'),
                 ])
                 ->columnSpanFull(),
             static::overridesRepeater(),

@@ -20,7 +20,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->trustProxies(at: '172.16.9.0/24');
+        $middleware->trustProxies(at: [
+            '172.16.9.0/24',
+            '172.16.10.0/24',
+        ]);
         $middleware->alias([
             'tenant' => EnsureTenant::class,
             'api-access' => EnsureApiAccess::class,

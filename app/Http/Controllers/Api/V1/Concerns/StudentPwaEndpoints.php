@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Concerns;
 
+use App\Actions\Attendance\CheckInStudentAttendance;
 use App\Actions\Attendance\ScanStudentAttendanceQr;
 use App\Actions\Finance\CreateFinancePaymentAttempt;
 use App\Exceptions\ApiException;
@@ -25,6 +26,7 @@ use App\Models\Tournament;
 use App\Models\TournamentMatch;
 use App\Models\TrainingSession;
 use App\Services\AttendanceSummaryService;
+use App\Services\FinanceBillReceiptPdfService;
 use App\Services\FinanceBillReceiptService;
 use App\Services\InjuryService;
 use App\Services\LeaveSubmissionService;
@@ -50,7 +52,7 @@ trait StudentPwaEndpoints
 
     public function studentDocuments(Request $request): JsonResponse
     {
-        [, $student] = $this->studentActor($request);
+        [$user, $student] = $this->studentActor($request);
         $query = StudentDocument::query()
             ->where('tenant_id', $student->tenant_id)
             ->where('student_id', $student->id)
@@ -313,6 +315,45 @@ trait StudentPwaEndpoints
         [$user, $student] = $this->studentActor($request);
         $data = $request->validate(['qr_code' => ['required', 'digits:5']]);
         $entry = app(ScanStudentAttendanceQr::class)($user, $student, $data['qr_code']);
+
+        return $this->success(StudentValueLabel::payload($this->localizeAttendanceTimestamps($entry->toArray(), $user)), 'Absensi berhasil dicatat', 201);
+    }
+
+    public function studentAttendanceCheckIn(Request $request, string $session): JsonResponse
+    {
+        [$user, $student] = $this->studentActor($request);
+        $trainingSession = $this->studentSessionQuery($student)->whereKey($session)->first();
+
+        if ($trainingSession === null) {
+            throw $this->notFound('Session tidak ditemukan');
+        }
+
+        $this->ensureSessionActive($trainingSession);
+
+        if ($trainingSession->attendance_opened_at === null || $trainingSession->attendance_closed_at !== null) {
+            throw new ApiException('SESSION_NOT_OPEN', 'Absensi session belum dibuka', 422);
+        }
+
+        $alreadyRecorded = StudentAttendanceEntry::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('training_session_id', $trainingSession->id)
+            ->where('student_id', $student->id)
+            ->exists();
+
+        if ($alreadyRecorded) {
+            throw new ApiException('ATTENDANCE_ALREADY_EXISTS', 'Absensi siswa sudah tercatat', 409);
+        }
+
+        $input = $this->attendanceInput($request);
+        $distance = $this->validateLocation($user, $input);
+        $entry = app(CheckInStudentAttendance::class)($user, $student, $trainingSession, [
+            'latitude' => $input['latitude'],
+            'longitude' => $input['longitude'],
+            'distance' => $distance,
+            'radius' => $this->radius($user),
+            'selfie_path' => $this->selfiePath($request),
+            'status' => $this->studentAttendanceStatus($user),
+        ]);
 
         return $this->success(StudentValueLabel::payload($this->localizeAttendanceTimestamps($entry->toArray(), $user)), 'Absensi berhasil dicatat', 201);
     }
@@ -718,7 +759,7 @@ trait StudentPwaEndpoints
 
     public function studentBillReceipt(Request $request, string $bill): JsonResponse
     {
-        [, $student] = $this->studentActor($request);
+        [$user, $student] = $this->studentActor($request);
         $billRecord = $this->studentBillsQuery($student)->whereKey($bill)->first();
 
         if ($billRecord === null) {
@@ -733,10 +774,11 @@ trait StudentPwaEndpoints
             'invoice_number' => app(FinanceBillReceiptService::class)->receiptNumber($billRecord),
             'receipt_number' => app(FinanceBillReceiptService::class)->receiptNumber($billRecord),
             'bill' => (new FinanceBillResource($billRecord->loadSum('payments', 'amount_paid')))->resolve($request),
-            'receipt_url' => route('api.student.bills.receipt', ['bill' => $billRecord->id]),
-            'download_url' => route('api.student.bills.receipt.download', ['bill' => $billRecord->id]),
-            'download_format' => 'html',
-            'download_note' => 'File HTML siap cetak ke PDF dari browser.',
+            'logo_url' => app(FinanceBillReceiptService::class)->viewData($billRecord, $user)['logoUrl'],
+            'receipt_url' => route('api.student.bills.receipt.pdf', ['bill' => $billRecord->id]),
+            'download_url' => route('api.student.bills.receipt.pdf', ['bill' => $billRecord->id]),
+            'download_format' => 'pdf',
+            'download_note' => 'File PDF dibuat saat pertama kali diminta dan digunakan kembali dari cache.',
         ]);
     }
 
@@ -753,11 +795,7 @@ trait StudentPwaEndpoints
             throw new ApiException('RECEIPT_NOT_AVAILABLE', 'Kwitansi tersedia setelah tagihan lunas', 422);
         }
 
-        $html = view('finance.bills.receipt', app(FinanceBillReceiptService::class)->viewData($billRecord, $user))->render();
-
-        return response($html)
-            ->header('Content-Type', 'text/html; charset=UTF-8')
-            ->header('Content-Disposition', 'attachment; filename="kwitansi-' . app(FinanceBillReceiptService::class)->receiptNumber($billRecord) . '.html"');
+        return app(FinanceBillReceiptPdfService::class)->download($billRecord, $user);
     }
 
     public function storeBillPaymentAttempt(Request $request, string $bill): JsonResponse
