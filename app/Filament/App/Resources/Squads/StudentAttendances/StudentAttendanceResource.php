@@ -171,6 +171,7 @@ class StudentAttendanceResource extends TenantResource
             ])
             ->groups([static::studentGroup()])
             ->defaultGroup('student.name')
+            ->defaultSort('created_at', 'desc')
             ->groupingSettingsHidden()
             ->filters([
                 SelectFilter::make('status')->options(static::statusOptions()),
@@ -230,6 +231,7 @@ class StudentAttendanceResource extends TenantResource
                 'student_attendance_entries.check_in_distance_meters',
                 'student_attendance_entries.check_in_selfie_path',
                 'student_attendance_entries.notes',
+                'student_attendance_entries.created_at',
             ])
             ->with([
                 'trainingSession:id,session_date,start_time,end_time,status,attendance_closed_at',
@@ -323,7 +325,7 @@ class StudentAttendanceResource extends TenantResource
             default => 'seluruh data',
         };
 
-        return "Persentase siswa: sesi hadir + terlambat dibanding total sesi latihan siswa (izin, sakit, alpa, dan sesi tanpa absensi tidak dihitung sebagai hadir). Rentang: {$rangeLabel}.";
+        return "Persentase kehadiran siswa pada sesi latihan di periode ini. Periode: {$rangeLabel}.";
     }
 
     private static function formatAttendanceDate(mixed $date, string $fallback): string
@@ -389,6 +391,10 @@ class StudentAttendanceResource extends TenantResource
             ->label('Nama siswa')
             ->collapsible()
             ->titlePrefixedWithLabel(false)
+            ->orderQueryUsing(fn (Builder $query): Builder => $query
+                ->reorder()
+                ->orderByDesc('student_attendance_entries.created_at')
+                ->orderByDesc('student_attendance_entries.id'))
             ->getTitleFromRecordUsing(fn (StudentAttendanceEntry $record): string => static::studentGroupTitle($record));
     }
 

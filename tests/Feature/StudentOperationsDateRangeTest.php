@@ -210,7 +210,7 @@ test('student attendance table uses the active period and shows session attendan
         'squad_id' => $squad->id,
         'session_date' => '2026-09-14',
     ]);
-    TrainingSession::factory()->create([
+    $secondSession = TrainingSession::factory()->create([
         'tenant_id' => $this->tenant->id,
         'training_period_id' => $activePeriod->id,
         'squad_id' => $squad->id,
@@ -220,21 +220,66 @@ test('student attendance table uses the active period and shows session attendan
         'tenant_id' => $this->tenant->id,
         'training_session_id' => $session->id,
         'student_id' => $student->id,
+        'created_at' => '2026-09-14 08:00:00',
         'status' => 'hadir',
+    ]);
+    $latestStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Terbaru',
+    ]);
+    $squad->memberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $latestStudent->id,
+        'starts_at' => '2026-01-01',
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+    $latestAttendance = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $secondSession->id,
+        'student_id' => $latestStudent->id,
+        'status' => 'hadir',
+        'created_at' => '2026-09-15 12:00:00',
     ]);
 
     $component = Livewire::actingAs($this->admin)
         ->test(ManageStudentAttendances::class)
         ->assertTableFilterExists('training_period_id')
-        ->assertSee('Persentase siswa: sesi hadir + terlambat dibanding total sesi latihan siswa')
-        ->assertSee('Rentang: Periode Akademik')
+        ->assertSee('Persentase kehadiran siswa pada sesi latihan di periode ini')
+        ->assertSee('Periode: Periode Akademik')
         ->assertCanSeeTableRecords([$attendance]);
 
     $group = $component->instance()->getTable()->getDefaultGroup();
-    $record = $component->instance()->getTableRecords()->first();
+    $records = $component->instance()->getTableRecords();
 
-    expect($group?->getTitle($record))
+    expect($records->pluck('id')->first())
+        ->toBe($latestAttendance->id)
+        ->and($group?->getTitle($records->firstWhere('id', $attendance->id)))
         ->toBe('Siswa Periode Aktif (Persentase: 50.0%)');
+});
+
+test('student leave table puts the newest student group first', function (): void {
+    $olderStudent = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $newerStudent = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $older = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $olderStudent->id,
+        'created_at' => '2026-09-10 08:00:00',
+    ]);
+    $newer = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $newerStudent->id,
+        'created_at' => '2026-09-11 08:00:00',
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageStudentLeaves::class)
+        ->assertCanSeeTableRecords([$older, $newer]);
+
+    expect($component->instance()->getTableRecords()->pluck('id')->all())
+        ->toBe([$newer->id, $older->id])
+        ->and($component->instance()->getTable()->getDefaultGroup()?->getId())
+        ->toBe('student.name');
 });
 
 test('student leave table eager loads reviewers and summarizes statuses in one query', function (): void {
