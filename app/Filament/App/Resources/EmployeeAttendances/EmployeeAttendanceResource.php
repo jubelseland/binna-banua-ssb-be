@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\AttendanceSummaryService;
 use App\Support\ImageStorage;
 use BackedEnum;
+use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -20,6 +21,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Grouping\Group;
@@ -84,6 +86,7 @@ class EmployeeAttendanceResource extends TenantResource
     public static function table(Table $table): Table
     {
         return $table
+            ->description(fn (Table $table): string => static::attendanceTableDescription($table->getLivewire()))
             ->columns([
                 TextColumn::make('record_type')->label('Jenis')->badge(),
                 TextColumn::make('employee.full_name')->label('Nama')->searchable()->sortable(),
@@ -266,6 +269,41 @@ class EmployeeAttendanceResource extends TenantResource
             ->active()
             ->orderByDesc('start_date')
             ->first();
+    }
+
+    private static function attendanceTableDescription(HasTable $livewire): string
+    {
+        $periodId = data_get($livewire->getTableFilterState('training_period_id'), 'value');
+        $period = filled($periodId)
+            ? TrainingPeriod::query()
+                ->where('tenant_id', auth()->user()?->tenant_id)
+                ->find($periodId)
+            : null;
+        $dateRange = $livewire->getTableFilterState('date_range') ?? [];
+        $dateFrom = $dateRange['date_from'] ?? null;
+        $dateUntil = $dateRange['date_until'] ?? null;
+
+        $rangeLabel = match (true) {
+            filled($dateFrom) || filled($dateUntil) => sprintf(
+                'filter tanggal %s s/d %s',
+                static::formatAttendanceDate($dateFrom, 'awal'),
+                static::formatAttendanceDate($dateUntil, 'akhir'),
+            ),
+            $period !== null => sprintf(
+                '%s (%s s/d %s)',
+                $period->name,
+                $period->start_date?->format('d/m/Y'),
+                $period->end_date?->format('d/m/Y'),
+            ),
+            default => 'seluruh data',
+        };
+
+        return "Persentase Official: hadir + terlambat dibanding hari kerja efektif; Pelatih: present + late dibanding sesi latihan efektif (izin resmi tidak dihitung). Rentang: {$rangeLabel}.";
+    }
+
+    private static function formatAttendanceDate(mixed $date, string $fallback): string
+    {
+        return filled($date) ? Carbon::parse((string) $date)->format('d/m/Y') : $fallback;
     }
 
     /**

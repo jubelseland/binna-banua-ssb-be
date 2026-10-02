@@ -60,6 +60,7 @@ test('employee attendance table filters by an inclusive date range', function ()
             ],
         ])
         ->assertTableFilterExists('date_range')
+        ->assertSee('Rentang: filter tanggal 10/09/2026 s/d 10/09/2026')
         ->assertSee('employee-attendances/export?date_from=2026-09-10&amp;date_until=2026-09-10', false)
         ->assertCanSeeTableRecords([$included])
         ->assertCanNotSeeTableRecords([$excluded]);
@@ -195,6 +196,8 @@ test('employee attendance table uses the active period and shows period attendan
 
     $component
         ->assertTableFilterExists('training_period_id')
+        ->assertSee('Persentase Official: hadir + terlambat dibanding hari kerja efektif; Pelatih: present + late dibanding sesi latihan efektif')
+        ->assertSee('Rentang: Periode Akademik')
         ->assertCanSeeTableRecords([$officialEntry, $coachEntry])
         ->assertCanNotSeeTableRecords([$outsidePeriod]);
 
