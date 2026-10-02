@@ -191,7 +191,7 @@ const initializePicker = (element) => {
                 map,
                 position: center,
                 draggable: true,
-                title: 'Lokasi SSB',
+                title: 'Lokasi Akademi',
             })
             const geocoder = new maps.Geocoder()
 

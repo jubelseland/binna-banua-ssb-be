@@ -8,10 +8,10 @@
         <link rel="apple-touch-icon" href="{{ secure_asset('images/landing/bb-logo.png') }}">
         <meta
             name="description"
-            content="Bina Banua membantu pengelola Sekolah Sepak Bola merapikan operasional harian dan memberi orang tua akses ke perkembangan anak."
+            content="Binna Banua membantu pengelola akademi sepak bola merapikan operasional harian dan memberi orang tua akses ke perkembangan anak."
         >
 
-        <title>Bina Banua — Operasional SSB dalam satu sistem</title>
+        <title>Binna Banua — Operasional akademi dalam satu sistem</title>
 
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

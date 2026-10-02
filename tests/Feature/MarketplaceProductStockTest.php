@@ -452,7 +452,7 @@ test('variant stock shortcut options include the current stock', function (): vo
     ]);
 });
 
-test('edit form fills translated product fields and existing image path', function (): void {
+test('edit form fills translated product fields and existing image gallery', function (): void {
     Storage::fake('s3');
     Storage::disk('s3')->put('marketplace-products/existing.webp', 'fake-image');
 
@@ -460,7 +460,7 @@ test('edit form fills translated product fields and existing image path', functi
         'tenant_id' => $this->tenant->id,
         'name' => ['id' => 'Jersey Baru', 'en' => 'New Jersey'],
         'description' => ['id' => 'Deskripsi produk', 'en' => 'Product description'],
-        'image_path' => 'marketplace-products/existing.webp',
+        'image_paths' => ['marketplace-products/existing.webp'],
     ]);
 
     $sections = array_values(array_filter(
@@ -478,7 +478,7 @@ test('edit form fills translated product fields and existing image path', functi
     expect($data)->toMatchArray([
         'name_id' => 'Jersey Baru',
         'description_id' => 'Deskripsi produk',
-        'image_path' => 'marketplace-products/existing.webp',
+        'image_paths' => ['marketplace-products/existing.webp'],
     ])
         ->and($sections)->toHaveCount(5)
         ->and($sections)->each->toBeInstanceOf(Section::class);
@@ -487,13 +487,14 @@ test('edit form fills translated product fields and existing image path', functi
 
     $editPage = Livewire::actingAs($this->admin)
         ->test(EditMarketplaceProduct::class, ['record' => $product->id]);
-    $imageField = $editPage->instance()->form->getComponentByStatePath('image_path');
+    $imageField = $editPage->instance()->form->getComponentByStatePath('image_paths');
 
-    $editPage->assertFormSet(['image_path' => 'marketplace-products/existing.webp']);
+    $editPage->assertFormSet(['image_paths' => ['marketplace-products/existing.webp']]);
 
     expect($imageField)
         ->toBeInstanceOf(FileUpload::class)
-        ->and($imageField->isPreviewable())->toBeFalse();
+        ->and($imageField->isPreviewable())->toBeTrue()
+        ->and($imageField->isMultiple())->toBeTrue();
 });
 
 test('replacing product and variant images deletes the old s3 files', function (): void {

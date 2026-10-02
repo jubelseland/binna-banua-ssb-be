@@ -3,7 +3,7 @@
         ['file' => 'pssi.png', 'name' => 'PSSI'],
         ['file' => 'bri-liga.svg', 'name' => 'BRI Liga 1'],
         ['file' => 'kemenpora.png', 'name' => 'Kemenpora'],
-        ['file' => 'bb-logo.png', 'name' => 'SSB'],
+        ['file' => 'bb-logo.png', 'name' => 'Akademi'],
         ['file' => 'pssi.png', 'name' => 'PSSI'],
         ['file' => 'kemenpora.png', 'name' => 'Kemenpora'],
     ];

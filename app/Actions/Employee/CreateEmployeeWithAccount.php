@@ -197,7 +197,7 @@ final class CreateEmployeeWithAccount
 
         if ($squad === null) {
             throw ValidationException::withMessages([
-                'squad_code' => "Kode tim {$squadCode} tidak ditemukan pada SSB ini.",
+                'squad_code' => "Kode tim {$squadCode} tidak ditemukan pada Akademi ini.",
             ]);
         }
 

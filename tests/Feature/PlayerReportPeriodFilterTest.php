@@ -118,7 +118,7 @@ test('data rapor period filter only offers periods from the current tenant', fun
         'name' => 'Periode Tenant Lain',
     ]);
 
-    expect(PlayerReportResource::getNavigationLabel())->toBe('Data Rapor')
+    expect(PlayerReportResource::getNavigationLabel())->toBe('Daftar Rapor')
         ->and(PlayerReportResource::getNavigationGroup())->toBe('Rapor & Prestasi')
         ->and(PlayerReportResource::periodFilter()->getOptions())
         ->toMatchArray([$currentTenantPeriod->id => 'Periode Tenant Saat Ini'])
@@ -128,7 +128,7 @@ test('data rapor period filter only offers periods from the current tenant', fun
 test('data rapor page uses the new spelling consistently', function (): void {
     $this->get('/app/player-reports')
         ->assertOk()
-        ->assertSee('Data Rapor')
+        ->assertSee('Daftar Rapor')
         ->assertSee('Upload Rapor')
         ->assertDontSee('Raport');
 });

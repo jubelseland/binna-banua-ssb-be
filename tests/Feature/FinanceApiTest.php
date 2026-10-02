@@ -147,7 +147,10 @@ test('finance bills dashboard and API use Indonesian bill status labels', functi
         ->first(fn (object $column): bool => $column->getName() === 'status');
 
     expect($statusColumn)->not->toBeNull()
-        ->and($statusColumn->formatState($bill->status))->toBe('Dibatalkan');
+        ->and($statusColumn->formatState($bill->status))->toBe('Dibatalkan')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('student.name')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())->toBeTrue()
+        ->and($component->instance()->getTable()->areGroupingSettingsHidden())->toBeTrue();
 
     Livewire::actingAs($admin)
         ->test(ViewFinanceBill::class, ['record' => $bill->id])

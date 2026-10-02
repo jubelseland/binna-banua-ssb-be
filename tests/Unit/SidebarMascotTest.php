@@ -46,8 +46,11 @@ test('sidebar account footer renders the dark card, profile, logout, and mascot 
         ->toContain('dewi.admin@example.com')
         ->toContain('Administrator')
         ->toContain('Keluar')
-        ->toContain('DA')
+        ->not->toContain('>DA</div>')
         ->not->toContain('ssb-sidebar-user-card__avatar-image');
+
+    expect(file_get_contents(base_path('resources/views/filament/ssb/sidebar-account-footer.blade.php')))
+        ->toContain('Heroicon::OutlinedUserCircle');
 
     expect(file_get_contents(base_path('resources/css/filament/ssb/theme.css')))
         ->toContain('ssb-sidebar-user-card__surface')

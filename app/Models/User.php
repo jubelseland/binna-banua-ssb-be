@@ -91,6 +91,13 @@ class User extends Authenticatable implements FilamentUser, HasName, HasPasskeys
         return $this->hasOne(Employee::class);
     }
 
+    public function shouldUseNonExpiringAuthentication(): bool
+    {
+        return $this->relationLoaded('employee')
+            ? $this->getRelation('employee') instanceof Employee
+            : $this->employee()->exists();
+    }
+
     public function coachProfile(): HasOneThrough
     {
         return $this->hasOneThrough(CoachProfile::class, Employee::class, 'user_id', 'employee_id');

@@ -26,7 +26,7 @@ class PlatformPanelProvider extends PanelProvider
             ->path('platform')
             ->authGuard('platform')
             ->login()
-            ->brandName('SIMS-SSB Platform')
+            ->brandName('Akademi Platform')
             ->favicon(secure_asset('images/landing/bb-logo.png'))
             ->darkMode(false)
             ->pages([

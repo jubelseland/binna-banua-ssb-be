@@ -1,17 +1,21 @@
 <span
     class="ssb-brand-logo ssb-brand-logo--tenant"
-    title="Bina Banua dan Bina Banua FC"
-    aria-label="Bina Banua FC dan Bina Banua"
+    title="Binna Banua dan FC Bayern München"
+    aria-label="Binna Banua dan FC Bayern München"
 >
     <img
-        src="{{ secure_asset('images/landing/bb-logo.png') }}"
-        alt="Bina Banua"
-        class="ssb-brand-logo__image"
+        src="/images/landing/bb-logo.png"
+        alt="Binna Banua"
+        width="48"
+        height="48"
+        class="ssb-brand-logo__image ssb-brand-logo__image--brand"
     >
     <span class="ssb-brand-logo__separator" aria-hidden="true">&#215;</span>
     <img
-        src="{{ secure_asset('images/landing/fcb.webp') }}"
-        alt="Bina Banua FC"
-        class="ssb-brand-logo__image"
+        src="/images/landing/fcb.webp"
+        alt="FC Bayern München"
+        width="40"
+        height="40"
+        class="ssb-brand-logo__image ssb-brand-logo__image--partner"
     >
 </span>

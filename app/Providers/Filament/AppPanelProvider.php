@@ -10,6 +10,7 @@ use App\Http\Middleware\SetSingleTenant;
 use App\Livewire\SsbDatabaseNotifications;
 use App\Models\User;
 use App\Support\SidebarMascot;
+use App\Support\SsbAvatarProvider;
 use CharrafiMed\GlobalSearchModal\GlobalSearchModalPlugin;
 use CharrafiMed\GlobalSearchModal\GlobalSearchResult;
 use CharrafiMed\GlobalSearchModal\GlobalSearchResults;
@@ -60,6 +61,7 @@ class AppPanelProvider extends PanelProvider
                 fn (): string => '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" referrerpolicy="no-referrer">',
             )
             ->darkMode(false)
+            ->defaultAvatarProvider(SsbAvatarProvider::class)
             ->topbar(false)
             ->userMenu(position: UserMenuPosition::Sidebar)
             ->sidebarCollapsibleOnDesktop()
@@ -107,6 +109,13 @@ class AppPanelProvider extends PanelProvider
                     'resources/js/filament-firebase-messaging.js',
                 ])->toHtml(),
             )
+            ->navigationItems([
+                NavigationItem::make('Beranda')
+                    ->group('Data Master')
+                    ->icon(Heroicon::OutlinedHome)
+                    ->url(fn (): string => route('home'))
+                    ->sort(-2),
+            ])
             ->navigationGroups([
                 NavigationGroup::make('Data Master')
                     ->icon(Heroicon::OutlinedRectangleGroup)

@@ -73,7 +73,7 @@ class RoleResource extends TenantResource
     /** @var array<string, string> */
     private const PERMISSION_FEATURE_LABELS = [
         'dashboard.dashboard' => 'Dashboard',
-        'tenant.profile' => 'Profil SSB & Pengaturan',
+        'tenant.profile' => 'Profil Akademi & Pengaturan',
         'tenant.settings' => 'Pengaturan Umum',
         'tenant.attendance_settings' => 'Pengaturan Absensi',
         'employee.employee' => 'Data Official & Pelatih',
@@ -149,7 +149,7 @@ class RoleResource extends TenantResource
     {
         return $schema->components([
             Section::make('Informasi Peran')
-                ->description('Buat peran khusus untuk mengatur akses pengguna di SSB. Role baru otomatis mendapat seluruh pilihan akses pada modul utama Pelatih. Akses tersebut dapat disesuaikan setelah role dibuat.')
+                ->description('Buat peran khusus untuk mengatur akses pengguna di Akademi. Role baru otomatis mendapat seluruh pilihan akses pada modul utama Pelatih. Akses tersebut dapat disesuaikan setelah role dibuat.')
                 ->extraAttributes(['class' => 'ssb-role-form'])
                 ->columnSpanFull()
                 ->schema([

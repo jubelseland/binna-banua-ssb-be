@@ -115,18 +115,32 @@ test('marketplace qris endpoint returns the tenant qris image', function (): voi
 
 test('marketplace product API uses active variant price and returns variant photo', function (): void {
     Storage::fake('s3');
+    Storage::disk('s3')->put('marketplace-products/product.webp', 'product');
+    Storage::disk('s3')->put('marketplace-products/product-back.webp', 'product back');
+    Storage::disk('s3')->put('marketplace-product-variants/jersey-merah.jpg', 'variant');
+    Storage::disk('s3')->put('marketplace-product-variants/jersey-merah-side.jpg', 'variant side');
+    Storage::disk('s3')->put('rich-editor/marketplace-products/size-chart.webp', 'size chart');
     $category = MarketplaceCategory::factory()->create(['tenant_id' => $this->tenant->id]);
     $product = MarketplaceProduct::factory()->create([
         'tenant_id' => $this->tenant->id,
         'marketplace_category_id' => $category->id,
         'price' => 300000,
-        'image_path' => 'marketplace-products/product.webp',
+        'image_paths' => [
+            'marketplace-products/product.webp',
+            'marketplace-products/product-back.webp',
+        ],
+        'description' => [
+            'id' => '<p>Detail ukuran</p><p><img src="rich-editor/marketplace-products/size-chart.webp"></p>',
+        ],
     ]);
     $variant = MarketplaceProductVariant::factory()->create([
         'tenant_id' => $this->tenant->id,
         'marketplace_product_id' => $product->id,
         'name' => 'Home Jersey',
-        'image_path' => 'marketplace-product-variants/jersey-merah.jpg',
+        'image_paths' => [
+            'marketplace-product-variants/jersey-merah.jpg',
+            'marketplace-product-variants/jersey-merah-side.jpg',
+        ],
     ]);
     $size = MarketplaceProductVariantSize::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -169,7 +183,16 @@ test('marketplace product API uses active variant price and returns variant phot
         ->and(collect($response->json('data.variants.0.sizes'))->firstWhere('id', $size->id)['id'])->toBe($size->id)
         ->and((float) collect($response->json('data.variants.0.sizes'))->firstWhere('id', $fallbackSize->id)['price'])->toBe(300000.0)
         ->and($response->json('data.image_path'))->toBe(url(Storage::disk('s3')->url('marketplace-products/product.webp')))
-        ->and($response->json('data.variants.0.image_path'))->toBe(url(Storage::disk('s3')->url('marketplace-product-variants/jersey-merah.jpg')));
+        ->and($response->json('data.image_paths'))->toBe([
+            url(Storage::disk('s3')->url('marketplace-products/product.webp')),
+            url(Storage::disk('s3')->url('marketplace-products/product-back.webp')),
+        ])
+        ->and($response->json('data.description.id'))->toContain(url(Storage::disk('s3')->url('rich-editor/marketplace-products/size-chart.webp')))
+        ->and($response->json('data.variants.0.image_path'))->toBe(url(Storage::disk('s3')->url('marketplace-product-variants/jersey-merah.jpg')))
+        ->and($response->json('data.variants.0.image_paths'))->toBe([
+            url(Storage::disk('s3')->url('marketplace-product-variants/jersey-merah.jpg')),
+            url(Storage::disk('s3')->url('marketplace-product-variants/jersey-merah-side.jpg')),
+        ]);
 
     $listResponse = $this->withToken($this->token)
         ->getJson('/api/v1/pwa/marketplace/products?min_price=100000&max_price=300000&sort=price_asc')

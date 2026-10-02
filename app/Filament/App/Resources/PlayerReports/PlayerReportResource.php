@@ -43,7 +43,7 @@ class PlayerReportResource extends TenantResource
 
     protected static ?int $navigationSort = 3;
 
-    protected static ?string $navigationLabel = 'Data Rapor';
+    protected static ?string $navigationLabel = 'Daftar Rapor';
 
     protected static ?string $modelLabel = 'Rapor';
 

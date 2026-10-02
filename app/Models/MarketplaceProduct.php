@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasTranslatedAttributes;
+use App\Models\Concerns\ManagesRichEditorAttachments;
 use App\Support\ImageStorage;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -20,15 +21,17 @@ class MarketplaceProduct extends Model
 
     use HasTranslatedAttributes;
     use HasUuids;
+    use ManagesRichEditorAttachments;
 
-    protected $fillable = ['tenant_id', 'marketplace_category_id', 'sort_order', 'name', 'name_id', 'description', 'description_id', 'image_path', 'sku', 'price', 'stock_quantity', 'is_active'];
+    protected $fillable = ['tenant_id', 'marketplace_category_id', 'sort_order', 'name', 'name_id', 'description', 'description_id', 'image_path', 'image_paths', 'sku', 'price', 'stock_quantity', 'is_active'];
 
-    protected $casts = ['name' => 'array', 'description' => 'array', 'sort_order' => 'integer', 'price' => 'decimal:2', 'stock_quantity' => 'integer', 'is_active' => 'boolean', 'is_favorite' => 'boolean'];
+    protected $casts = ['name' => 'array', 'description' => 'array', 'image_paths' => 'array', 'sort_order' => 'integer', 'price' => 'decimal:2', 'stock_quantity' => 'integer', 'is_active' => 'boolean', 'is_favorite' => 'boolean'];
+
+    /** @var array<int, string> */
+    protected array $oldImagePathsPendingDeletion = [];
 
     /** @var array<int, string> */
     protected array $variantImagePathsPendingDeletion = [];
-
-    protected ?string $oldImagePathPendingDeletion = null;
 
     protected static function booted(): void
     {
@@ -38,14 +41,27 @@ class MarketplaceProduct extends Model
             }
         });
 
+        static::saving(function (MarketplaceProduct $product): void {
+            if ($product->isDirty('image_paths')) {
+                $product->image_path = $product->image_paths[0] ?? null;
+            } elseif ($product->isDirty('image_path')) {
+                $product->image_paths = filled($product->image_path) ? [$product->image_path] : [];
+            }
+        });
+
         static::updating(function (MarketplaceProduct $product): void {
-            if ($product->isDirty('image_path')) {
-                $product->oldImagePathPendingDeletion = $product->getRawOriginal('image_path');
+            if ($product->isDirty('image_paths') || $product->isDirty('image_path')) {
+                $product->oldImagePathsPendingDeletion = array_values(array_unique([
+                    ...self::imagePathsFromRawValue($product->getRawOriginal('image_paths')),
+                    ...array_filter([(string) $product->getRawOriginal('image_path')]),
+                ]));
             }
         });
 
         static::updated(function (MarketplaceProduct $product): void {
-            ImageStorage::delete($product->oldImagePathPendingDeletion, 'marketplace-products');
+            foreach (array_diff($product->oldImagePathsPendingDeletion, $product->currentImagePaths()) as $path) {
+                ImageStorage::delete($path, 'marketplace-products');
+            }
         });
 
         static::deleting(function (MarketplaceProduct $product): void {
@@ -54,18 +70,32 @@ class MarketplaceProduct extends Model
             }
 
             $product->variantImagePathsPendingDeletion = $product->variants()
-                ->whereNotNull('image_path')
-                ->pluck('image_path')
+                ->get()
+                ->flatMap(fn (MarketplaceProductVariant $variant): array => $variant->currentImagePaths())
                 ->all();
         });
 
         static::deleted(function (MarketplaceProduct $product): void {
-            ImageStorage::delete($product->getRawOriginal('image_path'), 'marketplace-products');
+            foreach (array_unique($product->currentImagePaths()) as $path) {
+                ImageStorage::delete($path, 'marketplace-products');
+            }
 
-            foreach ($product->variantImagePathsPendingDeletion as $path) {
+            foreach (array_unique($product->variantImagePathsPendingDeletion) as $path) {
                 ImageStorage::delete($path, 'marketplace-product-variants');
             }
         });
+    }
+
+    /** @return list<string> */
+    protected static function richEditorAttachmentAttributes(): array
+    {
+        return ['description'];
+    }
+
+    /** @return array<string, string> */
+    protected static function translatedAttributeFormats(): array
+    {
+        return ['description' => 'html'];
     }
 
     public static function generateUniqueSku(?string $productName = null, ?string $tenantId = null): string
@@ -110,6 +140,27 @@ class MarketplaceProduct extends Model
     public function setDescriptionIdAttribute(?string $value): void
     {
         $this->setTranslatedAttribute('description', $value);
+    }
+
+    /** @return array<int, string> */
+    public function currentImagePaths(): array
+    {
+        return array_values(array_unique([
+            ...($this->image_paths ?? []),
+            ...array_filter([(string) $this->getAttribute('image_path')]),
+        ]));
+    }
+
+    /** @return array<int, string> */
+    private static function imagePathsFromRawValue(mixed $value): array
+    {
+        if (is_string($value)) {
+            $value = json_decode($value, true);
+        }
+
+        return is_array($value)
+            ? array_values(array_filter($value, static fn (mixed $path): bool => is_string($path) && filled($path)))
+            : [];
     }
 
     /** @return BelongsTo<Tenant, $this> */

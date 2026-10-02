@@ -95,6 +95,9 @@ test('employee attendance table translates statuses and shows the latest attenda
 
     expect($component->instance()->getTableRecords()->pluck('id')->all())
         ->toBe([$newer->id, $older->id])
+        ->and($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('employee.full_name')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())->toBeTrue()
+        ->and($component->instance()->getTable()->areGroupingSettingsHidden())->toBeTrue()
         ->and($statusColumn->getColor('present'))->toBe('success')
         ->and($statusColumn->getColor('late'))->toBe('warning')
         ->and(EmployeeAttendanceResource::statusOptions())->toMatchArray([

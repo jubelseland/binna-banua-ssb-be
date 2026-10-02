@@ -26,6 +26,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/student/sessions', [StudentController::class, 'studentSessions']);
             Route::get('/student/sessions/{session}', [StudentController::class, 'studentSession']);
             Route::post('/student/attendance/scan', [StudentController::class, 'studentAttendanceScan']);
+            Route::post('/student/sessions/{session}/attendance/check-in', [StudentController::class, 'studentAttendanceCheckIn']);
             Route::get('/student/attendance', [StudentController::class, 'studentAttendance']);
             Route::get('/student/attendance/summary', [StudentController::class, 'studentAttendanceSummary']);
             Route::get('/student/leaves', [StudentController::class, 'studentLeaves']);

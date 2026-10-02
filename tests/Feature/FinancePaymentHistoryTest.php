@@ -85,7 +85,13 @@ test('payment history provides a date range sidebar filter and summary cards', f
         ->and($component->instance()->getTable()->getFiltersFormWidth())
         ->toBe(Width::Medium)
         ->and($component->instance()->getTable()->getFilters()['date_range']->getColumns())
-        ->toBe(2);
+        ->toBe(2)
+        ->and($component->instance()->getTable()->getDefaultGroup()?->getId())
+        ->toBe('financeBill.student.name')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())
+        ->toBeTrue()
+        ->and($component->instance()->getTable()->areGroupingSettingsHidden())
+        ->toBeTrue();
 });
 
 test('payment history and verification eager load every relationship used by their tables', function (): void {
