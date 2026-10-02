@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Concerns;
 
+use App\Actions\Attendance\CheckInStudentAttendance;
 use App\Actions\Attendance\ScanStudentAttendanceQr;
 use App\Actions\Finance\CreateFinancePaymentAttempt;
 use App\Exceptions\ApiException;
@@ -314,6 +315,45 @@ trait StudentPwaEndpoints
         [$user, $student] = $this->studentActor($request);
         $data = $request->validate(['qr_code' => ['required', 'digits:5']]);
         $entry = app(ScanStudentAttendanceQr::class)($user, $student, $data['qr_code']);
+
+        return $this->success(StudentValueLabel::payload($this->localizeAttendanceTimestamps($entry->toArray(), $user)), 'Absensi berhasil dicatat', 201);
+    }
+
+    public function studentAttendanceCheckIn(Request $request, string $session): JsonResponse
+    {
+        [$user, $student] = $this->studentActor($request);
+        $trainingSession = $this->studentSessionQuery($student)->whereKey($session)->first();
+
+        if ($trainingSession === null) {
+            throw $this->notFound('Session tidak ditemukan');
+        }
+
+        $this->ensureSessionActive($trainingSession);
+
+        if ($trainingSession->attendance_opened_at === null || $trainingSession->attendance_closed_at !== null) {
+            throw new ApiException('SESSION_NOT_OPEN', 'Absensi session belum dibuka', 422);
+        }
+
+        $alreadyRecorded = StudentAttendanceEntry::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('training_session_id', $trainingSession->id)
+            ->where('student_id', $student->id)
+            ->exists();
+
+        if ($alreadyRecorded) {
+            throw new ApiException('ATTENDANCE_ALREADY_EXISTS', 'Absensi siswa sudah tercatat', 409);
+        }
+
+        $input = $this->attendanceInput($request);
+        $distance = $this->validateLocation($user, $input);
+        $entry = app(CheckInStudentAttendance::class)($user, $student, $trainingSession, [
+            'latitude' => $input['latitude'],
+            'longitude' => $input['longitude'],
+            'distance' => $distance,
+            'radius' => $this->radius($user),
+            'selfie_path' => $this->selfiePath($request),
+            'status' => $this->studentAttendanceStatus($user),
+        ]);
 
         return $this->success(StudentValueLabel::payload($this->localizeAttendanceTimestamps($entry->toArray(), $user)), 'Absensi berhasil dicatat', 201);
     }

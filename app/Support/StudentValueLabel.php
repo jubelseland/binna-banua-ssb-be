@@ -45,7 +45,7 @@ final class StudentValueLabel
     private const ACHIEVEMENT_TYPES = ['individual' => 'Individu', 'team' => 'Tim'];
 
     /** @var array<string, string> */
-    private const SOURCES = ['qr' => 'QR Code', 'manual' => 'Manual', 'promotion' => 'Promosi', 'transfer' => 'Mutasi'];
+    private const SOURCES = ['qr' => 'QR Code', 'manual' => 'Manual', 'selfie' => 'Selfie + Radius', 'promotion' => 'Promosi', 'transfer' => 'Mutasi'];
 
     /** @var array<string, string> */
     private const ASSIGNMENT_TYPES = ['head' => 'Pelatih utama', 'assistant' => 'Asisten pelatih'];

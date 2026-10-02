@@ -17,6 +17,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
@@ -117,6 +118,14 @@ class FinancePaymentAttemptResource extends TenantResource
                     ->placeholder('-')
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
+            ->groups([
+                Group::make('financeBill.student.name')
+                    ->label('Siswa')
+                    ->collapsible()
+                    ->titlePrefixedWithLabel(false),
+            ])
+            ->defaultGroup('financeBill.student.name')
+            ->groupingSettingsHidden()
             ->filters([
                 SelectFilter::make('status')
                     ->label('Status')

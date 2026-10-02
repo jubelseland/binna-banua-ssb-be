@@ -23,6 +23,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -149,11 +150,11 @@ class MarketplaceOrderResource extends TenantResource
                     ->sortable(),
                 TextColumn::make('product_summary')
                     ->label('Produk, varian & ukuran')
-                    ->state(fn (MarketplaceOrder $record): array => $record->orderItems
+                    ->state(fn (MarketplaceOrder $record): string => $record->orderItems
                         ->map(fn (MarketplaceOrderItem $item): string => static::orderItemSummary($item))
-                        ->values()
-                        ->all())
-                    ->listWithLineBreaks(),
+                        ->implode(', '))
+                    ->limit(60, '...')
+                    ->lineClamp(1),
                 TextColumn::make('total_quantity')
                     ->label('Total unit')
                     ->state(fn (MarketplaceOrder $record): int => (int) $record->orderItems->sum('quantity'))
@@ -181,6 +182,14 @@ class MarketplaceOrderResource extends TenantResource
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
+            ->groups([
+                Group::make('buyer.email')
+                    ->label('Pembeli')
+                    ->collapsible()
+                    ->titlePrefixedWithLabel(false),
+            ])
+            ->defaultGroup('buyer.email')
+            ->groupingSettingsHidden()
             ->filters([
                 SelectFilter::make('status')
                     ->label('Status')

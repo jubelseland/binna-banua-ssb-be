@@ -61,8 +61,57 @@ test('tenant dashboard builds official and coach attendance trends', function ()
         ->and($dashboard['coachAttendance']['trend'][count($dashboard['coachAttendance']['trend']) - 1]['total'])->toBe(1)
         ->and($dashboard['attendance']['present'])->toBe(1)
         ->and($dashboard['attendance']['trend'][count($dashboard['attendance']['trend']) - 1]['total'])->toBe(1)
+        ->and(collect($dashboard['metrics'])->pluck('label')->all())->toContain('Tingkat kehadiran siswa', 'Tingkat kehadiran official', 'Tingkat kehadiran pelatih')
+        ->and(collect($dashboard['metrics'])->firstWhere('label', 'Tingkat kehadiran siswa')['value'])->toBe('100,0%')
+        ->and(collect($dashboard['metrics'])->firstWhere('label', 'Tingkat kehadiran official')['value'])->toBe('100,0%')
+        ->and(collect($dashboard['metrics'])->firstWhere('label', 'Tingkat kehadiran pelatih')['value'])->toBe('100,0%')
         ->and($dashboard['sessionAnalytics']['total'])->toBe(1)
         ->and($dashboard['sessionAnalytics']['trend'][count($dashboard['sessionAnalytics']['trend']) - 1]['total'])->toBe(1);
+});
+
+test('tenant dashboard exposes separate attendance metric cards', function (): void {
+    Carbon::setTestNow(Carbon::parse('2026-09-13 12:00:00', 'Asia/Jakarta'));
+
+    $tenant = Tenant::factory()->create();
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    $attendanceDate = Carbon::today('Asia/Jakarta');
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $tenant->id,
+        'session_date' => $attendanceDate,
+    ]);
+    $student = Student::factory()->create(['tenant_id' => $tenant->id]);
+    StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $tenant->id,
+        'training_session_id' => $session->id,
+        'student_id' => $student->id,
+        'recorded_by' => $user->id,
+        'status' => 'hadir',
+    ]);
+    $employee = Employee::factory()->create(['tenant_id' => $tenant->id]);
+    EmployeeAttendanceEntry::factory()->create([
+        'tenant_id' => $tenant->id,
+        'employee_id' => $employee->id,
+        'attendance_date' => $attendanceDate,
+        'status' => 'present',
+    ]);
+    $coach = CoachProfile::factory()->create(['tenant_id' => $tenant->id]);
+    CoachAttendanceEntry::factory()->create([
+        'tenant_id' => $tenant->id,
+        'training_session_id' => $session->id,
+        'coach_profile_id' => $coach->id,
+        'status' => 'late',
+    ]);
+
+    $metrics = collect(app(TenantDashboardQuery::class)->for($user)['metrics'])->keyBy('label');
+
+    expect($metrics->get('Tingkat kehadiran siswa')['value'])->toBe('100,0%')
+        ->and($metrics->get('Tingkat kehadiran official')['value'])->toBe('100,0%')
+        ->and($metrics->get('Tingkat kehadiran pelatih')['value'])->toBe('100,0%')
+        ->and($metrics->get('Tingkat kehadiran siswa')['description'])->toContain('1 catatan absensi siswa')
+        ->and($metrics->get('Tingkat kehadiran official')['description'])->toContain('1 catatan absensi official')
+        ->and($metrics->get('Tingkat kehadiran pelatih')['description'])->toContain('1 catatan absensi pelatih');
+
+    Carbon::setTestNow();
 });
 
 test('tenant dashboard does not lazily load schedule relationships', function (): void {
@@ -336,7 +385,28 @@ test('tenant dashboard keeps the protected visual shell and renders canonical da
         ->assertSee('Ringkasan Eksekutif &amp; Operasional', false)
         ->assertSee('Dashboard Direksi')
         ->assertSee('Siswa aktif')
-        ->assertSee('Shortcut cepat')
+        ->assertSee('Tingkat kehadiran siswa')
+        ->assertSee('Tingkat kehadiran official')
+        ->assertSee('Tingkat kehadiran pelatih')
+        ->assertSeeInOrder([
+            'Siswa aktif',
+            'Tim aktif',
+            'Sesi latihan',
+            'Tingkat kehadiran siswa',
+            'Tingkat kehadiran official',
+            'Tingkat kehadiran pelatih',
+            'Ringkasan keuangan',
+            'Tagihan belum lunas',
+            'Tagihan sudah lunas',
+        ])
+        ->assertSee('ssb-operations-snapshot__metrics--overview', false)
+        ->assertSee('ssb-operations-snapshot__metrics--attendance', false)
+        ->assertSee('ssb-operations-snapshot__finance-summary', false)
+        ->assertSee('ssb-operations-snapshot__attendance-trends', false)
+        ->assertSee('ssb-operations-snapshot__section-heading--finance', false)
+        ->assertSee('ssb-operations-snapshot__section-heading--attendance', false)
+        ->assertDontSee('Lewat jatuh tempo')
+        ->assertDontSee('Shortcut cepat')
         ->assertSee('Tren kehadiran')
         ->assertSee('Tren absensi official')
         ->assertSee('Tren absensi pelatih')
@@ -367,10 +437,12 @@ test('dashboard charts hide x overflow and expose interactive data tooltips', fu
         ->html();
     $theme = file_get_contents(resource_path('css/filament/ssb/theme.css'));
     $chartCss = Str::before(Str::after($theme, '.fi-panel-ssb .ssb-operations-snapshot__chart {'), '}');
+    $overviewMetricsCss = Str::before(Str::after($theme, '.fi-panel-ssb .ssb-operations-snapshot__metrics--overview {'), '}');
 
     expect($chartCss)
         ->toContain('overflow: hidden;')
         ->not->toContain('overflow-x: auto;')
+        ->and($overviewMetricsCss)->toContain('grid-template-columns: repeat(3, minmax(0, 1fr));')
         ->and($html)->toContain('ssb-operations-snapshot__data-point')
         ->and($html)->toContain('data-tooltip=')
         ->and($html)->toContain('ssb-operations-snapshot__line-point-hit')
@@ -406,15 +478,18 @@ test('dashboard range switch refreshes every chart and dashboard summary', funct
     Livewire::actingAs($user)
         ->test(SsbOperationsSnapshot::class)
         ->assertSee('Menampilkan data bulan ini')
+        ->assertSee('Data bulan ini')
         ->assertSee('Sesi aktif pada bulan ini')
         ->assertSee('2 sesi')
         ->call('setRange', '7d')
         ->assertSee('Menampilkan data 7 hari terakhir')
+        ->assertSee('Data 7 hari terakhir')
         ->assertSee('Sesi aktif pada 7 hari terakhir')
         ->assertDontSee('Menampilkan data bulan ini')
         ->assertSee('1 sesi')
         ->call('setRange', 'period')
         ->assertSee('Menampilkan data periode akademik')
+        ->assertSee('Data periode akademik')
         ->assertDontSee('Menampilkan data 7 hari terakhir');
 
     Carbon::setTestNow();

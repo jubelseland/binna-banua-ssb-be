@@ -95,5 +95,8 @@ test('injury dashboard exposes an image action only when an image exists', funct
         ->assertTableActionHasUrl('viewImage', ImageStorage::temporaryUrl($imagePath), $withImage)
         ->assertTableActionHidden('viewImage', $withoutImage);
 
-    expect(InjuryResource::canView($withImage))->toBeTrue();
+    expect($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('student.name')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())->toBeTrue()
+        ->and($component->instance()->getTable()->areGroupingSettingsHidden())->toBeTrue()
+        ->and(InjuryResource::canView($withImage))->toBeTrue();
 });

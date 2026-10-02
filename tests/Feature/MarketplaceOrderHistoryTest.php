@@ -105,8 +105,15 @@ test('marketplace order history shows product names and opens the detail in a mo
         ->and($record->orderItems)->toHaveCount(2);
 
     expect($productSummaryColumn->getState())
-        ->toBe(['Jersey Utama - Merah / M (2 unit)', 'Celana Training - Hitam / L (1 unit)'])
+        ->toBe('Jersey Utama - Merah / M (2 unit), Celana Training - Hitam / L (1 unit)')
+        ->and($productSummaryColumn->getCharacterLimit())->toBe(60)
+        ->and($productSummaryColumn->getCharacterLimitEnd())->toBe('...')
+        ->and($productSummaryColumn->getLineClamp())->toBe(1)
         ->and($totalQuantityColumn->getState())->toBe(3);
+
+    expect($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('buyer.email')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())->toBeTrue()
+        ->and($component->instance()->getTable()->areGroupingSettingsHidden())->toBeTrue();
 
     $component
         ->mountTableAction('view', $order)

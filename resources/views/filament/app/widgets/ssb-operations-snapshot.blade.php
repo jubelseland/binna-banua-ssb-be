@@ -30,66 +30,112 @@
             <span class="ssb-operations-snapshot__period-badge">{{ $periodLabel }}</span>
         </div>
 
-        <div class="ssb-operations-snapshot__metrics">
-            @foreach ($metrics as $metric)
-                @php
-                    $metricColor = match ($metric['color']) {
-                        'primary' => 'text-primary-600 dark:text-primary-400',
-                        'success' => 'text-success-600 dark:text-success-400',
-                        'warning' => 'text-warning-600 dark:text-warning-400',
-                        'danger' => 'text-danger-600 dark:text-danger-400',
-                        default => 'text-info-600 dark:text-info-400',
-                    };
-                    $metricIcon = match ($metric['label']) {
-                        'Siswa aktif' => \Filament\Support\Icons\Heroicon::OutlinedUserGroup,
-                        'Tim aktif' => \Filament\Support\Icons\Heroicon::OutlinedUserGroup,
-                        'Tingkat kehadiran' => \Filament\Support\Icons\Heroicon::OutlinedChartBar,
-                        'Sesi latihan' => \Filament\Support\Icons\Heroicon::OutlinedCalendarDays,
-                        'Tagihan belum lunas' => \Filament\Support\Icons\Heroicon::OutlinedReceiptPercent,
-                        default => \Filament\Support\Icons\Heroicon::OutlinedBanknotes,
-                    };
-                @endphp
-                <div class="ssb-operations-snapshot__metric">
-                    <div class="ssb-operations-snapshot__metric-topline">
-                        <span class="ssb-operations-snapshot__metric-icon {{ $metricColor }}">
-                            <x-filament::icon :icon="$metricIcon" class="h-4 w-4" />
-                        </span>
-                        <span class="ssb-operations-snapshot__metric-label">{{ $metric['label'] }}</span>
-                    </div>
-                    <p class="ssb-operations-snapshot__metric-value">{{ $metric['value'] }}</p>
-                    <p class="ssb-operations-snapshot__metric-description {{ $metricColor }}">{{ $metric['description'] }}</p>
+        @php
+            $metricGroups = [
+                [
+                    'class' => 'ssb-operations-snapshot__metrics--overview',
+                    'labels' => ['Siswa aktif', 'Tim aktif', 'Sesi latihan'],
+                ],
+                [
+                    'class' => 'ssb-operations-snapshot__metrics--attendance',
+                    'labels' => ['Tingkat kehadiran siswa', 'Tingkat kehadiran official', 'Tingkat kehadiran pelatih'],
+                ],
+            ];
+            $metricsByLabel = collect($metrics)->keyBy('label');
+        @endphp
+        <div class="ssb-operations-snapshot__metric-groups">
+            @foreach ($metricGroups as $metricGroup)
+                <div class="ssb-operations-snapshot__metrics {{ $metricGroup['class'] }}">
+                    @foreach ($metricGroup['labels'] as $metricLabel)
+                        @php
+                            $metric = $metricsByLabel->get($metricLabel);
+                            $metricColor = match ($metric['color']) {
+                                'primary' => 'text-primary-600 dark:text-primary-400',
+                                'success' => 'text-success-600 dark:text-success-400',
+                                'warning' => 'text-warning-600 dark:text-warning-400',
+                                'danger' => 'text-danger-600 dark:text-danger-400',
+                                default => 'text-info-600 dark:text-info-400',
+                            };
+                            $metricIcon = match ($metric['label']) {
+                                'Siswa aktif' => \Filament\Support\Icons\Heroicon::OutlinedUserGroup,
+                                'Tim aktif' => \Filament\Support\Icons\Heroicon::OutlinedUserGroup,
+                                'Tingkat kehadiran siswa',
+                                'Tingkat kehadiran official',
+                                'Tingkat kehadiran pelatih' => \Filament\Support\Icons\Heroicon::OutlinedChartBar,
+                                'Sesi latihan' => \Filament\Support\Icons\Heroicon::OutlinedCalendarDays,
+                                'Tagihan belum lunas' => \Filament\Support\Icons\Heroicon::OutlinedReceiptPercent,
+                                default => \Filament\Support\Icons\Heroicon::OutlinedBanknotes,
+                            };
+                        @endphp
+                        <div class="ssb-operations-snapshot__metric">
+                            <div class="ssb-operations-snapshot__metric-topline">
+                                <span class="ssb-operations-snapshot__metric-icon {{ $metricColor }}">
+                                    <x-filament::icon :icon="$metricIcon" class="h-4 w-4" />
+                                </span>
+                                <span class="ssb-operations-snapshot__metric-label">{{ $metric['label'] }}</span>
+                            </div>
+                            <p class="ssb-operations-snapshot__metric-value">{{ $metric['value'] }}</p>
+                            <p class="ssb-operations-snapshot__metric-description {{ $metricColor }}">{{ $metric['description'] }}</p>
+                        </div>
+                    @endforeach
                 </div>
             @endforeach
         </div>
 
-        <section class="ssb-operations-snapshot__shortcuts">
-            <div class="ssb-operations-snapshot__section-heading">
-                <div>
-                    <h3>Shortcut cepat</h3>
-                    <p>Akses modul yang paling sering dipakai.</p>
+        <section class="ssb-operations-snapshot__finance-summary">
+            <div class="ssb-operations-snapshot__section-heading ssb-operations-snapshot__section-heading--finance">
+                <span class="ssb-operations-snapshot__section-icon">
+                    <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedBanknotes" class="h-5 w-5" />
+                </span>
+                <div class="ssb-operations-snapshot__section-copy">
+                    <span class="ssb-operations-snapshot__section-eyebrow">Keuangan</span>
+                    <h3>Ringkasan keuangan</h3>
+                    <p>Posisi tagihan dan pembayaran terbaru.</p>
+                </div>
+                <div class="ssb-operations-snapshot__section-meta">
+                    <span>Data {{ $rangeLabel }}</span>
+                    <small>{{ $periodLabel }}</small>
                 </div>
             </div>
-            <div class="ssb-operations-snapshot__shortcut-grid">
-                @foreach ($shortcuts as $shortcut)
-                    <a href="{{ $shortcut['url'] }}" class="ssb-operations-snapshot__shortcut">
-                        <span class="ssb-operations-snapshot__shortcut-icon">
-                            <x-filament::icon :icon="$shortcut['icon']" class="h-4 w-4" />
-                        </span>
-                        <span class="ssb-operations-snapshot__shortcut-copy">
-                            <span>{{ $shortcut['label'] }}</span>
-                            <small>{{ $shortcut['description'] }}</small>
-                        </span>
-                        <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedArrowUpRight" class="ssb-operations-snapshot__shortcut-arrow h-4 w-4" />
-                    </a>
-                @endforeach
+            <div class="ssb-operations-snapshot__finance-card-grid">
+                <article class="ssb-operations-snapshot__finance-card">
+                    <div class="ssb-operations-snapshot__finance-card-header">
+                        <span>Tagihan belum lunas</span>
+                        <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedReceiptPercent" class="h-5 w-5 text-warning-500" />
+                    </div>
+                    <strong>{{ $finance['outstanding'] }}</strong>
+                    <small>{{ $finance['outstandingCount'] }} tagihan aktif</small>
+                </article>
+                <article class="ssb-operations-snapshot__finance-card">
+                    <div class="ssb-operations-snapshot__finance-card-header">
+                        <span>Tagihan sudah lunas</span>
+                        <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedBanknotes" class="h-5 w-5 text-info-500" />
+                    </div>
+                    <strong>{{ $finance['payments'] }}</strong>
+                    <small>Tercatat pada {{ $rangeLabel }}</small>
+                </article>
             </div>
         </section>
 
-        <div class="ssb-operations-snapshot__insight-grid">
+        <section class="ssb-operations-snapshot__attendance-trends">
+            <div class="ssb-operations-snapshot__section-heading ssb-operations-snapshot__section-heading--attendance">
+                <span class="ssb-operations-snapshot__section-icon">
+                    <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedChartBar" class="h-5 w-5" />
+                </span>
+                <div class="ssb-operations-snapshot__section-copy">
+                    <span class="ssb-operations-snapshot__section-eyebrow">Monitoring kehadiran</span>
+                    <h3>Tren kehadiran</h3>
+                    <p>Hadir dan terlambat dihitung sebagai kehadiran.</p>
+                </div>
+                <div class="ssb-operations-snapshot__section-meta">
+                    <span>Data {{ $rangeLabel }}</span>
+                    <small>{{ $periodLabel }}</small>
+                </div>
+            </div>
             <section class="ssb-operations-snapshot__panel">
                 <div class="ssb-operations-snapshot__panel-header">
                     <div>
-                        <h3>Tren kehadiran</h3>
+                        <h3>Tren absensi siswa</h3>
                         <p>Hadir dan terlambat dihitung sebagai kehadiran.</p>
                     </div>
                     <span class="ssb-operations-snapshot__panel-value">{{ $attendance['rate'] }}</span>
@@ -129,28 +175,7 @@
                 </div>
             </section>
 
-            <section class="ssb-operations-snapshot__panel">
-                <div class="ssb-operations-snapshot__panel-header">
-                    <div>
-                        <h3>Ringkasan keuangan</h3>
-                        <p>Posisi tagihan dan pembayaran terbaru.</p>
-                    </div>
-                    <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedBanknotes" class="h-5 w-5 text-gray-400" />
-                </div>
-                <div class="ssb-operations-snapshot__finance-list">
-                    <div><span>Tagihan belum
-                            lunas</span><strong>{{ $finance['outstanding'] }}</strong><small>{{ $finance['outstandingCount'] }}
-                            tagihan aktif</small></div>
-                    <div><span>Lewat jatuh tempo</span><strong>{{ $finance['overdueCount'] }}</strong><small>Perlu
-                            ditindaklanjuti</small></div>
-                    <div><span>Pembayaran
-                            {{ $rangeLabel }}</span><strong>{{ $finance['payments'] }}</strong><small>Nominal
-                            tercatat</small></div>
-                </div>
-            </section>
-        </div>
-
-        <div class="ssb-operations-snapshot__chart-grid">
+        <div class="ssb-operations-snapshot__attendance-trends-grid">
             @foreach ([
                 ['title' => 'Tren absensi official', 'description' => 'Kehadiran official per ' . ($range === 'period' ? 'pekan' : 'hari') . '.', 'summary' => $officialAttendance, 'aria' => 'Grafik tren absensi official'],
                 ['title' => 'Tren absensi pelatih', 'description' => 'Kehadiran pelatih per ' . ($range === 'period' ? 'pekan' : 'hari') . '.', 'summary' => $coachAttendance, 'aria' => 'Grafik tren absensi pelatih'],
@@ -196,6 +221,7 @@
                 </section>
             @endforeach
         </div>
+        </section>
 
         @php
             $sessionTrend = collect($sessionAnalytics['trend'])->values();

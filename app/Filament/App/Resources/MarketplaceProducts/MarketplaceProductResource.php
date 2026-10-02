@@ -10,6 +10,8 @@ use App\Models\MarketplaceProductVariant;
 use App\Models\MarketplaceProductVariantSize;
 use App\Models\User;
 use App\Services\MarketplaceProductService;
+use App\Support\ImageStorage;
+use App\Support\RichEditorStorage;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -17,10 +19,11 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
@@ -40,6 +43,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
 /** @extends TenantResource<MarketplaceProduct> */
@@ -82,25 +86,8 @@ class MarketplaceProductResource extends TenantResource
     public static function formComponents(): array
     {
         return [
-            Section::make('Harga dasar produk')
-                ->description('Harga dasar digunakan jika harga pada ukuran produk atau varian tidak diisi.')
-                ->schema([
-                    Grid::make(['default' => 1, 'md' => 2])
-                        ->schema([
-                            self::moneyInput('price', 'Harga dasar')
-                                ->required()
-                                ->helperText('Dipakai jika harga ukuran tidak diisi.')
-                                ->columnSpan(1),
-                            Toggle::make('is_active')
-                                ->label('Status aktif')
-                                ->default(true)
-                                ->columnSpan(1),
-                        ])
-                        ->columnSpanFull(),
-                ])
-                ->columnSpanFull(),
             Section::make('Informasi produk')
-                ->description('Lengkapi identitas dan kategori produk yang akan ditampilkan di toko.')
+                ->description('Mulai dari identitas produk, kategori, dan informasi yang tampil di katalog.')
                 ->schema([
                     Grid::make(['default' => 1, 'md' => 2])
                         ->schema([
@@ -135,34 +122,54 @@ class MarketplaceProductResource extends TenantResource
                                 ->unique(table: MarketplaceProduct::class, column: 'sku', ignoreRecord: true)
                                 ->helperText('SKU dibuat otomatis dan dapat disesuaikan.')
                                 ->columnSpan(1),
-                            Textarea::make('description_id')
-                                ->label('Deskripsi produk')
-                                ->placeholder('Tuliskan informasi singkat produk.')
-                                ->rows(4)
+                            RichEditorStorage::configure(
+                                RichEditor::make('description_id')
+                                    ->label('Deskripsi detail produk')
+                                    ->placeholder('Jelaskan bahan, ukuran, cara perawatan, dan informasi penting lainnya. Anda juga bisa menambahkan gambar ukuran atau detail produk.')
+                                    ->nullable()
+                                    ->columnSpanFull(),
+                                'rich-editor/marketplace-products',
+                            )
                                 ->columnSpanFull(),
                         ])
                         ->columnSpanFull(),
                 ])
                 ->columnSpanFull(),
-            Section::make('Media produk')
-                ->description('Gunakan gambar produk yang jelas. Kosongkan saat edit jika tidak ingin mengganti gambar lama.')
+            Section::make('Foto produk')
+                ->description('Tambahkan foto dari berbagai sisi sesuai kebutuhan. Jumlah foto tidak dibatasi; foto pertama menjadi foto utama katalog.')
                 ->schema([
-                    static::makeFormComponent('image_path', [
-                        'type' => 'image',
-                        'label' => 'Gambar produk',
-                        'directory' => 'marketplace-products',
-                        'helperText' => 'Gambar akan otomatis dikonversi ke WebP.',
-                        'previewable' => false,
-                    ])
+                    static::galleryUpload(
+                        'image_paths',
+                        'Galeri foto produk',
+                        'marketplace-products',
+                        'Opsional. Urutkan foto dengan drag and drop; foto pertama dipakai sebagai thumbnail.',
+                    )
+                        ->columnSpanFull(),
+                ])
+                ->columnSpanFull(),
+            Section::make('Harga dan status')
+                ->description('Atur harga dasar dan status tampil produk. Harga ukuran atau varian dapat menggantikannya.')
+                ->schema([
+                    Grid::make(['default' => 1, 'md' => 2])
+                        ->schema([
+                            self::moneyInput('price', 'Harga dasar')
+                                ->required()
+                                ->helperText('Dipakai jika harga ukuran atau varian tidak diisi.')
+                                ->columnSpan(1),
+                            Toggle::make('is_active')
+                                ->label('Status aktif')
+                                ->default(true)
+                                ->columnSpan(1),
+                        ])
                         ->columnSpanFull(),
                 ])
                 ->columnSpanFull(),
             Section::make('Ukuran dan stok produk utama')
-                ->description('Pilih ukuran produk utama. Gunakan All Size jika produk tidak membedakan ukuran.')
+                ->description('Pilih ukuran yang tersedia. Gunakan All Size jika produk tidak membedakan ukuran.')
                 ->schema(static::productSizeFormComponents())
                 ->columnSpanFull(),
             Section::make('Varian produk')
-                ->description('Tambahkan varian, SKU, gambar, ukuran, harga, dan stok. Semua bagian varian dapat dibuka atau ditutup.')
+                ->description('Tambahkan varian hanya bila produk punya pilihan berbeda, misalnya Home/Away atau warna tertentu. Foto, ukuran, dan stok tiap varian dapat diatur sendiri.')
                 ->schema([
                     Repeater::make('variants')
                         ->relationship()
@@ -647,13 +654,12 @@ class MarketplaceProductResource extends TenantResource
                 ->placeholder('Contoh: SKU-JERSEY-LATIHAN-XXXXXXXXXXXX')
                 ->helperText('SKU dibuat dari nama produk dan 12 karakter unik.')
                 ->columnSpan(1),
-            static::makeFormComponent('image_path', [
-                'type' => 'image',
-                'label' => 'Foto varian',
-                'directory' => 'marketplace-product-variants',
-                'helperText' => 'Opsional. Kosongkan jika varian menggunakan gambar utama produk.',
-                'previewable' => false,
-            ])
+            static::galleryUpload(
+                'image_paths',
+                'Galeri foto varian',
+                'marketplace-product-variants',
+                'Opsional. Tambahkan foto depan, belakang, samping, atau sudut lain sesuai kebutuhan.',
+            )
                 ->columnSpanFull(),
             CheckboxList::make('size_selection')
                 ->label('Pilih ukuran')
@@ -762,6 +768,51 @@ class MarketplaceProductResource extends TenantResource
             ->orderBy('marketplace_products.sort_order')
             ->orderByDesc('marketplace_products.created_at')
             ->orderByDesc('marketplace_products.id');
+    }
+
+    private static function galleryUpload(string $name, string $label, string $directory, string $helperText): FileUpload
+    {
+        return FileUpload::make($name)
+            ->label($label)
+            ->multiple()
+            ->appendFiles()
+            ->reorderable()
+            ->openable()
+            ->previewable()
+            ->disk('s3')
+            ->visibility('public')
+            ->maxSize(ImageStorage::MAX_SIZE_KB)
+            ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+            ->helperText($helperText . ' ' . ImageStorage::uploadHelperText())
+            ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => ImageStorage::storeWithVisibility($file, $directory, 'public'))
+            ->dehydrateStateUsing(fn (mixed $state): array => static::guardImagePaths($state, $directory));
+    }
+
+    /** @return array<int, string> */
+    private static function guardImagePaths(mixed $state, string $directory): array
+    {
+        $paths = is_array($state) ? $state : (filled($state) ? [$state] : []);
+
+        return array_values(array_filter(array_map(function (mixed $path) use ($directory): ?string {
+            if (! is_string($path) || blank($path)) {
+                return null;
+            }
+
+            ImageStorage::assertManagedPath($path, $directory);
+
+            return $path;
+        }, $paths)));
+    }
+
+    public static function primaryImagePath(mixed $imagePaths): ?string
+    {
+        if (! is_array($imagePaths)) {
+            return filled($imagePaths) && is_string($imagePaths) ? $imagePaths : null;
+        }
+
+        $primaryPath = $imagePaths[0] ?? null;
+
+        return is_string($primaryPath) && filled($primaryPath) ? $primaryPath : null;
     }
 
     private static function moneyInput(string $name, string $label): TextInput

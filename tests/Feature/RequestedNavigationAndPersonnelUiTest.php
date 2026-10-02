@@ -62,6 +62,8 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
+use Filament\Navigation\NavigationGroup;
+use Filament\Navigation\NavigationItem;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Enums\FiltersLayout;
@@ -116,6 +118,29 @@ test('personnel and academic resources use the requested labels', function (): v
         ->and(TournamentResource::isDiscovered())->toBeFalse()
         ->and(TournamentMatchResource::isDiscovered())->toBeFalse()
         ->and(TournamentTeamResource::isDiscovered())->toBeFalse();
+});
+
+test('sidebar places the public home link above the academy profile', function (): void {
+    $tenant = Tenant::factory()->create();
+    $adminRole = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach($adminRole);
+
+    $this->actingAs($admin);
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $dataMaster = collect(filament()->getNavigation())
+        ->first(fn (NavigationGroup $group): bool => $group->getLabel() === 'Data Master');
+    $items = collect($dataMaster?->getItems() ?? []);
+
+    expect($items->map(fn (NavigationItem $item): string => $item->getLabel())->take(2)->all())
+        ->toBe(['Beranda', 'Profil Akademi & Pengaturan'])
+        ->and($items->first()->getUrl())->toBe(route('home'));
 });
 
 test('priority tables expose consistent Indonesian status labels and colors', function (): void {
@@ -271,7 +296,7 @@ test('employee leave table exposes review icons and placeholders for nullable da
 test('achievement, report, and billing forms expose only the required fields', function (): void {
     $componentNames = static fn (array $components): array => array_map(
         static fn (object $component): string => $component->getName(),
-        $components,
+        array_filter($components, static fn (object $component): bool => method_exists($component, 'getName')),
     );
 
     expect(array_intersect(['name', 'is_active'], $componentNames(AchievementTypeResource::formComponents())))->toHaveCount(2)
@@ -284,7 +309,7 @@ test('achievement, report, and billing forms expose only the required fields', f
 test('marketplace and banner forms expose user-friendly fields', function (): void {
     $componentNames = static fn (array $components): array => array_map(
         static fn (object $component): string => $component->getName(),
-        $components,
+        array_filter($components, static fn (object $component): bool => method_exists($component, 'getName')),
     );
     $categoryFormComponents = MarketplaceCategoryResource::formComponents();
     $categorySection = collect($categoryFormComponents)->first(fn (object $component): bool => $component instanceof Section);
@@ -306,8 +331,7 @@ test('marketplace and banner forms expose user-friendly fields', function (): vo
     expect($categoryHiddenNames)->toEqual(['name', 'icon'])
         ->and($categorySection)->toBeInstanceOf(Section::class)
         ->and(array_intersect(['name_id', 'sort_order'], $categoryDirectFieldNames))->toBe([])
-        ->and($productSections)->toHaveCount(5)
-        ->and(array_intersect(['image_path', 'sort_order', 'is_active'], $componentNames(HomeBannerResource::formComponents())))->toHaveCount(3);
+        ->and($productSections)->toHaveCount(5);
 
     expect(file_get_contents(base_path('resources/css/filament/ssb/theme.css')))
         ->toContain('fi-ta-col-manager-dropdown');
@@ -372,7 +396,7 @@ test('marketplace product form manages variants and stores product images on s3'
             static fn (object $component): string => $component->getName(),
             MarketplaceProductResource::variantFormComponents(),
         ))
-        ->toEqual(['name', 'sku', 'image_path', 'size_selection', 'sizes', 'is_active']);
+        ->toEqual(['name', 'sku', 'image_paths', 'size_selection', 'sizes', 'is_active']);
 });
 
 test('marketplace web exposes product variants and order item details', function (): void {

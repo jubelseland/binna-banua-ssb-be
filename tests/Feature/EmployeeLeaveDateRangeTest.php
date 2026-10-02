@@ -46,7 +46,7 @@ test('employee leave table and summary use the selected date range', function ()
 
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
 
-    Livewire::actingAs($this->admin)
+    $component = Livewire::actingAs($this->admin)
         ->test(ManageEmployeeLeaves::class)
         ->set('tableFilters', [
             'date_range' => [
@@ -57,6 +57,10 @@ test('employee leave table and summary use the selected date range', function ()
         ->assertCanSeeTableRecords([$included])
         ->assertCanNotSeeTableRecords([$excluded])
         ->assertSee('employee-leaves/export', false);
+
+    expect($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('employee.full_name')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())->toBeTrue()
+        ->and($component->instance()->getTable()->areGroupingSettingsHidden())->toBeTrue();
 
     $widget = new EmployeeLeaveSummaryStats;
     $widget->tableFilters = [
