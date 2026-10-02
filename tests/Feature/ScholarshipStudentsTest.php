@@ -95,8 +95,8 @@ test('scholarship students eager load only relationships used by the table', fun
         'scholarship_id' => $scholarship->id,
     ]);
 
-    $record = Livewire::actingAs($this->admin)
-        ->test(ScholarshipStudents::class)
+    $component = Livewire::actingAs($this->admin)->test(ScholarshipStudents::class);
+    $record = $component
         ->instance()
         ->getTableRecords()
         ->firstWhere('id', $studentScholarship->id);
@@ -105,7 +105,10 @@ test('scholarship students eager load only relationships used by the table', fun
         ->and($record->relationLoaded('student'))->toBeTrue()
         ->and($record->relationLoaded('scholarship'))->toBeTrue()
         ->and($record->student->getAttributes())->toHaveKeys(['id', 'name', 'nisn', 'nik'])
-        ->and($record->scholarship->getAttributes())->toHaveKeys(['id', 'name', 'discount_type', 'discount_value']);
+        ->and($record->scholarship->getAttributes())->toHaveKeys(['id', 'name', 'discount_type', 'discount_value'])
+        ->and($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('student.name')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())->toBeTrue()
+        ->and($component->instance()->getTable()->areGroupingSettingsHidden())->toBeTrue();
 });
 
 test('scholarship student export applies the selected scholarship period range', function (): void {

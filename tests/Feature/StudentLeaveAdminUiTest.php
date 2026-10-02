@@ -71,6 +71,10 @@ test('admin can only view approved student leaves from the table', function (): 
         ->assertTableActionDoesNotExist('adminApprove')
         ->assertTableActionDoesNotExist('adminReject');
 
+    expect($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('student.name')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())->toBeTrue()
+        ->and($component->instance()->getTable()->areGroupingSettingsHidden())->toBeTrue();
+
     expect(StudentLeaveResource::canEdit($approvedLeave))->toBeFalse();
 });
 

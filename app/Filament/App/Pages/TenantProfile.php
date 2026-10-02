@@ -37,7 +37,7 @@ use UnitEnum;
 
 class TenantProfile extends EditTenantProfile
 {
-    private const MAX_ATTENDANCE_LOCATIONS = 5;
+    private const MAX_ATTENDANCE_LOCATIONS = 10;
 
     /**
      * @var array<string, mixed>
@@ -175,7 +175,7 @@ class TenantProfile extends EditTenantProfile
                             ->icon(Heroicon::OutlinedClock)
                             ->schema([
                                 Section::make('Lokasi Absensi')
-                                    ->description('Kelola titik lokasi yang diperbolehkan untuk absensi staff, maksimal 5 titik.')
+                                    ->description('Kelola titik lokasi yang diperbolehkan untuk absensi Official, pelatih, dan siswa, maksimal 10 titik.')
                                     ->icon(Heroicon::OutlinedMap)
                                     ->iconSize(IconSize::Small)
                                     ->headerActions([
@@ -388,7 +388,12 @@ class TenantProfile extends EditTenantProfile
             3 => 'location_three_',
             4 => 'location_four_',
             5 => 'location_five_',
-            default => throw new InvalidArgumentException('Lokasi absensi maksimal 5 titik.'),
+            6 => 'location_six_',
+            7 => 'location_seven_',
+            8 => 'location_eight_',
+            9 => 'location_nine_',
+            10 => 'location_ten_',
+            default => throw new InvalidArgumentException('Lokasi absensi maksimal 10 titik.'),
         };
 
         return [

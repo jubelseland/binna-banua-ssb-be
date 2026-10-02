@@ -205,6 +205,10 @@ test('student attendance shows latest sessions first without correction action',
     expect(collect($component->instance()->getTable()->getColumns())->keys()->all())
         ->toContain('student_age_class', 'student_squad');
 
+    expect($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('student.name')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())->toBeTrue()
+        ->and($component->instance()->getTable()->areGroupingSettingsHidden())->toBeTrue();
+
     $statusColumn = $component->instance()->getTable()->getColumn('status');
 
     expect($statusColumn->getColor('hadir'))->toBe('success')

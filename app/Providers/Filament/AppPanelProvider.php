@@ -109,6 +109,13 @@ class AppPanelProvider extends PanelProvider
                     'resources/js/filament-firebase-messaging.js',
                 ])->toHtml(),
             )
+            ->navigationItems([
+                NavigationItem::make('Beranda')
+                    ->group('Data Master')
+                    ->icon(Heroicon::OutlinedHome)
+                    ->url(fn (): string => route('home'))
+                    ->sort(-2),
+            ])
             ->navigationGroups([
                 NavigationGroup::make('Data Master')
                     ->icon(Heroicon::OutlinedRectangleGroup)
