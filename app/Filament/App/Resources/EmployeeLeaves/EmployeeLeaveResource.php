@@ -148,6 +148,7 @@ class EmployeeLeaveResource extends TenantResource
                     ->titlePrefixedWithLabel(false),
             ])
             ->defaultGroup('employee.full_name')
+            ->defaultSort('created_at', 'desc')
             ->groupingSettingsHidden()
             ->filters([
                 SelectFilter::make('status')

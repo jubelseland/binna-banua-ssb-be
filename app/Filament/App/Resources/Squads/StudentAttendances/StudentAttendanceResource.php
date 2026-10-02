@@ -5,6 +5,7 @@ namespace App\Filament\App\Resources\Squads\StudentAttendances;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
+use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Support\ImageStorage;
@@ -170,6 +171,7 @@ class StudentAttendanceResource extends TenantResource
             ->groupingSettingsHidden()
             ->filters([
                 SelectFilter::make('status')->options(static::statusOptions()),
+                static::periodFilter(),
                 static::dateRangeFilter(),
             ])
             ->filtersFormColumns(1)
@@ -228,7 +230,7 @@ class StudentAttendanceResource extends TenantResource
             ])
             ->with([
                 'trainingSession:id,session_date,start_time,end_time,status,attendance_closed_at',
-                'student:id,name',
+                'student:id,tenant_id,name',
                 'student.squadMemberships' => function (Relation $membershipQuery): void {
                     $membershipQuery
                         ->select(['id', 'student_id', 'squad_id'])
@@ -258,6 +260,63 @@ class StudentAttendanceResource extends TenantResource
             ->columns(2)
             ->indicateUsing(fn (array $data): array => static::dateRangeIndicators($data))
             ->query(fn (Builder $query, array $data): Builder => static::applyDateRangeFilter($query, $data));
+    }
+
+    public static function periodFilter(): SelectFilter
+    {
+        return SelectFilter::make('training_period_id')
+            ->label('Periode')
+            ->options(fn (): array => TrainingPeriod::query()
+                ->where('tenant_id', auth()->user()?->tenant_id)
+                ->orderByDesc('start_date')
+                ->orderBy('name')
+                ->pluck('name', 'id')
+                ->all())
+            ->default(fn (): ?string => static::activeTrainingPeriod()?->getKey())
+            ->searchable()
+            ->preload()
+            ->query(fn (Builder $query, array $data): Builder => static::applyPeriodFilter($query, $data['value'] ?? null));
+    }
+
+    public static function activeTrainingPeriod(): ?TrainingPeriod
+    {
+        $tenantId = auth()->user()?->tenant_id;
+
+        if ($tenantId === null) {
+            return null;
+        }
+
+        return TrainingPeriod::query()
+            ->where('tenant_id', $tenantId)
+            ->active()
+            ->orderByDesc('start_date')
+            ->first();
+    }
+
+    /**
+     * @param  Builder<StudentAttendanceEntry>  $query
+     * @return Builder<StudentAttendanceEntry>
+     */
+    public static function applyPeriodFilter(Builder $query, ?string $periodId): Builder
+    {
+        if (blank($periodId)) {
+            return $query;
+        }
+
+        $period = TrainingPeriod::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->find($periodId);
+
+        if ($period === null) {
+            return $query->whereKey('__no_training_period__');
+        }
+
+        return $query->whereHas('trainingSession', function (Builder $sessionQuery) use ($period): void {
+            $sessionQuery
+                ->where('training_period_id', $period->getKey())
+                ->whereDate('session_date', '>=', $period->start_date->toDateString())
+                ->whereDate('session_date', '<=', $period->end_date->toDateString());
+        });
     }
 
     /** @param array<string, mixed>|string|null $dateFrom */
@@ -292,7 +351,58 @@ class StudentAttendanceResource extends TenantResource
             ->label('Nama siswa')
             ->collapsible()
             ->titlePrefixedWithLabel(false)
-            ->getTitleFromRecordUsing(fn (StudentAttendanceEntry $record): string => $record->student?->name ?? 'Siswa tidak ditemukan');
+            ->getTitleFromRecordUsing(fn (StudentAttendanceEntry $record): string => static::studentGroupTitle($record));
+    }
+
+    private static function studentGroupTitle(StudentAttendanceEntry $record): string
+    {
+        $name = $record->student?->name ?? 'Siswa tidak ditemukan';
+        $period = static::activeTrainingPeriod();
+        $user = auth()->user();
+
+        if (! $user instanceof User || $period === null || $record->student_id === null) {
+            return $name;
+        }
+
+        $student = Student::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->find($record->student_id);
+
+        if ($student === null) {
+            return $name;
+        }
+
+        $sessionIds = TrainingSession::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->where('training_period_id', $period->getKey())
+            ->whereDate('session_date', '>=', $period->start_date->toDateString())
+            ->whereDate('session_date', '<=', $period->end_date->toDateString())
+            ->where('status', '!=', TrainingSession::STATUS_CANCELLED)
+            ->where(function (Builder $sessionQuery) use ($student): void {
+                $sessionQuery
+                    ->whereHas('squad.memberships', fn (Builder $membershipQuery): Builder => $membershipQuery
+                        ->where('student_id', $student->id)
+                        ->whereColumn('student_squad_memberships.starts_at', '<=', 'training_sessions.session_date')
+                        ->where(function (Builder $membershipDateQuery): void {
+                            $membershipDateQuery
+                                ->whereNull('student_squad_memberships.ends_at')
+                                ->orWhereColumn('student_squad_memberships.ends_at', '>=', 'training_sessions.session_date');
+                        }))
+                    ->orWhereHas('tournamentTeam.rosters', fn (Builder $rosterQuery): Builder => $rosterQuery
+                        ->where('student_id', $student->id));
+            })
+            ->pluck('id');
+        $attendedSessions = StudentAttendanceEntry::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->where('student_id', $student->id)
+            ->whereIn('training_session_id', $sessionIds)
+            ->whereIn('status', ['hadir', 'terlambat'])
+            ->count();
+        $percentage = $sessionIds->count() > 0
+            ? round(($attendedSessions / $sessionIds->count()) * 100, 1)
+            : 0.0;
+
+        return sprintf('%s (Persentase: %s)', $name, number_format($percentage, 1, '.', '') . '%');
     }
 
     /** @return array<int, string> */

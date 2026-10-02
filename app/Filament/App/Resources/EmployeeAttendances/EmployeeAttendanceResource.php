@@ -4,8 +4,11 @@ namespace App\Filament\App\Resources\EmployeeAttendances;
 
 use App\Filament\App\Resources\TenantResource;
 use App\Models\CoachAttendanceEntry;
+use App\Models\CoachProfile;
 use App\Models\EmployeeAttendanceEntry;
+use App\Models\TrainingPeriod;
 use App\Models\User;
+use App\Services\AttendanceSummaryService;
 use App\Support\ImageStorage;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -18,6 +21,7 @@ use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -93,15 +97,11 @@ class EmployeeAttendanceResource extends TenantResource
                 TextColumn::make('check_out_at')->label('Check-out')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('check_in_distance_meters')->label('Jarak masuk (m)')->toggleable(isToggledHiddenByDefault: true),
             ])
-            ->groups([
-                Group::make('employee.full_name')
-                    ->label('Nama')
-                    ->collapsible()
-                    ->titlePrefixedWithLabel(false),
-            ])
+            ->groups([static::employeeGroup()])
             ->defaultGroup('employee.full_name')
             ->groupingSettingsHidden()
             ->filters([
+                static::periodFilter(),
                 static::dateRangeFilter(),
                 static::employeeRoleFilter(),
             ])
@@ -167,7 +167,8 @@ class EmployeeAttendanceResource extends TenantResource
                 'employee_attendance_entries.created_at',
             ])
             ->selectRaw("'employee' as attendance_source")
-            ->selectRaw("'Official' as record_type");
+            ->selectRaw("'Official' as record_type")
+            ->selectRaw('NULL as training_period_id');
 
         $coachEntries = DB::table('coach_attendance_entries')
             ->join('coach_profiles', 'coach_profiles.id', '=', 'coach_attendance_entries.coach_profile_id')
@@ -187,7 +188,8 @@ class EmployeeAttendanceResource extends TenantResource
                 'coach_attendance_entries.created_at',
             ])
             ->selectRaw("'coach' as attendance_source")
-            ->selectRaw("'Pelatih' as record_type");
+            ->selectRaw("'Pelatih' as record_type")
+            ->addSelect('training_sessions.training_period_id');
 
         return $employeeEntries->unionAll($coachEntries);
     }
@@ -233,6 +235,116 @@ class EmployeeAttendanceResource extends TenantResource
                 $data['date_from'] ?? null,
                 $data['date_until'] ?? null,
             ));
+    }
+
+    public static function periodFilter(): SelectFilter
+    {
+        return SelectFilter::make('training_period_id')
+            ->label('Periode')
+            ->options(fn (): array => TrainingPeriod::query()
+                ->where('tenant_id', auth()->user()?->tenant_id)
+                ->orderByDesc('start_date')
+                ->orderBy('name')
+                ->pluck('name', 'id')
+                ->all())
+            ->default(fn (): ?string => static::activeTrainingPeriod()?->getKey())
+            ->searchable()
+            ->preload()
+            ->query(fn (Builder $query, array $data): Builder => static::applyPeriodFilter($query, $data['value'] ?? null));
+    }
+
+    public static function activeTrainingPeriod(): ?TrainingPeriod
+    {
+        $tenantId = auth()->user()?->tenant_id;
+
+        if ($tenantId === null) {
+            return null;
+        }
+
+        return TrainingPeriod::query()
+            ->where('tenant_id', $tenantId)
+            ->active()
+            ->orderByDesc('start_date')
+            ->first();
+    }
+
+    /**
+     * @param  Builder<EmployeeAttendanceEntry>  $query
+     * @return Builder<EmployeeAttendanceEntry>
+     */
+    public static function applyPeriodFilter(Builder $query, ?string $periodId): Builder
+    {
+        if (blank($periodId)) {
+            return $query;
+        }
+
+        $period = TrainingPeriod::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->find($periodId);
+
+        if ($period === null) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query
+            ->whereBetween('attendance_date', [$period->start_date->toDateString(), $period->end_date->toDateString()])
+            ->where(function (Builder $periodQuery) use ($period): void {
+                $periodQuery
+                    ->where('attendance_source', 'employee')
+                    ->orWhere('training_period_id', $period->getKey());
+            });
+    }
+
+    private static function employeeGroup(): Group
+    {
+        return Group::make('employee.full_name')
+            ->label('Nama')
+            ->collapsible()
+            ->titlePrefixedWithLabel(false)
+            ->getTitleFromRecordUsing(fn (EmployeeAttendanceEntry $record): string => static::attendanceGroupTitle($record));
+    }
+
+    private static function attendanceGroupTitle(EmployeeAttendanceEntry $record): string
+    {
+        $name = $record->employee?->full_name ?? 'Tanpa nama';
+        $period = static::activeTrainingPeriod();
+        $user = auth()->user();
+
+        if (! $user instanceof User || $period === null || $record->employee === null) {
+            return $name;
+        }
+
+        $summary = match ($record->getAttribute('attendance_source')) {
+            'coach' => static::coachAttendanceSummary($user, $record, $period),
+            default => app(AttendanceSummaryService::class)->employee(
+                $user,
+                $record->employee,
+                $period->start_date->toDateString(),
+                $period->end_date->toDateString(),
+            ),
+        };
+
+        return sprintf('%s (Persentase: %s)', $name, $summary['percentage_formatted'] ?? '0.0%');
+    }
+
+    /** @return array<string, mixed> */
+    private static function coachAttendanceSummary(User $user, EmployeeAttendanceEntry $record, TrainingPeriod $period): array
+    {
+        $coach = CoachProfile::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('employee_id', $record->getAttribute('employee_id'))
+            ->first();
+
+        if ($coach === null) {
+            return ['percentage_formatted' => '0.0%'];
+        }
+
+        return app(AttendanceSummaryService::class)->coach(
+            $user,
+            $coach,
+            period: 'training_period',
+            trainingPeriodId: (string) $period->getKey(),
+        );
     }
 
     /**
