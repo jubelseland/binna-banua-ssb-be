@@ -66,6 +66,7 @@ test('leave APIs return S3 URLs and image attachments are stored as webp', funct
     Storage::fake('s3');
 
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $student->student->update(['name' => 'Siswa Izin', 'birth_date' => '2012-01-15']);
     $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
     CoachSquadAssignment::factory()->create([
@@ -112,11 +113,15 @@ test('leave APIs return S3 URLs and image attachments are stored as webp', funct
     $this->actingAs($coach, 'sanctum')->withHeaders(['X-Active-Actor' => 'coach'])
         ->getJson('/api/v1/pwa/coach/student-leaves')
         ->assertOk()
+        ->assertJsonPath('data.0.student.name', 'Siswa Izin')
+        ->assertJsonPath('data.0.student.age', Carbon::now()->year - 2012)
         ->assertJsonPath('data.0.attachment_path', fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'http'));
 
     $this->actingAs($coach, 'sanctum')->withHeaders(['X-Active-Actor' => 'coach'])
         ->getJson('/api/v1/pwa/coach/student-leaves/' . $studentLeave->id)
         ->assertOk()
+        ->assertJsonPath('data.student.name', 'Siswa Izin')
+        ->assertJsonPath('data.student.age', Carbon::now()->year - 2012)
         ->assertJsonPath('data.attachment_path', fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'http'));
 
     $this->actingAs($coach, 'sanctum')->withHeaders(['X-Active-Actor' => 'coach'])
@@ -162,6 +167,8 @@ test('leave APIs return S3 URLs and image attachments are stored as webp', funct
     $this->actingAs($employeeUser, 'sanctum')->withHeaders(['X-Active-Actor' => 'employee'])
         ->getJson('/api/v1/pwa/employee/student-leaves')
         ->assertOk()
+        ->assertJsonPath('data.0.student.name', 'Siswa Izin')
+        ->assertJsonPath('data.0.student.age', Carbon::now()->year - 2012)
         ->assertJsonPath('data.0.attachment_path', fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'http'));
 
     $this->actingAs($employeeUser, 'sanctum')->withHeaders(['X-Active-Actor' => 'employee'])

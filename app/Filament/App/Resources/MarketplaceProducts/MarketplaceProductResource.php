@@ -10,15 +10,20 @@ use App\Models\MarketplaceProductVariant;
 use App\Models\MarketplaceProductVariantSize;
 use App\Models\User;
 use App\Services\MarketplaceProductService;
+use App\Support\ImageStorage;
+use App\Support\RichEditorStorage;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
@@ -37,6 +42,8 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
 /** @extends TenantResource<MarketplaceProduct> */
@@ -79,25 +86,8 @@ class MarketplaceProductResource extends TenantResource
     public static function formComponents(): array
     {
         return [
-            Section::make('Harga dasar produk')
-                ->description('Harga dasar digunakan jika harga pada ukuran produk atau varian tidak diisi.')
-                ->schema([
-                    Grid::make(['default' => 1, 'md' => 2])
-                        ->schema([
-                            self::moneyInput('price', 'Harga dasar')
-                                ->required()
-                                ->helperText('Dipakai jika harga ukuran tidak diisi.')
-                                ->columnSpan(1),
-                            Toggle::make('is_active')
-                                ->label('Status aktif')
-                                ->default(true)
-                                ->columnSpan(1),
-                        ])
-                        ->columnSpanFull(),
-                ])
-                ->columnSpanFull(),
             Section::make('Informasi produk')
-                ->description('Lengkapi identitas dan kategori produk yang akan ditampilkan di toko.')
+                ->description('Mulai dari identitas produk, kategori, dan informasi yang tampil di katalog.')
                 ->schema([
                     Grid::make(['default' => 1, 'md' => 2])
                         ->schema([
@@ -119,7 +109,7 @@ class MarketplaceProductResource extends TenantResource
                                 ->columnSpan(1),
                             TextInput::make('name_id')
                                 ->label('Nama produk')
-                                ->placeholder('Contoh: Jersey Latihan SSB')
+                                ->placeholder('Contoh: Jersey Latihan Akademi')
                                 ->required()
                                 ->maxLength(200)
                                 ->columnSpan(1),
@@ -132,34 +122,54 @@ class MarketplaceProductResource extends TenantResource
                                 ->unique(table: MarketplaceProduct::class, column: 'sku', ignoreRecord: true)
                                 ->helperText('SKU dibuat otomatis dan dapat disesuaikan.')
                                 ->columnSpan(1),
-                            Textarea::make('description_id')
-                                ->label('Deskripsi produk')
-                                ->placeholder('Tuliskan informasi singkat produk.')
-                                ->rows(4)
+                            RichEditorStorage::configure(
+                                RichEditor::make('description_id')
+                                    ->label('Deskripsi detail produk')
+                                    ->placeholder('Jelaskan bahan, ukuran, cara perawatan, dan informasi penting lainnya. Anda juga bisa menambahkan gambar ukuran atau detail produk.')
+                                    ->nullable()
+                                    ->columnSpanFull(),
+                                'rich-editor/marketplace-products',
+                            )
                                 ->columnSpanFull(),
                         ])
                         ->columnSpanFull(),
                 ])
                 ->columnSpanFull(),
-            Section::make('Media produk')
-                ->description('Gunakan gambar produk yang jelas. Kosongkan saat edit jika tidak ingin mengganti gambar lama.')
+            Section::make('Foto produk')
+                ->description('Tambahkan foto dari berbagai sisi sesuai kebutuhan. Jumlah foto tidak dibatasi; foto pertama menjadi foto utama katalog.')
                 ->schema([
-                    static::makeFormComponent('image_path', [
-                        'type' => 'image',
-                        'label' => 'Gambar produk',
-                        'directory' => 'marketplace-products',
-                        'helperText' => 'Format JPG, PNG, GIF, atau WebP. Maksimal 5 MB dan otomatis dikonversi ke WebP.',
-                        'previewable' => false,
-                    ])
+                    static::galleryUpload(
+                        'image_paths',
+                        'Galeri foto produk',
+                        'marketplace-products',
+                        'Opsional. Urutkan foto dengan drag and drop; foto pertama dipakai sebagai thumbnail.',
+                    )
+                        ->columnSpanFull(),
+                ])
+                ->columnSpanFull(),
+            Section::make('Harga dan status')
+                ->description('Atur harga dasar dan status tampil produk. Harga ukuran atau varian dapat menggantikannya.')
+                ->schema([
+                    Grid::make(['default' => 1, 'md' => 2])
+                        ->schema([
+                            self::moneyInput('price', 'Harga dasar')
+                                ->required()
+                                ->helperText('Dipakai jika harga ukuran atau varian tidak diisi.')
+                                ->columnSpan(1),
+                            Toggle::make('is_active')
+                                ->label('Status aktif')
+                                ->default(true)
+                                ->columnSpan(1),
+                        ])
                         ->columnSpanFull(),
                 ])
                 ->columnSpanFull(),
             Section::make('Ukuran dan stok produk utama')
-                ->description('Pilih ukuran produk utama. Gunakan All Size jika produk tidak membedakan ukuran.')
+                ->description('Pilih ukuran yang tersedia. Gunakan All Size jika produk tidak membedakan ukuran.')
                 ->schema(static::productSizeFormComponents())
                 ->columnSpanFull(),
             Section::make('Varian produk')
-                ->description('Tambahkan varian, SKU, gambar, ukuran, harga, dan stok. Semua bagian varian dapat dibuka atau ditutup.')
+                ->description('Tambahkan varian hanya bila produk punya pilihan berbeda, misalnya Home/Away atau warna tertentu. Foto, ukuran, dan stok tiap varian dapat diatur sendiri.')
                 ->schema([
                     Repeater::make('variants')
                         ->relationship()
@@ -316,6 +326,17 @@ class MarketplaceProductResource extends TenantResource
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
                     ->badge()
                     ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
+                TextColumn::make('deletion_status')
+                    ->label('Keterangan')
+                    ->state(fn (MarketplaceProduct $record): ?string => $record->hasOrderItems()
+                        ? 'Ada riwayat pembelian (' . number_format((int) $record->order_items_count, 0, ',', '.') . ')'
+                        : null)
+                    ->badge()
+                    ->color('warning')
+                    ->tooltip(fn (MarketplaceProduct $record): ?string => $record->hasOrderItems()
+                        ? $record->deletionRestrictionMessage()
+                        : null)
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('category')
@@ -341,50 +362,63 @@ class MarketplaceProductResource extends TenantResource
                     ->tooltip('Edit produk')
                     ->url(fn (MarketplaceProduct $record): string => static::getUrl('edit', ['record' => $record]))
                     ->visible(fn (MarketplaceProduct $record): bool => static::canEdit($record)),
-                Action::make('addProductStock')
-                    ->label('Tambah Stok Dasar')
+                Action::make('addStock')
+                    ->label('Tambah Stok')
                     ->icon(Heroicon::OutlinedArchiveBox)
                     ->iconButton()
-                    ->tooltip('Tambah stok dasar')
-                    ->badge(fn (MarketplaceProduct $record): string => static::stockActionBadge((int) $record->stock_quantity))
-                    ->badgeColor(fn (MarketplaceProduct $record): string => static::stockActionBadgeColor((int) $record->stock_quantity))
-                    ->schema([
-                        Placeholder::make('current_stock')
-                            ->label('Stok saat ini')
-                            ->content(fn (MarketplaceProduct $record): string => number_format((int) $record->stock_quantity, 0, ',', '.') . ' pcs'),
-                        TextInput::make('stock_quantity')
-                            ->label('Jumlah stok tambahan')
-                            ->numeric()
-                            ->integer()
-                            ->minValue(1)
-                            ->required(),
-                    ])
-                    ->action(function (MarketplaceProduct $record, array $data): void {
-                        $user = auth()->user();
-                        abort_unless($user instanceof User && static::canUpdateStock($record), 403);
-
-                        app(MarketplaceProductService::class)->addStock($user, $record, (int) $data['stock_quantity']);
-                        Notification::make()->success()->title('Stok produk berhasil ditambahkan')->send();
-                    })
-                    ->visible(fn (MarketplaceProduct $record): bool => static::canUpdateBaseStock($record)),
-                Action::make('updateVariantStock')
-                    ->label('Tambah Stok Varian')
-                    ->icon(Heroicon::OutlinedArchiveBox)
-                    ->iconButton()
-                    ->tooltip('Tambah stok per varian')
-                    ->badge(fn (MarketplaceProduct $record): ?string => static::variantStockActionBadge($record))
-                    ->badgeColor(fn (MarketplaceProduct $record): string => static::variantStockActionBadgeColor($record))
+                    ->tooltip('Tambah stok dasar atau stok varian')
+                    ->badge(fn (MarketplaceProduct $record): ?string => static::stockActionBadgeForRecord($record))
+                    ->badgeColor(fn (MarketplaceProduct $record): string => static::stockActionBadgeColorForRecord($record))
                     ->schema(fn (MarketplaceProduct $record): array => [
+                        Select::make('stock_type')
+                            ->label('Jenis stok')
+                            ->options(static::stockTypeOptions($record))
+                            ->default(array_key_first(static::stockTypeOptions($record)))
+                            ->live()
+                            ->afterStateUpdated(function (Set $set, ?string $state): void {
+                                if ($state !== 'variant') {
+                                    $set('variant_size_id', null);
+                                }
+
+                                if ($state !== 'base') {
+                                    $set('product_size_id', null);
+                                }
+                            })
+                            ->required(),
+                        Select::make('product_size_id')
+                            ->label('Ukuran dasar')
+                            ->options(static::productSizeOptions($record))
+                            ->default(static::defaultProductSizeId($record))
+                            ->searchable()
+                            ->preload()
+                            ->visible(fn (Get $get): bool => $get('stock_type') === 'base'
+                                && static::hasActiveProductSizes($record))
+                            ->required(fn (Get $get): bool => $get('stock_type') === 'base'
+                                && static::hasActiveProductSizes($record))
+                            ->dehydrated(fn (Get $get): bool => $get('stock_type') === 'base'
+                                && static::hasActiveProductSizes($record)),
                         Select::make('variant_size_id')
                             ->label('Varian dan ukuran')
                             ->options(static::variantSizeOptions($record))
-                            ->live()
                             ->searchable()
                             ->preload()
-                            ->required(),
+                            ->live()
+                            ->visible(fn (Get $get): bool => $get('stock_type') === 'variant')
+                            ->required(fn (Get $get): bool => $get('stock_type') === 'variant')
+                            ->dehydrated(fn (Get $get): bool => $get('stock_type') === 'variant'),
                         Placeholder::make('current_stock')
                             ->label('Stok saat ini')
-                            ->content(fn (Get $get): string => static::variantSizeStockLabel($record, $get('variant_size_id'))),
+                            ->content(function (Get $get) use ($record): string {
+                                if ($get('stock_type') === 'variant') {
+                                    return static::variantSizeStockLabel($record, $get('variant_size_id'));
+                                }
+
+                                if (static::hasActiveProductSizes($record)) {
+                                    return static::productSizeStockLabel($record, $get('product_size_id'));
+                                }
+
+                                return number_format((int) $record->stock_quantity, 0, ',', '.') . ' pcs';
+                            }),
                         TextInput::make('stock_quantity')
                             ->label('Jumlah stok tambahan')
                             ->numeric()
@@ -396,6 +430,31 @@ class MarketplaceProductResource extends TenantResource
                         $user = auth()->user();
                         abort_unless($user instanceof User && static::canUpdateStock($record), 403);
 
+                        $quantity = (int) $data['stock_quantity'];
+
+                        if (($data['stock_type'] ?? null) === 'base') {
+                            if (static::hasActiveProductSizes($record)) {
+                                $productSize = MarketplaceProductSize::query()
+                                    ->where('tenant_id', $user->tenant_id)
+                                    ->where('marketplace_product_id', $record->getKey())
+                                    ->where('is_active', true)
+                                    ->whereKey($data['product_size_id'] ?? null)
+                                    ->first();
+
+                                abort_unless($productSize instanceof MarketplaceProductSize, 404);
+                                app(MarketplaceProductService::class)->addProductSizeStock($user, $productSize, $quantity);
+                                Notification::make()->success()->title('Stok ukuran dasar berhasil ditambahkan')->send();
+
+                                return;
+                            }
+
+                            app(MarketplaceProductService::class)->addStock($user, $record, $quantity);
+                            Notification::make()->success()->title('Stok dasar berhasil ditambahkan')->send();
+
+                            return;
+                        }
+
+                        abort_unless(($data['stock_type'] ?? null) === 'variant', 422, 'Jenis stok tidak valid.');
                         $variantSize = MarketplaceProductVariantSize::query()
                             ->where('tenant_id', $user->tenant_id)
                             ->whereKey($data['variant_size_id'] ?? null)
@@ -403,16 +462,86 @@ class MarketplaceProductResource extends TenantResource
                             ->first();
 
                         abort_unless($variantSize instanceof MarketplaceProductVariantSize, 404);
-
-                        app(MarketplaceProductService::class)->addVariantSizeStock($user, $variantSize, (int) $data['stock_quantity']);
+                        app(MarketplaceProductService::class)->addVariantSizeStock($user, $variantSize, $quantity);
                         Notification::make()->success()->title('Stok varian berhasil ditambahkan')->send();
                     })
                     ->visible(fn (MarketplaceProduct $record): bool => static::canUpdateStock($record)),
                 DeleteAction::make()
                     ->icon(Heroicon::OutlinedTrash)
                     ->iconButton()
-                    ->tooltip('Hapus produk')
-                    ->visible(fn (MarketplaceProduct $record): bool => static::canDelete($record)),
+                    ->tooltip(fn (MarketplaceProduct $record): string => $record->hasOrderItems()
+                        ? $record->deletionRestrictionMessage()
+                        : 'Hapus produk')
+                    ->disabled(fn (MarketplaceProduct $record): bool => $record->hasOrderItems())
+                    ->visible(fn (MarketplaceProduct $record): bool => static::canDelete($record))
+                    ->before(function (MarketplaceProduct $record, DeleteAction $action): void {
+                        if (! $record->hasOrderItems()) {
+                            return;
+                        }
+
+                        Notification::make()
+                            ->warning()
+                            ->title('Produk tidak dapat dihapus')
+                            ->body($record->deletionRestrictionMessage())
+                            ->send();
+
+                        $action->halt();
+                    }),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('activateProducts')
+                        ->label('Aktifkan produk')
+                        ->icon(Heroicon::OutlinedCheckCircle)
+                        ->action(function (Collection $records): void {
+                            $ids = $records->pluck('id')->filter()->values()->all();
+                            MarketplaceProduct::query()
+                                ->whereKey($ids)
+                                ->where('tenant_id', auth()->user()?->tenant_id)
+                                ->update(['is_active' => true]);
+                            Notification::make()->success()->title(count($ids) . ' produk terpilih diaktifkan')->send();
+                        })
+                        ->visible(fn (): bool => static::canCreate()),
+                    BulkAction::make('deactivateProducts')
+                        ->label('Nonaktifkan produk')
+                        ->icon(Heroicon::OutlinedXCircle)
+                        ->action(function (Collection $records): void {
+                            $ids = $records->pluck('id')->filter()->values()->all();
+                            MarketplaceProduct::query()
+                                ->whereKey($ids)
+                                ->where('tenant_id', auth()->user()?->tenant_id)
+                                ->update(['is_active' => false]);
+                            Notification::make()->success()->title(count($ids) . ' produk terpilih dinonaktifkan')->send();
+                        })
+                        ->visible(fn (): bool => static::canCreate()),
+                    BulkAction::make('deleteProducts')
+                        ->label('Hapus produk terpilih')
+                        ->color('danger')
+                        ->icon(Heroicon::OutlinedTrash)
+                        ->requiresConfirmation()
+                        ->action(function (Collection $records): void {
+                            $blocked = $records->filter(fn (MarketplaceProduct $record): bool => $record->hasOrderItems());
+                            $deleted = $records->reject(fn (MarketplaceProduct $record): bool => $record->hasOrderItems());
+                            $deleted->each(fn (MarketplaceProduct $record): mixed => $record->delete());
+
+                            if ($deleted->isNotEmpty()) {
+                                Notification::make()
+                                    ->success()
+                                    ->title($deleted->count() . ' produk berhasil dihapus')
+                                    ->body($blocked->isNotEmpty() ? $blocked->count() . ' produk dilewati karena memiliki histori pembelian.' : null)
+                                    ->send();
+
+                                return;
+                            }
+
+                            Notification::make()
+                                ->warning()
+                                ->title('Produk tidak dapat dihapus')
+                                ->body('Semua produk terpilih memiliki histori pembelian.')
+                                ->send();
+                        })
+                        ->visible(fn (): bool => static::canDeleteAnyProducts()),
+                ]),
             ]);
     }
 
@@ -525,13 +654,12 @@ class MarketplaceProductResource extends TenantResource
                 ->placeholder('Contoh: SKU-JERSEY-LATIHAN-XXXXXXXXXXXX')
                 ->helperText('SKU dibuat dari nama produk dan 12 karakter unik.')
                 ->columnSpan(1),
-            static::makeFormComponent('image_path', [
-                'type' => 'image',
-                'label' => 'Foto varian',
-                'directory' => 'marketplace-product-variants',
-                'helperText' => 'Opsional. Kosongkan jika varian menggunakan gambar utama produk.',
-                'previewable' => false,
-            ])
+            static::galleryUpload(
+                'image_paths',
+                'Galeri foto varian',
+                'marketplace-product-variants',
+                'Opsional. Tambahkan foto depan, belakang, samping, atau sudut lain sesuai kebutuhan.',
+            )
                 ->columnSpanFull(),
             CheckboxList::make('size_selection')
                 ->label('Pilih ukuran')
@@ -625,7 +753,12 @@ class MarketplaceProductResource extends TenantResource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
-            ->with(['sizes', 'variants'])
+            ->with([
+                'category:id,name',
+                'sizes:id,marketplace_product_id,size,stock_quantity,is_active',
+                'variants:id,marketplace_product_id,name,sku,is_active',
+            ])
+            ->withCount('orderItems')
             ->withSum([
                 'variantSizes as variant_sizes_sum_stock_quantity' => fn (Builder $query): Builder => $query
                     ->where($query->getModel()->getTable() . '.is_active', true)
@@ -635,6 +768,51 @@ class MarketplaceProductResource extends TenantResource
             ->orderBy('marketplace_products.sort_order')
             ->orderByDesc('marketplace_products.created_at')
             ->orderByDesc('marketplace_products.id');
+    }
+
+    private static function galleryUpload(string $name, string $label, string $directory, string $helperText): FileUpload
+    {
+        return FileUpload::make($name)
+            ->label($label)
+            ->multiple()
+            ->appendFiles()
+            ->reorderable()
+            ->openable()
+            ->previewable()
+            ->disk('s3')
+            ->visibility('public')
+            ->maxSize(ImageStorage::MAX_SIZE_KB)
+            ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+            ->helperText($helperText . ' ' . ImageStorage::uploadHelperText())
+            ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => ImageStorage::storeWithVisibility($file, $directory, 'public'))
+            ->dehydrateStateUsing(fn (mixed $state): array => static::guardImagePaths($state, $directory));
+    }
+
+    /** @return array<int, string> */
+    private static function guardImagePaths(mixed $state, string $directory): array
+    {
+        $paths = is_array($state) ? $state : (filled($state) ? [$state] : []);
+
+        return array_values(array_filter(array_map(function (mixed $path) use ($directory): ?string {
+            if (! is_string($path) || blank($path)) {
+                return null;
+            }
+
+            ImageStorage::assertManagedPath($path, $directory);
+
+            return $path;
+        }, $paths)));
+    }
+
+    public static function primaryImagePath(mixed $imagePaths): ?string
+    {
+        if (! is_array($imagePaths)) {
+            return filled($imagePaths) && is_string($imagePaths) ? $imagePaths : null;
+        }
+
+        $primaryPath = $imagePaths[0] ?? null;
+
+        return is_string($primaryPath) && filled($primaryPath) ? $primaryPath : null;
     }
 
     private static function moneyInput(string $name, string $label): TextInput
@@ -722,6 +900,44 @@ class MarketplaceProductResource extends TenantResource
         }
 
         return $options;
+    }
+
+    /** @return array<string, string> */
+    private static function productSizeOptions(MarketplaceProduct $product): array
+    {
+        return $product->sizes
+            ->where('is_active', true)
+            ->mapWithKeys(fn (MarketplaceProductSize $size): array => [
+                (string) $size->getKey() => $size->size . ' (Stok: ' . number_format((int) $size->stock_quantity, 0, ',', '.') . ')',
+            ])
+            ->all();
+    }
+
+    private static function defaultProductSizeId(MarketplaceProduct $product): ?string
+    {
+        $options = static::productSizeOptions($product);
+
+        return count($options) === 1 ? (string) array_key_first($options) : null;
+    }
+
+    private static function hasActiveProductSizes(MarketplaceProduct $product): bool
+    {
+        return $product->sizes->where('is_active', true)->isNotEmpty();
+    }
+
+    private static function productSizeStockLabel(MarketplaceProduct $product, mixed $productSizeId): string
+    {
+        if (blank($productSizeId)) {
+            return 'Pilih ukuran dasar terlebih dahulu';
+        }
+
+        $stock = $product->sizes
+            ->firstWhere('id', $productSizeId)
+            ?->stock_quantity;
+
+        return $stock === null
+            ? 'Stok ukuran dasar tidak ditemukan'
+            : number_format((int) $stock, 0, ',', '.') . ' pcs';
     }
 
     private static function variantSizeStockLabel(MarketplaceProduct $product, mixed $variantSizeId): string
@@ -813,8 +1029,41 @@ class MarketplaceProductResource extends TenantResource
 
     private static function canUpdateBaseStock(MarketplaceProduct $record): bool
     {
-        return static::canUpdateStock($record)
-            && $record->sizes->where('is_active', true)->isEmpty()
-            && $record->variants->where('is_active', true)->isEmpty();
+        return static::canUpdateStock($record);
+    }
+
+    /** @return array<string, string> */
+    private static function stockTypeOptions(MarketplaceProduct $record): array
+    {
+        $options = [];
+
+        if (static::canUpdateBaseStock($record)) {
+            $options['base'] = 'Stok dasar';
+        }
+
+        if ($record->variants->where('is_active', true)->isNotEmpty()) {
+            $options['variant'] = 'Stok varian';
+        }
+
+        return $options;
+    }
+
+    private static function stockActionBadgeForRecord(MarketplaceProduct $record): ?string
+    {
+        return static::stockActionBadge(
+            static::availableStockQuantity($record) + (int) $record->variant_sizes_sum_stock_quantity,
+        );
+    }
+
+    private static function stockActionBadgeColorForRecord(MarketplaceProduct $record): string
+    {
+        return static::stockActionBadgeColor(
+            static::availableStockQuantity($record) + (int) $record->variant_sizes_sum_stock_quantity,
+        );
+    }
+
+    private static function canDeleteAnyProducts(): bool
+    {
+        return static::canCreate();
     }
 }

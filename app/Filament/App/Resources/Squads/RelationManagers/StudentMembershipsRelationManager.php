@@ -7,6 +7,7 @@ use App\Models\Student;
 use App\Models\StudentSquadMembership;
 use App\Models\User;
 use App\Services\SquadMembershipService;
+use App\Support\StudentAge;
 use App\Support\StudentValueLabel;
 use App\Support\TenantTimezone;
 use Filament\Actions\Action;
@@ -26,7 +27,9 @@ class StudentMembershipsRelationManager extends RelationManager
 {
     protected static string $relationship = 'memberships';
 
-    protected static ?string $title = 'Siswa';
+    protected static ?string $title = 'Siswa Aktif';
+
+    protected static bool $showHistory = false;
 
     protected static bool $isLazy = false;
 
@@ -62,14 +65,15 @@ class StudentMembershipsRelationManager extends RelationManager
                 TextColumn::make('source')->label('Sumber')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge(),
             ])
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
-                ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
+                ->with('student:id,name,birth_date')
+                ->where('status', static::$showHistory ? StudentSquadMembership::STATUS_ENDED : StudentSquadMembership::STATUS_ACTIVE)
                 ->orderByDesc('starts_at')
                 ->orderByDesc('id'))
             ->headerActions([
                 Action::make('assignStudent')
                     ->label('Tambah Siswa')
                     ->schema($this->formSchema())
-                    ->visible(fn (): bool => static::canAssign())
+                    ->visible(fn (): bool => ! static::$showHistory && static::canAssign())
                     ->action(function (array $data) use ($squadId): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
@@ -150,13 +154,11 @@ class StudentMembershipsRelationManager extends RelationManager
             return [];
         }
 
-        $today = TenantTimezone::todayForUser($user);
-        $latestBirthDate = $today->copy()->subYears($age);
-        $earliestBirthDate = $today->copy()->subYears($age + 1)->addDay();
+        $birthDateRange = StudentAge::birthDateRangeForAge($age, TenantTimezone::todayForUser($user));
 
         return Student::query()
             ->where('tenant_id', $user->tenant_id)
-            ->whereBetween('birth_date', [$earliestBirthDate->toDateString(), $latestBirthDate->toDateString()])
+            ->whereBetween('birth_date', [$birthDateRange['from'], $birthDateRange['to']])
             ->whereDoesntHave('squadMemberships', fn (Builder $query): Builder => $query->where('status', StudentSquadMembership::STATUS_ACTIVE))
             ->orderBy('name')
             ->pluck('name', 'id')

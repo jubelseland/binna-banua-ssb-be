@@ -13,6 +13,8 @@ use App\Support\RichEditorStorage;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
@@ -32,6 +34,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Throwable;
 use UnitEnum;
 
@@ -136,7 +139,11 @@ class ScheduleResource extends TenantResource
         return $table
             ->columns([
                 TextColumn::make('trainingPeriod.name')->label('Periode')->searchable()->sortable(),
-                TextColumn::make('squad.name')->label('Tim')->searchable()->sortable(),
+                TextColumn::make('squad.name')
+                    ->label('Tim')
+                    ->state(fn (TrainingScheduleTemplate $record): ?string => $record->squad === null ? null : static::squadOptionLabel($record->squad))
+                    ->searchable()
+                    ->sortable(),
                 TextColumn::make('day_of_week')->label('Hari')->state(fn (Model $record): string => static::dayOptions()[(int) $record->day_of_week] ?? (string) $record->day_of_week)->sortable(),
                 TextColumn::make('start_time')->label('Mulai')->sortable(),
                 TextColumn::make('end_time')->label('Selesai')->sortable(),
@@ -158,6 +165,7 @@ class ScheduleResource extends TenantResource
                     ->label('Tim')
                     ->options(fn (): array => static::squadOptions())
                     ->query(fn (Builder $query, array $data): Builder => static::applySquadFilter($query, $data['value'] ?? null)),
+                static::periodFilter(),
                 SelectFilter::make('day_of_week')
                     ->label('Hari')
                     ->options(static::dayOptions())
@@ -184,7 +192,7 @@ class ScheduleResource extends TenantResource
                             'active_period_label' => static::periodLabel($record->trainingPeriod),
                         ];
                     })
-                    ->visible(fn (Model $record): bool => static::canEdit($record))
+                    ->visible(fn (Model $record): bool => static::canEditListedRecord($record))
                     ->action(function (Model $record, array $data): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
@@ -197,8 +205,68 @@ class ScheduleResource extends TenantResource
                 DeleteAction::make()
                     ->icon(Heroicon::OutlinedTrash)
                     ->iconButton()
-                    ->tooltip('Hapus jadwal')
-                    ->visible(fn (Model $record): bool => static::canDelete($record)),
+                    ->tooltip(fn (TrainingScheduleTemplate $record): string => $record->hasRelatedRecords()
+                        && $record->hasAttendanceActivity()
+                        ? $record->deletionRestrictionMessage()
+                        : 'Hapus jadwal')
+                    ->visible(fn (TrainingScheduleTemplate $record): bool => static::canDeleteListedRecord($record))
+                    ->disabled(fn (TrainingScheduleTemplate $record): bool => $record->hasAttendanceActivity())
+                    ->before(function (TrainingScheduleTemplate $record, DeleteAction $action): void {
+                        if (! $record->hasAttendanceActivity()) {
+                            return;
+                        }
+
+                        Notification::make()
+                            ->warning()
+                            ->title('Jadwal tidak dapat dihapus')
+                            ->body($record->deletionRestrictionMessage())
+                            ->send();
+
+                        $action->halt();
+                    }),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('deleteSchedules')
+                        ->label('Hapus jadwal terpilih')
+                        ->color('danger')
+                        ->icon(Heroicon::OutlinedTrash)
+                        ->requiresConfirmation()
+                        ->action(function (Collection $records): void {
+                            abort_unless(static::allows('schedule.delete'), 403);
+
+                            $totalRecords = $records
+                                ->filter(fn (mixed $record): bool => $record instanceof TrainingScheduleTemplate)
+                                ->count();
+                            $deletableRecords = $records->filter(
+                                fn (mixed $record): bool => $record instanceof TrainingScheduleTemplate && static::canDeleteListedRecord($record),
+                            );
+                            $blockedRecords = $deletableRecords->filter(
+                                fn (TrainingScheduleTemplate $record): bool => $record->hasAttendanceActivity(),
+                            );
+                            $deletedRecords = $deletableRecords->reject(
+                                fn (TrainingScheduleTemplate $record): bool => $record->hasAttendanceActivity(),
+                            );
+
+                            $deletedRecords->each(fn (TrainingScheduleTemplate $record): mixed => $record->delete());
+
+                            $deletedCount = $deletedRecords->count();
+                            $blockedCount = $blockedRecords->count();
+                            $notification = Notification::make()
+                                ->title("Menghapus {$deletedCount} dari {$totalRecords} jadwal")
+                                ->body($blockedCount > 0 ? "{$blockedCount} jadwal tidak dapat dihapus." : null);
+
+                            if ($deletedCount > 0) {
+                                $notification->success()->send();
+
+                                return;
+                            }
+
+                            $notification->warning()->send();
+                        })
+                        ->deselectRecordsAfterCompletion()
+                        ->visible(fn (): bool => static::allows('schedule.delete')),
+                ]),
             ]);
     }
 
@@ -206,17 +274,6 @@ class ScheduleResource extends TenantResource
     {
         $query = parent::getEloquentQuery();
         $user = auth()->user();
-
-        $activePeriodId = TrainingPeriod::query()
-            ->where('tenant_id', $user instanceof User ? $user->tenant_id : null)
-            ->where('is_active', true)
-            ->value('id');
-
-        if ($activePeriodId === null) {
-            return $query->whereRaw('1 = 0');
-        }
-
-        $query->where('training_period_id', $activePeriodId);
 
         if ($user instanceof User && static::isCoachScoped($user)) {
             $coachProfileId = $user->coachProfile?->getKey();
@@ -231,6 +288,40 @@ class ScheduleResource extends TenantResource
         }
 
         return $query
+            ->select([
+                'training_schedule_templates.id',
+                'training_schedule_templates.tenant_id',
+                'training_schedule_templates.training_period_id',
+                'training_schedule_templates.squad_id',
+                'training_schedule_templates.tournament_team_id',
+                'training_schedule_templates.day_of_week',
+                'training_schedule_templates.start_time',
+                'training_schedule_templates.end_time',
+                'training_schedule_templates.location',
+                'training_schedule_templates.training_focus',
+                'training_schedule_templates.training_focus_description',
+                'training_schedule_templates.is_active',
+            ])
+            ->with([
+                'trainingPeriod:id,name,start_date,end_date',
+                'squad:id,tenant_id,age_class_id,name',
+                'squad.ageClass:id,age',
+            ])
+            ->withCount([
+                'sessions',
+                'sessions as attendance_activity_sessions_count' => function (Builder $sessionQuery): void {
+                    $sessionQuery->where(function (Builder $query): void {
+                        $query
+                            ->whereNotNull('attendance_opened_at')
+                            ->orWhereHas('coachAttendanceEntries', function (Builder $entryQuery): void {
+                                $entryQuery
+                                    ->whereNotNull('check_in_at')
+                                    ->orWhereNotNull('check_out_at');
+                            })
+                            ->orWhereHas('studentAttendanceEntries', fn (Builder $entryQuery): Builder => $entryQuery->whereNotNull('checked_at'));
+                    });
+                },
+            ])
             ->orderBy('day_of_week')
             ->orderBy('start_time')
             ->orderBy('id');
@@ -239,6 +330,20 @@ class ScheduleResource extends TenantResource
     protected static function recordIsAccessible(Model $record): bool
     {
         return static::getEloquentQuery()->whereKey($record->getKey())->exists();
+    }
+
+    protected static function canEditListedRecord(Model $record): bool
+    {
+        return static::belongsToCurrentTenant($record)
+            && static::$updatePermission !== null
+            && static::allows(static::$updatePermission);
+    }
+
+    protected static function canDeleteListedRecord(Model $record): bool
+    {
+        return static::belongsToCurrentTenant($record)
+            && static::$deletePermission !== null
+            && static::allows(static::$deletePermission);
     }
 
     public static function getPages(): array
@@ -284,6 +389,7 @@ class ScheduleResource extends TenantResource
             ->where('tenant_id', auth()->user()?->tenant_id)
             ->where('squad_id', $squadId)
             ->where('training_period_id', $periodId)
+            ->select(['id', 'day_of_week', 'start_time'])
             ->orderBy('start_time')
             ->get();
 
@@ -314,6 +420,7 @@ class ScheduleResource extends TenantResource
             ->where('squad_id', $squadId)
             ->where('training_period_id', $trainingPeriodId)
             ->where('day_of_week', $dayOfWeek)
+            ->select('id')
             ->orderBy('start_time')
             ->first();
     }
@@ -338,6 +445,7 @@ class ScheduleResource extends TenantResource
         $period = TrainingPeriod::query()
             ->where('tenant_id', auth()->user()?->tenant_id)
             ->where('is_active', true)
+            ->select(['name', 'start_date', 'end_date'])
             ->first();
 
         return static::periodLabel($period);
@@ -349,7 +457,8 @@ class ScheduleResource extends TenantResource
         return Squad::query()
             ->where('tenant_id', auth()->user()?->tenant_id)
             ->where('is_active', true)
-            ->with('ageClass')
+            ->select(['id', 'age_class_id', 'name'])
+            ->with('ageClass:id,age')
             ->orderBy('name')
             ->get()
             ->mapWithKeys(fn (Squad $squad): array => [
@@ -363,6 +472,30 @@ class ScheduleResource extends TenantResource
         return $squad->ageClass === null
             ? $squad->name . ' - Kelompok usia belum diatur'
             : sprintf('%s - U%d', $squad->name, $squad->ageClass->age);
+    }
+
+    public static function periodFilter(): SelectFilter
+    {
+        return SelectFilter::make('training_period_id')
+            ->label('Periode')
+            ->options(fn (): array => TrainingPeriod::query()
+                ->where('tenant_id', auth()->user()?->tenant_id)
+                ->orderByDesc('start_date')
+                ->orderBy('name')
+                ->pluck('name', 'id')
+                ->all())
+            ->default(fn (): ?string => TrainingPeriod::query()
+                ->where('tenant_id', auth()->user()?->tenant_id)
+                ->where('is_active', true)
+                ->value('id'))
+            ->searchable()
+            ->preload()
+            ->query(fn (Builder $query, array $data): Builder => static::applyPeriodFilter($query, $data['value'] ?? null));
+    }
+
+    public static function applyPeriodFilter(Builder $query, ?string $periodId): Builder
+    {
+        return $query->when(filled($periodId), fn (Builder $scheduleQuery): Builder => $scheduleQuery->where('training_schedule_templates.training_period_id', $periodId));
     }
 
     public static function applySquadFilter(Builder $query, ?string $squadId): Builder
@@ -385,7 +518,10 @@ class ScheduleResource extends TenantResource
     {
         return static::applyActiveFilter(
             static::applyDayFilter(
-                static::applySquadFilter($query, data_get($filters, 'squad_id.value')),
+                static::applyPeriodFilter(
+                    static::applySquadFilter($query, data_get($filters, 'squad_id.value')),
+                    data_get($filters, 'training_period_id.value'),
+                ),
                 data_get($filters, 'day_of_week.value'),
             ),
             data_get($filters, 'is_active.value'),

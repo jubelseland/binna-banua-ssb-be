@@ -149,6 +149,16 @@ class CalendarEventResource extends TenantResource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
+            ->select([
+                'calendar_events.id',
+                'calendar_events.tenant_id',
+                'calendar_events.title',
+                'calendar_events.type',
+                'calendar_events.start_date',
+                'calendar_events.end_date',
+                'calendar_events.affects_training',
+                'calendar_events.notes',
+            ])
             ->orderBy('calendar_events.start_date')
             ->orderBy('calendar_events.end_date')
             ->orderBy('calendar_events.id');

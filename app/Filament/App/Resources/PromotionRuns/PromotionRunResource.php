@@ -61,8 +61,8 @@ class PromotionRunResource extends TenantResource
                 ->description('Preview hanya membaca data aktif dan tidak memindahkan siswa atau menyimpan kenaikan.')
                 ->schema([
                     Placeholder::make('preview_effective_date')
-                        ->label('Tanggal efektif')
-                        ->content('Tanggal efektif hanya digunakan saat kenaikan benar-benar dijalankan. Kenaikan otomatis normal berlaku setiap 1 Januari.'),
+                        ->label('Tanggal Mulai Masuk')
+                        ->content('Transfer Pemain hanya digunakan saat kenaikan benar-benar dijalankan. Kenaikan otomatis normal berlaku setiap 1 Januari.'),
                 ])
                 ->columnSpanFull(),
             static::overridesRepeater(),

@@ -20,7 +20,22 @@ final class ScheduleExport extends SafeExcelValueBinder implements FromCollectio
     public function collection(): Collection
     {
         return $this->query
-            ->with(['trainingPeriod', 'squad.ageClass'])
+            ->select([
+                'training_schedule_templates.id',
+                'training_schedule_templates.training_period_id',
+                'training_schedule_templates.squad_id',
+                'training_schedule_templates.day_of_week',
+                'training_schedule_templates.start_time',
+                'training_schedule_templates.end_time',
+                'training_schedule_templates.location',
+                'training_schedule_templates.training_focus',
+                'training_schedule_templates.is_active',
+            ])
+            ->with([
+                'trainingPeriod:id,name',
+                'squad:id,age_class_id,name',
+                'squad.ageClass:id,name',
+            ])
             ->orderBy('day_of_week')
             ->orderBy('start_time')
             ->orderBy('id')

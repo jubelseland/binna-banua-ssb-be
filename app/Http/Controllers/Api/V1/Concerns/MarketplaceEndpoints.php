@@ -17,6 +17,7 @@ use App\Models\MarketplaceQris;
 use App\Models\User;
 use App\Services\MarketplaceCartService;
 use App\Support\ImageStorage;
+use App\Support\RichEditorStorage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
@@ -110,6 +111,15 @@ trait MarketplaceEndpoints
         };
 
         return $this->success($this->marketplaceProductUrls($this->paginateOrGet($query, $request)));
+    }
+
+    public function marketplaceProductSearch(Request $request): JsonResponse
+    {
+        if (! $request->filled('q')) {
+            throw new ApiException('PRODUCT_SEARCH_QUERY_REQUIRED', 'Parameter q wajib diisi', 422);
+        }
+
+        return $this->marketplaceProducts($request);
     }
 
     public function marketplaceProduct(Request $request, string $product): JsonResponse
@@ -311,8 +321,11 @@ trait MarketplaceEndpoints
     /** @param array<string, mixed> $product */
     private function marketplaceProductPayload(array $product): array
     {
+        $product['total_stock_quantity'] = $this->marketplaceProductTotalStockQuantity($product);
         $product['stock_quantity'] = $this->marketplaceProductStockQuantity($product);
+        $product['description'] = RichEditorStorage::contentForApi($product['description'] ?? null);
         $product['image_path'] = ImageStorage::publicUrl($product['image_path'] ?? null);
+        $product['image_paths'] = $this->marketplaceImageUrls($product['image_paths'] ?? null, $product['image_path'] ?? null);
 
         if (is_array($product['variants'] ?? null)) {
             $product['variants'] = array_map(function (array $variant): array {
@@ -361,6 +374,25 @@ trait MarketplaceEndpoints
         }
 
         return (int) ($product['stock_quantity'] ?? 0);
+    }
+
+    /** @param array<string, mixed> $product */
+    private function marketplaceProductTotalStockQuantity(array $product): int
+    {
+        $activeSizes = collect($product['sizes'] ?? [])
+            ->filter(fn (mixed $size): bool => is_array($size) && ($size['is_active'] ?? true))
+            ->values();
+        $mainStock = $activeSizes->isNotEmpty()
+            ? $activeSizes->sum('stock_quantity')
+            : (int) ($product['stock_quantity'] ?? 0);
+
+        $variantStock = collect($product['variants'] ?? [])
+            ->filter(fn (mixed $variant): bool => is_array($variant) && ($variant['is_active'] ?? true))
+            ->sum(fn (array $variant): int => (int) collect($variant['sizes'] ?? [])
+                ->filter(fn (mixed $size): bool => is_array($size) && ($size['is_active'] ?? true))
+                ->sum('stock_quantity'));
+
+        return (int) $mainStock + (int) $variantStock;
     }
 
     private function marketplaceOrderUrls(mixed $payload): mixed
@@ -414,8 +446,24 @@ trait MarketplaceEndpoints
     private function marketplaceProductVariantPayload(array $variant): array
     {
         $variant['image_path'] = ImageStorage::publicUrl($variant['image_path'] ?? null);
+        $variant['image_paths'] = $this->marketplaceImageUrls($variant['image_paths'] ?? null, $variant['image_path'] ?? null);
 
         return $variant;
+    }
+
+    /** @return array<int, string> */
+    private function marketplaceImageUrls(mixed $imagePaths, mixed $legacyImagePath): array
+    {
+        $paths = is_array($imagePaths) ? $imagePaths : [];
+
+        if ($paths === [] && is_string($legacyImagePath) && filled($legacyImagePath)) {
+            $paths = [$legacyImagePath];
+        }
+
+        return array_values(array_filter(array_map(
+            static fn (mixed $path): ?string => is_string($path) && filled($path) ? ImageStorage::publicUrl($path) : null,
+            $paths,
+        )));
     }
 
     private function orderByMarketplacePrice(Builder $query, string $direction): void

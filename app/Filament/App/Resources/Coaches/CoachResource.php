@@ -67,7 +67,10 @@ class CoachResource extends TenantResource
     {
         return $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
-                ->with('squads')
+                ->with([
+                    'employee:id,tenant_id,full_name,birth_place,gender,religion,is_active',
+                    'squads',
+                ])
                 ->orderBy(
                     Employee::select('full_name')
                         ->whereColumn('employees.id', 'coach_profiles.employee_id'),
@@ -195,6 +198,7 @@ class CoachResource extends TenantResource
                 ->previewable(false)
                 ->maxSize(ImageStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                ->helperText(ImageStorage::uploadHelperText())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => CoachPhotoStorage::store($file))
                 ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, 'coaches/photos')),
         ];

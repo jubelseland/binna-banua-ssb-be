@@ -96,8 +96,24 @@ class MarketplaceProductVariantsRelationManager extends RelationManager
                 DeleteAction::make()
                     ->icon(Heroicon::OutlinedTrash)
                     ->iconButton()
-                    ->tooltip('Hapus varian')
-                    ->visible(fn (): bool => self::canManage()),
+                    ->tooltip(fn (MarketplaceProductVariant $record): string => $record->hasOrderItems()
+                        ? $record->deletionRestrictionMessage()
+                        : 'Hapus varian')
+                    ->disabled(fn (MarketplaceProductVariant $record): bool => $record->hasOrderItems())
+                    ->visible(fn (): bool => self::canManage())
+                    ->before(function (MarketplaceProductVariant $record, DeleteAction $action): void {
+                        if (! $record->hasOrderItems()) {
+                            return;
+                        }
+
+                        Notification::make()
+                            ->warning()
+                            ->title('Varian tidak dapat dihapus')
+                            ->body($record->deletionRestrictionMessage())
+                            ->send();
+
+                        $action->halt();
+                    }),
             ]);
     }
 

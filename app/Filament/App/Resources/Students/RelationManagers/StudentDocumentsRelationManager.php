@@ -54,7 +54,10 @@ class StudentDocumentsRelationManager extends RelationManager
                     ->label('File')
                     ->state(fn (StudentDocument $record): string => $record->original_name ?: basename($record->file_path)),
             ])
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->orderByDesc('created_at')->orderByDesc('id'))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->with('student:id,nationality')
+                ->orderByDesc('created_at')
+                ->orderByDesc('id'))
             ->headerActions([
                 Action::make('createDocument')
                     ->label('Upload Dokumen')
@@ -134,6 +137,7 @@ class StudentDocumentsRelationManager extends RelationManager
                 ->previewable(false)
                 ->maxSize(DocumentStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
+                ->helperText(DocumentStorage::uploadHelperText())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, 'students/documents'))
                 ->dehydrateStateUsing(fn (mixed $state): mixed => DocumentStorage::guardPath($state, 'students/documents'))
                 ->storeFileNamesIn('original_name')

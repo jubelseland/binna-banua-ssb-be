@@ -24,7 +24,9 @@ class CoachAssignmentsRelationManager extends RelationManager
 {
     protected static string $relationship = 'coachAssignments';
 
-    protected static ?string $title = 'Pelatih';
+    protected static ?string $title = 'Pelatih Aktif';
+
+    protected static bool $showHistory = false;
 
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
@@ -57,7 +59,8 @@ class CoachAssignmentsRelationManager extends RelationManager
                     ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
-                ->orderByDesc('is_active')
+                ->with(['coachProfile:id,employee_id', 'coachProfile.employee:id,full_name'])
+                ->where('is_active', ! static::$showHistory)
                 ->orderByDesc('starts_at')
                 ->orderByDesc('id'))
             ->headerActions([
@@ -71,7 +74,8 @@ class CoachAssignmentsRelationManager extends RelationManager
                     ->visible(function (): bool {
                         $squad = $this->getOwnerRecord();
 
-                        return static::canAssign()
+                        return ! static::$showHistory
+                            && static::canAssign()
                             && $squad instanceof Squad
                             && ! $squad->coachAssignments()->active()->exists();
                     })

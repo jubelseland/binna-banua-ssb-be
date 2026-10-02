@@ -17,6 +17,9 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
@@ -92,6 +95,9 @@ test('employee attendance table translates statuses and shows the latest attenda
 
     expect($component->instance()->getTableRecords()->pluck('id')->all())
         ->toBe([$newer->id, $older->id])
+        ->and($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('employee.full_name')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())->toBeTrue()
+        ->and($component->instance()->getTable()->areGroupingSettingsHidden())->toBeTrue()
         ->and($statusColumn->getColor('present'))->toBe('success')
         ->and($statusColumn->getColor('late'))->toBe('warning')
         ->and(EmployeeAttendanceResource::statusOptions())->toMatchArray([
@@ -100,6 +106,30 @@ test('employee attendance table translates statuses and shows the latest attenda
             'absent' => 'Tidak hadir',
             'excused' => 'Izin',
         ]);
+});
+
+test('employee attendance table eager loads employee names', function (): void {
+    $employee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'full_name' => 'Official Tanpa N Plus Satu',
+    ]);
+    $entry = EmployeeAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+    ]);
+
+    Model::preventLazyLoading();
+
+    try {
+        $record = EmployeeAttendanceResource::getEloquentQuery()
+            ->whereKey($entry->id)
+            ->firstOrFail();
+        $employeeName = $record->employee->full_name;
+    } finally {
+        Model::preventLazyLoading(false);
+    }
+
+    expect($employeeName)->toBe('Official Tanpa N Plus Satu');
 });
 
 test('employee attendance table includes official and coach api entries', function (): void {
@@ -226,13 +256,23 @@ test('employee attendance summary follows the selected date range for official a
             'date_until' => '2026-09-10',
         ],
     ];
+    $summaryQueryCount = 0;
+    $summarySql = null;
+    DB::listen(function (QueryExecuted $query) use (&$summaryQueryCount, &$summarySql): void {
+        if (str_contains(strtolower($query->sql), 'as total') && str_contains($query->sql, 'employee_attendance_entries')) {
+            $summaryQueryCount++;
+            $summarySql = strtolower($query->sql);
+        }
+    });
     $summary = (new ReflectionMethod(EmployeeAttendanceSummaryStats::class, 'getViewData'))->invoke($widget);
 
     expect($summary['cards'][0]['value'])->toBe('2')
         ->and($summary['cards'][1]['value'])->toBe('1')
         ->and($summary['cards'][2]['value'])->toBe('1')
         ->and($summary['cards'][3]['value'])->toBe('2')
-        ->and($summary['cards'][0]['description'])->toContain('10/09/2026');
+        ->and($summary['cards'][0]['description'])->toContain('10/09/2026')
+        ->and($summaryQueryCount)->toBe(1)
+        ->and($summarySql)->not->toContain('order by');
 });
 
 test('employee attendance export receives and applies the selected date range', function (): void {

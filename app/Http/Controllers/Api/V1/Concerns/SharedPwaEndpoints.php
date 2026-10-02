@@ -8,6 +8,7 @@ use App\Services\PushRegistrationService;
 use App\Support\TenantLogoStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 trait SharedPwaEndpoints
 {
@@ -49,23 +50,23 @@ trait SharedPwaEndpoints
     {
         $user = $this->pwaUser($request);
         $data = $request->validate([
-            'token' => ['nullable', 'string', 'max:500', 'required_without:fid'],
-            'fid' => ['nullable', 'string', 'max:500', 'required_without:token'],
-            'platform' => ['required', 'string', 'max:20'],
+            'token' => ['nullable', 'string', 'max:500', 'required_without:fid', Rule::prohibitedIf($request->filled('fid'))],
+            'fid' => ['nullable', 'string', 'max:500', 'required_without:token', Rule::prohibitedIf($request->filled('token'))],
+            'platform' => ['required', 'string', Rule::in(['web', 'android', 'ios'])],
         ]);
         $registrations = app(PushRegistrationService::class);
-        $token = isset($data['fid'])
+        $registration = isset($data['fid'])
             ? $registrations->registerFirebaseInstallation($user, $data['fid'], $data['platform'], UserPushToken::CLIENT_PWA)
             : $registrations->register($user, $data['token'], $data['platform'], UserPushToken::CLIENT_PWA);
 
-        return $this->success($token->toArray());
+        return $this->success($registration->toArray());
     }
 
-    public function removePushToken(Request $request, string $token): JsonResponse
+    public function removePushToken(Request $request, string $registration): JsonResponse
     {
         $user = $this->pwaUser($request);
-        app(PushRegistrationService::class)->deactivateByIdentifier($user, $token, UserPushToken::CLIENT_PWA);
+        app(PushRegistrationService::class)->deactivateByIdentifier($user, $registration, UserPushToken::CLIENT_PWA);
 
-        return $this->success(null, 'Push token dinonaktifkan');
+        return $this->success(null, 'Push registration dinonaktifkan');
     }
 }

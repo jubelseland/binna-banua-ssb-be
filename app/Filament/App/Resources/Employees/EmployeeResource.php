@@ -17,6 +17,8 @@ use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -35,6 +37,8 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component as LivewireComponent;
@@ -79,6 +83,19 @@ class EmployeeResource extends TenantResource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
+            ->with([
+                'user:id,tenant_id',
+                'user.roles:id,tenant_id,name',
+                'coachProfile' => fn (HasOne $query): HasOne => $query
+                    ->select(['id', 'employee_id', 'photo_path'])
+                    ->withCount([
+                        'squadAssignments',
+                        'scheduleTemplates',
+                        'trainingSessions',
+                        'attendanceEntries',
+                    ]),
+            ])
+            ->withCount(['attendanceEntries', 'leaveRequests'])
             ->orderByDesc('employees.created_at')
             ->orderByDesc('employees.id');
     }
@@ -93,7 +110,7 @@ class EmployeeResource extends TenantResource
             TextColumn::make('religion')->label('Agama')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::religion($state)),
             TextColumn::make('role_name')
                 ->label('Peran')
-                ->state(fn (Employee $record): string => $record->user?->roles()->pluck('name')->join(', ') ?: 'Belum ditetapkan')
+                ->state(fn (Employee $record): string => $record->user?->roles->pluck('name')->join(', ') ?: 'Belum ditetapkan')
                 ->badge()
                 ->color(fn (string $state): string => $state === 'Belum ditetapkan' ? 'gray' : 'info')
                 ->toggleable(isToggledHiddenByDefault: true),
@@ -150,7 +167,9 @@ class EmployeeResource extends TenantResource
             DeleteAction::make()
                 ->icon(Heroicon::OutlinedTrash)
                 ->iconButton()
-                ->tooltip(fn (Employee $record): string => $record->hasRelatedRecords() ? $record->deletionRestrictionMessage() : 'Hapus Official')
+                ->tooltip(fn (Employee $record): string => static::hasDeletionRestriction($record)
+                    ? static::deletionRestrictionMessage($record)
+                    : 'Hapus Official')
                 ->visible(fn (Employee $record): bool => static::canManageDelete($record))
                 ->disabled(fn (Employee $record): bool => ! static::canDelete($record))
                 ->before(function (Employee $record, DeleteAction $action): void {
@@ -161,11 +180,102 @@ class EmployeeResource extends TenantResource
                     Notification::make()
                         ->warning()
                         ->title('Official tidak dapat dihapus')
-                        ->body($record->deletionRestrictionMessage())
+                        ->body(static::deletionRestrictionMessage($record))
                         ->send();
 
                     $action->halt();
                 }),
+        ])->toolbarActions([
+            BulkActionGroup::make([
+                BulkAction::make('activateEmployees')
+                    ->label('Aktifkan Official/Pelatih terpilih')
+                    ->icon(Heroicon::OutlinedCheckCircle)
+                    ->action(function (Collection $records, LivewireComponent $livewire): void {
+                        abort_unless(static::allows('employee.activate'), 403);
+
+                        $ids = $records->pluck('id')->filter()->values()->all();
+                        Employee::query()
+                            ->where('tenant_id', auth()->user()?->tenant_id)
+                            ->whereKey($ids)
+                            ->update([
+                                'is_active' => true,
+                                'employment_status' => 'active',
+                            ]);
+
+                        Notification::make()
+                            ->success()
+                            ->title(count($ids) . ' Official/Pelatih berhasil diaktifkan')
+                            ->send();
+                        $livewire->dispatch('employee-summary-updated');
+                    })
+                    ->deselectRecordsAfterCompletion()
+                    ->visible(fn (): bool => static::allows('employee.activate')),
+                BulkAction::make('deactivateEmployees')
+                    ->label('Nonaktifkan Official/Pelatih terpilih')
+                    ->icon(Heroicon::OutlinedXCircle)
+                    ->color('warning')
+                    ->requiresConfirmation()
+                    ->action(function (Collection $records, LivewireComponent $livewire): void {
+                        abort_unless(static::allows('employee.deactivate'), 403);
+
+                        $ids = $records->pluck('id')->filter()->values()->all();
+                        Employee::query()
+                            ->where('tenant_id', auth()->user()?->tenant_id)
+                            ->whereKey($ids)
+                            ->update([
+                                'is_active' => false,
+                                'employment_status' => 'inactive',
+                            ]);
+
+                        Notification::make()
+                            ->success()
+                            ->title(count($ids) . ' Official/Pelatih berhasil dinonaktifkan')
+                            ->send();
+                        $livewire->dispatch('employee-summary-updated');
+                    })
+                    ->deselectRecordsAfterCompletion()
+                    ->visible(fn (): bool => static::allows('employee.deactivate')),
+                BulkAction::make('deleteEmployees')
+                    ->label('Hapus Official/Pelatih terpilih')
+                    ->color('danger')
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->requiresConfirmation()
+                    ->action(function (Collection $records, LivewireComponent $livewire): void {
+                        abort_unless(static::canManageDeleteAny(), 403);
+
+                        $totalRecords = $records
+                            ->filter(fn (mixed $record): bool => $record instanceof Employee)
+                            ->count();
+                        $deletableRecords = $records->filter(
+                            fn (mixed $record): bool => $record instanceof Employee && static::canManageDelete($record),
+                        );
+                        $blockedRecords = $deletableRecords->filter(
+                            fn (Employee $record): bool => static::hasDeletionRestriction($record),
+                        );
+                        $deletedRecords = $deletableRecords->reject(
+                            fn (Employee $record): bool => static::hasDeletionRestriction($record),
+                        );
+
+                        $deletedRecords->each(fn (Employee $record): mixed => $record->delete());
+
+                        $deletedCount = $deletedRecords->count();
+                        $blockedCount = $blockedRecords->count();
+                        $notification = Notification::make()
+                            ->title("Menghapus {$deletedCount} dari {$totalRecords} Official/Pelatih")
+                            ->body($blockedCount > 0 ? "{$blockedCount} Official/Pelatih tidak dapat dihapus." : null);
+
+                        if ($deletedCount > 0) {
+                            $notification->success()->send();
+                            $livewire->dispatch('employee-summary-updated');
+
+                            return;
+                        }
+
+                        $notification->warning()->send();
+                    })
+                    ->deselectRecordsAfterCompletion()
+                    ->visible(fn (): bool => static::canManageDeleteAny()),
+            ]),
         ]);
     }
 
@@ -283,6 +393,7 @@ class EmployeeResource extends TenantResource
                             ->previewable(false)
                             ->maxSize(ImageStorage::MAX_SIZE_KB)
                             ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                            ->helperText(ImageStorage::uploadHelperText())
                             ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => EmployeePhotoStorage::store($file))
                             ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, 'employees/photos')),
                         Textarea::make('address')->label('Alamat')->rows(3)->columnSpanFull(),
@@ -298,17 +409,28 @@ class EmployeeResource extends TenantResource
             ->relationship(
                 'user',
                 'email',
-                fn (Builder $query, ?Employee $record): Builder => $query
-                    ->where('tenant_id', auth()->user()?->tenant_id)
-                    ->whereDoesntHave('student')
-                    ->where(function (Builder $query) use ($record): void {
-                        $query->whereDoesntHave('employee');
+                function (Builder $query, ?Employee $record): Builder {
+                    return $query
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->where(function (Builder $query) use ($record): void {
+                            if ($record?->user_id !== null) {
+                                $query->whereHas('employee', fn (Builder $employeeQuery): Builder => $employeeQuery
+                                    ->whereKey($record->getKey()));
+                            }
 
-                        if ($record?->user_id !== null) {
-                            $query->orWhereHas('employee', fn (Builder $employeeQuery): Builder => $employeeQuery
-                                ->whereKey($record->getKey()));
-                        }
-                    }),
+                            $availableAccount = fn (Builder $availableQuery): Builder => $availableQuery
+                                ->whereDoesntHave('student')
+                                ->whereDoesntHave('employee');
+
+                            if ($record?->user_id !== null) {
+                                $query->orWhere($availableAccount);
+
+                                return;
+                            }
+
+                            $availableAccount($query);
+                        });
+                },
             )
             ->searchable()
             ->preload()
@@ -460,11 +582,41 @@ class EmployeeResource extends TenantResource
 
     public static function canDelete(Model $record): bool
     {
-        return $record instanceof Employee && static::canManageDelete($record) && ! $record->hasRelatedRecords();
+        return $record instanceof Employee
+            && static::canManageDelete($record)
+            && ! static::hasDeletionRestriction($record);
     }
 
     public static function canManageDelete(Model $record): bool
     {
         return $record instanceof Employee && parent::canDelete($record);
+    }
+
+    private static function canManageDeleteAny(): bool
+    {
+        return static::allows('employee.update');
+    }
+
+    private static function hasDeletionRestriction(Employee $record): bool
+    {
+        return $record->hasRelatedRecords() || static::isCurrentUserEmployee($record);
+    }
+
+    private static function isCurrentUserEmployee(Employee $record): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User
+            && $record->user_id !== null
+            && (string) $record->user_id === (string) $user->getKey();
+    }
+
+    private static function deletionRestrictionMessage(Employee $record): string
+    {
+        if (static::isCurrentUserEmployee($record)) {
+            return 'Akun yang sedang login tidak dapat dihapus.';
+        }
+
+        return $record->deletionRestrictionMessage();
     }
 }

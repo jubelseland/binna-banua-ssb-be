@@ -1,12 +1,15 @@
 <?php
 
 use App\Exports\ScholarshipStudentExport;
+use App\Filament\App\Pages\ScholarshipStudents;
 use App\Models\Role;
 use App\Models\Scholarship;
 use App\Models\Student;
 use App\Models\StudentScholarship;
 use App\Models\Tenant;
 use App\Models\User;
+use Filament\Facades\Filament;
+use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
 
 beforeEach(function (): void {
@@ -15,6 +18,7 @@ beforeEach(function (): void {
     $this->admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $this->admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
     $this->actingAs($this->admin);
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
 });
 
 test('scholarship students sidebar page lists students and exposes scholarship category filter', function (): void {
@@ -77,6 +81,34 @@ test('scholarship students page displays unique student and total fixed scholars
         ->assertSee('Penerima aktif')
         ->assertSee('Kategori beasiswa')
         ->assertSee('Rp600.000');
+});
+
+test('scholarship students eager load only relationships used by the table', function (): void {
+    $scholarship = Scholarship::factory()->create(['tenant_id' => $this->tenant->id]);
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Eager Load',
+    ]);
+    $studentScholarship = StudentScholarship::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'scholarship_id' => $scholarship->id,
+    ]);
+
+    $component = Livewire::actingAs($this->admin)->test(ScholarshipStudents::class);
+    $record = $component
+        ->instance()
+        ->getTableRecords()
+        ->firstWhere('id', $studentScholarship->id);
+
+    expect($record)->not->toBeNull()
+        ->and($record->relationLoaded('student'))->toBeTrue()
+        ->and($record->relationLoaded('scholarship'))->toBeTrue()
+        ->and($record->student->getAttributes())->toHaveKeys(['id', 'name', 'nisn', 'nik'])
+        ->and($record->scholarship->getAttributes())->toHaveKeys(['id', 'name', 'discount_type', 'discount_value'])
+        ->and($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('student.name')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())->toBeTrue()
+        ->and($component->instance()->getTable()->areGroupingSettingsHidden())->toBeTrue();
 });
 
 test('scholarship student export applies the selected scholarship period range', function (): void {

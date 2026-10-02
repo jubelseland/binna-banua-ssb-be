@@ -9,6 +9,10 @@ use App\Filament\App\Resources\Squads\StudentAttendances\Pages\ManageStudentAtte
 use App\Filament\App\Resources\Squads\StudentAttendances\StudentAttendanceResource;
 use App\Filament\App\Resources\StudentLeaves\Pages\ManageStudentLeaves;
 use App\Filament\App\Resources\StudentLeaves\StudentLeaveResource;
+use App\Filament\App\Widgets\InjurySummaryStats;
+use App\Filament\App\Widgets\StudentAttendanceSummaryStats;
+use App\Filament\App\Widgets\StudentLeaveSummaryStats;
+use App\Models\AgeClass;
 use App\Models\Injury;
 use App\Models\Role;
 use App\Models\Squad;
@@ -18,8 +22,12 @@ use App\Models\StudentLeaveRequest;
 use App\Models\Tenant;
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Support\TenantTimezone;
 use Filament\Facades\Filament;
 use Filament\Support\Enums\Width;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -100,6 +108,140 @@ test('student operation resources apply date ranges to their table queries', fun
         ->and($outsideInjury->exists)->toBeTrue();
 });
 
+test('student attendance table eager loads its display context and summarizes in one query', function (): void {
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Kelompok Usia Absensi',
+        'age' => 12,
+        'code' => 'u_12_absensi_eager',
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+    ]);
+    $students = Student::factory()->count(4)->create(['tenant_id' => $this->tenant->id]);
+    $squad->memberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $students->first()->id,
+        'starts_at' => now()->toDateString(),
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => $squad->id,
+        'training_period_id' => null,
+        'session_date' => TenantTimezone::todayForUser($this->admin)->toDateString(),
+        'status' => TrainingSession::STATUS_SCHEDULED,
+    ]);
+
+    foreach (['hadir', 'terlambat', 'izin', 'alpa'] as $index => $status) {
+        StudentAttendanceEntry::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'training_session_id' => $session->id,
+            'student_id' => $students[$index]->id,
+            'status' => $status,
+        ]);
+    }
+
+    Model::preventLazyLoading();
+
+    try {
+        $records = StudentAttendanceResource::getEloquentQuery()->get();
+        $displayRows = $records->map(fn (StudentAttendanceEntry $entry): array => [
+            $entry->trainingSession?->status,
+            $entry->student?->name,
+            $entry->student?->squadMemberships->first()?->squad?->ageClass?->name,
+        ]);
+    } finally {
+        Model::preventLazyLoading(false);
+    }
+
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+
+    try {
+        $stats = (new ReflectionMethod(StudentAttendanceSummaryStats::class, 'getStats'))
+            ->invoke(new StudentAttendanceSummaryStats);
+        $cards = collect($stats)->keyBy(fn (object $stat): string => $stat->getLabel());
+        $summaryQueries = collect(DB::getQueryLog())
+            ->filter(fn (array $query): bool => str_contains(strtolower($query['query']), 'count(*) as total'));
+
+        expect($cards->get('Catatan hari ini')->getValue())->toBe('4')
+            ->and($cards->get('Hadir')->getValue())->toBe('1')
+            ->and($cards->get('Terlambat')->getValue())->toBe('1')
+            ->and($cards->get('Tidak hadir')->getValue())->toBe('2')
+            ->and($displayRows->first())->toBe([
+                TrainingSession::STATUS_SCHEDULED,
+                $students->first()->name,
+                $ageClass->name,
+            ])
+            ->and($summaryQueries)->toHaveCount(1);
+    } finally {
+        DB::disableQueryLog();
+    }
+});
+
+test('student leave table eager loads reviewers and summarizes statuses in one query', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $coachReviewer = User::factory()->create(['tenant_id' => $this->tenant->id, 'email' => 'coach-reviewer@example.test']);
+    $adminReviewer = User::factory()->create(['tenant_id' => $this->tenant->id, 'email' => 'admin-reviewer@example.test']);
+    $today = TenantTimezone::todayForUser($this->admin)->toDateString();
+
+    foreach ([
+        ['status' => 'submitted'],
+        ['status' => 'coach_approved', 'coach_reviewed_by' => $coachReviewer->id],
+        ['status' => 'approved', 'admin_reviewed_by' => $adminReviewer->id, 'approval_source' => 'admin'],
+        ['status' => 'approved', 'approval_source' => 'auto'],
+    ] as $attributes) {
+        StudentLeaveRequest::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'student_id' => $student->id,
+            'start_date' => $today,
+            'end_date' => $today,
+            ...$attributes,
+        ]);
+    }
+
+    Model::preventLazyLoading();
+
+    try {
+        $records = StudentLeaveResource::getEloquentQuery()->get();
+        $displayRows = $records->map(fn (StudentLeaveRequest $leave): array => [
+            $leave->student?->name,
+            $leave->coachReviewedBy?->email,
+            $leave->adminReviewedBy?->email,
+        ]);
+    } finally {
+        Model::preventLazyLoading(false);
+    }
+
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+
+    try {
+        expect(StudentLeaveRequest::query()
+            ->whereIn('status', ['approved', 'auto_approved'])
+            ->whereDate('start_date', '<=', $today)
+            ->whereDate('end_date', '>=', $today)
+            ->count())->toBe(2);
+        $stats = (new ReflectionMethod(StudentLeaveSummaryStats::class, 'getStats'))
+            ->invoke(new StudentLeaveSummaryStats);
+        $cards = collect($stats)->keyBy(fn (object $stat): string => $stat->getLabel());
+        $summaryQueries = collect(DB::getQueryLog())
+            ->filter(fn (array $query): bool => str_contains(strtolower($query['query']), 'count(*) as total'));
+
+        expect($cards->get('Total pengajuan')->getValue())->toBe('4')
+            ->and($cards->get('Menunggu proses')->getValue())->toBe('2')
+            ->and($cards->get('Disetujui')->getValue())->toBe('2')
+            ->and($cards->get('Izin aktif hari ini')->getValue())->toBe('2')
+            ->and($displayRows)->toHaveCount(4)
+            ->and($summaryQueries)->toHaveCount(1);
+    } finally {
+        DB::disableQueryLog();
+    }
+});
+
 test('injury table shows the newest reports first and colors statuses', function (): void {
     $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
     $older = Injury::factory()->create([
@@ -120,6 +262,51 @@ test('injury table shows the newest reports first and colors statuses', function
         ->and(InjuryResource::statusColor(Injury::STATUS_PENDING))->toBe('warning')
         ->and(InjuryResource::statusColor(Injury::STATUS_APPROVED))->toBe('success')
         ->and(InjuryResource::statusColor(Injury::STATUS_REJECTED))->toBe('danger');
+});
+
+test('injury table eager loads students and summary uses one aggregate query', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    Injury::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'status' => Injury::STATUS_PENDING,
+    ]);
+    Injury::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'status' => Injury::STATUS_APPROVED,
+    ]);
+    Injury::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'status' => Injury::STATUS_REJECTED,
+    ]);
+
+    Model::preventLazyLoading();
+
+    try {
+        $records = InjuryResource::getEloquentQuery()->get();
+        $studentNames = $records->map(fn (Injury $injury): ?string => $injury->student?->name)->all();
+    } finally {
+        Model::preventLazyLoading(false);
+    }
+
+    $widget = new InjurySummaryStats;
+    $summaryQueryCount = 0;
+    $summarySql = null;
+    DB::listen(function (QueryExecuted $query) use (&$summaryQueryCount, &$summarySql): void {
+        if (str_contains(strtolower($query->sql), 'total_students') && str_contains($query->sql, 'injuries')) {
+            $summaryQueryCount++;
+            $summarySql = strtolower($query->sql);
+        }
+    });
+    $stats = (new ReflectionMethod(InjurySummaryStats::class, 'getStats'))->invoke($widget);
+
+    expect($studentNames)->toHaveCount(3)
+        ->and(collect($stats)->firstWhere(fn (object $stat): bool => $stat->getLabel() === 'Total siswa tercatat')->getValue())
+        ->toBe('1')
+        ->and($summaryQueryCount)->toBe(1)
+        ->and($summarySql)->not->toContain('order by');
 });
 
 test('student operation date filters fit the sidebar layout', function (): void {

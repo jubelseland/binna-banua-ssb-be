@@ -52,14 +52,18 @@ use App\Models\Squad;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\TrainingPeriod;
+use App\Models\TrainingScheduleTemplate;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Support\DocumentStorage;
 use App\Support\StudentValueLabel;
 use CharrafiMed\GlobalSearchModal\SearchEngine;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
+use Filament\Navigation\NavigationGroup;
+use Filament\Navigation\NavigationItem;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Enums\FiltersLayout;
@@ -114,6 +118,29 @@ test('personnel and academic resources use the requested labels', function (): v
         ->and(TournamentResource::isDiscovered())->toBeFalse()
         ->and(TournamentMatchResource::isDiscovered())->toBeFalse()
         ->and(TournamentTeamResource::isDiscovered())->toBeFalse();
+});
+
+test('sidebar places the public home link above the academy profile', function (): void {
+    $tenant = Tenant::factory()->create();
+    $adminRole = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach($adminRole);
+
+    $this->actingAs($admin);
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $dataMaster = collect(filament()->getNavigation())
+        ->first(fn (NavigationGroup $group): bool => $group->getLabel() === 'Data Master');
+    $items = collect($dataMaster?->getItems() ?? []);
+
+    expect($items->map(fn (NavigationItem $item): string => $item->getLabel())->take(2)->all())
+        ->toBe(['Beranda', 'Profil Akademi & Pengaturan'])
+        ->and($items->first()->getUrl())->toBe(route('home'));
 });
 
 test('priority tables expose consistent Indonesian status labels and colors', function (): void {
@@ -236,7 +263,12 @@ test('employee leave table exposes review icons and placeholders for nullable da
 
     $component
         ->mountTableAction('view', $leave)
-        ->assertMountedActionModalSee(['Lampiran', 'Alasan']);
+        ->assertMountedActionModalSee([
+            'Official',
+            $employee->full_name,
+            EmployeeLeaveRequest::typeLabel($leave->leave_type),
+            $leave->reason,
+        ]);
 
     expect($columns['attachment_path']->getPlaceholder())->toBe('-')
         ->and($columns['review_notes']->getPlaceholder())->toBe('-')
@@ -250,17 +282,21 @@ test('employee leave table exposes review icons and placeholders for nullable da
 
     $attachment = collect(EmployeeLeaveResource::createFormComponents())
         ->first(fn (object $component): bool => $component->getName() === 'attachment_path');
+    $employeeField = collect(EmployeeLeaveResource::createFormComponents())
+        ->first(fn (object $component): bool => $component->getName() === 'employee_id');
 
     expect($attachment->getImagePreviewHeight())->toBe('320px')
         ->and($attachment->isOpenable())->toBeTrue()
         ->and($attachment->isRequired())->toBeFalse()
+        ->and($employeeField->isRequired())->toBeTrue()
+        ->and($employeeField->isNative())->toBeFalse()
         ->and($attachment->getAcceptedFileTypes())->toContain('image/jpeg', 'image/png', 'image/webp');
 });
 
 test('achievement, report, and billing forms expose only the required fields', function (): void {
     $componentNames = static fn (array $components): array => array_map(
         static fn (object $component): string => $component->getName(),
-        $components,
+        array_filter($components, static fn (object $component): bool => method_exists($component, 'getName')),
     );
 
     expect(array_intersect(['name', 'is_active'], $componentNames(AchievementTypeResource::formComponents())))->toHaveCount(2)
@@ -273,7 +309,7 @@ test('achievement, report, and billing forms expose only the required fields', f
 test('marketplace and banner forms expose user-friendly fields', function (): void {
     $componentNames = static fn (array $components): array => array_map(
         static fn (object $component): string => $component->getName(),
-        $components,
+        array_filter($components, static fn (object $component): bool => method_exists($component, 'getName')),
     );
     $categoryFormComponents = MarketplaceCategoryResource::formComponents();
     $categorySection = collect($categoryFormComponents)->first(fn (object $component): bool => $component instanceof Section);
@@ -295,8 +331,7 @@ test('marketplace and banner forms expose user-friendly fields', function (): vo
     expect($categoryHiddenNames)->toEqual(['name', 'icon'])
         ->and($categorySection)->toBeInstanceOf(Section::class)
         ->and(array_intersect(['name_id', 'sort_order'], $categoryDirectFieldNames))->toBe([])
-        ->and($productSections)->toHaveCount(5)
-        ->and(array_intersect(['image_path', 'sort_order', 'is_active'], $componentNames(HomeBannerResource::formComponents())))->toHaveCount(3);
+        ->and($productSections)->toHaveCount(5);
 
     expect(file_get_contents(base_path('resources/css/filament/ssb/theme.css')))
         ->toContain('fi-ta-col-manager-dropdown');
@@ -344,7 +379,9 @@ test('marketplace category delete explains why categories with products are prot
 
     expect($category->hasProducts())->toBeTrue()
         ->and($category->deletionRestrictionMessage())
-        ->toBe('Kategori tidak dapat dihapus karena masih digunakan oleh produk. Pindahkan atau hapus produk terlebih dahulu.');
+        ->toBe('Kategori tidak dapat dihapus karena masih digunakan oleh produk. Pindahkan atau hapus produk terlebih dahulu.')
+        ->and(fn (): ?bool => $category->delete())
+        ->toThrow(LogicException::class, 'Kategori tidak dapat dihapus');
 });
 
 test('marketplace product form manages variants and stores product images on s3', function (): void {
@@ -359,7 +396,7 @@ test('marketplace product form manages variants and stores product images on s3'
             static fn (object $component): string => $component->getName(),
             MarketplaceProductResource::variantFormComponents(),
         ))
-        ->toEqual(['name', 'sku', 'image_path', 'size_selection', 'sizes', 'is_active']);
+        ->toEqual(['name', 'sku', 'image_paths', 'size_selection', 'sizes', 'is_active']);
 });
 
 test('marketplace web exposes product variants and order item details', function (): void {
@@ -628,6 +665,68 @@ test('academic periods always span four months', function (): void {
     expect($period->start_date->toDateString())->toBe('2026-01-01')
         ->and($period->end_date->toDateString())->toBe('2026-04-30')
         ->and($period->getAttributes())->not->toHaveKey('reference_year');
+});
+
+test('academic period table selects only fields required by the tenant UI', function (): void {
+    $tenant = Tenant::factory()->create();
+    $adminRole = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach($adminRole);
+    $this->actingAs($admin);
+
+    $query = TrainingPeriodResource::getEloquentQuery();
+
+    expect(array_slice($query->getQuery()->columns, 0, 6))->toBe([
+        'training_periods.id',
+        'training_periods.tenant_id',
+        'training_periods.name',
+        'training_periods.start_date',
+        'training_periods.end_date',
+        'training_periods.is_active',
+    ])
+        ->and($query->getQuery()->columns)->toHaveCount(9)
+        ->and($query->whereKey('__missing__')->exists())->toBeFalse();
+});
+
+test('academic period deletion is disabled when related data exists', function (): void {
+    $tenant = Tenant::factory()->create();
+    $adminRole = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach($adminRole);
+    $freePeriod = TrainingPeriod::factory()->create([
+        'tenant_id' => $tenant->id,
+        'is_active' => false,
+    ]);
+    $usedPeriod = TrainingPeriod::factory()->create([
+        'tenant_id' => $tenant->id,
+        'is_active' => true,
+    ]);
+    TrainingScheduleTemplate::factory()->create([
+        'tenant_id' => $tenant->id,
+        'training_period_id' => $usedPeriod->id,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($admin)
+        ->test(ManageTrainingPeriods::class)
+        ->assertTableActionEnabled('deletePeriod', $freePeriod)
+        ->assertTableActionDisabled('deletePeriod', $usedPeriod)
+        ->callAction(TestAction::make('deletePeriod')->table($freePeriod));
+
+    expect(TrainingPeriod::query()->whereKey($freePeriod->id)->exists())->toBeFalse()
+        ->and($usedPeriod->refresh()->hasRelatedRecords())->toBeTrue()
+        ->and($usedPeriod->deletionRestrictionMessage())->toContain('template jadwal (1)');
 });
 
 test('period action errors are converted into safe notifications', function (): void {

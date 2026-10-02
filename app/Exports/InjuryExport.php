@@ -18,7 +18,17 @@ class InjuryExport extends SafeExcelValueBinder implements FromCollection, Shoul
     public function collection(): Collection
     {
         return $this->query
-            ->with('student')
+            ->select([
+                'id',
+                'student_id',
+                'category',
+                'detail',
+                'status',
+                'review_note',
+                'created_at',
+            ])
+            ->without(['student', 'reviewedBy'])
+            ->with('student:id,name')
             ->get()
             ->map(fn (Injury $injury): array => [
                 $injury->created_at?->format('Y-m-d'),

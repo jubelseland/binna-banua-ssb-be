@@ -1,8 +1,12 @@
 <?php
 
+use App\Filament\App\Resources\AchievementTypes\Pages\ManageAchievementTypes;
 use App\Filament\App\Resources\PlayerAchievements\Pages\ManagePlayerAchievements;
+use App\Filament\App\Resources\PlayerAchievements\PlayerAchievementResource;
+use App\Models\AchievementType;
 use App\Models\PlayerAchievement;
 use App\Models\Role;
+use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
@@ -55,4 +59,47 @@ test('prestasi dapat dihapus dari tabel', function (): void {
         ->assertNotified();
 
     expect(PlayerAchievement::query()->find($achievement->getKey()))->toBeNull();
+});
+
+test('prestasi dapat dihapus secara bulk dari tabel', function (): void {
+    $achievements = PlayerAchievement::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManagePlayerAchievements::class)
+        ->assertTableBulkActionExists('deleteAchievements')
+        ->callTableBulkAction('deleteAchievements', $achievements)
+        ->assertNotified('Menghapus 2 dari 2 prestasi');
+
+    expect(PlayerAchievement::query()->whereKey($achievements->pluck('id'))->exists())->toBeFalse();
+});
+
+test('data prestasi eager loads every relationship used by the table', function (): void {
+    $achievement = PlayerAchievement::factory()->create(['tenant_id' => $this->tenant->id]);
+    $achievement->student()->update(['tenant_id' => $this->tenant->id]);
+    $achievement->achievementType()->update(['tenant_id' => $this->tenant->id]);
+
+    $record = PlayerAchievementResource::getEloquentQuery()
+        ->whereKey($achievement->getKey())
+        ->firstOrFail();
+
+    expect($record->relationLoaded('achievementType'))->toBeTrue()
+        ->and($record->relationLoaded('squad'))->toBeTrue()
+        ->and($record->student?->relationLoaded('squadMemberships'))->toBeTrue()
+        ->and($record->student?->squadMemberships->every(fn (StudentSquadMembership $membership): bool => $membership->status === StudentSquadMembership::STATUS_ACTIVE))->toBeTrue();
+});
+
+test('jenis prestasi delete action is disabled when achievements are related', function (): void {
+    $freeType = AchievementType::factory()->create(['tenant_id' => $this->tenant->id]);
+    $usedType = AchievementType::factory()->create(['tenant_id' => $this->tenant->id]);
+    PlayerAchievement::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'achievement_type_id' => $usedType->id,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageAchievementTypes::class)
+        ->assertTableActionEnabled('delete', $freeType)
+        ->assertTableActionDisabled('delete', $usedType);
 });

@@ -12,8 +12,11 @@ use App\Services\PlayerReportService;
 use App\Support\DocumentStorage;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
@@ -24,6 +27,8 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
@@ -38,7 +43,7 @@ class PlayerReportResource extends TenantResource
 
     protected static ?int $navigationSort = 3;
 
-    protected static ?string $navigationLabel = 'Data Rapor';
+    protected static ?string $navigationLabel = 'Daftar Rapor';
 
     protected static ?string $modelLabel = 'Rapor';
 
@@ -61,20 +66,83 @@ class PlayerReportResource extends TenantResource
     public static function formComponents(): array
     {
         return [
-            Select::make('student_id')->label('Siswa')->options(fn (): array => Student::query()->where('tenant_id', auth()->user()?->tenant_id)->orderBy('name')->pluck('name', 'id')->all())->searchable()->preload()->required(),
+            static::studentSelect(),
             Select::make('training_period_id')->label('Periode akademik')->options(fn (): array => TrainingPeriod::query()->where('tenant_id', auth()->user()?->tenant_id)->orderByDesc('start_date')->pluck('name', 'id')->all())->searchable()->preload()->required(),
-            FileUpload::make('file_path')
-                ->label('File rapor')
-                ->disk('s3')
-                ->visibility('private')
-                ->previewable(false)
-                ->maxSize(DocumentStorage::MAX_SIZE_KB)
-                ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
-                ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, 'students/reports'))
-                ->dehydrateStateUsing(fn (mixed $state): mixed => DocumentStorage::guardPath($state, 'students/reports'))
-                ->storeFileNamesIn('original_name')
-                ->required(fn (string $operation): bool => $operation === 'create'),
+            static::reportFileUpload(),
         ];
+    }
+
+    /** @return array<int, Component> */
+    public static function uploadFormComponents(): array
+    {
+        return [
+            static::studentSelect(),
+            Placeholder::make('active_period')
+                ->label('Periode akademik')
+                ->content(fn (): string => static::activeTrainingPeriodLabel()),
+            static::reportFileUpload(),
+        ];
+    }
+
+    public static function activeTrainingPeriod(): ?TrainingPeriod
+    {
+        $tenantId = auth()->user()?->tenant_id;
+
+        if ($tenantId === null) {
+            return null;
+        }
+
+        return TrainingPeriod::query()
+            ->where('tenant_id', $tenantId)
+            ->active()
+            ->orderByDesc('start_date')
+            ->first();
+    }
+
+    private static function studentSelect(): Select
+    {
+        return Select::make('student_id')
+            ->label('Siswa')
+            ->options(fn (): array => Student::query()
+                ->where('tenant_id', auth()->user()?->tenant_id)
+                ->orderBy('name')
+                ->pluck('name', 'id')
+                ->all())
+            ->searchable()
+            ->preload()
+            ->required();
+    }
+
+    private static function reportFileUpload(): FileUpload
+    {
+        return FileUpload::make('file_path')
+            ->label('File rapor')
+            ->disk('s3')
+            ->visibility('private')
+            ->previewable(false)
+            ->maxSize(DocumentStorage::MAX_SIZE_KB)
+            ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
+            ->helperText(DocumentStorage::uploadHelperText())
+            ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, 'students/reports'))
+            ->dehydrateStateUsing(fn (mixed $state): mixed => DocumentStorage::guardPath($state, 'students/reports'))
+            ->storeFileNamesIn('original_name')
+            ->required(fn (string $operation): bool => $operation === 'create');
+    }
+
+    private static function activeTrainingPeriodLabel(): string
+    {
+        $period = static::activeTrainingPeriod();
+
+        if ($period === null) {
+            return 'Belum ada periode akademik aktif.';
+        }
+
+        return sprintf(
+            '%s (%s - %s)',
+            $period->name,
+            $period->start_date?->format('d/m/Y'),
+            $period->end_date?->format('d/m/Y'),
+        );
     }
 
     public static function table(Table $table): Table
@@ -127,6 +195,43 @@ class PlayerReportResource extends TenantResource
                     ->iconButton()
                     ->tooltip('Hapus Rapor')
                     ->visible(fn (PlayerReport $record): bool => static::canDelete($record)),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('deleteReports')
+                        ->label('Hapus rapor terpilih')
+                        ->color('danger')
+                        ->icon(Heroicon::OutlinedTrash)
+                        ->requiresConfirmation()
+                        ->action(function (Collection $records): void {
+                            abort_unless(static::allows('report.delete'), 403);
+
+                            $totalRecords = $records
+                                ->filter(fn (mixed $record): bool => $record instanceof PlayerReport)
+                                ->count();
+                            $deletableRecords = $records->filter(
+                                fn (mixed $record): bool => $record instanceof PlayerReport && static::canDelete($record),
+                            );
+
+                            $deletableRecords->each(fn (PlayerReport $record): mixed => $record->delete());
+
+                            $deletedCount = $deletableRecords->count();
+                            $blockedCount = $totalRecords - $deletedCount;
+                            $notification = Notification::make()
+                                ->title("Menghapus {$deletedCount} dari {$totalRecords} rapor")
+                                ->body($blockedCount > 0 ? "{$blockedCount} rapor tidak dapat dihapus." : null);
+
+                            if ($deletedCount > 0) {
+                                $notification->success()->send();
+
+                                return;
+                            }
+
+                            $notification->warning()->send();
+                        })
+                        ->deselectRecordsAfterCompletion()
+                        ->visible(fn (): bool => static::allows('report.delete')),
+                ]),
             ]);
     }
 
@@ -162,6 +267,12 @@ class PlayerReportResource extends TenantResource
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery()->with([
+            'trainingPeriod',
+            'student.squadMemberships' => function (HasMany $membershipQuery): void {
+                $membershipQuery
+                    ->active()
+                    ->orderByDesc('starts_at');
+            },
             'student.squadMemberships.squad.ageClass',
         ]);
         $user = auth()->user();

@@ -7,8 +7,10 @@ use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -20,6 +22,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -66,7 +69,9 @@ class StudentAttendanceResource extends TenantResource
                 ->label('Sesi latihan')
                 ->options(function (): array {
                     $user = auth()->user();
-                    $query = TrainingSession::query()->where('tenant_id', $user?->tenant_id);
+                    $query = TrainingSession::query()
+                        ->select(['id', 'session_date', 'start_time', 'end_time', 'status', 'coach_profile_id', 'squad_id', 'tournament_team_id', 'attendance_closed_at'])
+                        ->where('tenant_id', $user?->tenant_id);
 
                     if ($user instanceof User && static::isCoachScoped($user)) {
                         $coachProfileId = $user->coachProfile?->getKey();
@@ -158,13 +163,27 @@ class StudentAttendanceResource extends TenantResource
                     ->color(fn (?string $state): string => static::statusColor($state)),
                 TextColumn::make('source')->label('Sumber')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('checked_at')->label('Dicatat')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('check_in_distance_meters')->label('Jarak masuk (m)')->toggleable(isToggledHiddenByDefault: true),
             ])
+            ->groups([static::studentGroup()])
+            ->defaultGroup('student.name')
+            ->groupingSettingsHidden()
             ->filters([
                 SelectFilter::make('status')->options(static::statusOptions()),
                 static::dateRangeFilter(),
             ])
             ->filtersFormColumns(1)
             ->filtersFormWidth(Width::Medium)
+            ->recordActions([
+                Action::make('viewSelfie')
+                    ->label('Lihat selfie masuk')
+                    ->icon(Heroicon::OutlinedEye)
+                    ->iconButton()
+                    ->tooltip('Lihat selfie masuk')
+                    ->url(fn (StudentAttendanceEntry $record): ?string => ImageStorage::temporaryUrl($record->check_in_selfie_path))
+                    ->openUrlInNewTab()
+                    ->visible(fn (StudentAttendanceEntry $record): bool => static::canView($record) && filled($record->check_in_selfie_path)),
+            ])
             ->poll('10s');
     }
 
@@ -195,12 +214,29 @@ class StudentAttendanceResource extends TenantResource
         }
 
         return $query
+            ->select([
+                'student_attendance_entries.id',
+                'student_attendance_entries.tenant_id',
+                'student_attendance_entries.training_session_id',
+                'student_attendance_entries.student_id',
+                'student_attendance_entries.status',
+                'student_attendance_entries.source',
+                'student_attendance_entries.checked_at',
+                'student_attendance_entries.check_in_distance_meters',
+                'student_attendance_entries.check_in_selfie_path',
+                'student_attendance_entries.notes',
+            ])
             ->with([
-                'trainingSession',
+                'trainingSession:id,session_date,start_time,end_time,status,attendance_closed_at',
+                'student:id,name',
                 'student.squadMemberships' => function (Relation $membershipQuery): void {
                     $membershipQuery
+                        ->select(['id', 'student_id', 'squad_id'])
                         ->where('status', 'active')
-                        ->with('squad.ageClass');
+                        ->with([
+                            'squad:id,name,age_class_id',
+                            'squad.ageClass:id,name',
+                        ]);
                 },
             ])
             ->orderByDesc(
@@ -248,6 +284,15 @@ class StudentAttendanceResource extends TenantResource
     public static function applyStatusFilter(Builder $query, ?string $status): Builder
     {
         return $query->when(filled($status), fn (Builder $statusQuery): Builder => $statusQuery->where('status', $status));
+    }
+
+    private static function studentGroup(): Group
+    {
+        return Group::make('student.name')
+            ->label('Nama siswa')
+            ->collapsible()
+            ->titlePrefixedWithLabel(false)
+            ->getTitleFromRecordUsing(fn (StudentAttendanceEntry $record): string => $record->student?->name ?? 'Siswa tidak ditemukan');
     }
 
     /** @return array<int, string> */

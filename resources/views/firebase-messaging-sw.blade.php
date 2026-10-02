@@ -13,6 +13,14 @@
 (() => {
     const firebaseConfig = @json($firebaseConfig);
 
+    self.addEventListener('install', (event) => {
+        event.waitUntil(self.skipWaiting());
+    });
+
+    self.addEventListener('activate', (event) => {
+        event.waitUntil(self.clients.claim());
+    });
+
     if (!firebaseConfig.enabled || !firebaseConfig.projectId) {
         return;
     }
@@ -34,21 +42,21 @@
         return Promise.all([
             self.registration.showNotification(title, {
                 body,
-                icon: '/images/logo/bina-banua-favicon.png',
-                badge: '/images/logo/bina-banua-favicon.png',
-                renotify: true,
+                icon: '/images/landing/bb-logo.png',
+                badge: '/images/landing/bb-logo.png',
                 requireInteraction: false,
                 silent: false,
                 data,
             }),
             self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
                 const visibleClient = clients.find((client) => client.visibilityState === 'visible');
+                const soundClient = visibleClient ?? clients[0];
 
                 clients.forEach((client) => {
                     client.postMessage({
                         type: 'ssb-firebase-notification',
                         data,
-                        playSound: client === visibleClient,
+                        playSound: client === soundClient,
                     });
                 });
             }),

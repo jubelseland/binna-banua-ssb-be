@@ -30,13 +30,14 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
 class TenantProfile extends EditTenantProfile
 {
-    private const MAX_ATTENDANCE_LOCATIONS = 5;
+    private const MAX_ATTENDANCE_LOCATIONS = 10;
 
     /**
      * @var array<string, mixed>
@@ -49,13 +50,13 @@ class TenantProfile extends EditTenantProfile
 
     protected static string | UnitEnum | null $navigationGroup = 'Data Master';
 
-    protected static ?string $navigationLabel = 'Profil SSB & Pengaturan';
+    protected static ?string $navigationLabel = 'Profil Akademi & Pengaturan';
 
     protected static ?int $navigationSort = -1;
 
     public static function getLabel(): string
     {
-        return 'Profil SSB & Pengaturan';
+        return 'Profil Akademi & Pengaturan';
     }
 
     public function getBreadcrumbs(): array
@@ -78,7 +79,7 @@ class TenantProfile extends EditTenantProfile
 
     public function getSubheading(): string | Htmlable | null
     {
-        return 'Kelola identitas SSB, absensi, dan pengaturan dasar.';
+        return 'Kelola identitas Akademi, absensi, dan pengaturan dasar.';
     }
 
     public static function canAccess(): bool
@@ -94,47 +95,48 @@ class TenantProfile extends EditTenantProfile
     {
         return $this->defaultForm($schema)
             ->components([
-                Tabs::make('Pengaturan SSB')
+                Tabs::make('Pengaturan Akademi')
                     ->contained(false)
                     ->persistTabInQueryString('pengaturan')
                     ->extraAttributes([
                         'class' => 'ssb-profile-tabs',
                     ])
                     ->tabs([
-                        Tab::make('Profil SSB')
+                        Tab::make('Profil Akademi')
                             ->icon(Heroicon::OutlinedBuildingOffice2)
                             ->schema([
-                                Section::make('Profil SSB')
-                                    ->description('Informasi utama SSB yang digunakan di dashboard dan aplikasi.')
+                                Section::make('Profil Akademi')
+                                    ->description('Informasi utama Akademi yang digunakan di dashboard dan aplikasi.')
                                     ->icon(Heroicon::OutlinedBuildingOffice2)
                                     ->iconSize(IconSize::Small)
                                     ->schema([
                                         TextInput::make('name')
-                                            ->label('Nama SSB')
-                                            ->placeholder('Contoh: SSB Bina Banua')
+                                            ->label('Nama Akademi')
+                                            ->placeholder('Contoh: Akademi Binna Banua')
                                             ->helperText('Nama ini tampil pada identitas panel admin.')
                                             ->required(),
                                         FileUpload::make('logo_path')
-                                            ->label('Logo SSB')
+                                            ->label('Logo Akademi')
                                             ->image()
                                             ->disk('s3')
                                             ->visibility('public')
                                             ->previewable(false)
                                             ->maxSize(ImageStorage::MAX_SIZE_KB)
                                             ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                                            ->helperText(ImageStorage::uploadHelperText())
                                             ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => TenantLogoStorage::store($file))
                                             ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, TenantLogoStorage::DIRECTORY))
                                             ->disabled(fn (): bool => ! $this->canUpdateProfile()),
                                     ])
                                     ->columns(1),
                                 Section::make('Alamat Utama')
-                                    ->description('Alamat resmi SSB yang digunakan pada header dan tanggal kwitansi. Data ini terpisah dari lokasi absensi.')
+                                    ->description('Alamat resmi Akademi yang digunakan pada header dan tanggal kwitansi. Data ini terpisah dari lokasi absensi.')
                                     ->icon(Heroicon::OutlinedMapPin)
                                     ->iconSize(IconSize::Small)
                                     ->schema([
                                         Textarea::make('main_address')
                                             ->label('Alamat Lengkap')
-                                            ->placeholder('Jalan, nomor, dan patokan alamat resmi SSB')
+                                            ->placeholder('Jalan, nomor, dan patokan alamat resmi Akademi')
                                             ->rows(3)
                                             ->nullable()
                                             ->columnSpanFull(),
@@ -153,13 +155,13 @@ class TenantProfile extends EditTenantProfile
                                     ])
                                     ->columns(2),
                                 Section::make('Informasi Kontak')
-                                    ->description('Gunakan kontak aktif untuk kebutuhan komunikasi SSB.')
+                                    ->description('Gunakan kontak aktif untuk kebutuhan komunikasi Akademi.')
                                     ->icon(Heroicon::OutlinedPhone)
                                     ->iconSize(IconSize::Small)
                                     ->schema([
                                         TextInput::make('email')
                                             ->label('Email')
-                                            ->placeholder('email@ssb.id')
+                                            ->placeholder('email@akademi.id')
                                             ->email()
                                             ->nullable(),
                                         TextInput::make('phone')
@@ -173,7 +175,7 @@ class TenantProfile extends EditTenantProfile
                             ->icon(Heroicon::OutlinedClock)
                             ->schema([
                                 Section::make('Lokasi Absensi')
-                                    ->description('Kelola titik lokasi yang diperbolehkan untuk absensi staff, maksimal 5 titik.')
+                                    ->description('Kelola titik lokasi yang diperbolehkan untuk absensi Official, pelatih, dan siswa, maksimal 10 titik.')
                                     ->icon(Heroicon::OutlinedMap)
                                     ->iconSize(IconSize::Small)
                                     ->headerActions([
@@ -216,7 +218,7 @@ class TenantProfile extends EditTenantProfile
                                             ->required(),
                                         TextInput::make('attendance_radius_meters')
                                             ->label('Radius Absensi')
-                                            ->helperText('Jarak maksimal Official dari salah satu titik lokasi SSB.')
+                                            ->helperText('Jarak maksimal Official dari salah satu titik lokasi Akademi.')
                                             ->numeric()
                                             ->integer()
                                             ->minValue(1)
@@ -230,7 +232,7 @@ class TenantProfile extends EditTenantProfile
                             ->icon(Heroicon::OutlinedCog6Tooth)
                             ->schema([
                                 Section::make('Konfigurasi Umum')
-                                    ->description('Tentukan pengaturan dasar yang digunakan oleh panel SSB.')
+                                    ->description('Tentukan pengaturan dasar yang digunakan oleh panel Akademi.')
                                     ->icon(Heroicon::OutlinedCog6Tooth)
                                     ->iconSize(IconSize::Small)
                                     ->schema([
@@ -327,10 +329,10 @@ class TenantProfile extends EditTenantProfile
         return Tab::make("Titik Lokasi {$slot}")
             ->icon($isPrimary ? Heroicon::OutlinedMap : Heroicon::OutlinedMapPin)
             ->schema([
-                Section::make($isPrimary ? 'Informasi Lokasi SSB' : "Informasi Titik Lokasi {$slot}")
+                Section::make($isPrimary ? 'Informasi Lokasi Akademi' : "Informasi Titik Lokasi {$slot}")
                     ->iconSize(IconSize::Small)
                     ->description($isPrimary
-                        ? 'Lengkapi alamat SSB dan tentukan titik lokasi melalui Google Maps.'
+                        ? 'Lengkapi alamat Akademi dan tentukan titik lokasi melalui Google Maps.'
                         : 'Tentukan titik lokasi tambahan yang juga diperbolehkan untuk absensi staff.')
                     ->headerActions([
                         Action::make("removeAttendanceLocation{$slot}")
@@ -386,7 +388,12 @@ class TenantProfile extends EditTenantProfile
             3 => 'location_three_',
             4 => 'location_four_',
             5 => 'location_five_',
-            default => throw new InvalidArgumentException('Lokasi absensi maksimal 5 titik.'),
+            6 => 'location_six_',
+            7 => 'location_seven_',
+            8 => 'location_eight_',
+            9 => 'location_nine_',
+            10 => 'location_ten_',
+            default => throw new InvalidArgumentException('Lokasi absensi maksimal 10 titik.'),
         };
 
         return [
@@ -413,15 +420,19 @@ class TenantProfile extends EditTenantProfile
 
     protected function mutateFormDataBeforeFill(array $data): array
     {
-        $settings = $this->tenant->settings;
-        $attendance = $this->tenant->attendanceSettings;
-        $locations = $this->tenant->locations->keyBy('slot');
+        $tenant = $this->tenant;
+        abort_unless($tenant instanceof Tenant, 404);
+
+        $tenant->loadMissing(['settings', 'attendanceSettings', 'locations']);
+        $settings = $tenant->settings;
+        $attendance = $tenant->attendanceSettings;
+        $locations = $tenant->locations->keyBy('slot');
         $primaryLocation = $locations->get(1);
         $locationCount = max(1, min(self::MAX_ATTENDANCE_LOCATIONS, (int) ($locations->max('slot') ?? 1)));
         $defaults = [
             'attendance_location_count' => $locationCount,
             'timezone' => $settings?->timezone ?: TenantTimezone::DEFAULT,
-            'location_address' => $primaryLocation?->address ?? $this->tenant->address,
+            'location_address' => $primaryLocation?->address ?? $tenant->address,
             'location_name' => $primaryLocation?->name ?? 'Lokasi 1',
             'location_province' => $primaryLocation?->province,
             'location_city' => $primaryLocation?->city,
@@ -481,6 +492,12 @@ class TenantProfile extends EditTenantProfile
 
         if ($this->canUpdateLocation()) {
             $tenant->locations()->where('slot', '>', $locationCount)->delete();
+            $existingLocations = $tenant->locations()
+                ->whereIn('slot', range(1, $locationCount))
+                ->get()
+                ->keyBy('slot');
+            $now = now();
+            $locationRows = [];
 
             for ($slot = 1; $slot <= $locationCount; $slot++) {
                 $fields = $this->attendanceLocationFieldNames($slot);
@@ -489,7 +506,11 @@ class TenantProfile extends EditTenantProfile
 
                 abort_unless($latitude !== null && $longitude !== null, 422);
 
-                $tenant->locations()->updateOrCreate(['slot' => $slot], [
+                $existingLocation = $existingLocations->get($slot);
+                $locationRows[] = [
+                    'id' => $existingLocation?->getKey() ?? (string) Str::uuid(),
+                    'tenant_id' => $tenant->getKey(),
+                    'slot' => $slot,
                     'name' => $data[$fields['name']],
                     'address' => $data[$fields['address']] ?? null,
                     'province' => $slot === 1 ? ($data[$fields['province']] ?? null) : null,
@@ -501,18 +522,37 @@ class TenantProfile extends EditTenantProfile
                     'maps_embed_url' => "https://maps.google.com/maps?q={$latitude},{$longitude}&z=16&output=embed",
                     'maps_latitude' => $latitude,
                     'maps_longitude' => $longitude,
-                ]);
+                    'created_at' => $existingLocation?->created_at ?? $now,
+                    'updated_at' => $now,
+                ];
 
                 if ($slot === 1) {
                     $primaryLatitude = $latitude;
                     $primaryLongitude = $longitude;
                 }
             }
+
+            $tenant->locations()->upsert(
+                $locationRows,
+                ['tenant_id', 'slot'],
+                [
+                    'name',
+                    'address',
+                    'province',
+                    'city',
+                    'district',
+                    'postal_code',
+                    'maps_place_id',
+                    'maps_formatted_address',
+                    'maps_embed_url',
+                    'maps_latitude',
+                    'maps_longitude',
+                    'updated_at',
+                ],
+            );
         }
 
         if ($this->canUpdateSettings()) {
-            $settings = $tenant->settings;
-
             $tenant->settings()->updateOrCreate([], [
                 'timezone' => $data['timezone'],
             ]);

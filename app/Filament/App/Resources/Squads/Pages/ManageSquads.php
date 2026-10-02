@@ -6,6 +6,7 @@ use App\Filament\App\Resources\Pages\ManageTenantRecords;
 use App\Filament\App\Resources\Squads\SquadResource;
 use App\Filament\App\Widgets\TeamSummaryStats;
 use App\Imports\GlobalSquadStudentImport;
+use App\Models\Squad;
 use App\Models\StudentSquadMembership;
 use App\Models\User;
 use Filament\Actions\Action;
@@ -65,10 +66,7 @@ class ManageSquads extends ManageTenantRecords
                         ->required(),
                     CheckboxList::make('squads')
                         ->label('Pilih Tim untuk export individu')
-                        ->options(fn (): array => SquadResource::getEloquentQuery()
-                            ->orderBy('name')
-                            ->pluck('name', 'id')
-                            ->all())
+                        ->options(fn (): array => static::exportSquadOptions())
                         ->columns(2)
                         ->visible(fn (Get $get): bool => $get('scope') === 'selected')
                         ->required(fn (Get $get): bool => $get('scope') === 'selected'),
@@ -148,6 +146,27 @@ class ManageSquads extends ManageTenantRecords
         ];
     }
 
+    /** @return array<string, string> */
+    public static function exportSquadOptions(): array
+    {
+        return SquadResource::getEloquentQuery()
+            ->select(['id', 'tenant_id', 'age_class_id', 'name'])
+            ->with('ageClass:id,name,age')
+            ->orderBy('name')
+            ->get()
+            ->mapWithKeys(function (Squad $squad): array {
+                $ageClass = $squad->ageClass;
+                $label = $ageClass?->name ?? 'Kelompok usia belum diatur';
+
+                if ($ageClass?->age !== null) {
+                    $label .= ' (U-' . $ageClass->age . ')';
+                }
+
+                return [$squad->id => $squad->name . ' — ' . $label];
+            })
+            ->all();
+    }
+
     protected function getTableQuery(): Builder
     {
         return SquadResource::getEloquentQuery()
@@ -197,7 +216,7 @@ class ManageSquads extends ManageTenantRecords
                     ])->fullWidth(),
                 ]),
             Section::make('2. Unggah file')
-                ->description('Isi kode Tim dan salah satu identitas siswa: NISN atau email akun. Format XLSX, XLS, atau CSV; maksimal 10 MB.')
+                ->description('Isi kode Tim dan salah satu identitas siswa: NISN atau email akun. Format XLSX, XLS, atau CSV; ukuran maksimal 10 MB (tidak ada batas minimum).')
                 ->schema([
                     FileUpload::make('file')
                         ->label('File Excel siswa')
@@ -209,7 +228,7 @@ class ManageSquads extends ManageTenantRecords
                         ->storeFiles(false)
                         ->maxSize(10240)
                         ->required()
-                        ->helperText('Sheet pertama harus Data Siswa Tim. Sheet Contoh Data dan Petunjuk tidak diproses.'),
+                        ->helperText('Sheet pertama harus Data Siswa Tim. Sheet Contoh Data dan Petunjuk tidak diproses. Format: XLSX, XLS, CSV. Ukuran maksimal 10 MB.'),
                 ]),
         ];
     }

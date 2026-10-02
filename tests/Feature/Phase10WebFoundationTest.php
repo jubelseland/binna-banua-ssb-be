@@ -85,7 +85,7 @@ test('platform panel uses a separate PlatformUser guard', function (): void {
     $this->actingAs($platformUser, 'platform')
         ->get('/platform')
         ->assertOk()
-        ->assertSee('SIMS-SSB Platform');
+        ->assertSee('Akademi Platform');
 
     $this->actingAs($this->admin)
         ->get('/platform')
@@ -98,6 +98,15 @@ test('tenant login accepts email only', function (): void {
         ->assertSee('Email')
         ->assertDontSee('Email atau NISN')
         ->assertDontSee('Username');
+});
+
+test('dashboard remember cookie expires after one day', function (): void {
+    $guard = $this->app['auth']->guard('web');
+    $rememberDuration = (new ReflectionClass($guard))
+        ->getProperty('rememberDuration')
+        ->getValue($guard);
+
+    expect($rememberDuration)->toBe(1440);
 });
 
 test('student remains denied from tenant web while coach has baseline access', function (): void {

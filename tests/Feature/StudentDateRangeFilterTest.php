@@ -2,6 +2,7 @@
 
 use App\Exports\StudentExport;
 use App\Filament\App\Resources\Students\Pages\ManageStudents;
+use App\Filament\App\Resources\Students\StudentResource;
 use App\Filament\App\Widgets\StudentSummaryStats;
 use App\Models\Role;
 use App\Models\Student;
@@ -9,6 +10,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Filament\Tables\Enums\FiltersLayout;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
@@ -51,6 +53,31 @@ test('student list provides a date range modal filter', function (): void {
         ->toBe(FiltersLayout::Dropdown);
 });
 
+test('student list eager loads account and deletion counters', function (): void {
+    $account = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $account->id,
+    ]);
+
+    Model::preventLazyLoading();
+
+    try {
+        $record = StudentResource::getEloquentQuery()
+            ->whereKey($student->id)
+            ->firstOrFail();
+
+        $username = $record->user?->username;
+        $relatedRecords = $record->relatedRecordCounts();
+    } finally {
+        Model::preventLazyLoading(false);
+    }
+
+    expect($username)->toBe($account->username)
+        ->and($relatedRecords)->toBe([])
+        ->and($record->hasRelatedRecords())->toBeFalse();
+});
+
 test('student summary cards follow the active date range filter', function (): void {
     Student::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -85,6 +112,32 @@ test('student summary cards follow the active date range filter', function (): v
     expect($cards['Total siswa']['value'])->toBe('2')
         ->and($cards['Siswa aktif']['value'])->toBe('1')
         ->and($cards['Menunggu review']['value'])->toBe('1');
+});
+
+test('student navigation badge counts rows except accepted active students', function (): void {
+    Student::factory()->active()->count(2)->create(['tenant_id' => $this->tenant->id]);
+    Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'registration_status' => 'accepted',
+        'player_status' => 'inactive',
+    ]);
+    Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'registration_status' => 'submitted',
+        'player_status' => 'active',
+    ]);
+
+    $otherTenant = Tenant::factory()->create();
+    Student::factory()->create([
+        'tenant_id' => $otherTenant->id,
+        'registration_status' => 'submitted',
+        'player_status' => 'pending',
+    ]);
+
+    expect(StudentResource::getNavigationBadge())
+        ->toBe('2')
+        ->and(StudentResource::getNavigationBadgeColor())
+        ->toBe('warning');
 });
 
 test('student export applies the selected date range', function (): void {

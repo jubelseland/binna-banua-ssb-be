@@ -47,6 +47,12 @@ class FirebaseMessagingService
             $data['source_id'] = (string) $notification->source_id;
         }
 
+        $notificationData = is_array($notification->data) ? $notification->data : [];
+
+        if (str_starts_with($notification->type, 'student_leave_') && filled($notificationData['reason'] ?? null)) {
+            $data['reason'] = (string) $notificationData['reason'];
+        }
+
         if ($registration->client_type === UserPushToken::CLIENT_FILAMENT) {
             $destination = $this->destinations->forFilament($notification);
 
@@ -94,7 +100,8 @@ class FirebaseMessagingService
             throw new RuntimeException('Firebase access token tidak tersedia.');
         }
 
-        $response = ($this->httpClient ?? new Client(['timeout' => 30]))->post(
+        $response = ($this->httpClient ?? new Client(['timeout' => 30]))->request(
+            'POST',
             'https://fcm.googleapis.com/v1/projects/' . rawurlencode($projectId) . '/messages:send',
             [
                 'http_errors' => false,
@@ -196,6 +203,14 @@ class FirebaseMessagingService
 
         if (str_starts_with($notification->type, 'student_injury_')) {
             return 'Ada pembaruan terkait cedera siswa.';
+        }
+
+        if (str_starts_with($notification->type, 'student_leave_') || str_starts_with($notification->type, 'employee_leave_')) {
+            $reason = is_array($notification->data) ? $notification->data['reason'] ?? null : null;
+
+            return filled($reason)
+                ? Str::limit('Ada pembaruan terkait pengajuan izin. Catatan: ' . $reason, 160)
+                : 'Ada pembaruan terkait pengajuan izin.';
         }
 
         return Str::limit((string) ($notification->message_id ?? 'Anda memiliki notifikasi baru.'), 160);
