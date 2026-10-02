@@ -93,6 +93,29 @@ test('automatic approval is labeled correctly in the student leave table', funct
         ->assertSee('Disetujui otomatis');
 });
 
+test('student leave groups keep the latest submission first', function (): void {
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $older = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'created_at' => '2026-09-10 08:00:00',
+    ]);
+    $newer = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'created_at' => '2026-09-11 08:00:00',
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $component = Livewire::actingAs($this->admin)->test(ManageStudentLeaves::class);
+
+    expect($component->instance()->getTableRecords()->pluck('id')->all())
+        ->toBe([$newer->id, $older->id])
+        ->and($component->instance()->getTable()->getDefaultGroup()?->getId())
+        ->toBe('student.name');
+});
+
 test('coach leave query marks only leaves from assigned active teams as accessible', function (): void {
     $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
     $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 12]);

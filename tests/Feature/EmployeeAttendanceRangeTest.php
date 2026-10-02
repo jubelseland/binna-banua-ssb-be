@@ -9,7 +9,9 @@ use App\Models\CoachProfile;
 use App\Models\Employee;
 use App\Models\EmployeeAttendanceEntry;
 use App\Models\Role;
+use App\Models\Squad;
 use App\Models\Tenant;
+use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Support\ImageStorage;
@@ -130,6 +132,80 @@ test('employee attendance table eager loads employee names', function (): void {
     }
 
     expect($employeeName)->toBe('Official Tanpa N Plus Satu');
+});
+
+test('employee attendance table uses the active period and shows period attendance percentages in groups', function (): void {
+    TrainingPeriod::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->update(['is_active' => false]);
+    $activePeriod = TrainingPeriod::factory()->active()->create([
+        'tenant_id' => $this->tenant->id,
+        'start_date' => '2026-09-14',
+        'end_date' => '2026-09-15',
+    ]);
+
+    $official = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'full_name' => 'Official Periode Aktif',
+    ]);
+    $officialEntry = EmployeeAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $official->id,
+        'attendance_date' => '2026-09-14',
+        'status' => 'present',
+    ]);
+    $outsidePeriod = EmployeeAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $official->id,
+        'attendance_date' => '2026-09-16',
+    ]);
+
+    $coachEmployee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'full_name' => 'Pelatih Periode Aktif',
+    ]);
+    $coach = CoachProfile::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $coachEmployee->id,
+    ]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $activePeriod->id,
+        'coach_profile_id' => $coach->id,
+        'squad_id' => $squad->id,
+        'session_date' => '2026-09-14',
+    ]);
+    $secondSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $activePeriod->id,
+        'coach_profile_id' => $coach->id,
+        'squad_id' => $squad->id,
+        'session_date' => '2026-09-15',
+    ]);
+    $coachEntry = CoachAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $session->id,
+        'coach_profile_id' => $coach->id,
+        'status' => 'present',
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageEmployeeAttendances::class);
+
+    $component
+        ->assertTableFilterExists('training_period_id')
+        ->assertCanSeeTableRecords([$officialEntry, $coachEntry])
+        ->assertCanNotSeeTableRecords([$outsidePeriod]);
+
+    $group = $component->instance()->getTable()->getDefaultGroup();
+    $records = $component->instance()->getTableRecords();
+
+    expect($group?->getTitle($records->firstWhere('id', $officialEntry->id)))
+        ->toBe('Official Periode Aktif (Persentase: 50.0%)')
+        ->and($group?->getTitle($records->firstWhere('id', $coachEntry->id)))
+        ->toBe('Pelatih Periode Aktif (Persentase: 50.0%)')
+        ->and($secondSession->exists)->toBeTrue();
 });
 
 test('employee attendance table includes official and coach api entries', function (): void {

@@ -229,6 +229,7 @@ class StudentLeaveResource extends TenantResource
                     ->titlePrefixedWithLabel(false),
             ])
             ->defaultGroup('student.name')
+            ->defaultSort('created_at', 'desc')
             ->groupingSettingsHidden()
             ->filters([
                 SelectFilter::make('status')

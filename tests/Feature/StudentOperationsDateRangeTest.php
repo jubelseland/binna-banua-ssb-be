@@ -20,6 +20,7 @@ use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
 use App\Models\StudentLeaveRequest;
 use App\Models\Tenant;
+use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Support\TenantTimezone;
@@ -180,6 +181,58 @@ test('student attendance table eager loads its display context and summarizes in
     } finally {
         DB::disableQueryLog();
     }
+});
+
+test('student attendance table uses the active period and shows session attendance percentages in groups', function (): void {
+    TrainingPeriod::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->update(['is_active' => false]);
+    $activePeriod = TrainingPeriod::factory()->active()->create([
+        'tenant_id' => $this->tenant->id,
+        'start_date' => '2026-09-14',
+        'end_date' => '2026-09-15',
+    ]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Periode Aktif',
+    ]);
+    $squad->memberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'starts_at' => '2026-01-01',
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $activePeriod->id,
+        'squad_id' => $squad->id,
+        'session_date' => '2026-09-14',
+    ]);
+    TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $activePeriod->id,
+        'squad_id' => $squad->id,
+        'session_date' => '2026-09-15',
+    ]);
+    $attendance = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $session->id,
+        'student_id' => $student->id,
+        'status' => 'hadir',
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageStudentAttendances::class)
+        ->assertTableFilterExists('training_period_id')
+        ->assertCanSeeTableRecords([$attendance]);
+
+    $group = $component->instance()->getTable()->getDefaultGroup();
+    $record = $component->instance()->getTableRecords()->first();
+
+    expect($group?->getTitle($record))
+        ->toBe('Siswa Periode Aktif (Persentase: 50.0%)');
 });
 
 test('student leave table eager loads reviewers and summarizes statuses in one query', function (): void {
