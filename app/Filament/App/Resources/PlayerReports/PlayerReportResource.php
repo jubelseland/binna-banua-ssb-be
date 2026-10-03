@@ -244,26 +244,6 @@ class PlayerReportResource extends TenantResource
 
                         Notification::make()->success()->title('Rapor berhasil diunggah')->send();
                     }),
-                Action::make('editReport')
-                    ->label('Edit')
-                    ->icon(Heroicon::OutlinedPencilSquare)
-                    ->iconButton()
-                    ->tooltip('Edit Rapor')
-                    ->schema(static::rowReportFormComponents())
-                    ->modalHeading(fn (?Model $record): string => 'Ubah rapor ' . ($record?->name ?? 'siswa'))
-                    ->fillForm(fn (?Model $record): array => ['file_path' => $record instanceof Student ? static::studentReport($record)?->file_path : null])
-                    ->visible(fn (?Model $record): bool => $record instanceof Student && static::canEdit($record) && static::studentReport($record) !== null)
-                    ->action(function (?Model $record, array $data): void {
-                        $user = auth()->user();
-                        abort_unless($user instanceof User, 403);
-                        abort_unless($record instanceof Student, 404);
-
-                        $report = static::studentReport($record);
-                        abort_unless($report instanceof PlayerReport, 404);
-
-                        app(PlayerReportService::class)->update($user, $report, $data);
-                        Notification::make()->success()->title('Rapor diperbarui')->send();
-                    }),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

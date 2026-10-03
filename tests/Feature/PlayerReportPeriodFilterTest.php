@@ -290,6 +290,7 @@ test('data rapor page uses the new spelling consistently', function (): void {
     $this->get('/app/player-reports')
         ->assertOk()
         ->assertSee('Daftar Rapor')
-        ->assertSee('Upload Rapor')
+        ->assertSee('Export Excel')
+        ->assertDontSee('Upload Rapor')
         ->assertDontSee('Raport');
 });
