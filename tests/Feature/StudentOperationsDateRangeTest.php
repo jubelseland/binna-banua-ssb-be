@@ -252,7 +252,7 @@ test('student attendance table uses the active period and shows session attendan
     $component = Livewire::actingAs($this->admin)
         ->test(ManageStudentAttendances::class)
         ->assertTableFilterExists('training_period_id')
-        ->assertSee('Siswa: (Hadir + Terlambat) / Total sesi latihan × 100%')
+        ->assertSee('Siswa: (Hadir + Terlambat) / Total sesi latihan x 100%')
         ->assertSee('Periode: Periode Akademik')
         ->assertCanSeeTableRecords([$attendance, $secondAttendance, $latestAttendance]);
 
@@ -279,6 +279,7 @@ test('student attendance table uses the active period and shows session attendan
         ->assertMountedActionModalSee([
             'Detail absensi - Siswa Periode Aktif',
             'Persentase kehadiran',
+            '50.0%',
             'Periode: 14/09/2026 s/d 15/09/2026',
         ]);
 });

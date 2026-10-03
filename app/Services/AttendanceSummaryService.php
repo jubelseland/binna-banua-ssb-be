@@ -27,8 +27,16 @@ final class AttendanceSummaryService
     ) {}
 
     /** @return array<string, mixed> */
-    public function student(User $user, Student $student, ?string $from = null, ?string $until = null, ?string $period = null, ?string $trainingPeriodId = null): array
-    {
+    public function student(
+        User $user,
+        Student $student,
+        ?string $from = null,
+        ?string $until = null,
+        ?string $period = null,
+        ?string $trainingPeriodId = null,
+        bool $includeLate = false,
+        bool $includeFormatted = false,
+    ): array {
         $range = $this->range($user, $from, $until, $period, $trainingPeriodId);
         $blockedDates = $this->calendar->trainingBlockedDates(
             (string) $student->tenant_id,
@@ -91,7 +99,7 @@ final class AttendanceSummaryService
             'late' => ['terlambat'],
             'excused' => ['izin', 'sakit'],
             'absent' => ['alpa'],
-        ], $sessions->count() - $statuses->count(), includeLate: false, includeFormatted: false);
+        ], $sessions->count() - $statuses->count(), includeLate: $includeLate, includeFormatted: $includeFormatted);
     }
 
     /** @return array<string, mixed> */
