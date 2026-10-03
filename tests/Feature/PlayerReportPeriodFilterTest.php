@@ -198,6 +198,7 @@ test('data rapor menampilkan status upload dan filter roster berdasarkan tim ser
         ->assertTableColumnStateSet('student_squad', 'Tim Rapor Utama', $missingStudent)
         ->assertTableColumnStateSet('student_age_class', 'U 13 Rapor', $missingStudent)
         ->assertTableActionVisible('viewReport', $uploadedStudent)
+        ->assertTableActionVisible('uploadReport', $uploadedStudent)
         ->assertTableActionVisible('uploadReport', $missingStudent);
 
     expect($component->instance()->getTableFilterState('training_period_id')['value'])->toBe($period->id);
@@ -235,6 +236,44 @@ test('upload rapor dari roster menyimpan rapor pada periode yang sedang difilter
         ->where('student_id', $student->id)
         ->where('training_period_id', $period->id)
         ->exists())->toBeTrue();
+});
+
+test('upload rapor dari roster dapat mengganti rapor pada baris siswa yang sudah memiliki rapor', function (): void {
+    $period = TrainingPeriod::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'start_date' => '2033-01-01',
+        'end_date' => '2033-04-30',
+    ]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+        'starts_at' => '2033-01-01',
+        'ends_at' => '2033-04-30',
+    ]);
+    $report = PlayerReport::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'training_period_id' => $period->id,
+        'uploaded_by' => $this->admin->id,
+        'file_path' => 'students/reports/old-report.pdf',
+    ]);
+
+    Storage::fake('s3')->put('students/reports/new-report.pdf', 'new report');
+
+    Livewire::actingAs($this->admin)
+        ->test(ManagePlayerReports::class)
+        ->set('tableFilters', [
+            'training_period_id' => ['value' => $period->id],
+        ])
+        ->callTableAction('uploadReport', $student, [
+            'file_path' => ['students/reports/new-report.pdf'],
+        ])
+        ->assertNotified('Rapor berhasil diganti');
+
+    expect($report->refresh()->file_path)->toBe('students/reports/new-report.pdf');
 });
 
 test('data rapor page uses the new spelling consistently', function (): void {

@@ -186,9 +186,9 @@ class PlayerReportResource extends TenantResource
                     ->tooltip(fn (Student $record): ?string => static::studentReport($record)?->original_name),
             ])
             ->filters([
+                static::squadFilter(),
                 static::periodFilter(),
                 static::ageClassFilter(),
-                static::squadFilter(),
             ])
             ->defaultSort('name')
             ->records(fn (array $filters, ?string $search, int | string $page, int | string | null $recordsPerPage, ?string $sortColumn, ?string $sortDirection): LengthAwarePaginator => static::studentRosterRecords(
@@ -209,13 +209,13 @@ class PlayerReportResource extends TenantResource
                     ->openUrlInNewTab()
                     ->visible(fn (?Student $record): bool => $record instanceof Student && static::canView($record) && static::studentReport($record) !== null),
                 Action::make('uploadReport')
-                    ->label('Upload Rapor')
+                    ->label(fn (?Student $record): string => static::studentReport($record) === null ? 'Upload Rapor' : 'Ganti Rapor')
                     ->icon(Heroicon::OutlinedArrowUpTray)
                     ->iconButton()
-                    ->tooltip('Upload Rapor')
+                    ->tooltip(fn (?Student $record): string => static::studentReport($record) === null ? 'Upload Rapor' : 'Ganti Rapor')
                     ->schema(static::rowReportFormComponents())
-                    ->modalHeading(fn (?Student $record): string => 'Upload rapor ' . ($record?->name ?? 'siswa'))
-                    ->visible(fn (?Student $record): bool => $record instanceof Student && static::canCreate() && static::studentReport($record) === null)
+                    ->modalHeading(fn (?Student $record): string => (static::studentReport($record) === null ? 'Upload rapor ' : 'Ganti rapor ') . ($record?->name ?? 'siswa'))
+                    ->visible(fn (?Student $record): bool => $record instanceof Student && (static::studentReport($record) === null ? static::canCreate() : static::canEdit($record)))
                     ->action(function (?Student $record, array $data, LivewireComponent $livewire): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
@@ -227,6 +227,15 @@ class PlayerReportResource extends TenantResource
                         $periodId ??= static::activeTrainingPeriod()?->getKey();
 
                         abort_unless(filled($periodId), 422, 'Periode akademik aktif belum tersedia.');
+
+                        $report = static::studentReport($record);
+
+                        if ($report instanceof PlayerReport) {
+                            app(PlayerReportService::class)->update($user, $report, $data);
+                            Notification::make()->success()->title('Rapor berhasil diganti')->send();
+
+                            return;
+                        }
 
                         app(PlayerReportService::class)->create($user, [
                             ...$data,
@@ -311,7 +320,7 @@ class PlayerReportResource extends TenantResource
     public static function periodFilter(): SelectFilter
     {
         return SelectFilter::make('training_period_id')
-            ->label('Periode akademik')
+            ->label('Periode')
             ->options(fn (): array => TrainingPeriod::query()
                 ->where('tenant_id', auth()->user()?->tenant_id)
                 ->orderByDesc('start_date')
