@@ -323,7 +323,7 @@ class StudentAttendanceResource extends TenantResource
             default => 'seluruh data',
         };
 
-        return "Persentase kehadiran siswa pada sesi latihan di periode ini. Periode: {$rangeLabel}.";
+        return "Siswa: (Hadir + Terlambat) / Total sesi latihan × 100%. Izin, sakit, alpa, dan sesi tanpa absensi tidak dihitung. Periode: {$rangeLabel}.";
     }
 
     private static function formatAttendanceDate(mixed $date, string $fallback): string
