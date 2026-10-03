@@ -205,18 +205,18 @@ class PlayerReportResource extends TenantResource
                     ->icon(Heroicon::OutlinedEye)
                     ->iconButton()
                     ->tooltip('Lihat Rapor')
-                    ->url(fn (?Student $record): ?string => $record instanceof Student ? static::studentReportUrl($record) : null)
+                    ->url(fn (?Model $record): ?string => $record instanceof Student ? static::studentReportUrl($record) : null)
                     ->openUrlInNewTab()
-                    ->visible(fn (?Student $record): bool => $record instanceof Student && static::canView($record) && static::studentReport($record) !== null),
+                    ->visible(fn (?Model $record): bool => $record instanceof Student && static::canView($record) && static::studentReport($record) !== null),
                 Action::make('uploadReport')
-                    ->label(fn (?Student $record): string => static::studentReport($record) === null ? 'Upload Rapor' : 'Ganti Rapor')
+                    ->label(fn (?Model $record): string => static::studentReport($record instanceof Student ? $record : null) === null ? 'Upload Rapor' : 'Ganti Rapor')
                     ->icon(Heroicon::OutlinedArrowUpTray)
                     ->iconButton()
-                    ->tooltip(fn (?Student $record): string => static::studentReport($record) === null ? 'Upload Rapor' : 'Ganti Rapor')
+                    ->tooltip(fn (?Model $record): string => static::studentReport($record instanceof Student ? $record : null) === null ? 'Upload Rapor' : 'Ganti Rapor')
                     ->schema(static::rowReportFormComponents())
-                    ->modalHeading(fn (?Student $record): string => (static::studentReport($record) === null ? 'Upload rapor ' : 'Ganti rapor ') . ($record?->name ?? 'siswa'))
-                    ->visible(fn (?Student $record): bool => $record instanceof Student && (static::studentReport($record) === null ? static::canCreate() : static::canEdit($record)))
-                    ->action(function (?Student $record, array $data, LivewireComponent $livewire): void {
+                    ->modalHeading(fn (?Model $record): string => (static::studentReport($record instanceof Student ? $record : null) === null ? 'Upload rapor ' : 'Ganti rapor ') . ($record?->name ?? 'siswa'))
+                    ->visible(fn (?Model $record): bool => $record instanceof Student && (static::studentReport($record) === null ? static::canCreate() : static::canEdit($record)))
+                    ->action(function (?Model $record, array $data, LivewireComponent $livewire): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
                         abort_unless($record instanceof Student, 404);
@@ -251,10 +251,10 @@ class PlayerReportResource extends TenantResource
                     ->iconButton()
                     ->tooltip('Edit Rapor')
                     ->schema(static::rowReportFormComponents())
-                    ->modalHeading(fn (?Student $record): string => 'Ubah rapor ' . ($record?->name ?? 'siswa'))
-                    ->fillForm(fn (?Student $record): array => ['file_path' => $record instanceof Student ? static::studentReport($record)?->file_path : null])
-                    ->visible(fn (?Student $record): bool => $record instanceof Student && static::canEdit($record) && static::studentReport($record) !== null)
-                    ->action(function (?Student $record, array $data): void {
+                    ->modalHeading(fn (?Model $record): string => 'Ubah rapor ' . ($record?->name ?? 'siswa'))
+                    ->fillForm(fn (?Model $record): array => ['file_path' => $record instanceof Student ? static::studentReport($record)?->file_path : null])
+                    ->visible(fn (?Model $record): bool => $record instanceof Student && static::canEdit($record) && static::studentReport($record) !== null)
+                    ->action(function (?Model $record, array $data): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
                         abort_unless($record instanceof Student, 404);
