@@ -252,19 +252,36 @@ test('student attendance table uses the active period and shows session attendan
     $component = Livewire::actingAs($this->admin)
         ->test(ManageStudentAttendances::class)
         ->assertTableFilterExists('training_period_id')
-        ->assertSee('Persentase kehadiran siswa pada sesi latihan di periode ini')
+        ->assertSee('Siswa: (Hadir + Terlambat) / Total sesi latihan x 100%')
         ->assertSee('Periode: Periode Akademik')
         ->assertCanSeeTableRecords([$attendance, $secondAttendance, $latestAttendance]);
 
     $group = $component->instance()->getTable()->getDefaultGroup();
     $records = $component->instance()->getTableRecords();
+    $studentTitle = $group?->getTitle($records->firstWhere('id', $attendance->id));
 
     expect($records->pluck('id')->first())
         ->toBe($latestAttendance->id)
         ->and($records->pluck('id')->all())
         ->toBe([$latestAttendance->id, $secondAttendance->id, $attendance->id])
-        ->and($group?->getTitle($records->firstWhere('id', $attendance->id)))
-        ->toBe('Siswa Periode Aktif (Persentase: 50.0%)');
+        ->and($studentTitle?->toHtml())
+        ->toContain('Siswa Periode Aktif (Persentase: 50.0%)')
+        ->not->toContain('<button')
+        ->and($group?->getDescription($records->firstWhere('id', $attendance->id), $studentTitle)?->toHtml())
+        ->toContain('<button');
+
+    $component
+        ->mountAction('attendanceSummary', [
+            'student_id' => $student->id,
+            'person_name' => $student->name,
+        ])
+        ->assertActionMounted('attendanceSummary')
+        ->assertMountedActionModalSee([
+            'Detail absensi - Siswa Periode Aktif',
+            'Persentase kehadiran',
+            '50.0%',
+            'Periode: 14/09/2026 s/d 15/09/2026',
+        ]);
 });
 
 test('student leave table puts the newest student group first', function (): void {

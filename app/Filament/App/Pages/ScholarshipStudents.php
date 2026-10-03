@@ -36,7 +36,7 @@ class ScholarshipStudents extends SsbListPage implements HasTable
 
     protected static ?string $title = 'Penerima Beasiswa';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 7;
 
     protected string $view = 'filament.app.pages.scholarship-students';
 
