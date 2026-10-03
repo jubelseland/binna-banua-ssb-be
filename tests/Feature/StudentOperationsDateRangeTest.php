@@ -258,13 +258,17 @@ test('student attendance table uses the active period and shows session attendan
 
     $group = $component->instance()->getTable()->getDefaultGroup();
     $records = $component->instance()->getTableRecords();
+    $studentTitle = $group?->getTitle($records->firstWhere('id', $attendance->id));
 
     expect($records->pluck('id')->first())
         ->toBe($latestAttendance->id)
         ->and($records->pluck('id')->all())
         ->toBe([$latestAttendance->id, $secondAttendance->id, $attendance->id])
-        ->and($group?->getTitle($records->firstWhere('id', $attendance->id))->toHtml())
-        ->toContain('Siswa Periode Aktif (Persentase: 50.0%)');
+        ->and($studentTitle?->toHtml())
+        ->toContain('Siswa Periode Aktif (Persentase: 50.0%)')
+        ->not->toContain('<button')
+        ->and($group?->getDescription($records->firstWhere('id', $attendance->id), $studentTitle)?->toHtml())
+        ->toContain('<button');
 
     $component
         ->mountAction('attendanceSummary', [

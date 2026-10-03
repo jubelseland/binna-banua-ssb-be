@@ -395,7 +395,8 @@ class StudentAttendanceResource extends TenantResource
                 ->orderBy('student_attendance_entries.student_id')
                 ->orderByDesc('student_attendance_entries.created_at')
                 ->orderByDesc('student_attendance_entries.id'))
-            ->getTitleFromRecordUsing(fn (StudentAttendanceEntry $record): HtmlString => static::studentGroupTitle($record));
+            ->getTitleFromRecordUsing(fn (StudentAttendanceEntry $record): HtmlString => static::studentGroupTitle($record))
+            ->getDescriptionFromRecordUsing(fn (StudentAttendanceEntry $record): ?HtmlString => static::studentGroupDescription($record));
     }
 
     private static function studentGroupTitle(StudentAttendanceEntry $record): HtmlString
@@ -446,15 +447,29 @@ class StudentAttendanceResource extends TenantResource
             ? round(($attendedSessions / $sessionIds->count()) * 100, 1)
             : 0.0;
 
+        return new HtmlString(sprintf(
+            '%s (Persentase: %s)',
+            e($name),
+            number_format($percentage, 1, '.', '') . '%',
+        ));
+    }
+
+    private static function studentGroupDescription(StudentAttendanceEntry $record): ?HtmlString
+    {
+        $user = auth()->user();
+        $period = static::activeTrainingPeriod();
+
+        if (! $user instanceof User || $period === null || $record->student_id === null) {
+            return null;
+        }
+
         $arguments = Js::from([
             'student_id' => (string) $record->student_id,
-            'person_name' => $name,
+            'person_name' => $record->student?->name ?? 'Siswa tidak ditemukan',
         ])->toHtml();
 
         return new HtmlString(sprintf(
-            '%s (Persentase: %s) <button type="button" wire:click.stop="mountAction(\'attendanceSummary\', %s)" class="ml-2 inline-flex items-center rounded-md px-2 py-1 text-xs font-medium text-primary-600 ring-1 ring-inset ring-primary-200 hover:bg-primary-50">Detail</button>',
-            e($name),
-            number_format($percentage, 1, '.', '') . '%',
+            '<button type="button" wire:click.stop="mountAction(\'attendanceSummary\', %s)" class="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium text-primary-600 ring-1 ring-inset ring-primary-200 hover:bg-primary-50">Detail</button>',
             $arguments,
         ));
     }
