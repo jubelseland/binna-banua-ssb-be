@@ -263,8 +263,20 @@ test('student attendance table uses the active period and shows session attendan
         ->toBe($latestAttendance->id)
         ->and($records->pluck('id')->all())
         ->toBe([$latestAttendance->id, $secondAttendance->id, $attendance->id])
-        ->and($group?->getTitle($records->firstWhere('id', $attendance->id)))
-        ->toBe('Siswa Periode Aktif (Persentase: 50.0%)');
+        ->and($group?->getTitle($records->firstWhere('id', $attendance->id))->toHtml())
+        ->toContain('Siswa Periode Aktif (Persentase: 50.0%)');
+
+    $component
+        ->mountAction('attendanceSummary', [
+            'student_id' => $student->id,
+            'person_name' => $student->name,
+        ])
+        ->assertActionMounted('attendanceSummary')
+        ->assertMountedActionModalSee([
+            'Detail absensi - Siswa Periode Aktif',
+            'Persentase kehadiran',
+            'Periode: 14/09/2026 s/d 15/09/2026',
+        ]);
 });
 
 test('student leave table puts the newest student group first', function (): void {
