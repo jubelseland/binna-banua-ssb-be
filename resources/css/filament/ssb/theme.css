@@ -5186,6 +5186,62 @@
         max-height: 10rem;
     }
 
+    .fi-panel-ssb .fi-ta-group-header > div:has(> .fi-ta-group-heading + .fi-ta-group-description > .ssb-attendance-percentage) {
+        display: grid;
+        grid-template-columns: max-content max-content;
+        align-items: center;
+        column-gap: 0.5rem;
+        row-gap: 0.35rem;
+    }
+
+    .fi-panel-ssb .fi-ta-group-header > div:has(> .fi-ta-group-heading + .fi-ta-group-description > .ssb-attendance-percentage) > .fi-ta-group-description {
+        display: contents;
+        margin: 0;
+        line-height: 1;
+    }
+
+    .fi-panel-ssb .ssb-attendance-percentage {
+        display: inline-flex;
+        align-items: center;
+        justify-self: start;
+        border-radius: 0.375rem;
+        padding: 0.2rem 0.45rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        line-height: 1rem;
+        white-space: nowrap;
+    }
+
+    .fi-panel-ssb .ssb-attendance-percentage--success {
+        color: #047857;
+        background: #ecfdf5;
+        box-shadow: inset 0 0 0 1px #a7f3d0;
+    }
+
+    .fi-panel-ssb .ssb-attendance-percentage--warning {
+        color: #b45309;
+        background: #fffbeb;
+        box-shadow: inset 0 0 0 1px #fde68a;
+    }
+
+    .fi-panel-ssb .ssb-attendance-percentage--danger {
+        color: #b91c1c;
+        background: #fef2f2;
+        box-shadow: inset 0 0 0 1px #fecaca;
+    }
+
+    .fi-panel-ssb .ssb-attendance-percentage--gray {
+        color: #4b5563;
+        background: #f3f4f6;
+        box-shadow: inset 0 0 0 1px #d1d5db;
+    }
+
+    .fi-panel-ssb .ssb-attendance-group-detail {
+        grid-column: 1;
+        justify-self: start;
+        white-space: nowrap;
+    }
+
     @media (max-width: 480px) {
         [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header {
             padding-right: 4.25rem;

@@ -25,9 +25,15 @@ final class MarketplaceOrderService
     private function tenantPrefix(string $tenantId): string
     {
         $tenantName = trim((string) Tenant::query()->whereKey($tenantId)->value('name'));
+        $words = preg_split('/\s+/u', $tenantName, -1, PREG_SPLIT_NO_EMPTY);
 
-        return filled($tenantName)
-            ? Str::upper(Str::substr($tenantName, 0, 1))
-            : 'S';
+        if ($words === false || $words === []) {
+            return 'S';
+        }
+
+        return Str::upper(implode('', array_map(
+            fn (string $word): string => Str::substr($word, 0, 1),
+            $words,
+        )));
     }
 }

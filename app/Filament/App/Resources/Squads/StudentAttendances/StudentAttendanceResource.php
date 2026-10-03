@@ -9,6 +9,7 @@ use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\AttendanceSummaryService;
+use App\Support\AttendancePercentageColor;
 use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
 use BackedEnum;
@@ -45,7 +46,7 @@ class StudentAttendanceResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Siswa';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $navigationLabel = 'Absensi Siswa';
 
@@ -323,7 +324,7 @@ class StudentAttendanceResource extends TenantResource
             default => 'seluruh data',
         };
 
-        return "Siswa: (Hadir + Terlambat) / Total sesi latihan x 100%. Izin, sakit, alpa, dan sesi tanpa absensi tidak dihitung. Periode: {$rangeLabel}.";
+        return "Presentase Siswa: (Hadir + Terlambat) / Total sesi latihan x 100%. Izin, sakit, alpa, dan sesi tanpa absensi tidak dihitung. Periode: {$rangeLabel}.";
     }
 
     private static function formatAttendanceDate(mixed $date, string $fallback): string
@@ -402,11 +403,17 @@ class StudentAttendanceResource extends TenantResource
     private static function studentGroupTitle(StudentAttendanceEntry $record): HtmlString
     {
         $name = $record->student?->name ?? 'Siswa tidak ditemukan';
+
+        return new HtmlString(e($name));
+    }
+
+    private static function studentGroupDescription(StudentAttendanceEntry $record): ?HtmlString
+    {
         $period = static::activeTrainingPeriod();
         $user = auth()->user();
 
         if (! $user instanceof User || $period === null || $record->student_id === null) {
-            return new HtmlString(e($name));
+            return null;
         }
 
         $student = Student::query()
@@ -414,7 +421,7 @@ class StudentAttendanceResource extends TenantResource
             ->find($record->student_id);
 
         if ($student === null) {
-            return new HtmlString(e($name));
+            return null;
         }
 
         $summary = app(AttendanceSummaryService::class)->student(
@@ -424,22 +431,10 @@ class StudentAttendanceResource extends TenantResource
             trainingPeriodId: (string) $period->getKey(),
             includeFormatted: true,
         );
-
-        return new HtmlString(sprintf(
-            '%s (Persentase: %s)',
-            e($name),
-            e((string) ($summary['percentage_formatted'] ?? '0.0%')),
-        ));
-    }
-
-    private static function studentGroupDescription(StudentAttendanceEntry $record): ?HtmlString
-    {
-        $user = auth()->user();
-        $period = static::activeTrainingPeriod();
-
-        if (! $user instanceof User || $period === null || $record->student_id === null) {
-            return null;
-        }
+        $percentage = ($summary['total'] ?? 0) > 0
+            ? ($summary['percentage_formatted'] ?? null)
+            : null;
+        $tone = AttendancePercentageColor::tone($percentage);
 
         $arguments = Js::from([
             'student_id' => (string) $record->student_id,
@@ -447,7 +442,9 @@ class StudentAttendanceResource extends TenantResource
         ])->toHtml();
 
         return new HtmlString(sprintf(
-            '<button type="button" wire:click.stop="mountAction(\'attendanceSummary\', %s)" class="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium text-primary-600 ring-1 ring-inset ring-primary-200 hover:bg-primary-50">Detail</button>',
+            '<span class="ssb-attendance-percentage ssb-attendance-percentage--%s">Persentase: %s</span><button type="button" wire:click.stop="mountAction(\'attendanceSummary\', %s)" class="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium text-primary-600 ring-1 ring-inset ring-primary-200 hover:bg-primary-50 ssb-attendance-group-detail">Detail</button>',
+            $tone,
+            e($percentage ?? '-'),
             $arguments,
         ));
     }

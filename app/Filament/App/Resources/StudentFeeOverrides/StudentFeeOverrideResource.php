@@ -17,6 +17,8 @@ class StudentFeeOverrideResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Keuangan';
 
+    protected static ?int $navigationSort = 2;
+
     protected static ?string $navigationLabel = 'Override Tagihan Siswa';
 
     protected static ?string $modelLabel = 'Override Tagihan Siswa';

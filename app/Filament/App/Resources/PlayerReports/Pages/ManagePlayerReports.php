@@ -4,12 +4,49 @@ namespace App\Filament\App\Resources\PlayerReports\Pages;
 
 use App\Filament\App\Resources\Pages\ManageTenantRecords;
 use App\Filament\App\Resources\PlayerReports\PlayerReportResource;
+use App\Filament\App\Widgets\PlayerReportSummaryStats;
 use Filament\Actions\Action;
+use Filament\Pages\Concerns\ExposesTableToWidgets;
 use Filament\Support\Icons\Heroicon;
 
 class ManagePlayerReports extends ManageTenantRecords
 {
+    use ExposesTableToWidgets;
+
     protected static string $resource = PlayerReportResource::class;
+
+    /** @return array<class-string> */
+    protected function getHeaderWidgets(): array
+    {
+        return [PlayerReportSummaryStats::class];
+    }
+
+    public function bootedInteractsWithTable(): void
+    {
+        parent::bootedInteractsWithTable();
+
+        $this->normalizeTableFilterSelection();
+    }
+
+    public function updatedTableFilters(): void
+    {
+        $this->normalizeTableFilterSelection();
+
+        parent::updatedTableFilters();
+    }
+
+    private function normalizeTableFilterSelection(): void
+    {
+        $normalizedFilters = PlayerReportResource::normalizeRosterFilters(
+            data_get($this->tableFilters, 'training_period_id.value'),
+            data_get($this->tableFilters, 'age_class_id.value'),
+            data_get($this->tableFilters, 'squad_id.value'),
+        );
+
+        data_set($this->tableFilters, 'training_period_id.value', $normalizedFilters['period_id']);
+        data_set($this->tableFilters, 'age_class_id.value', $normalizedFilters['age_class_id']);
+        data_set($this->tableFilters, 'squad_id.value', $normalizedFilters['squad_id']);
+    }
 
     protected function getHeaderActions(): array
     {
