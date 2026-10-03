@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api\V1\Concerns;
 use App\Exceptions\ApiException;
 use App\Models\AttendanceSetting;
 use App\Models\Employee;
-use App\Models\MarketplaceOrder;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentLeaveRequest;
@@ -16,6 +15,7 @@ use App\Services\ActorContextResolver;
 use App\Services\AttendanceLocationService;
 use App\Services\AttendanceQrService;
 use App\Services\AttendanceStatusService;
+use App\Services\MarketplaceOrderService;
 use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
 use App\Support\StudentAge;
@@ -486,11 +486,7 @@ trait ApiControllerSupport
 
     protected function orderNumber(string $tenantId): string
     {
-        do {
-            $number = 'SSB-' . now()->format('Ymd') . '-' . Str::upper(Str::random(8));
-        } while (MarketplaceOrder::query()->where('tenant_id', $tenantId)->where('order_number', $number)->exists());
-
-        return $number;
+        return app(MarketplaceOrderService::class)->nextNumber($tenantId);
     }
 
     protected function leaveAttachmentUrls(mixed $payload): mixed
