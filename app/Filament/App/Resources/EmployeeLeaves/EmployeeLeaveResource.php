@@ -149,6 +149,8 @@ class EmployeeLeaveResource extends TenantResource
                     ->titlePrefixedWithLabel(false)
                     ->orderQueryUsing(fn (Builder $query): Builder => $query
                         ->reorder()
+                        ->orderByRaw('MAX(employee_leave_requests.created_at) OVER (PARTITION BY employee_leave_requests.employee_id) DESC')
+                        ->orderBy('employee_leave_requests.employee_id')
                         ->orderByDesc('employee_leave_requests.created_at')
                         ->orderByDesc('employee_leave_requests.id')),
             ])

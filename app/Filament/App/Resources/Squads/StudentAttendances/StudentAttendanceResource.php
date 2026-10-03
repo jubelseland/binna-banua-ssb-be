@@ -393,6 +393,8 @@ class StudentAttendanceResource extends TenantResource
             ->titlePrefixedWithLabel(false)
             ->orderQueryUsing(fn (Builder $query): Builder => $query
                 ->reorder()
+                ->orderByRaw('MAX(student_attendance_entries.created_at) OVER (PARTITION BY student_attendance_entries.student_id) DESC')
+                ->orderBy('student_attendance_entries.student_id')
                 ->orderByDesc('student_attendance_entries.created_at')
                 ->orderByDesc('student_attendance_entries.id'))
             ->getTitleFromRecordUsing(fn (StudentAttendanceEntry $record): string => static::studentGroupTitle($record));
