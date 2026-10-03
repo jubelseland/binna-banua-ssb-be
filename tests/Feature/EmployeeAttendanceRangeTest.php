@@ -156,6 +156,13 @@ test('employee attendance table uses the active period and shows period attendan
         'created_at' => '2026-09-14 08:00:00',
         'status' => 'present',
     ]);
+    $officialSecondEntry = EmployeeAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $official->id,
+        'attendance_date' => '2026-09-15',
+        'created_at' => '2026-09-14 09:00:00',
+        'status' => 'absent',
+    ]);
     $latestOfficial = Employee::factory()->create([
         'tenant_id' => $this->tenant->id,
         'full_name' => 'Official Terbaru',
@@ -211,7 +218,7 @@ test('employee attendance table uses the active period and shows period attendan
         ->assertTableFilterExists('training_period_id')
         ->assertSee('Persentase kehadiran pada periode ini. Official dihitung dari hari kerja, Pelatih dari sesi latihan')
         ->assertSee('Periode: Periode Akademik')
-        ->assertCanSeeTableRecords([$officialEntry, $latestOfficialEntry, $coachEntry])
+        ->assertCanSeeTableRecords([$officialEntry, $officialSecondEntry, $latestOfficialEntry, $coachEntry])
         ->assertCanNotSeeTableRecords([$outsidePeriod]);
 
     $group = $component->instance()->getTable()->getDefaultGroup();
@@ -219,6 +226,8 @@ test('employee attendance table uses the active period and shows period attendan
 
     expect($records->pluck('id')->first())
         ->toBe($latestOfficialEntry->id)
+        ->and($records->pluck('id')->all())
+        ->toBe([$latestOfficialEntry->id, $officialSecondEntry->id, $officialEntry->id, $coachEntry->id])
         ->and($group?->getTitle($records->firstWhere('id', $officialEntry->id)))
         ->toBe('Official Periode Aktif (Persentase: 50.0%)')
         ->and($group?->getTitle($records->firstWhere('id', $coachEntry->id)))

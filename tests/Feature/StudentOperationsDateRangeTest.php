@@ -223,6 +223,13 @@ test('student attendance table uses the active period and shows session attendan
         'created_at' => '2026-09-14 08:00:00',
         'status' => 'hadir',
     ]);
+    $secondAttendance = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $secondSession->id,
+        'student_id' => $student->id,
+        'created_at' => '2026-09-14 09:00:00',
+        'status' => 'alpa',
+    ]);
     $latestStudent = Student::factory()->create([
         'tenant_id' => $this->tenant->id,
         'name' => 'Siswa Terbaru',
@@ -247,13 +254,15 @@ test('student attendance table uses the active period and shows session attendan
         ->assertTableFilterExists('training_period_id')
         ->assertSee('Persentase kehadiran siswa pada sesi latihan di periode ini')
         ->assertSee('Periode: Periode Akademik')
-        ->assertCanSeeTableRecords([$attendance]);
+        ->assertCanSeeTableRecords([$attendance, $secondAttendance, $latestAttendance]);
 
     $group = $component->instance()->getTable()->getDefaultGroup();
     $records = $component->instance()->getTableRecords();
 
     expect($records->pluck('id')->first())
         ->toBe($latestAttendance->id)
+        ->and($records->pluck('id')->all())
+        ->toBe([$latestAttendance->id, $secondAttendance->id, $attendance->id])
         ->and($group?->getTitle($records->firstWhere('id', $attendance->id)))
         ->toBe('Siswa Periode Aktif (Persentase: 50.0%)');
 });
@@ -266,6 +275,11 @@ test('student leave table puts the newest student group first', function (): voi
         'student_id' => $olderStudent->id,
         'created_at' => '2026-09-10 08:00:00',
     ]);
+    $olderSecond = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $olderStudent->id,
+        'created_at' => '2026-09-10 09:00:00',
+    ]);
     $newer = StudentLeaveRequest::factory()->create([
         'tenant_id' => $this->tenant->id,
         'student_id' => $newerStudent->id,
@@ -274,10 +288,10 @@ test('student leave table puts the newest student group first', function (): voi
 
     $component = Livewire::actingAs($this->admin)
         ->test(ManageStudentLeaves::class)
-        ->assertCanSeeTableRecords([$older, $newer]);
+        ->assertCanSeeTableRecords([$older, $olderSecond, $newer]);
 
     expect($component->instance()->getTableRecords()->pluck('id')->all())
-        ->toBe([$newer->id, $older->id])
+        ->toBe([$newer->id, $olderSecond->id, $older->id])
         ->and($component->instance()->getTable()->getDefaultGroup()?->getId())
         ->toBe('student.name');
 });

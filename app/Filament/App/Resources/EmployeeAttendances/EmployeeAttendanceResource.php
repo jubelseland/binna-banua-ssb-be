@@ -343,6 +343,8 @@ class EmployeeAttendanceResource extends TenantResource
             ->titlePrefixedWithLabel(false)
             ->orderQueryUsing(fn (Builder $query): Builder => $query
                 ->reorder()
+                ->orderByRaw('MAX(employee_attendance_entries.created_at) OVER (PARTITION BY employee_attendance_entries.employee_id) DESC')
+                ->orderBy('employee_attendance_entries.employee_id')
                 ->orderByDesc('employee_attendance_entries.created_at')
                 ->orderByDesc('employee_attendance_entries.id'))
             ->getTitleFromRecordUsing(fn (EmployeeAttendanceEntry $record): string => static::attendanceGroupTitle($record));
