@@ -216,7 +216,7 @@ test('employee attendance table uses the active period and shows period attendan
 
     $component
         ->assertTableFilterExists('training_period_id')
-        ->assertSee('Persentase kehadiran pada periode ini. Official dihitung dari hari kerja, Pelatih dari sesi latihan')
+        ->assertSee('Official: (Hadir + Terlambat) / (Hari kerja - Izin resmi) × 100%')
         ->assertSee('Periode: Periode Akademik')
         ->assertCanSeeTableRecords([$officialEntry, $officialSecondEntry, $latestOfficialEntry, $coachEntry])
         ->assertCanNotSeeTableRecords([$outsidePeriod]);

@@ -205,20 +205,21 @@ class PlayerReportResource extends TenantResource
                     ->icon(Heroicon::OutlinedEye)
                     ->iconButton()
                     ->tooltip('Lihat Rapor')
-                    ->url(fn (Student $record): ?string => static::studentReportUrl($record))
+                    ->url(fn (?Student $record): ?string => $record instanceof Student ? static::studentReportUrl($record) : null)
                     ->openUrlInNewTab()
-                    ->visible(fn (Student $record): bool => static::canView($record) && static::studentReport($record) !== null),
+                    ->visible(fn (?Student $record): bool => $record instanceof Student && static::canView($record) && static::studentReport($record) !== null),
                 Action::make('uploadReport')
                     ->label('Upload Rapor')
                     ->icon(Heroicon::OutlinedArrowUpTray)
                     ->iconButton()
                     ->tooltip('Upload Rapor')
                     ->schema(static::rowReportFormComponents())
-                    ->modalHeading(fn (Student $record): string => 'Upload rapor ' . $record->name)
-                    ->visible(fn (Student $record): bool => static::canCreate() && static::studentReport($record) === null)
-                    ->action(function (Student $record, array $data, LivewireComponent $livewire): void {
+                    ->modalHeading(fn (?Student $record): string => 'Upload rapor ' . ($record?->name ?? 'siswa'))
+                    ->visible(fn (?Student $record): bool => $record instanceof Student && static::canCreate() && static::studentReport($record) === null)
+                    ->action(function (?Student $record, array $data, LivewireComponent $livewire): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
+                        abort_unless($record instanceof Student, 404);
 
                         $periodId = $livewire instanceof HasTable
                             ? data_get($livewire->getTableFilterState('training_period_id'), 'value')
@@ -241,12 +242,13 @@ class PlayerReportResource extends TenantResource
                     ->iconButton()
                     ->tooltip('Edit Rapor')
                     ->schema(static::rowReportFormComponents())
-                    ->modalHeading(fn (Student $record): string => 'Ubah rapor ' . $record->name)
-                    ->fillForm(fn (Student $record): array => ['file_path' => static::studentReport($record)?->file_path])
-                    ->visible(fn (Student $record): bool => static::canEdit($record) && static::studentReport($record) !== null)
-                    ->action(function (Student $record, array $data): void {
+                    ->modalHeading(fn (?Student $record): string => 'Ubah rapor ' . ($record?->name ?? 'siswa'))
+                    ->fillForm(fn (?Student $record): array => ['file_path' => $record instanceof Student ? static::studentReport($record)?->file_path : null])
+                    ->visible(fn (?Student $record): bool => $record instanceof Student && static::canEdit($record) && static::studentReport($record) !== null)
+                    ->action(function (?Student $record, array $data): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
+                        abort_unless($record instanceof Student, 404);
 
                         $report = static::studentReport($record);
                         abort_unless($report instanceof PlayerReport, 404);
