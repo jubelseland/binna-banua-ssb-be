@@ -223,15 +223,21 @@ test('employee attendance table uses the active period and shows period attendan
 
     $group = $component->instance()->getTable()->getDefaultGroup();
     $records = $component->instance()->getTableRecords();
+    $officialTitle = $group?->getTitle($records->firstWhere('id', $officialEntry->id));
+    $coachTitle = $group?->getTitle($records->firstWhere('id', $coachEntry->id));
 
     expect($records->pluck('id')->first())
         ->toBe($latestOfficialEntry->id)
         ->and($records->pluck('id')->all())
         ->toBe([$latestOfficialEntry->id, $officialSecondEntry->id, $officialEntry->id, $coachEntry->id])
-        ->and($group?->getTitle($records->firstWhere('id', $officialEntry->id))->toHtml())
+        ->and($officialTitle?->toHtml())
         ->toContain('Official Periode Aktif (Persentase: 50.0%)')
-        ->and($group?->getTitle($records->firstWhere('id', $coachEntry->id))->toHtml())
+        ->not->toContain('<button')
+        ->and($coachTitle?->toHtml())
         ->toContain('Pelatih Periode Aktif (Persentase: 50.0%)')
+        ->not->toContain('<button')
+        ->and($group?->getDescription($records->firstWhere('id', $officialEntry->id), $officialTitle)?->toHtml())
+        ->toContain('<button')
         ->and($secondSession->exists)->toBeTrue();
 
     $component

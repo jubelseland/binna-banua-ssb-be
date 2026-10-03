@@ -4,7 +4,9 @@ use App\Exports\PlayerReportExport;
 use App\Filament\App\Resources\PlayerReports\Pages\ManagePlayerReports;
 use App\Models\PlayerReport;
 use App\Models\Role;
+use App\Models\Squad;
 use App\Models\Student;
+use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\TrainingPeriod;
 use App\Models\User;
@@ -83,29 +85,38 @@ test('data rapor export applies the selected academic period', function (): void
 });
 
 test('data rapor dapat dihapus secara bulk dari tabel', function (): void {
-    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
     $period = TrainingPeriod::factory()->create(['tenant_id' => $this->tenant->id]);
-    $otherPeriod = TrainingPeriod::factory()->create(['tenant_id' => $this->tenant->id]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $students = collect([
+        Student::factory()->create(['tenant_id' => $this->tenant->id]),
+        Student::factory()->create(['tenant_id' => $this->tenant->id]),
+    ]);
+    $students->each(function (Student $student) use ($squad): void {
+        StudentSquadMembership::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'student_id' => $student->id,
+            'squad_id' => $squad->id,
+            'starts_at' => now()->startOfYear()->toDateString(),
+            'ends_at' => now()->startOfYear()->addMonthsNoOverflow(4)->subDay()->toDateString(),
+        ]);
+    });
     $reportAttributes = [
         'tenant_id' => $this->tenant->id,
-        'student_id' => $student->id,
         'uploaded_by' => $this->admin->id,
     ];
-    $reports = collect([
-        PlayerReport::factory()->create([
-            ...$reportAttributes,
-            'training_period_id' => $period->id,
-        ]),
-        PlayerReport::factory()->create([
-            ...$reportAttributes,
-            'training_period_id' => $otherPeriod->id,
-        ]),
-    ]);
+    $reports = $students->map(fn (Student $student): PlayerReport => PlayerReport::factory()->create([
+        ...$reportAttributes,
+        'student_id' => $student->id,
+        'training_period_id' => $period->id,
+    ]));
 
     Livewire::actingAs($this->admin)
         ->test(ManagePlayerReports::class)
+        ->set('tableFilters', [
+            'training_period_id' => ['value' => $period->id],
+        ])
         ->assertTableBulkActionExists('deleteReports')
-        ->callTableBulkAction('deleteReports', $reports)
+        ->callTableBulkAction('deleteReports', $students)
         ->assertNotified('Menghapus 2 dari 2 rapor');
 
     expect(PlayerReport::query()->whereKey($reports->pluck('id'))->exists())->toBeFalse();
