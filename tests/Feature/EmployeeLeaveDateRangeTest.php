@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\EmployeeLeaveRequest;
 use App\Models\Role;
 use App\Models\Tenant;
+use App\Models\TrainingPeriod;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Builder;
@@ -132,6 +133,65 @@ test('employee leave table shows the latest submissions first', function (): voi
 
     expect(EmployeeLeaveResource::getEloquentQuery()->pluck('id')->all())
         ->toBe([$newer->id, $older->id]);
+});
+
+test('employee leave table groups one employee history within the active period', function (): void {
+    TrainingPeriod::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->update(['is_active' => false]);
+    $activePeriod = TrainingPeriod::factory()->active()->create([
+        'tenant_id' => $this->tenant->id,
+        'start_date' => '2026-09-01',
+        'end_date' => '2026-09-30',
+    ]);
+    $employee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'full_name' => 'Official Satu Group',
+    ]);
+    $older = EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'start_date' => '2026-09-05',
+        'end_date' => '2026-09-06',
+        'created_at' => '2026-09-10 08:00:00',
+    ]);
+    $newer = EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'start_date' => '2026-09-20',
+        'end_date' => '2026-09-21',
+        'created_at' => '2026-09-11 08:00:00',
+    ]);
+    $latestEmployee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'full_name' => 'Official Group Terbaru',
+    ]);
+    $latest = EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $latestEmployee->id,
+        'start_date' => '2026-09-25',
+        'end_date' => '2026-09-26',
+        'created_at' => '2026-09-12 08:00:00',
+    ]);
+    $outsidePeriod = EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+        'start_date' => '2026-10-01',
+        'end_date' => '2026-10-02',
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageEmployeeLeaves::class)
+        ->assertTableFilterExists('training_period_id')
+        ->assertCanSeeTableRecords([$older, $newer])
+        ->assertCanNotSeeTableRecords([$outsidePeriod]);
+
+    expect($component->instance()->getTableRecords()->pluck('id')->all())
+        ->toBe([$latest->id, $newer->id, $older->id])
+        ->and($component->instance()->getTable()->getDefaultGroup()?->getId())
+        ->toBe('employee.full_name')
+        ->and($activePeriod->is_active)->toBeTrue();
 });
 
 test('employee leave table eager loads employee role data', function (): void {

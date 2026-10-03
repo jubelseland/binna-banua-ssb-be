@@ -20,6 +20,7 @@ use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
 use App\Models\StudentLeaveRequest;
 use App\Models\Tenant;
+use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Support\TenantTimezone;
@@ -180,6 +181,119 @@ test('student attendance table eager loads its display context and summarizes in
     } finally {
         DB::disableQueryLog();
     }
+});
+
+test('student attendance table uses the active period and shows session attendance percentages in groups', function (): void {
+    TrainingPeriod::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->update(['is_active' => false]);
+    $activePeriod = TrainingPeriod::factory()->active()->create([
+        'tenant_id' => $this->tenant->id,
+        'start_date' => '2026-09-14',
+        'end_date' => '2026-09-15',
+    ]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Periode Aktif',
+    ]);
+    $squad->memberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'starts_at' => '2026-01-01',
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $activePeriod->id,
+        'squad_id' => $squad->id,
+        'session_date' => '2026-09-14',
+    ]);
+    $secondSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $activePeriod->id,
+        'squad_id' => $squad->id,
+        'session_date' => '2026-09-15',
+    ]);
+    $attendance = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $session->id,
+        'student_id' => $student->id,
+        'created_at' => '2026-09-14 08:00:00',
+        'status' => 'hadir',
+    ]);
+    $secondAttendance = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $secondSession->id,
+        'student_id' => $student->id,
+        'created_at' => '2026-09-14 09:00:00',
+        'status' => 'alpa',
+    ]);
+    $latestStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Terbaru',
+    ]);
+    $squad->memberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $latestStudent->id,
+        'starts_at' => '2026-01-01',
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+    $latestAttendance = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $secondSession->id,
+        'student_id' => $latestStudent->id,
+        'status' => 'hadir',
+        'created_at' => '2026-09-15 12:00:00',
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageStudentAttendances::class)
+        ->assertTableFilterExists('training_period_id')
+        ->assertSee('Persentase kehadiran siswa pada sesi latihan di periode ini')
+        ->assertSee('Periode: Periode Akademik')
+        ->assertCanSeeTableRecords([$attendance, $secondAttendance, $latestAttendance]);
+
+    $group = $component->instance()->getTable()->getDefaultGroup();
+    $records = $component->instance()->getTableRecords();
+
+    expect($records->pluck('id')->first())
+        ->toBe($latestAttendance->id)
+        ->and($records->pluck('id')->all())
+        ->toBe([$latestAttendance->id, $secondAttendance->id, $attendance->id])
+        ->and($group?->getTitle($records->firstWhere('id', $attendance->id)))
+        ->toBe('Siswa Periode Aktif (Persentase: 50.0%)');
+});
+
+test('student leave table puts the newest student group first', function (): void {
+    $olderStudent = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $newerStudent = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $older = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $olderStudent->id,
+        'created_at' => '2026-09-10 08:00:00',
+    ]);
+    $olderSecond = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $olderStudent->id,
+        'created_at' => '2026-09-10 09:00:00',
+    ]);
+    $newer = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $newerStudent->id,
+        'created_at' => '2026-09-11 08:00:00',
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageStudentLeaves::class)
+        ->assertCanSeeTableRecords([$older, $olderSecond, $newer]);
+
+    expect($component->instance()->getTableRecords()->pluck('id')->all())
+        ->toBe([$newer->id, $olderSecond->id, $older->id])
+        ->and($component->instance()->getTable()->getDefaultGroup()?->getId())
+        ->toBe('student.name');
 });
 
 test('student leave table eager loads reviewers and summarizes statuses in one query', function (): void {
