@@ -10,6 +10,7 @@ use App\Models\EmployeeAttendanceEntry;
 use App\Models\TrainingPeriod;
 use App\Models\User;
 use App\Services\AttendanceSummaryService;
+use App\Support\AttendancePercentageColor;
 use App\Support\ImageStorage;
 use BackedEnum;
 use Carbon\Carbon;
@@ -298,7 +299,7 @@ class EmployeeAttendanceResource extends TenantResource
             default => 'seluruh data',
         };
 
-        return "Official: (Hadir + Terlambat) / (Hari kerja - Izin resmi) x 100%. Pelatih: (Hadir + Terlambat) / (Sesi latihan - Izin resmi) x 100%. Sesi dibatalkan tidak dihitung. Periode: {$rangeLabel}.";
+        return "Presentase Official: (Hadir + Terlambat) / (Hari kerja - Izin resmi) x 100%. Presentase Pelatih: (Hadir + Terlambat) / (Sesi latihan - Izin resmi) x 100%. Sesi dibatalkan tidak dihitung. Periode: {$rangeLabel}.";
     }
 
     private static function formatAttendanceDate(mixed $date, string $fallback): string
@@ -353,28 +354,8 @@ class EmployeeAttendanceResource extends TenantResource
     private static function attendanceGroupTitle(EmployeeAttendanceEntry $record): HtmlString
     {
         $name = $record->employee?->full_name ?? 'Tanpa nama';
-        $period = static::activeTrainingPeriod();
-        $user = auth()->user();
 
-        if (! $user instanceof User || $period === null || $record->employee === null) {
-            return new HtmlString(e($name));
-        }
-
-        $summary = match ($record->getAttribute('attendance_source')) {
-            'coach' => static::coachAttendanceSummary($user, $record, $period),
-            default => app(AttendanceSummaryService::class)->employee(
-                $user,
-                $record->employee,
-                $period->start_date->toDateString(),
-                $period->end_date->toDateString(),
-            ),
-        };
-
-        return new HtmlString(sprintf(
-            '%s (Persentase: %s)',
-            e($name),
-            e($summary['percentage_formatted'] ?? '0.0%'),
-        ));
+        return new HtmlString(e($name));
     }
 
     private static function attendanceGroupDescription(EmployeeAttendanceEntry $record): ?HtmlString
@@ -386,6 +367,20 @@ class EmployeeAttendanceResource extends TenantResource
             return null;
         }
 
+        $summary = match ($record->getAttribute('attendance_source')) {
+            'coach' => static::coachAttendanceSummary($user, $record, $period),
+            default => app(AttendanceSummaryService::class)->employee(
+                $user,
+                $record->employee,
+                $period->start_date->toDateString(),
+                $period->end_date->toDateString(),
+            ),
+        };
+        $percentage = ($summary['total'] ?? 0) > 0
+            ? ($summary['percentage_formatted'] ?? null)
+            : null;
+        $tone = AttendancePercentageColor::tone($percentage);
+
         $arguments = Js::from([
             'employee_id' => (string) $record->getAttribute('employee_id'),
             'attendance_source' => (string) $record->getAttribute('attendance_source'),
@@ -393,7 +388,9 @@ class EmployeeAttendanceResource extends TenantResource
         ])->toHtml();
 
         return new HtmlString(sprintf(
-            '<button type="button" wire:click.stop="mountAction(\'attendanceSummary\', %s)" class="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium text-primary-600 ring-1 ring-inset ring-primary-200 hover:bg-primary-50">Detail</button>',
+            '<span class="ssb-attendance-percentage ssb-attendance-percentage--%s">Persentase: %s</span><button type="button" wire:click.stop="mountAction(\'attendanceSummary\', %s)" class="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium text-primary-600 ring-1 ring-inset ring-primary-200 hover:bg-primary-50 ssb-attendance-group-detail">Detail</button>',
+            $tone,
+            e($percentage ?? '-'),
             $arguments,
         ));
     }
@@ -557,7 +554,7 @@ class EmployeeAttendanceResource extends TenantResource
             ->first();
 
         if ($coach === null) {
-            return ['percentage_formatted' => '0.0%'];
+            return [];
         }
 
         return app(AttendanceSummaryService::class)->coach(
