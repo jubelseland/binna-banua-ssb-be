@@ -298,7 +298,7 @@ class EmployeeAttendanceResource extends TenantResource
             default => 'seluruh data',
         };
 
-        return "Official: (Hadir + Terlambat) / (Hari kerja - Izin resmi) × 100%. Pelatih: (Hadir + Terlambat) / (Sesi latihan - Izin resmi) × 100%. Sesi dibatalkan tidak dihitung. Periode: {$rangeLabel}.";
+        return "Official: (Hadir + Terlambat) / (Hari kerja - Izin resmi) x 100%. Pelatih: (Hadir + Terlambat) / (Sesi latihan - Izin resmi) x 100%. Sesi dibatalkan tidak dihitung. Periode: {$rangeLabel}.";
     }
 
     private static function formatAttendanceDate(mixed $date, string $fallback): string

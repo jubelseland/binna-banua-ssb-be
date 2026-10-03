@@ -186,9 +186,9 @@ class PlayerReportResource extends TenantResource
                     ->tooltip(fn (Student $record): ?string => static::studentReport($record)?->original_name),
             ])
             ->filters([
-                static::squadFilter(),
                 static::periodFilter(),
                 static::ageClassFilter(),
+                static::squadFilter(),
             ])
             ->defaultSort('name')
             ->records(fn (array $filters, ?string $search, int | string $page, int | string | null $recordsPerPage, ?string $sortColumn, ?string $sortDirection): LengthAwarePaginator => static::studentRosterRecords(
@@ -211,7 +211,6 @@ class PlayerReportResource extends TenantResource
                 Action::make('uploadReport')
                     ->label(fn (?Model $record): string => static::studentReport($record instanceof Student ? $record : null) === null ? 'Upload Rapor' : 'Ganti Rapor')
                     ->icon(Heroicon::OutlinedArrowUpTray)
-                    ->iconButton()
                     ->tooltip(fn (?Model $record): string => static::studentReport($record instanceof Student ? $record : null) === null ? 'Upload Rapor' : 'Ganti Rapor')
                     ->schema(static::rowReportFormComponents())
                     ->modalHeading(fn (?Model $record): string => (static::studentReport($record instanceof Student ? $record : null) === null ? 'Upload rapor ' : 'Ganti rapor ') . ($record?->name ?? 'siswa'))
@@ -342,20 +341,42 @@ class PlayerReportResource extends TenantResource
                 ->pluck('name', 'id')
                 ->all())
             ->searchable()
-            ->preload();
+            ->preload()
+            ->modifyFormFieldUsing(fn (Select $field): Select => $field
+                ->live()
+                ->afterStateUpdated(function (HasTable $livewire): void {
+                    $filters = $livewire->tableFilters ?? [];
+                    data_set($filters, 'squad_id.value', null);
+                    $livewire->tableFilters = $filters;
+                }));
     }
 
     public static function squadFilter(): SelectFilter
     {
         return SelectFilter::make('squad_id')
             ->label('Tim')
-            ->options(fn (): array => Squad::query()
-                ->where('tenant_id', auth()->user()?->tenant_id)
-                ->orderBy('name')
-                ->pluck('name', 'id')
-                ->all())
+            ->options(fn (HasTable $livewire): array => static::squadOptionsForAgeClass(
+                data_get($livewire->getTableFilterState('age_class_id'), 'value'),
+            ))
             ->searchable()
-            ->preload();
+            ->preload()
+            ->modifyFormFieldUsing(fn (Select $field): Select => $field
+                ->disabled(fn (HasTable $livewire): bool => blank(data_get($livewire->getTableFilterState('age_class_id'), 'value'))));
+    }
+
+    /** @return array<string, string> */
+    private static function squadOptionsForAgeClass(?string $ageClassId): array
+    {
+        if (blank($ageClassId)) {
+            return [];
+        }
+
+        return Squad::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->where('age_class_id', $ageClassId)
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
     }
 
     /**

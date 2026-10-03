@@ -165,6 +165,12 @@ test('data rapor menampilkan status upload dan filter roster berdasarkan tim ser
         'age_class_id' => $ageClass->id,
         'name' => 'Tim Rapor Utama',
     ]);
+    $otherAgeClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'U 15 Rapor']);
+    $otherSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $otherAgeClass->id,
+        'name' => 'Tim Rapor Lain',
+    ]);
     $uploadedStudent = Student::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Siswa Sudah Upload']);
     $missingStudent = Student::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Siswa Belum Upload']);
 
@@ -202,6 +208,10 @@ test('data rapor menampilkan status upload dan filter roster berdasarkan tim ser
         ->assertTableActionVisible('uploadReport', $missingStudent);
 
     expect($component->instance()->getTableFilterState('training_period_id')['value'])->toBe($period->id);
+
+    expect($component->instance()->getTable()->getFilter('squad_id')?->getOptions())
+        ->toMatchArray([$squad->id => 'Tim Rapor Utama'])
+        ->not->toHaveKey($otherSquad->id);
 });
 
 test('upload rapor dari roster menyimpan rapor pada periode yang sedang difilter', function (): void {

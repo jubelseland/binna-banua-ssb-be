@@ -323,7 +323,7 @@ class StudentAttendanceResource extends TenantResource
             default => 'seluruh data',
         };
 
-        return "Siswa: (Hadir + Terlambat) / Total sesi latihan × 100%. Izin, sakit, alpa, dan sesi tanpa absensi tidak dihitung. Periode: {$rangeLabel}.";
+        return "Siswa: (Hadir + Terlambat) / Total sesi latihan x 100%. Izin, sakit, alpa, dan sesi tanpa absensi tidak dihitung. Periode: {$rangeLabel}.";
     }
 
     private static function formatAttendanceDate(mixed $date, string $fallback): string
@@ -417,40 +417,18 @@ class StudentAttendanceResource extends TenantResource
             return new HtmlString(e($name));
         }
 
-        $sessionIds = TrainingSession::query()
-            ->where('tenant_id', $student->tenant_id)
-            ->where('training_period_id', $period->getKey())
-            ->whereDate('session_date', '>=', $period->start_date->toDateString())
-            ->whereDate('session_date', '<=', $period->end_date->toDateString())
-            ->where('status', '!=', TrainingSession::STATUS_CANCELLED)
-            ->where(function (Builder $sessionQuery) use ($student): void {
-                $sessionQuery
-                    ->whereHas('squad.memberships', fn (Builder $membershipQuery): Builder => $membershipQuery
-                        ->where('student_id', $student->id)
-                        ->whereColumn('student_squad_memberships.starts_at', '<=', 'training_sessions.session_date')
-                        ->where(function (Builder $membershipDateQuery): void {
-                            $membershipDateQuery
-                                ->whereNull('student_squad_memberships.ends_at')
-                                ->orWhereColumn('student_squad_memberships.ends_at', '>=', 'training_sessions.session_date');
-                        }))
-                    ->orWhereHas('tournamentTeam.rosters', fn (Builder $rosterQuery): Builder => $rosterQuery
-                        ->where('student_id', $student->id));
-            })
-            ->pluck('id');
-        $attendedSessions = StudentAttendanceEntry::query()
-            ->where('tenant_id', $student->tenant_id)
-            ->where('student_id', $student->id)
-            ->whereIn('training_session_id', $sessionIds)
-            ->whereIn('status', ['hadir', 'terlambat'])
-            ->count();
-        $percentage = $sessionIds->count() > 0
-            ? round(($attendedSessions / $sessionIds->count()) * 100, 1)
-            : 0.0;
+        $summary = app(AttendanceSummaryService::class)->student(
+            $user,
+            $student,
+            period: 'training_period',
+            trainingPeriodId: (string) $period->getKey(),
+            includeFormatted: true,
+        );
 
         return new HtmlString(sprintf(
             '%s (Persentase: %s)',
             e($name),
-            number_format($percentage, 1, '.', '') . '%',
+            e((string) ($summary['percentage_formatted'] ?? '0.0%')),
         ));
     }
 
@@ -585,6 +563,8 @@ class StudentAttendanceResource extends TenantResource
             $until->toDateString(),
             period: 'training_period',
             trainingPeriodId: (string) $period->getKey(),
+            includeLate: true,
+            includeFormatted: true,
         );
     }
 
