@@ -698,7 +698,7 @@ class PlayerReportResource extends TenantResource
         $query = Student::query()->where('students.tenant_id', $tenantId);
 
         if ($period === null) {
-            return $query->whereKey('__no_training_period__');
+            return $query->whereRaw('1 = 0');
         }
 
         $membershipScope = function (Builder | HasMany $membershipQuery) use ($period, $ageClassId, $squadId): void {
