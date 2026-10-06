@@ -17,6 +17,7 @@ final class SquadStudentExport extends SafeExcelValueBinder implements FromColle
     public function __construct(
         private readonly User $actor,
         private readonly Squad $squad,
+        private readonly ?string $sheetTitle = null,
     ) {}
 
     /** @return Collection<int, array<int, mixed>> */
@@ -47,8 +48,17 @@ final class SquadStudentExport extends SafeExcelValueBinder implements FromColle
 
     public function title(): string
     {
-        $title = str_replace(['\\', '/', '*', '?', ':', '[', ']'], '-', $this->squad->code ?: $this->squad->name);
+        return $this->sheetTitle ?? self::titleForSquad($this->squad);
+    }
 
-        return mb_substr(trim($title) ?: 'Tim', 0, 31);
+    public static function titleForSquad(Squad $squad): string
+    {
+        $ageClass = $squad->ageClass;
+        $ageClassName = $ageClass?->name ?? 'Kelompok usia belum diatur';
+        $ageLabel = $ageClass?->age === null ? '' : ' (U-' . $ageClass->age . ')';
+        $title = str_replace(['\\', '/', '*', '?', ':', '[', ']'], '-', $squad->name . ' - ' . $ageClassName . $ageLabel);
+        $title = trim(mb_substr(trim($title), 0, 31), "' \t\n\r\0\x0B");
+
+        return $title !== '' ? $title : 'Tim';
     }
 }

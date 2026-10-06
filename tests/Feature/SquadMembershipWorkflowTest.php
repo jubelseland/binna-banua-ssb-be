@@ -85,6 +85,49 @@ test('age class used by a squad cannot be deleted', function (): void {
         ->assertTableActionDisabled('delete', $squad->ageClass);
 });
 
+test('age class table filters by status, age, and team usage', function (): void {
+    $activeWithTeam = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'code' => 'filter_active_team_u12',
+        'name' => 'Filter Aktif U12',
+        'age' => 12,
+        'is_active' => true,
+    ]);
+    $inactiveWithoutTeam = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'code' => 'filter_inactive_no_team_u13',
+        'name' => 'Filter Nonaktif U13',
+        'age' => 13,
+        'is_active' => false,
+    ]);
+    $activeWithoutTeam = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'code' => 'filter_active_no_team_u14',
+        'name' => 'Filter Aktif U14',
+        'age' => 14,
+        'is_active' => true,
+    ]);
+    Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $activeWithTeam->id,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageAgeClasses::class)
+        ->assertTableFilterExists('is_active')
+        ->assertTableFilterExists('age')
+        ->assertTableFilterExists('squad_usage')
+        ->set('tableFilters', ['is_active' => ['value' => '0']])
+        ->assertCanSeeTableRecords([$inactiveWithoutTeam])
+        ->assertCanNotSeeTableRecords([$activeWithTeam, $activeWithoutTeam])
+        ->set('tableFilters', ['age' => ['value' => '12']])
+        ->assertCanSeeTableRecords([$activeWithTeam])
+        ->assertCanNotSeeTableRecords([$inactiveWithoutTeam, $activeWithoutTeam])
+        ->set('tableFilters', ['squad_usage' => ['value' => 'unused']])
+        ->assertCanSeeTableRecords([$inactiveWithoutTeam, $activeWithoutTeam])
+        ->assertCanNotSeeTableRecords([$activeWithTeam]);
+});
+
 test('student squad membership can be assigned from the student profile', function (): void {
     $student = Student::factory()->create([
         'tenant_id' => $this->tenant->id,

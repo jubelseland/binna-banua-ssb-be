@@ -18,7 +18,8 @@ final class SquadStudentExportController extends Controller
             && ($user->hasRole('admin') || $user->hasPermission('squad.view')), 403);
 
         $record = SquadResource::getEloquentQuery()
-            ->select(['id', 'tenant_id', 'code', 'name'])
+            ->select(['id', 'tenant_id', 'age_class_id', 'code', 'name'])
+            ->with('ageClass:id,name,age')
             ->whereKey($squad)
             ->firstOrFail();
 

@@ -2,8 +2,10 @@
 
 namespace App\Exports;
 
+use App\Filament\App\Resources\EmployeeAttendances\EmployeeAttendanceResource;
 use App\Models\CoachAttendanceEntry;
 use App\Models\EmployeeAttendanceEntry;
+use App\Models\TrainingPeriod;
 use App\Models\User;
 use App\Support\StudentValueLabel;
 use App\Support\TenantTimezone;
@@ -22,6 +24,7 @@ final class EmployeeAttendanceExport extends SafeExcelValueBinder implements Fro
         private readonly User $actor,
         private readonly ?string $from = null,
         private readonly ?string $until = null,
+        private readonly array $filters = [],
     ) {}
 
     /** @return Collection<int, array<int, mixed>> */
@@ -43,7 +46,11 @@ final class EmployeeAttendanceExport extends SafeExcelValueBinder implements Fro
             ->where('tenant_id', $this->actor->tenant_id)
             ->when($this->from, fn (Builder $query): Builder => $query->whereDate('attendance_date', '>=', $this->from))
             ->when($this->until, fn (Builder $query): Builder => $query->whereDate('attendance_date', '<=', $this->until))
+            ->when(data_get($this->filters, 'attendance_source.value') === 'coach', fn (Builder $query): Builder => $query->whereRaw('1 = 0'))
+            ->when(data_get($this->filters, 'status.value'), fn (Builder $query, string $status): Builder => $query->where('status', $status))
+            ->when(data_get($this->filters, 'training_period_id.value'), fn (Builder $query, string $periodId): Builder => $this->applyEmployeePeriodFilter($query, $periodId))
             ->with('employee:id,full_name')
+            ->tap(fn (Builder $query): Builder => $this->applyRoleFilter($query, 'employee.user.roles'))
             ->get()
             ->map(fn (EmployeeAttendanceEntry $entry): array => $this->mapEmployeeEntry($entry));
 
@@ -63,6 +70,10 @@ final class EmployeeAttendanceExport extends SafeExcelValueBinder implements Fro
             ->where('tenant_id', $this->actor->tenant_id)
             ->when($this->from, fn (Builder $query): Builder => $query->whereHas('trainingSession', fn (Builder $sessionQuery): Builder => $sessionQuery->whereDate('session_date', '>=', $this->from)))
             ->when($this->until, fn (Builder $query): Builder => $query->whereHas('trainingSession', fn (Builder $sessionQuery): Builder => $sessionQuery->whereDate('session_date', '<=', $this->until)))
+            ->when(data_get($this->filters, 'attendance_source.value') === 'employee', fn (Builder $query): Builder => $query->whereRaw('1 = 0'))
+            ->when(data_get($this->filters, 'status.value'), fn (Builder $query, string $status): Builder => $query->where('status', $status))
+            ->when(data_get($this->filters, 'training_period_id.value'), fn (Builder $query, string $periodId): Builder => $this->applyCoachPeriodFilter($query, $periodId))
+            ->tap(fn (Builder $query): Builder => $this->applyRoleFilter($query, 'coachProfile.employee.user.roles'))
             ->with([
                 'coachProfile:id,employee_id',
                 'coachProfile.employee:id,full_name',
@@ -86,7 +97,7 @@ final class EmployeeAttendanceExport extends SafeExcelValueBinder implements Fro
             'Official',
             $entry->employee?->getAttribute('full_name'),
             $this->formatValue($entry->getAttribute('attendance_date'), 'Y-m-d'),
-            StudentValueLabel::status($entry->getAttribute('status')),
+            self::statusLabel($entry->getAttribute('status')),
             $this->formatTimestamp($entry->getAttribute('check_in_at'), 'Y-m-d H:i:s'),
             $this->formatTimestamp($entry->getAttribute('check_out_at'), 'Y-m-d H:i:s'),
             $entry->getAttribute('check_in_distance_meters'),
@@ -102,7 +113,7 @@ final class EmployeeAttendanceExport extends SafeExcelValueBinder implements Fro
             'Pelatih',
             data_get($entry->getRelation('coachProfile'), 'employee.full_name'),
             $this->formatValue($entry->trainingSession?->getAttribute('session_date'), 'Y-m-d'),
-            StudentValueLabel::status($entry->getAttribute('status')),
+            self::statusLabel($entry->getAttribute('status')),
             $this->formatTimestamp($entry->getAttribute('check_in_at'), 'Y-m-d H:i:s'),
             $this->formatTimestamp($entry->getAttribute('check_out_at'), 'Y-m-d H:i:s'),
             $entry->getAttribute('check_in_distance_meters'),
@@ -120,11 +131,61 @@ final class EmployeeAttendanceExport extends SafeExcelValueBinder implements Fro
         };
     }
 
+    private static function statusLabel(?string $status): ?string
+    {
+        return EmployeeAttendanceResource::statusOptions()[$status] ?? StudentValueLabel::status($status);
+    }
+
     private function formatTimestamp(mixed $value, string $format): ?string
     {
         return $value instanceof CarbonInterface
             ? CarbonImmutable::instance($value)->setTimezone(TenantTimezone::forUser($this->actor))->format($format)
             : ($value === null ? null : (string) $value);
+    }
+
+    private function applyRoleFilter(Builder $query, string $relationship): Builder
+    {
+        $roleId = data_get($this->filters, 'employee_role.value');
+
+        if (! is_string($roleId) || blank($roleId)) {
+            return $query;
+        }
+
+        return $query->whereHas($relationship, fn (Builder $roleQuery): Builder => $roleQuery
+            ->whereKey($roleId)
+            ->where('roles.tenant_id', $this->actor->tenant_id)
+            ->whereNotIn('roles.code', ['admin', 'siswa']));
+    }
+
+    private function applyEmployeePeriodFilter(Builder $query, string $periodId): Builder
+    {
+        $period = TrainingPeriod::query()
+            ->where('tenant_id', $this->actor->tenant_id)
+            ->find($periodId);
+
+        if ($period === null) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query
+            ->whereDate('attendance_date', '>=', $period->start_date->toDateString())
+            ->whereDate('attendance_date', '<=', $period->end_date->toDateString());
+    }
+
+    private function applyCoachPeriodFilter(Builder $query, string $periodId): Builder
+    {
+        $period = TrainingPeriod::query()
+            ->where('tenant_id', $this->actor->tenant_id)
+            ->find($periodId);
+
+        if ($period === null) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereHas('trainingSession', fn (Builder $sessionQuery): Builder => $sessionQuery
+            ->where('training_period_id', $period->getKey())
+            ->whereDate('session_date', '>=', $period->start_date->toDateString())
+            ->whereDate('session_date', '<=', $period->end_date->toDateString()));
     }
 
     /**

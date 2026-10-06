@@ -21,7 +21,49 @@ trait SharedPwaEndpoints
         return $this->success([
             'name' => $tenant->name,
             'image' => TenantLogoStorage::url($tenant->logo_path),
+            'academy' => [
+                'id' => $tenant->academy_code,
+                'is_verified' => $tenant->is_verified,
+                'owner_name' => $tenant->owner_name,
+                'founded_at' => $tenant->founded_at?->format('Y-m-d'),
+                'short_name' => $tenant->short_name,
+                'official_nickname' => $tenant->official_nickname,
+                'description' => $tenant->description,
+            ],
+            'address' => [
+                'full' => $tenant->main_address,
+                'province' => $tenant->main_province,
+                'city' => $tenant->main_city,
+                'district' => $tenant->main_district,
+                'postal_code' => $tenant->main_postal_code,
+            ],
+            'homebase' => [
+                'name' => $tenant->homebase_name,
+                'address' => $tenant->homebase_address,
+                'description' => $tenant->homebase_description,
+                'quality' => $tenant->homebase_quality,
+                'map_url' => $tenant->homebase_map_url,
+            ],
         ]);
+    }
+
+    public function adminContacts(Request $request): JsonResponse
+    {
+        $user = $this->user($request);
+        $this->tenant($user);
+        $tenant = $user->tenant()->firstOrFail();
+        $contacts = collect($tenant->admin_contacts ?? []);
+
+        foreach ([
+            ['label' => 'Email Resmi Akademi', 'type' => 'email', 'value' => $tenant->email, 'channel' => 'copy'],
+            ['label' => 'Telepon Akademi', 'type' => 'phone', 'value' => $tenant->phone, 'channel' => 'copy'],
+        ] as $legacyContact) {
+            if (filled($legacyContact['value']) && ! $contacts->contains(fn (array $contact): bool => ($contact['type'] ?? null) === $legacyContact['type'] && ($contact['value'] ?? null) === $legacyContact['value'])) {
+                $contacts->push($legacyContact);
+            }
+        }
+
+        return $this->success($contacts->values()->all());
     }
 
     public function banners(Request $request): JsonResponse

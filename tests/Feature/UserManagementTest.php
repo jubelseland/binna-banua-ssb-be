@@ -180,7 +180,7 @@ test('system roles cannot be deleted outside the dashboard action', function ():
 });
 
 test('password recovery accepts uppercase account email', function (): void {
-    $user = User::factory()->create([
+    $user = User::factory()->asStudent()->create([
         'tenant_id' => $this->tenant->id,
         'email' => 'recovery@example.com',
     ]);
@@ -191,6 +191,12 @@ test('password recovery accepts uppercase account email', function (): void {
 
     expect($token)->toBeString()->not->toBeEmpty();
 
+    $accessToken = $user->createToken('before-password-reset')->plainTextToken;
+
+    $this->withToken($accessToken)
+        ->getJson('/api/v1/pwa/student/me')
+        ->assertOk();
+
     $this->postJson('/api/v1/auth/reset-password', [
         'token' => $token,
         'email' => 'RECOVERY@EXAMPLE.COM',
@@ -198,5 +204,13 @@ test('password recovery accepts uppercase account email', function (): void {
         'password_confirmation' => 'newpassword123',
     ])->assertOk();
 
-    expect(Hash::check('newpassword123', $user->refresh()->password))->toBeTrue();
+    expect(Hash::check('newpassword123', $user->refresh()->password))->toBeTrue()
+        ->and($user->tokens()->count())->toBe(0);
+
+    $this->app['auth']->forgetGuards();
+
+    $this->withToken($accessToken)
+        ->getJson('/api/v1/pwa/student/me')
+        ->assertUnauthorized()
+        ->assertJsonPath('error_code', 'UNAUTHENTICATED');
 });
