@@ -17,6 +17,7 @@ use App\Models\TrainingSession;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Support\Enums\Width;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
@@ -42,7 +43,13 @@ test('jadwal provides filters and an export action', function (): void {
         ->assertTableFilterExists('day_of_week')
         ->assertTableFilterExists('is_active');
 
-    expect($component->instance()->getTable()->getColumn('is_active'))->not->toBeNull();
+    $table = $component->instance()->getTable();
+
+    expect($table->getColumn('is_active'))->not->toBeNull()
+        ->and($table->getFilter('training_period_id')->getLabel())->toBe('Periode akademik')
+        ->and($table->getFilter('is_active')->getLabel())->toBe('Status jadwal')
+        ->and($table->getFiltersFormColumns())->toBe(['default' => 1, 'sm' => 2])
+        ->and($table->getFiltersFormWidth())->toBe(Width::Large);
 });
 
 test('jadwal export applies the selected filters', function (): void {

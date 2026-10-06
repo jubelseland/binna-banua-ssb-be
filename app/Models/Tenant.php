@@ -24,12 +24,6 @@ class Tenant extends Model
         'short_name',
         'official_nickname',
         'description',
-        'is_verified',
-        'homebase_name',
-        'homebase_address',
-        'homebase_description',
-        'homebase_quality',
-        'homebase_map_url',
         'admin_contacts',
         'address',
         'main_address',
@@ -48,7 +42,6 @@ class Tenant extends Model
         return [
             'admin_contacts' => 'array',
             'founded_at' => 'date:Y-m-d',
-            'is_verified' => 'boolean',
         ];
     }
 

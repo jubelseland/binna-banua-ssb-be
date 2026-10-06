@@ -4,8 +4,11 @@ namespace App\Filament\App\Pages;
 
 use App\Filament\App\Resources\Scholarships\ScholarshipResource;
 use App\Filament\App\Widgets\ScholarshipStudentSummaryStats;
+use App\Models\AgeClass;
 use App\Models\Scholarship;
+use App\Models\Squad;
 use App\Models\StudentScholarship;
+use App\Models\StudentSquadMembership;
 use App\Models\User;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -99,11 +102,81 @@ class ScholarshipStudents extends SsbListPage implements HasTable
                         ->where('tenant_id', auth()->user()?->tenant_id)
                         ->orderBy('name')
                         ->pluck('name', 'id')
-                        ->all()),
+                        ->all())
+                    ->searchable()
+                    ->preload(),
                 SelectFilter::make('is_active')
                     ->label('Status')
                     ->options(['1' => 'Aktif', '0' => 'Tidak aktif']),
+                static::ageClassFilter(),
+                static::squadFilter(),
             ]);
+    }
+
+    public static function ageClassFilter(): SelectFilter
+    {
+        return SelectFilter::make('age_class_id')
+            ->label('Kelompok usia saat ini')
+            ->options(fn (): array => AgeClass::query()
+                ->where('tenant_id', auth()->user()?->tenant_id)
+                ->whereHas('squads.memberships', fn (Builder $membershipQuery): Builder => $membershipQuery
+                    ->where('tenant_id', auth()->user()?->tenant_id)
+                    ->where('status', StudentSquadMembership::STATUS_ACTIVE))
+                ->orderBy('age')
+                ->pluck('name', 'id')
+                ->all())
+            ->searchable()
+            ->preload()
+            ->query(fn (Builder $query, array $data): Builder => static::applyAgeClassFilter($query, $data['value'] ?? null));
+    }
+
+    public static function squadFilter(): SelectFilter
+    {
+        return SelectFilter::make('squad_id')
+            ->label('Tim siswa saat ini')
+            ->options(fn (): array => Squad::query()
+                ->where('tenant_id', auth()->user()?->tenant_id)
+                ->whereHas('memberships', fn (Builder $membershipQuery): Builder => $membershipQuery
+                    ->where('tenant_id', auth()->user()?->tenant_id)
+                    ->where('status', StudentSquadMembership::STATUS_ACTIVE))
+                ->with('ageClass:id,name')
+                ->orderBy('name')
+                ->get(['id', 'name', 'age_class_id'])
+                ->mapWithKeys(fn (Squad $squad): array => [
+                    $squad->getKey() => $squad->ageClass === null ? $squad->name : "{$squad->name} — {$squad->ageClass->name}",
+                ])
+                ->all())
+            ->searchable()
+            ->preload()
+            ->query(fn (Builder $query, array $data): Builder => static::applySquadFilter($query, $data['value'] ?? null));
+    }
+
+    public static function applyAgeClassFilter(Builder $query, ?string $ageClassId): Builder
+    {
+        if (blank($ageClassId)) {
+            return $query;
+        }
+
+        return $query->whereHas('student.squadMemberships', fn (Builder $membershipQuery): Builder => $membershipQuery
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+            ->whereHas('squad', fn (Builder $squadQuery): Builder => $squadQuery
+                ->where('tenant_id', auth()->user()?->tenant_id)
+                ->where('age_class_id', $ageClassId)));
+    }
+
+    public static function applySquadFilter(Builder $query, ?string $squadId): Builder
+    {
+        if (blank($squadId)) {
+            return $query;
+        }
+
+        return $query->whereHas('student.squadMemberships', fn (Builder $membershipQuery): Builder => $membershipQuery
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+            ->where('squad_id', $squadId)
+            ->whereHas('squad', fn (Builder $squadQuery): Builder => $squadQuery
+                ->where('tenant_id', auth()->user()?->tenant_id)));
     }
 
     public static function dateRangeFilter(): Filter
@@ -166,7 +239,7 @@ class ScholarshipStudents extends SsbListPage implements HasTable
             ];
         }
 
-        foreach (['scholarship_id', 'is_active'] as $filter) {
+        foreach (['scholarship_id', 'is_active', 'age_class_id', 'squad_id'] as $filter) {
             $value = data_get($this->tableFilters, "{$filter}.value");
 
             if (filled($value)) {

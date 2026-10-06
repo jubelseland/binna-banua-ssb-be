@@ -27,6 +27,7 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -123,7 +124,7 @@ class PlayerAchievementResource extends TenantResource
     {
         return $table
             ->columns([
-                TextColumn::make('type')->label('Penerima')->formatStateUsing(fn (?string $state): ?string => $state === PlayerAchievement::TYPE_TEAM ? 'Tim' : 'Individu')->badge()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('type')->label('Penerima')->formatStateUsing(fn (?string $state): ?string => $state === PlayerAchievement::TYPE_TEAM ? 'Tim' : 'Individu')->badge(),
                 TextColumn::make('squad.name')->label('Tim')->placeholder('-')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('age_class')
                     ->label('Kelompok usia')
@@ -152,6 +153,8 @@ class PlayerAchievementResource extends TenantResource
                         ->orderBy('name')
                         ->pluck('name', 'id')
                         ->all())
+                    ->searchable()
+                    ->preload()
                     ->query(fn (Builder $query, array $data): Builder => static::applySquadFilter($query, $data['value'] ?? null)),
                 SelectFilter::make('achievement_type_id')
                     ->label('Jenis prestasi')
@@ -160,9 +163,13 @@ class PlayerAchievementResource extends TenantResource
                         ->orderBy('name')
                         ->pluck('name', 'id')
                         ->all())
+                    ->searchable()
+                    ->preload()
                     ->query(fn (Builder $query, array $data): Builder => static::applyAchievementTypeFilter($query, $data['value'] ?? null)),
-                static::dateRangeFilter(),
+                static::dateRangeFilter()->columnSpanFull(),
             ])
+            ->filtersFormColumns(['default' => 1, 'sm' => 2])
+            ->filtersFormWidth(Width::Large)
             ->recordActions([
                 Action::make('viewCertificate')
                     ->label('Lihat sertifikat')

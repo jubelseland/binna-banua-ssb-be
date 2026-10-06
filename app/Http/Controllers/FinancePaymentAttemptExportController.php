@@ -20,14 +20,14 @@ final class FinancePaymentAttemptExportController extends Controller
         $filters = $request->validate([
             'filters' => ['nullable', 'array'],
             'filters.status.value' => ['nullable', 'in:pending,paid,failed,expired,cancelled'],
+            'filters.payment_method_id.value' => ['nullable', 'uuid'],
+            'filters.date_range' => ['nullable', 'array'],
+            'filters.date_range.date_from' => ['nullable', 'date_format:Y-m-d'],
+            'filters.date_range.date_until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:filters.date_range.date_from'],
         ]);
 
         $query = FinancePaymentAttemptResource::getEloquentQuery();
-        $status = data_get($filters, 'filters.status.value');
-
-        if (is_string($status) && in_array($status, ['pending', 'paid', 'failed', 'expired', 'cancelled'], true)) {
-            $query->where('status', $status);
-        }
+        FinancePaymentAttemptResource::applyTableFiltersToQuery($query, $filters['filters'] ?? []);
 
         return Excel::download(new FinancePaymentAttemptExport($query, $user), 'riwayat-verifikasi-pembayaran.xlsx');
     }

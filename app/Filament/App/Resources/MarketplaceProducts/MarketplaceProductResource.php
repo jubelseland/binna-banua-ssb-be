@@ -266,6 +266,46 @@ class MarketplaceProductResource extends TenantResource
     }
 
     /**
+     * @param  Builder<MarketplaceProduct>  $query
+     * @return Builder<MarketplaceProduct>
+     */
+    public static function applyStockAvailabilityFilter(Builder $query, ?string $availability): Builder
+    {
+        if (! in_array($availability, ['in_stock', 'out_of_stock'], true)) {
+            return $query;
+        }
+
+        $hasStock = fn (Builder $stockQuery): Builder => $stockQuery
+            ->where(function (Builder $stockQuery): void {
+                $stockQuery
+                    ->whereHas('sizes', fn (Builder $sizeQuery): Builder => $sizeQuery
+                        ->where('is_active', true)
+                        ->where('stock_quantity', '>', 0))
+                    ->orWhere(function (Builder $variantStockQuery): void {
+                        $variantStockQuery
+                            ->whereDoesntHave('sizes', fn (Builder $sizeQuery): Builder => $sizeQuery->where('is_active', true))
+                            ->whereHas('variants', fn (Builder $variantQuery): Builder => $variantQuery
+                                ->where('is_active', true)
+                                ->whereHas('sizes', fn (Builder $sizeQuery): Builder => $sizeQuery
+                                    ->where('is_active', true)
+                                    ->where('stock_quantity', '>', 0)));
+                    })
+                    ->orWhere(function (Builder $baseStockQuery): void {
+                        $baseStockQuery
+                            ->whereDoesntHave('sizes', fn (Builder $sizeQuery): Builder => $sizeQuery->where('is_active', true))
+                            ->whereDoesntHave('variants', fn (Builder $variantQuery): Builder => $variantQuery->where('is_active', true))
+                            ->where('stock_quantity', '>', 0);
+                    });
+            });
+
+        if ($availability === 'in_stock') {
+            return $hasStock($query);
+        }
+
+        return $query->whereNot($hasStock);
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      * @return array<int, string>
      */
@@ -293,7 +333,14 @@ class MarketplaceProductResource extends TenantResource
                     ->imageSize(48),
                 TextColumn::make('name_id')
                     ->label('Nama produk')
-                    ->state(fn (MarketplaceProduct $record): ?string => $record->name_id),
+                    ->state(fn (MarketplaceProduct $record): ?string => $record->name_id)
+                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->where(function (Builder $searchQuery) use ($search): void {
+                        $searchQuery
+                            ->where('marketplace_products.name->id', 'like', "%{$search}%")
+                            ->orWhere('marketplace_products.name->en', 'like', "%{$search}%")
+                            ->orWhere('marketplace_products.sku', 'like', "%{$search}%")
+                            ->orWhereHas('variants', fn (Builder $variantQuery): Builder => $variantQuery->where('sku', 'like', "%{$search}%"));
+                    })),
                 TextColumn::make('category.name_id')
                     ->label('Kategori')
                     ->state(fn (MarketplaceProduct $record): ?string => $record->category instanceof MarketplaceCategory ? $record->category->name_id : null)
@@ -350,6 +397,13 @@ class MarketplaceProductResource extends TenantResource
                         'inactive' => 'Nonaktif',
                     ])
                     ->query(fn (Builder $query, array $data): Builder => static::applyStatusFilter($query, $data['value'] ?? null)),
+                SelectFilter::make('stock_availability')
+                    ->label('Ketersediaan stok')
+                    ->options([
+                        'in_stock' => 'Masih tersedia',
+                        'out_of_stock' => 'Stok habis',
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => static::applyStockAvailabilityFilter($query, $data['value'] ?? null)),
                 static::dateRangeFilter(),
             ])
             ->filtersFormColumns(1)

@@ -58,14 +58,28 @@ class ManageFinanceBills extends ManageTenantRecords
     /** @return array<string, array<string, mixed>> */
     protected function getExportFilters(): array
     {
-        if (blank(data_get($this->tableFilters, 'status.value'))) {
-            return [];
+        $filters = [];
+
+        foreach (['status', 'bill_type_id', 'age_class_id', 'squad_id'] as $filter) {
+            $value = data_get($this->tableFilters, "{$filter}.value");
+
+            if (filled($value)) {
+                $filters[$filter] = ['value' => $value];
+            }
         }
 
-        return [
-            'status' => [
-                'value' => data_get($this->tableFilters, 'status.value'),
-            ],
-        ];
+        foreach (['due_date_range', 'issued_date_range'] as $filter) {
+            $dateFrom = data_get($this->tableFilters, "{$filter}.date_from");
+            $dateUntil = data_get($this->tableFilters, "{$filter}.date_until");
+
+            if (filled($dateFrom) || filled($dateUntil)) {
+                $filters[$filter] = [
+                    'date_from' => $dateFrom,
+                    'date_until' => $dateUntil,
+                ];
+            }
+        }
+
+        return $filters;
     }
 }

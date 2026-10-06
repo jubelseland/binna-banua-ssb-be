@@ -103,3 +103,27 @@ test('jenis prestasi delete action is disabled when achievements are related', f
         ->assertTableActionEnabled('delete', $freeType)
         ->assertTableActionDisabled('delete', $usedType);
 });
+
+test('jenis prestasi can be filtered by active status', function (): void {
+    $activeType = AchievementType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Prestasi Aktif',
+        'is_active' => true,
+    ]);
+    $inactiveType = AchievementType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Prestasi Nonaktif',
+        'is_active' => false,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageAchievementTypes::class)
+        ->assertTableFilterExists('is_active')
+        ->assertCanSeeTableRecords([$activeType, $inactiveType])
+        ->filterTable('is_active', '1')
+        ->assertCanSeeTableRecords([$activeType])
+        ->assertCanNotSeeTableRecords([$inactiveType])
+        ->filterTable('is_active', '0')
+        ->assertCanSeeTableRecords([$inactiveType])
+        ->assertCanNotSeeTableRecords([$activeType]);
+});

@@ -18,9 +18,12 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\RawJs;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\FiltersLayout;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -132,10 +135,22 @@ class BillTypeResource extends TenantResource
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
                 ->badge()
                 ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
-        ])->modifyQueryUsing(fn (Builder $query): Builder => $query
-            ->withCount(['billingRules', 'studentFeeOverrides', 'financeBills', 'scholarships'])
-            ->orderBy('name')
-            ->orderBy('id'))
+        ])
+            ->filters([
+                SelectFilter::make('is_active')
+                    ->label('Status')
+                    ->options(['1' => 'Aktif', '0' => 'Tidak aktif']),
+                SelectFilter::make('billing_cycle')
+                    ->label('Siklus tagihan')
+                    ->options(static::billingCycleLabels()),
+            ])
+            ->filtersLayout(FiltersLayout::Modal)
+            ->filtersFormColumns(['default' => 1, 'sm' => 2])
+            ->filtersFormWidth(Width::Large)
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->withCount(['billingRules', 'studentFeeOverrides', 'financeBills', 'scholarships'])
+                ->orderBy('name')
+                ->orderBy('id'))
             ->recordActions([
                 EditAction::make()
                     ->visible(fn (BillType $record): bool => static::canEdit($record)),

@@ -10,6 +10,8 @@ use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Filament\Support\Enums\Width;
+use Filament\Tables\Enums\FiltersLayout;
 use Illuminate\Support\Collection;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
@@ -54,6 +56,14 @@ test('data prestasi provides filters that are forwarded to the export', function
                 'date_until' => '2026-09-30',
             ],
         ]);
+
+    $table = $component->instance()->getTable();
+
+    expect($table->getColumn('type')->isToggledHiddenByDefault())->toBeFalse()
+        ->and($table->getFiltersLayout())->toBe(FiltersLayout::Dropdown)
+        ->and($table->getFiltersFormColumns())->toBe(['default' => 1, 'sm' => 2])
+        ->and($table->getFiltersFormWidth())->toBe(Width::Large)
+        ->and($table->getFilter('date_range')->getColumnSpan())->toBe(['default' => 'full']);
 
     $getExportFilters = new ReflectionMethod(ManagePlayerAchievements::class, 'getExportFilters');
     $getExportFilters->setAccessible(true);

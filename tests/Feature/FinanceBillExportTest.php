@@ -3,14 +3,19 @@
 use App\Exports\FinanceBillExport;
 use App\Filament\App\Resources\FinanceBills\FinanceBillResource;
 use App\Filament\App\Resources\FinanceBills\Pages\ManageFinanceBills;
+use App\Models\AgeClass;
 use App\Models\BillType;
 use App\Models\FinanceBill;
 use App\Models\FinancePayment;
 use App\Models\Role;
+use App\Models\Squad;
 use App\Models\Student;
+use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Filament\Support\Enums\Width;
+use Filament\Tables\Enums\FiltersLayout;
 use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
@@ -43,12 +48,15 @@ test('student bills provide an excel export action and respect the selected stat
         'status' => 'issued',
     ]);
 
-    Livewire::actingAs($this->admin)
+    $tableComponent = Livewire::actingAs($this->admin)
         ->test(ManageFinanceBills::class)
         ->assertTableFilterExists('status')
         ->filterTable('status', 'paid')
         ->assertCanSeeTableRecords([$included])
         ->assertCanNotSeeTableRecords([$excluded]);
+
+    expect($tableComponent->instance()->getTable()->getFiltersLayout())->toBe(FiltersLayout::Modal)
+        ->and($tableComponent->instance()->getTable()->getFiltersFormWidth())->toBe(Width::TwoExtraLarge);
 
     $this->get('/app/finance-bills')
         ->assertOk()
@@ -70,6 +78,127 @@ test('student bills provide an excel export action and respect the selected stat
             && ! $rows->pluck(0)->contains($excluded->invoice_number)
             && $rows->first()[1] === 'Siswa Export Tagihan'
             && $rows->first()[11] === 'Lunas';
+    });
+});
+
+test('student bill filters narrow table and Excel by type, cohort, team, and dates', function (): void {
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'name' => 'Tim Export Tagihan',
+    ]);
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Filter Tagihan',
+    ]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+        'status' => StudentSquadMembership::STATUS_ACTIVE,
+    ]);
+    $billType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Iuran Khusus Filter',
+    ]);
+    $otherBillType = BillType::factory()->create(['tenant_id' => $this->tenant->id]);
+    $included = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'bill_type_id' => $billType->id,
+        'issued_at' => '2026-09-12 09:00:00',
+        'due_date' => '2026-09-30',
+    ]);
+    $excluded = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'bill_type_id' => $otherBillType->id,
+        'issued_at' => '2026-09-12 09:00:00',
+        'due_date' => '2026-09-30',
+    ]);
+
+    $filters = [
+        'bill_type_id' => ['value' => $billType->id],
+        'age_class_id' => ['value' => $ageClass->id],
+        'squad_id' => ['value' => $squad->id],
+        'due_date_range' => ['date_from' => '2026-09-01', 'date_until' => '2026-09-30'],
+        'issued_date_range' => ['date_from' => '2026-09-01', 'date_until' => '2026-09-30'],
+    ];
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageFinanceBills::class)
+        ->assertTableFilterExists('bill_type_id')
+        ->assertTableFilterExists('age_class_id')
+        ->assertTableFilterExists('squad_id')
+        ->assertTableFilterExists('due_date_range')
+        ->assertTableFilterExists('issued_date_range')
+        ->set('tableFilters', $filters)
+        ->assertCanSeeTableRecords([$included])
+        ->assertCanNotSeeTableRecords([$excluded]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageFinanceBills::class)
+        ->set('tableFilters', $filters);
+    $getExportFilters = new ReflectionMethod(ManageFinanceBills::class, 'getExportFilters');
+    $getExportFilters->setAccessible(true);
+
+    expect($getExportFilters->invoke($component->instance()))->toBe($filters);
+
+    Excel::fake();
+
+    $this->get(route('finance-bills.export', ['filters' => $filters]))->assertOk();
+
+    Excel::assertDownloaded('data-tagihan-siswa.xlsx', function (FinanceBillExport $export) use ($included, $excluded): bool {
+        $invoiceNumbers = $export->collection()->pluck(0);
+
+        return $invoiceNumbers->contains($included->invoice_number)
+            && ! $invoiceNumbers->contains($excluded->invoice_number);
+    });
+});
+
+test('student bill overdue filter includes unpaid bills whose due date has passed', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $overdueByDate = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'status' => 'issued',
+        'due_date' => today()->subDay()->toDateString(),
+    ]);
+    $notOverdue = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'status' => 'issued',
+        'due_date' => today()->addDay()->toDateString(),
+    ]);
+    $paidButPastDue = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'status' => 'paid',
+        'due_date' => today()->subDay()->toDateString(),
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageFinanceBills::class)
+        ->filterTable('status', 'overdue')
+        ->assertSee('Jatuh tempo')
+        ->assertCanSeeTableRecords([$overdueByDate])
+        ->assertCanNotSeeTableRecords([$notOverdue, $paidButPastDue]);
+
+    expect(FinanceBillResource::effectiveStatus($overdueByDate->fresh()))->toBe('overdue')
+        ->and(FinanceBillResource::effectiveStatus($notOverdue->fresh()))->toBe('issued')
+        ->and(FinanceBillResource::effectiveStatus($paidButPastDue->fresh()))->toBe('paid');
+
+    Excel::fake();
+
+    $this->get(route('finance-bills.export', ['filters' => ['status' => ['value' => 'overdue']]]))->assertOk();
+
+    Excel::assertDownloaded('data-tagihan-siswa.xlsx', function (FinanceBillExport $export) use ($overdueByDate, $notOverdue, $paidButPastDue): bool {
+        $invoiceNumbers = $export->collection()->pluck(0);
+
+        return $invoiceNumbers->contains($overdueByDate->invoice_number)
+            && ! $invoiceNumbers->contains($notOverdue->invoice_number)
+            && ! $invoiceNumbers->contains($paidButPastDue->invoice_number);
     });
 });
 

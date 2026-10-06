@@ -14,6 +14,7 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -80,10 +81,17 @@ class AchievementTypeResource extends TenantResource
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
                 ->badge()
                 ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
-        ])->modifyQueryUsing(fn (Builder $query): Builder => $query
-            ->withCount('achievements')
-            ->orderBy('name')
-            ->orderBy('id'))
+        ])
+            ->filters([
+                SelectFilter::make('is_active')
+                    ->label('Status')
+                    ->options(['1' => 'Aktif', '0' => 'Tidak aktif']),
+            ])
+            ->filtersFormColumns(1)
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->withCount('achievements')
+                ->orderBy('name')
+                ->orderBy('id'))
             ->recordActions([
                 EditAction::make()
                     ->visible(fn (Model $record): bool => static::canEdit($record)),

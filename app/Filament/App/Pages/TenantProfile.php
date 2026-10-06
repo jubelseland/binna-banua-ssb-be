@@ -142,19 +142,6 @@ class TenantProfile extends EditTenantProfile
                                         TextInput::make('short_name')->label('Nama Singkatan')->maxLength(80)->nullable(),
                                         TextInput::make('official_nickname')->label('Julukan Resmi')->maxLength(100)->nullable(),
                                         Textarea::make('description')->label('Deskripsi Akademi')->rows(3)->nullable()->columnSpanFull(),
-                                        Toggle::make('is_verified')->label('Akademi Resmi & Terverifikasi'),
-                                    ])
-                                    ->columns(2),
-                                Section::make('Fasilitas Latihan & Homebase')
-                                    ->description('Informasi fasilitas dan homebase yang ditampilkan pada profil Akademi.')
-                                    ->icon(Heroicon::OutlinedMapPin)
-                                    ->iconSize(IconSize::Small)
-                                    ->schema([
-                                        TextInput::make('homebase_name')->label('Nama Lapangan / Stadion')->maxLength(150)->nullable(),
-                                        TextInput::make('homebase_quality')->label('Label Kualitas Fasilitas')->maxLength(150)->nullable(),
-                                        Textarea::make('homebase_address')->label('Alamat Homebase')->rows(2)->nullable()->columnSpanFull(),
-                                        Textarea::make('homebase_description')->label('Deskripsi Homebase')->rows(3)->nullable()->columnSpanFull(),
-                                        TextInput::make('homebase_map_url')->label('Tautan Peta')->url()->maxLength(2000)->nullable()->columnSpanFull(),
                                     ])
                                     ->columns(2),
                                 Section::make('Alamat Utama')
@@ -162,17 +149,18 @@ class TenantProfile extends EditTenantProfile
                                     ->icon(Heroicon::OutlinedMapPin)
                                     ->iconSize(IconSize::Small)
                                     ->schema([
+                                        TextInput::make('email')
+                                            ->label('Email')
+                                            ->placeholder('email@akademi.id')
+                                            ->email()
+                                            ->nullable()
+                                            ->columnSpanFull(),
                                         Textarea::make('main_address')
                                             ->label('Alamat Lengkap')
                                             ->placeholder('Jalan, nomor, dan patokan alamat resmi Akademi')
                                             ->rows(3)
                                             ->nullable()
                                             ->columnSpanFull(),
-                                        TextInput::make('email')
-                                            ->label('Email')
-                                            ->placeholder('email@akademi.id')
-                                            ->email()
-                                            ->nullable(),
                                         TextInput::make('main_province')
                                             ->label('Provinsi')
                                             ->nullable(),
@@ -192,45 +180,11 @@ class TenantProfile extends EditTenantProfile
                                     ->icon(Heroicon::OutlinedPhone)
                                     ->iconSize(IconSize::Small)
                                     ->schema([
-                                        TextInput::make('phone')
-                                            ->label('Telepon')
-                                            ->placeholder('08xxxxxxxxxx')
-                                            ->nullable(),
-                                        Repeater::make('admin_contacts')
-                                            ->label('Kontak Admin')
-                                            ->schema([
-                                                TextInput::make('name')->label('Nama Admin')->placeholder('Admin 1')->required()->maxLength(100),
-                                                TextInput::make('number')->label('Nomor')->placeholder('08xxxxxxxxxx')->required()->maxLength(30),
-                                            ])
-                                            ->columns(2)
-                                            ->addActionLabel('Tambah Nomor Admin')
-                                            ->columnSpanFull(),
-                                    ])
-                                    ->columns(2),
-                                Section::make('Kontak Admin Tambahan')
-                                    ->description('Tambah kontak sebanyak yang diperlukan. Kontak email dan telepon utama tetap dikelola pada Informasi Kontak.')
-                                    ->icon(Heroicon::OutlinedPhone)
-                                    ->iconSize(IconSize::Small)
-                                    ->schema([
                                         Repeater::make('admin_contacts')
                                             ->label('Daftar Kontak')
                                             ->schema([
-                                                TextInput::make('label')->label('Label Kontak')->placeholder('Kontak Utama, Finance, Pendaftaran')->required()->maxLength(100),
-                                                Select::make('type')->label('Jenis Kontak')->options([
-                                                    'phone' => 'Telepon',
-                                                    'email' => 'Email',
-                                                    'instagram' => 'Instagram',
-                                                    'facebook' => 'Facebook',
-                                                    'website' => 'Website',
-                                                    'other' => 'Lainnya',
-                                                ])->required(),
-                                                TextInput::make('value')->label('Nomor / Alamat / Akun')->required()->maxLength(255),
-                                                Select::make('channel')->label('Aksi Kontak')->options([
-                                                    'copy' => 'Salin',
-                                                    'whatsapp' => 'WhatsApp',
-                                                    'link' => 'Buka tautan',
-                                                ])->default('copy')->required(),
-                                                TextInput::make('channel_url')->label('Tautan Aksi (opsional)')->url()->maxLength(2000)->nullable()->columnSpanFull(),
+                                                TextInput::make('name')->label('Nama / Label Kontak')->placeholder('Kontak Utama, Admin 1, Finance')->required()->maxLength(100),
+                                                TextInput::make('number')->label('Nomor')->placeholder('08xxxxxxxxxx')->required()->maxLength(30),
                                             ])
                                             ->columns(2)
                                             ->addActionLabel('Tambah Kontak')
@@ -515,6 +469,47 @@ class TenantProfile extends EditTenantProfile
             'attendance_require_selfie' => $attendance?->require_selfie,
         ];
 
+        $contacts = collect($tenant->admin_contacts ?? [])
+            ->map(function (array $contact): ?array {
+                $type = $contact['type'] ?? null;
+                $name = $contact['name'] ?? $contact['label'] ?? null;
+                $number = $contact['number'] ?? ($type === 'phone' ? ($contact['value'] ?? null) : null);
+
+                if (! filled($number)) {
+                    return null;
+                }
+
+                return [
+                    'name' => filled($name) ? $name : 'Kontak Admin',
+                    'number' => $number,
+                ];
+            })
+            ->filter()
+            ->values();
+
+        if ($contacts->isEmpty() && filled($tenant->phone)) {
+            $contacts->push([
+                'name' => 'Kontak Utama',
+                'number' => $tenant->phone,
+            ]);
+        } elseif (filled($tenant->phone) && ! $contacts->contains(fn (array $contact): bool => $contact['number'] === $tenant->phone)) {
+            $contacts->push([
+                'name' => 'Telepon Akademi',
+                'number' => $tenant->phone,
+            ]);
+        }
+
+        $data['admin_contacts'] = $contacts->all();
+
+        if (! filled($data['email'] ?? null)) {
+            $legacyEmail = collect($tenant->admin_contacts ?? [])
+                ->first(fn (array $contact): bool => ($contact['type'] ?? null) === 'email');
+
+            if (filled($legacyEmail['value'] ?? null)) {
+                $data['email'] = $legacyEmail['value'];
+            }
+        }
+
         for ($slot = 2; $slot <= $locationCount; $slot++) {
             $location = $locations->get($slot);
             $fields = $this->attendanceLocationFieldNames($slot);
@@ -540,10 +535,9 @@ class TenantProfile extends EditTenantProfile
         }
 
         if ($this->canUpdateProfile()) {
-            $tenant->update(array_intersect_key($data, array_flip([
+            $profileData = array_intersect_key($data, array_flip([
                 'name',
                 'email',
-                'phone',
                 'logo_path',
                 'academy_code',
                 'owner_name',
@@ -551,19 +545,20 @@ class TenantProfile extends EditTenantProfile
                 'short_name',
                 'official_nickname',
                 'description',
-                'is_verified',
-                'homebase_name',
-                'homebase_address',
-                'homebase_description',
-                'homebase_quality',
-                'homebase_map_url',
                 'admin_contacts',
                 'main_address',
                 'main_province',
                 'main_city',
                 'main_district',
                 'main_postal_code',
-            ])));
+            ]));
+
+            if (array_key_exists('admin_contacts', $profileData)) {
+                $profileData['admin_contacts'] = $this->normalizeAdminContacts($profileData['admin_contacts']);
+                $profileData['phone'] = $profileData['admin_contacts'][0]['number'] ?? null;
+            }
+
+            $tenant->update($profileData);
         }
 
         $locationCount = max(1, min(self::MAX_ATTENDANCE_LOCATIONS, (int) ($data['attendance_location_count'] ?? 1)));
@@ -655,6 +650,22 @@ class TenantProfile extends EditTenantProfile
     private function normalizeCoordinate(mixed $value): ?string
     {
         return filled($value) ? number_format((float) $value, 7, '.', '') : null;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $contacts
+     * @return array<int, array{name: string, number: string}>
+     */
+    private function normalizeAdminContacts(array $contacts): array
+    {
+        return collect($contacts)
+            ->filter(fn (array $contact): bool => filled($contact['name'] ?? null) && filled($contact['number'] ?? null))
+            ->map(fn (array $contact): array => [
+                'name' => (string) $contact['name'],
+                'number' => (string) $contact['number'],
+            ])
+            ->values()
+            ->all();
     }
 
     private function currentAttendanceLocationCount(): int

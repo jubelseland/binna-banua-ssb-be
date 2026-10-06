@@ -243,9 +243,10 @@ class PlayerReportResource extends TenantResource
                 static::ageClassFilter(),
                 static::squadFilter(),
                 static::reportStatusFilter(),
+                static::attendanceBandFilter(),
             ])
             ->filtersLayout(FiltersLayout::AboveContent)
-            ->filtersFormColumns(4)
+            ->filtersFormColumns(['default' => 1, 'sm' => 2, 'lg' => 3, 'xl' => 5])
             ->deferFilters(false)
             ->defaultSort('name')
             ->records(fn (array $filters, ?string $search, int | string $page, int | string | null $recordsPerPage, ?string $sortColumn, ?string $sortDirection): LengthAwarePaginator => static::studentRosterRecords(
@@ -394,6 +395,18 @@ class PlayerReportResource extends TenantResource
             ]);
     }
 
+    private static function attendanceBandFilter(): SelectFilter
+    {
+        return SelectFilter::make('attendance_band')
+            ->label('Persentase absensi')
+            ->options([
+                'green' => 'Hijau — 75% atau lebih',
+                'yellow' => 'Kuning/Oranye — 50% sampai kurang dari 75%',
+                'red' => 'Merah — di bawah 50%',
+            ])
+            ->visible(fn (): bool => StudentAttendanceResource::canViewAny());
+    }
+
     private static function attendanceSummaryAction(): Action
     {
         return Action::make('attendanceSummary')
@@ -457,10 +470,17 @@ class PlayerReportResource extends TenantResource
 
     private static function attendancePercentage(Student $student, ?string $periodId): string
     {
+        $summary = static::attendanceSummary($student, $periodId);
+
+        return (string) ($summary['percentage_formatted'] ?? '-');
+    }
+
+    private static function attendanceSummary(Student $student, ?string $periodId): ?array
+    {
         $user = auth()->user();
 
         if (! $user instanceof User || $user->tenant_id === null || $student->tenant_id !== $user->tenant_id || blank($periodId) || ! StudentAttendanceResource::canViewAny()) {
-            return '-';
+            return null;
         }
 
         $period = TrainingPeriod::query()
@@ -468,10 +488,10 @@ class PlayerReportResource extends TenantResource
             ->find($periodId);
 
         if ($period === null) {
-            return '-';
+            return null;
         }
 
-        $summary = app(AttendanceSummaryService::class)->student(
+        return app(AttendanceSummaryService::class)->student(
             $user,
             $student,
             period: 'training_period',
@@ -479,8 +499,91 @@ class PlayerReportResource extends TenantResource
             includeLate: true,
             includeFormatted: true,
         );
+    }
 
-        return (string) ($summary['percentage_formatted'] ?? '0.0%');
+    public static function attendanceBandMatches(?float $percentage, ?string $band): bool
+    {
+        if ($percentage === null) {
+            return false;
+        }
+
+        return match ($band) {
+            'green' => $percentage >= 75,
+            'yellow' => $percentage >= 50 && $percentage < 75,
+            'red' => $percentage < 50,
+            default => false,
+        };
+    }
+
+    /** @return array<int, string> */
+    public static function attendanceBandStudentIds(
+        ?string $periodId,
+        ?string $ageClassId,
+        ?string $squadId,
+        ?string $attendanceBand,
+        ?string $reportStatus = null,
+    ): array {
+        $query = static::studentRosterQuery($periodId, $ageClassId, $squadId)->setEagerLoads([]);
+
+        if ($reportStatus === 'uploaded') {
+            $query->whereHas('reports', fn (Builder $reportQuery): Builder => $reportQuery
+                ->where('training_period_id', $periodId));
+        } elseif ($reportStatus === 'missing') {
+            $query->whereDoesntHave('reports', fn (Builder $reportQuery): Builder => $reportQuery
+                ->where('training_period_id', $periodId));
+        }
+
+        $students = $query->get(['students.id', 'students.tenant_id']);
+
+        if (blank($attendanceBand)) {
+            return $students->modelKeys();
+        }
+
+        return $students
+            ->filter(function (Student $student) use ($periodId, $attendanceBand): bool {
+                $summary = static::attendanceSummary($student, $periodId);
+                $percentage = isset($summary['percentage']) ? (float) $summary['percentage'] : null;
+
+                return static::attendanceBandMatches($percentage, $attendanceBand);
+            })
+            ->modelKeys();
+    }
+
+    /** @param array<string, mixed> $filters
+     * @param  Builder<PlayerReport>  $query
+     * @return Builder<PlayerReport>
+     */
+    public static function applyRosterFiltersToReportQuery(Builder $query, array $filters): Builder
+    {
+        $reportStatus = data_get($filters, 'report_status.value');
+
+        if ($reportStatus === 'missing') {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $periodId = data_get($filters, 'training_period_id.value');
+        $normalizedFilters = static::normalizeRosterFilters(
+            filled($periodId) ? (string) $periodId : null,
+            data_get($filters, 'age_class_id.value'),
+            data_get($filters, 'squad_id.value'),
+        );
+        $ageClassId = $normalizedFilters['age_class_id'];
+        $squadId = $normalizedFilters['squad_id'];
+        $attendanceBand = data_get($filters, 'attendance_band.value');
+
+        if (blank($ageClassId) && blank($squadId) && blank($attendanceBand)) {
+            return $query;
+        }
+
+        $studentIds = static::attendanceBandStudentIds(
+            $normalizedFilters['period_id'],
+            $ageClassId,
+            $squadId,
+            $attendanceBand,
+            $reportStatus,
+        );
+
+        return $query->whereIn('player_reports.student_id', $studentIds);
     }
 
     public static function ageClassFilter(): SelectFilter
@@ -669,6 +772,19 @@ class PlayerReportResource extends TenantResource
         } elseif ($reportStatus === 'missing') {
             $query->whereDoesntHave('reports', fn (Builder $reportQuery): Builder => $reportQuery
                 ->where('training_period_id', $normalizedFilters['period_id']));
+        }
+
+        $attendanceBand = data_get($filters, 'attendance_band.value');
+
+        if (filled($attendanceBand)) {
+            $studentIds = static::attendanceBandStudentIds(
+                $normalizedFilters['period_id'],
+                $normalizedFilters['age_class_id'],
+                $normalizedFilters['squad_id'],
+                $attendanceBand,
+                $reportStatus,
+            );
+            $query->whereIn('students.id', $studentIds);
         }
 
         if (filled($search)) {

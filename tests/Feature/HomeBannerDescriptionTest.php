@@ -81,6 +81,27 @@ test('banner list supports bulk status actions and organized form sections', fun
         ->and(collect(HomeBannerResource::formComponents())->filter(fn (mixed $component): bool => $component instanceof Section))->toHaveCount(2);
 });
 
+test('banner list filters active and inactive banners', function (): void {
+    $this->seed();
+    $tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $tenant->id)->where('code', 'admin')->value('id'));
+    $activeBanner = HomeBanner::factory()->create(['tenant_id' => $tenant->id, 'is_active' => true]);
+    $inactiveBanner = HomeBanner::factory()->create(['tenant_id' => $tenant->id, 'is_active' => false]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($admin)
+        ->test(ManageHomeBanners::class)
+        ->assertTableFilterExists('is_active')
+        ->filterTable('is_active', '1')
+        ->assertCanSeeTableRecords([$activeBanner])
+        ->assertCanNotSeeTableRecords([$inactiveBanner])
+        ->filterTable('is_active', '0')
+        ->assertCanSeeTableRecords([$inactiveBanner])
+        ->assertCanNotSeeTableRecords([$activeBanner]);
+});
+
 test('banner detail API returns an active banner from the current tenant', function (): void {
     Storage::fake('s3');
     $tenant = Tenant::factory()->create();

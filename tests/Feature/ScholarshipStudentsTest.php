@@ -2,10 +2,13 @@
 
 use App\Exports\ScholarshipStudentExport;
 use App\Filament\App\Pages\ScholarshipStudents;
+use App\Models\AgeClass;
 use App\Models\Role;
 use App\Models\Scholarship;
+use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentScholarship;
+use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -123,7 +126,7 @@ test('scholarship student export applies the selected scholarship period range',
         'starts_on' => '2030-09-01',
         'ends_on' => '2030-09-12',
     ]);
-    StudentScholarship::factory()->create([
+    $excluded = StudentScholarship::factory()->create([
         'tenant_id' => $this->tenant->id,
         'student_id' => $excludedStudent->id,
         'scholarship_id' => $scholarship->id,
@@ -147,5 +150,56 @@ test('scholarship student export applies the selected scholarship period range',
 
         return $rows->count() === 1
             && $rows->first()[0] === 'Siswa Dalam Range';
+    });
+});
+
+test('scholarship students filter by current age class and squad in the table and export', function (): void {
+    $scholarship = Scholarship::factory()->create(['tenant_id' => $this->tenant->id]);
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'U-15']);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id, 'name' => 'Garuda']);
+    $includedStudent = Student::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Penerima Garuda']);
+    $excludedStudent = Student::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Penerima Tim Lain']);
+    $included = StudentScholarship::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $includedStudent->id,
+        'scholarship_id' => $scholarship->id,
+    ]);
+    $excluded = StudentScholarship::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $excludedStudent->id,
+        'scholarship_id' => $scholarship->id,
+    ]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $includedStudent->id,
+        'squad_id' => $squad->id,
+        'status' => StudentSquadMembership::STATUS_ACTIVE,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(ScholarshipStudents::class)
+        ->assertTableFilterExists('scholarship_id')
+        ->assertTableFilterExists('age_class_id')
+        ->assertTableFilterExists('squad_id')
+        ->filterTable('age_class_id', $ageClass->id)
+        ->filterTable('squad_id', $squad->id)
+        ->assertCanSeeTableRecords([$included])
+        ->assertCanNotSeeTableRecords([$excluded]);
+
+    Excel::fake();
+
+    $this->get(route('scholarship-students.export', [
+        'filters' => [
+            'age_class_id' => ['value' => $ageClass->id],
+            'squad_id' => ['value' => $squad->id],
+        ],
+    ]))->assertOk();
+
+    Excel::assertDownloaded('penerima-beasiswa.xlsx', function (ScholarshipStudentExport $export): bool {
+        $rows = $export->collection();
+
+        return $rows->count() === 1 && $rows->first()[0] === 'Penerima Garuda';
     });
 });

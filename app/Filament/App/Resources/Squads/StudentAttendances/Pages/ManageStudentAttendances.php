@@ -61,15 +61,16 @@ class ManageStudentAttendances extends ManageTenantRecords
                     ->content(fn (Get $get): HtmlString => StudentAttendanceResource::renderAttendanceSummary($arguments, $get))
                     ->columnSpanFull(),
             ])
-            ->mountUsing(function (Schema $schema): void {
+            ->mountUsing(function (Schema $schema, array $arguments): void {
                 $periodId = data_get($this->tableFilters, 'training_period_id.value');
+                $dateRange = $this->tableFilters['date_range'] ?? [];
 
                 $schema->fill([
                     'training_period_id' => filled($periodId)
                         ? $periodId
-                        : StudentAttendanceResource::activeTrainingPeriod()?->getKey(),
-                    'date_from' => null,
-                    'date_until' => null,
+                        : ($arguments['training_period_id'] ?? StudentAttendanceResource::activeTrainingPeriod()?->getKey()),
+                    'date_from' => data_get($dateRange, 'date_from'),
+                    'date_until' => data_get($dateRange, 'date_until'),
                 ]);
             })
             ->modalSubmitAction(false)

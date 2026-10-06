@@ -21,6 +21,7 @@ final class MarketplaceProductExportController extends Controller
             'filters' => ['nullable', 'array'],
             'filters.category.value' => ['nullable', 'string'],
             'filters.status.value' => ['nullable', 'in:active,inactive'],
+            'filters.stock_availability.value' => ['nullable', 'in:in_stock,out_of_stock'],
             'filters.date_range' => ['nullable', 'array'],
             'filters.date_range.date_from' => ['nullable', 'date_format:Y-m-d'],
             'filters.date_range.date_until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:filters.date_range.date_from'],
@@ -32,6 +33,7 @@ final class MarketplaceProductExportController extends Controller
         MarketplaceProductResource::applyDateRangeFilter($query, $filterData['date_range'] ?? []);
         MarketplaceProductResource::applyCategoryFilter($query, data_get($filterData, 'category.value'));
         MarketplaceProductResource::applyStatusFilter($query, data_get($filterData, 'status.value'));
+        MarketplaceProductResource::applyStockAvailabilityFilter($query, data_get($filterData, 'stock_availability.value'));
 
         return Excel::download(new MarketplaceProductExport($query), 'data-produk.xlsx');
     }
