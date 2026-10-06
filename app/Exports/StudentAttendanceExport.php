@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Filament\App\Resources\Squads\StudentAttendances\StudentAttendanceResource;
 use App\Models\StudentAttendanceEntry;
 use App\Models\User;
 use App\Support\StudentValueLabel;
@@ -36,13 +37,14 @@ class StudentAttendanceExport extends SafeExcelValueBinder implements FromCollec
             ])
             ->setEagerLoads([])
             ->with([
-                'trainingSession:id,session_date',
+                'trainingSession:id,session_date,status,attendance_closed_at',
                 'student:id,name',
             ])
             ->get()
             ->map(fn (StudentAttendanceEntry $entry): array => [
                 $entry->trainingSession?->session_date?->format('Y-m-d'),
                 $entry->student?->name,
+                StudentAttendanceResource::sessionStatusLabel($entry->trainingSession),
                 StudentValueLabel::status($entry->status),
                 StudentValueLabel::source($entry->source),
                 $this->formatTimestamp($entry->checked_at),
@@ -52,7 +54,7 @@ class StudentAttendanceExport extends SafeExcelValueBinder implements FromCollec
 
     public function headings(): array
     {
-        return ['Tanggal sesi', 'Nama siswa', 'Status', 'Sumber', 'Waktu dicatat', 'Catatan'];
+        return ['Tanggal sesi', 'Nama siswa', 'Status sesi', 'Status absensi', 'Sumber', 'Waktu dicatat', 'Catatan'];
     }
 
     private function formatTimestamp(?CarbonInterface $date): ?string

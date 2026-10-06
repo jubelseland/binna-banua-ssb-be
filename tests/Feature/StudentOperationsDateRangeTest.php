@@ -20,6 +20,8 @@ use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
 use App\Models\StudentLeaveRequest;
 use App\Models\Tenant;
+use App\Models\Tournament;
+use App\Models\TournamentTeam;
 use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
@@ -145,6 +147,21 @@ test('student attendance table eager loads its display context and summarizes in
         ]);
     }
 
+    $cancelledSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => $squad->id,
+        'training_period_id' => null,
+        'session_date' => TenantTimezone::todayForUser($this->admin)->toDateString(),
+        'status' => TrainingSession::STATUS_CANCELLED,
+        'attendance_closed_at' => now(),
+    ]);
+    $cancelledEntry = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $cancelledSession->id,
+        'student_id' => $students->first()->id,
+        'status' => 'hadir',
+    ]);
+
     Model::preventLazyLoading();
 
     try {
@@ -152,7 +169,7 @@ test('student attendance table eager loads its display context and summarizes in
         $displayRows = $records->map(fn (StudentAttendanceEntry $entry): array => [
             $entry->trainingSession?->status,
             $entry->student?->name,
-            $entry->student?->squadMemberships->first()?->squad?->ageClass?->name,
+            $entry->trainingSession?->squad?->ageClass?->name,
         ]);
     } finally {
         Model::preventLazyLoading(false);
@@ -172,15 +189,97 @@ test('student attendance table eager loads its display context and summarizes in
             ->and($cards->get('Hadir')->getValue())->toBe('1')
             ->and($cards->get('Terlambat')->getValue())->toBe('1')
             ->and($cards->get('Tidak hadir')->getValue())->toBe('2')
-            ->and($displayRows->first())->toBe([
+            ->and($displayRows->first(fn (array $row): bool => $row[0] === TrainingSession::STATUS_SCHEDULED))->toBe([
                 TrainingSession::STATUS_SCHEDULED,
                 $students->first()->name,
                 $ageClass->name,
             ])
+            ->and(collect($records)->firstWhere('id', $cancelledEntry->id)?->trainingSession?->status)
+            ->toBe(TrainingSession::STATUS_CANCELLED)
+            ->and(StudentAttendanceResource::sessionStatusLabel($cancelledSession->refresh()))
+            ->toBe('Dibatalkan')
             ->and($summaryQueries)->toHaveCount(1);
     } finally {
         DB::disableQueryLog();
     }
+});
+
+test('student attendance filters team and age from each session squad including tournament teams', function (): void {
+    $ageClass12 = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'code' => 'U12-FILTER-ATTENDANCE',
+        'name' => 'Kelompok U12 Filter',
+        'age' => 12,
+    ]);
+    $ageClass14 = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'code' => 'U14-FILTER-ATTENDANCE',
+        'name' => 'Kelompok U14 Filter',
+        'age' => 14,
+    ]);
+    $squad12 = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Tim Sesi U12',
+        'age_class_id' => $ageClass12->id,
+    ]);
+    $squad14 = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Tim Turnamen U14',
+        'age_class_id' => $ageClass14->id,
+    ]);
+    $tournament = Tournament::factory()->create(['tenant_id' => $this->tenant->id]);
+    $tournamentTeam = TournamentTeam::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'tournament_id' => $tournament->id,
+        'squad_id' => $squad14->id,
+        'name' => 'Tim Turnamen U14',
+    ]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $squad12Session = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => $squad12->id,
+        'training_period_id' => null,
+        'session_date' => '2026-09-10',
+    ]);
+    $tournamentSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => null,
+        'tournament_team_id' => $tournamentTeam->id,
+        'training_period_id' => null,
+        'session_date' => '2026-09-11',
+    ]);
+    $squad12Entry = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $squad12Session->id,
+        'student_id' => $student->id,
+    ]);
+    $tournamentEntry = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $tournamentSession->id,
+        'student_id' => $student->id,
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageStudentAttendances::class)
+        ->assertTableFilterExists('squad_id')
+        ->assertTableFilterExists('age_class_id')
+        ->filterTable('squad_id', $squad12->id)
+        ->assertCanSeeTableRecords([$squad12Entry])
+        ->assertCanNotSeeTableRecords([$tournamentEntry])
+        ->set('tableFilters', ['age_class_id' => ['value' => $ageClass14->id]])
+        ->assertCanSeeTableRecords([$tournamentEntry])
+        ->assertCanNotSeeTableRecords([$squad12Entry]);
+
+    $records = StudentAttendanceResource::getEloquentQuery()->get()->keyBy('id');
+
+    expect(StudentAttendanceResource::sessionSquadOptions())
+        ->toHaveKey($squad12->id)
+        ->toHaveKey($squad14->id)
+        ->and(StudentAttendanceResource::sessionAgeClassOptions())
+        ->toHaveKey($ageClass12->id)
+        ->toHaveKey($ageClass14->id)
+        ->and($records->get($tournamentEntry->id)?->trainingSession?->tournamentTeam?->squad?->ageClass?->name)
+        ->toBe($ageClass14->name);
 });
 
 test('student attendance table uses the active period and shows session attendance percentages in groups', function (): void {
@@ -355,16 +454,17 @@ test('student attendance group and detail use the selected training period', fun
         ->test(ManageStudentAttendances::class)
         ->set('tableFilters', [
             'training_period_id' => ['value' => $selectedPeriod->id],
+            'date_range' => ['date_from' => '2026-10-05', 'date_until' => '2026-10-05'],
         ])
-        ->assertCanSeeTableRecords([$selectedAttendance, $selectedAbsence])
-        ->assertCanNotSeeTableRecords([$activeAttendance]);
+        ->assertCanSeeTableRecords([$selectedAttendance])
+        ->assertCanNotSeeTableRecords([$selectedAbsence, $activeAttendance]);
 
     $group = $component->instance()->getTable()->getDefaultGroup();
     $records = $component->instance()->getTableRecords();
     $title = $group?->getTitle($records->firstWhere('id', $selectedAttendance->id));
 
     expect($group?->getDescription($records->firstWhere('id', $selectedAttendance->id), $title)?->toHtml())
-        ->toContain('Persentase: 50.0%');
+        ->toContain('Persentase: 100.0%');
 
     $component
         ->mountAction('attendanceSummary', [
@@ -373,8 +473,8 @@ test('student attendance group and detail use the selected training period', fun
         ])
         ->assertActionMounted('attendanceSummary')
         ->assertMountedActionModalSee([
-            'Periode: 05/10/2026 s/d 06/10/2026',
-            '50.0%',
+            'Periode: 05/10/2026 s/d 05/10/2026',
+            '100.0%',
         ]);
 });
 
@@ -540,7 +640,13 @@ test('student operation date filters fit the sidebar layout', function (): void 
             ->test($page)
             ->assertTableFilterExists('date_range');
 
-        $expectedWidth = $page === ManageStudentAttendances::class ? Width::Medium : Width::Small;
+        if (in_array($page, [ManageStudentLeaves::class, ManageInjuries::class], true)) {
+            $component
+                ->assertTableActionExists('teamFilterInfo')
+                ->assertTableActionHasLabel('teamFilterInfo', 'Keterangan filter tim siswa');
+        }
+
+        $expectedWidth = Width::Medium;
         $expectedColumns = $page === ManageStudentAttendances::class ? 2 : 1;
 
         expect($component->instance()->getTable()->getFiltersFormWidth())
@@ -596,6 +702,92 @@ test('student operation exports use the selected date range', function (): void 
     });
 });
 
+test('student leave and injury filters narrow table queries and Excel exports', function (): void {
+    $selectedAgeClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'code' => 'U12-LEAVE-INJURY-FILTER',
+        'name' => 'Kelompok 12 Tahun',
+        'age' => 12,
+    ]);
+    $selectedSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Tim Terpilih',
+        'age_class_id' => $selectedAgeClass->id,
+    ]);
+    $otherSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Tim Lain']);
+    $selectedStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Terpilih',
+        'birth_date' => '2014-01-01',
+    ]);
+    $otherStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Lain',
+        'birth_date' => '2012-01-01',
+    ]);
+
+    foreach ([[$selectedSquad, $selectedStudent], [$otherSquad, $otherStudent]] as [$squad, $student]) {
+        $squad->memberships()->create([
+            'tenant_id' => $this->tenant->id,
+            'student_id' => $student->id,
+            'starts_at' => '2026-01-01',
+            'status' => 'active',
+            'source' => 'manual',
+        ]);
+    }
+
+    $selectedLeave = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $selectedStudent->id,
+        'start_date' => '2026-09-10',
+        'end_date' => '2026-09-12',
+    ]);
+    StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $otherStudent->id,
+        'start_date' => '2026-09-10',
+        'end_date' => '2026-09-12',
+    ]);
+    $selectedInjury = Injury::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $selectedStudent->id,
+        'created_at' => '2026-09-11 10:00:00',
+        'updated_at' => '2026-09-11 10:00:00',
+    ]);
+    Injury::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $otherStudent->id,
+        'created_at' => '2026-09-11 10:00:00',
+        'updated_at' => '2026-09-11 10:00:00',
+    ]);
+
+    $leaveQuery = StudentLeaveResource::getEloquentQuery();
+    StudentLeaveResource::applyAgeGroupFilter($leaveQuery, '12');
+    StudentLeaveResource::applySquadFilter($leaveQuery, $selectedSquad->id);
+    $injuryQuery = InjuryResource::getEloquentQuery();
+    InjuryResource::applyAgeGroupFilter($injuryQuery, '12');
+    InjuryResource::applySquadFilter($injuryQuery, $selectedSquad->id);
+
+    expect($leaveQuery->pluck('id')->all())->toBe([$selectedLeave->id])
+        ->and($injuryQuery->pluck('id')->all())->toBe([$selectedInjury->id])
+        ->and(StudentLeaveResource::squadOptions())->toHaveKey($selectedSquad->id)
+        ->and(InjuryResource::squadOptions())->toHaveKey($selectedSquad->id);
+
+    Excel::fake();
+    $filters = [
+        'filters' => [
+            'age_group' => ['value' => '12'],
+            'squad_id' => ['value' => $selectedSquad->id],
+        ],
+    ];
+
+    $this->get(route('student-leaves.export', $filters))->assertOk();
+    $this->get(route('injuries.export', $filters))->assertOk();
+
+    Excel::assertDownloaded('izin-siswa.xlsx', fn (StudentLeaveExport $export): bool => $export->collection()->count() === 1);
+    Excel::assertDownloaded('cedera-siswa.xlsx', fn (InjuryExport $export): bool => $export->collection()->count() === 1);
+});
+
 test('student attendance export follows the selected period, date range, and status filters', function (): void {
     TrainingPeriod::query()
         ->where('tenant_id', $this->tenant->id)
@@ -612,7 +804,26 @@ test('student attendance export follows the selected period, date range, and sta
         'end_date' => '2026-09-15',
     ]);
     $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
-    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $selectedAgeClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'code' => 'U12-EXPORT-ATTENDANCE',
+        'name' => 'Kelompok Export Terpilih',
+        'age' => 12,
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $selectedAgeClass->id,
+    ]);
+    $otherAgeClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'code' => 'U13-EXPORT-ATTENDANCE',
+        'name' => 'Kelompok Export Lain',
+        'age' => 13,
+    ]);
+    $otherSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $otherAgeClass->id,
+    ]);
     $selectedSession = TrainingSession::factory()->create([
         'tenant_id' => $this->tenant->id,
         'training_period_id' => $selectedPeriod->id,
@@ -630,6 +841,20 @@ test('student attendance export follows the selected period, date range, and sta
         'training_period_id' => $otherPeriod->id,
         'squad_id' => $squad->id,
         'session_date' => '2026-09-12',
+    ]);
+    $otherSquadSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $selectedPeriod->id,
+        'squad_id' => $otherSquad->id,
+        'session_date' => '2026-09-12',
+    ]);
+    $cancelledSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $selectedPeriod->id,
+        'squad_id' => $squad->id,
+        'session_date' => '2026-09-12',
+        'status' => TrainingSession::STATUS_CANCELLED,
+        'attendance_closed_at' => now(),
     ]);
     $selectedEntry = StudentAttendanceEntry::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -649,6 +874,18 @@ test('student attendance export follows the selected period, date range, and sta
         'student_id' => $student->id,
         'status' => 'hadir',
     ]);
+    $otherSquadEntry = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $otherSquadSession->id,
+        'student_id' => $student->id,
+        'status' => 'hadir',
+    ]);
+    $cancelledEntry = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $cancelledSession->id,
+        'student_id' => $student->id,
+        'status' => 'hadir',
+    ]);
 
     $component = Livewire::actingAs($this->admin)
         ->test(ManageStudentAttendances::class)
@@ -656,10 +893,12 @@ test('student attendance export follows the selected period, date range, and sta
             'training_period_id' => ['value' => $selectedPeriod->id],
             'date_range' => ['date_from' => '2026-09-12', 'date_until' => '2026-09-12'],
             'status' => ['value' => 'hadir'],
+            'squad_id' => ['value' => $squad->id],
+            'age_class_id' => ['value' => $selectedAgeClass->id],
         ])
         ->assertSee('ssb-attendance-info-action', false)
-        ->assertCanSeeTableRecords([$selectedEntry])
-        ->assertCanNotSeeTableRecords([$wrongStatusEntry, $otherPeriodEntry]);
+        ->assertCanSeeTableRecords([$selectedEntry, $cancelledEntry])
+        ->assertCanNotSeeTableRecords([$wrongStatusEntry, $otherPeriodEntry, $otherSquadEntry]);
 
     expect($component->instance()->getTable()->getToolbarActions()[0]->getTooltip())
         ->toContain('Periode: Periode Export Pilihan (10/09/2026 s/d 15/09/2026); filter tanggal 12/09/2026 s/d 12/09/2026');
@@ -672,6 +911,8 @@ test('student attendance export follows the selected period, date range, and sta
         'training_period_id' => ['value' => $selectedPeriod->id],
         'date_range' => ['date_from' => '2026-09-12', 'date_until' => '2026-09-12'],
         'status' => ['value' => 'hadir'],
+        'squad_id' => ['value' => $squad->id],
+        'age_class_id' => ['value' => $selectedAgeClass->id],
     ]);
 
     Excel::fake();
@@ -681,8 +922,9 @@ test('student attendance export follows the selected period, date range, and sta
     Excel::assertDownloaded('absensi-siswa.xlsx', function (StudentAttendanceExport $export): bool {
         $rows = $export->collection();
 
-        expect($rows)->toHaveCount(1)
-            ->and($rows->first()[2])->toBe('hadir');
+        expect($rows)->toHaveCount(2)
+            ->and($rows->pluck(3)->every(fn (string $status): bool => $status === 'hadir'))->toBeTrue()
+            ->and($rows->pluck(2))->toContain('Dibatalkan');
 
         return true;
     });

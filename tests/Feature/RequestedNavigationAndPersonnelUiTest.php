@@ -702,8 +702,11 @@ test('academic period table selects only fields required by the tenant UI', func
     $admin = User::factory()->create(['tenant_id' => $tenant->id]);
     $admin->roles()->attach($adminRole);
     $this->actingAs($admin);
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
 
     $query = TrainingPeriodResource::getEloquentQuery();
+    $component = Livewire::actingAs($admin)->test(ManageTrainingPeriods::class);
+    $statusFilter = $component->instance()->getTable()->getFilters()['is_active'];
 
     expect(array_slice($query->getQuery()->columns, 0, 6))->toBe([
         'training_periods.id',
@@ -714,7 +717,8 @@ test('academic period table selects only fields required by the tenant UI', func
         'training_periods.is_active',
     ])
         ->and($query->getQuery()->columns)->toHaveCount(9)
-        ->and($query->whereKey('__missing__')->exists())->toBeFalse();
+        ->and($query->whereKey('__missing__')->exists())->toBeFalse()
+        ->and($statusFilter->getLabel())->toBe('Status periode');
 });
 
 test('academic period deletion is disabled when related data exists', function (): void {

@@ -3,8 +3,11 @@
 namespace App\Filament\App\Resources\Squads\StudentAttendances;
 
 use App\Filament\App\Resources\TenantResource;
+use App\Models\AgeClass;
+use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
+use App\Models\TournamentTeam;
 use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
@@ -31,7 +34,6 @@ use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Js;
 use UnitEnum;
@@ -152,16 +154,15 @@ class StudentAttendanceResource extends TenantResource
                     ->label('Status Sesi')
                     ->state(fn (StudentAttendanceEntry $record): string => static::sessionStatusLabel($record->trainingSession))
                     ->badge()
-                    ->toggleable(isToggledHiddenByDefault: true)
                     ->color(fn (StudentAttendanceEntry $record): string => static::sessionStatusColor($record->trainingSession)),
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('student_age_class')
                     ->label('Kelompok Usia')
-                    ->state(fn (StudentAttendanceEntry $record): string => $record->student?->squadMemberships->first()?->squad?->ageClass?->name ?? '-')
+                    ->state(fn (StudentAttendanceEntry $record): string => static::sessionSquad($record->trainingSession)?->ageClass?->name ?? '-')
                     ->badge(),
                 TextColumn::make('student_squad')
                     ->label('Tim')
-                    ->state(fn (StudentAttendanceEntry $record): string => $record->student?->squadMemberships->first()?->squad?->name ?? '-')
+                    ->state(fn (StudentAttendanceEntry $record): string => static::sessionSquad($record->trainingSession)?->name ?? '-')
                     ->badge(),
                 TextColumn::make('status')
                     ->label('Status')
@@ -188,6 +189,18 @@ class StudentAttendanceResource extends TenantResource
                 SelectFilter::make('status')->options(static::statusOptions()),
                 static::periodFilter(),
                 static::dateRangeFilter(),
+                SelectFilter::make('squad_id')
+                    ->label('Tim')
+                    ->options(fn (): array => static::sessionSquadOptions())
+                    ->searchable()
+                    ->preload()
+                    ->query(fn (Builder $query, array $data): Builder => static::applySquadFilter($query, $data['value'] ?? null)),
+                SelectFilter::make('age_class_id')
+                    ->label('Kelompok Usia')
+                    ->options(fn (): array => static::sessionAgeClassOptions())
+                    ->searchable()
+                    ->preload()
+                    ->query(fn (Builder $query, array $data): Builder => static::applyAgeClassFilter($query, $data['value'] ?? null)),
             ])
             ->filtersFormColumns(1)
             ->filtersFormWidth(Width::Medium)
@@ -245,17 +258,13 @@ class StudentAttendanceResource extends TenantResource
                 'student_attendance_entries.created_at',
             ])
             ->with([
-                'trainingSession:id,training_period_id,session_date,start_time,end_time,status,attendance_closed_at',
+                'trainingSession:id,training_period_id,squad_id,tournament_team_id,session_date,start_time,end_time,status,attendance_closed_at',
+                'trainingSession.squad:id,name,age_class_id',
+                'trainingSession.squad.ageClass:id,name',
+                'trainingSession.tournamentTeam:id,squad_id',
+                'trainingSession.tournamentTeam.squad:id,name,age_class_id',
+                'trainingSession.tournamentTeam.squad.ageClass:id,name',
                 'student:id,tenant_id,name',
-                'student.squadMemberships' => function (Relation $membershipQuery): void {
-                    $membershipQuery
-                        ->select(['id', 'student_id', 'squad_id'])
-                        ->where('status', 'active')
-                        ->with([
-                            'squad:id,name,age_class_id',
-                            'squad.ageClass:id,name',
-                        ]);
-                },
             ])
             ->orderByDesc(
                 TrainingSession::select('session_date')
@@ -276,6 +285,67 @@ class StudentAttendanceResource extends TenantResource
             ->columns(2)
             ->indicateUsing(fn (array $data): array => static::dateRangeIndicators($data))
             ->query(fn (Builder $query, array $data): Builder => static::applyDateRangeFilter($query, $data));
+    }
+
+    /** @return array<string, string> */
+    public static function sessionSquadOptions(): array
+    {
+        return static::availableAttendanceSquadsQuery()
+            ->with('ageClass:id,name')
+            ->orderBy('name')
+            ->get(['id', 'name', 'age_class_id'])
+            ->mapWithKeys(fn (Squad $squad): array => [
+                (string) $squad->getKey() => filled($squad->ageClass?->name)
+                    ? "{$squad->name} — {$squad->ageClass->name}"
+                    : $squad->name,
+            ])
+            ->all();
+    }
+
+    /** @return array<string, string> */
+    public static function sessionAgeClassOptions(): array
+    {
+        $tenantId = auth()->user()?->tenant_id;
+
+        if ($tenantId === null) {
+            return [];
+        }
+
+        return AgeClass::query()
+            ->where('tenant_id', $tenantId)
+            ->whereIn('id', static::availableAttendanceSquadsQuery()->select('age_class_id')->whereNotNull('age_class_id'))
+            ->orderBy('age')
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
+    }
+
+    public static function applySquadFilter(Builder $query, ?string $squadId): Builder
+    {
+        if (blank($squadId)) {
+            return $query;
+        }
+
+        return $query->whereHas('trainingSession', fn (Builder $sessionQuery): Builder => $sessionQuery
+            ->where(function (Builder $teamQuery) use ($squadId): void {
+                $teamQuery
+                    ->where('squad_id', $squadId)
+                    ->orWhereHas('tournamentTeam', fn (Builder $tournamentTeamQuery): Builder => $tournamentTeamQuery->where('squad_id', $squadId));
+            }));
+    }
+
+    public static function applyAgeClassFilter(Builder $query, ?string $ageClassId): Builder
+    {
+        if (blank($ageClassId)) {
+            return $query;
+        }
+
+        return $query->whereHas('trainingSession', fn (Builder $sessionQuery): Builder => $sessionQuery
+            ->where(function (Builder $ageClassQuery) use ($ageClassId): void {
+                $ageClassQuery
+                    ->whereHas('squad', fn (Builder $squadQuery): Builder => $squadQuery->where('age_class_id', $ageClassId))
+                    ->orWhereHas('tournamentTeam.squad', fn (Builder $squadQuery): Builder => $squadQuery->where('age_class_id', $ageClassId));
+            }));
     }
 
     public static function periodFilter(): SelectFilter
@@ -410,7 +480,7 @@ class StudentAttendanceResource extends TenantResource
                 ->orderByDesc('student_attendance_entries.created_at')
                 ->orderByDesc('student_attendance_entries.id'))
             ->getTitleFromRecordUsing(fn (StudentAttendanceEntry $record): HtmlString => static::studentGroupTitle($record))
-            ->getDescriptionFromRecordUsing(fn (StudentAttendanceEntry $record): ?HtmlString => static::studentGroupDescription($record));
+            ->getDescriptionFromRecordUsing(fn (StudentAttendanceEntry $record, Group $group): ?HtmlString => static::studentGroupDescription($record, $group->getLivewire()));
     }
 
     private static function studentGroupTitle(StudentAttendanceEntry $record): HtmlString
@@ -420,7 +490,7 @@ class StudentAttendanceResource extends TenantResource
         return new HtmlString(e($name));
     }
 
-    private static function studentGroupDescription(StudentAttendanceEntry $record): ?HtmlString
+    private static function studentGroupDescription(StudentAttendanceEntry $record, HasTable $livewire): ?HtmlString
     {
         $user = auth()->user();
 
@@ -428,7 +498,8 @@ class StudentAttendanceResource extends TenantResource
             return null;
         }
 
-        $periodId = $record->trainingSession?->training_period_id;
+        $periodId = data_get($livewire->getTableFilterState('training_period_id'), 'value')
+            ?: $record->trainingSession?->training_period_id;
         $period = filled($periodId)
             ? TrainingPeriod::query()
                 ->where('tenant_id', $user->tenant_id)
@@ -448,9 +519,13 @@ class StudentAttendanceResource extends TenantResource
             return null;
         }
 
+        $dateRange = $livewire->getTableFilterState('date_range') ?? [];
+
         $summary = app(AttendanceSummaryService::class)->student(
             $user,
             $student,
+            from: $dateRange['date_from'] ?? null,
+            until: $dateRange['date_until'] ?? null,
             period: 'training_period',
             trainingPeriodId: (string) $period->getKey(),
             includeFormatted: true,
@@ -463,6 +538,7 @@ class StudentAttendanceResource extends TenantResource
         $arguments = Js::from([
             'student_id' => (string) $record->student_id,
             'person_name' => $record->student?->name ?? 'Siswa tidak ditemukan',
+            'training_period_id' => (string) $period->getKey(),
         ])->toHtml();
 
         return new HtmlString(sprintf(
@@ -612,10 +688,14 @@ class StudentAttendanceResource extends TenantResource
         return sprintf('%s %s-%s', $session->session_date?->format('d/m/Y'), $session->start_time, $session->end_time);
     }
 
-    private static function sessionStatusLabel(?TrainingSession $session): string
+    public static function sessionStatusLabel(?TrainingSession $session): string
     {
         if (! $session instanceof TrainingSession) {
             return 'Sesi tidak ditemukan';
+        }
+
+        if ($session->status === TrainingSession::STATUS_CANCELLED) {
+            return 'Dibatalkan';
         }
 
         if ($session->attendance_closed_at !== null) {
@@ -624,7 +704,6 @@ class StudentAttendanceResource extends TenantResource
 
         return match ($session->status) {
             TrainingSession::STATUS_COMPLETED => 'Selesai',
-            TrainingSession::STATUS_CANCELLED => 'Dibatalkan',
             default => 'Terjadwal',
         };
     }
@@ -633,6 +712,10 @@ class StudentAttendanceResource extends TenantResource
     {
         if (! $session instanceof TrainingSession) {
             return 'gray';
+        }
+
+        if ($session->status === TrainingSession::STATUS_CANCELLED) {
+            return 'danger';
         }
 
         if ($session->attendance_closed_at !== null) {
@@ -644,6 +727,46 @@ class StudentAttendanceResource extends TenantResource
             TrainingSession::STATUS_CANCELLED => 'danger',
             default => 'info',
         };
+    }
+
+    private static function sessionSquad(?TrainingSession $session): ?Squad
+    {
+        return $session?->squad ?? $session?->tournamentTeam?->squad;
+    }
+
+    private static function availableAttendanceSquadsQuery(): Builder
+    {
+        $tenantId = auth()->user()?->tenant_id;
+        $attendanceSessionIds = static::getEloquentQuery()
+            ->reorder()
+            ->select('student_attendance_entries.training_session_id')
+            ->distinct();
+
+        if ($tenantId === null) {
+            return Squad::query()->whereRaw('1 = 0');
+        }
+
+        $tenantSessions = TrainingSession::query()
+            ->where('tenant_id', $tenantId)
+            ->whereIn('id', $attendanceSessionIds);
+        $directSquadIds = (clone $tenantSessions)
+            ->whereNotNull('squad_id')
+            ->select('squad_id');
+        $tournamentTeamIds = (clone $tenantSessions)
+            ->whereNotNull('tournament_team_id')
+            ->select('tournament_team_id');
+        $tournamentSquadIds = TournamentTeam::query()
+            ->where('tenant_id', $tenantId)
+            ->whereIn('id', $tournamentTeamIds)
+            ->select('squad_id');
+
+        return Squad::query()
+            ->where('tenant_id', $tenantId)
+            ->where(function (Builder $query) use ($directSquadIds, $tournamentSquadIds): void {
+                $query
+                    ->whereIn('id', $directSquadIds)
+                    ->orWhereIn('id', $tournamentSquadIds);
+            });
     }
 
     public static function getPages(): array

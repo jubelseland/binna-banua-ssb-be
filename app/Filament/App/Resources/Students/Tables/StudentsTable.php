@@ -100,6 +100,10 @@ class StudentsTable
             ->groupingSettingsHidden()
             ->filters([
                 StudentResource::dateRangeFilter(),
+                SelectFilter::make('age_group')
+                    ->label('Kelompok usia')
+                    ->options(fn (): array => StudentResource::ageGroupOptions())
+                    ->query(fn (Builder $query, array $data): Builder => StudentResource::applyAgeGroupFilter($query, $data['value'] ?? null)),
                 SelectFilter::make('registration_status')
                     ->label('Status pendaftaran')
                     ->options([

@@ -16,12 +16,7 @@ return new class extends Migration
             $table->string('official_nickname', 100)->nullable()->after('short_name');
             $table->text('description')->nullable()->after('official_nickname');
             $table->boolean('is_verified')->default(false)->after('description');
-            $table->string('homebase_name', 150)->nullable()->after('is_verified');
-            $table->text('homebase_address')->nullable()->after('homebase_name');
-            $table->text('homebase_description')->nullable()->after('homebase_address');
-            $table->string('homebase_quality', 150)->nullable()->after('homebase_description');
-            $table->text('homebase_map_url')->nullable()->after('homebase_quality');
-            $table->json('admin_contacts')->nullable()->after('homebase_map_url');
+            $table->json('admin_contacts')->nullable()->after('is_verified');
         });
     }
 
@@ -36,11 +31,6 @@ return new class extends Migration
                 'official_nickname',
                 'description',
                 'is_verified',
-                'homebase_name',
-                'homebase_address',
-                'homebase_description',
-                'homebase_quality',
-                'homebase_map_url',
                 'admin_contacts',
             ]);
         });

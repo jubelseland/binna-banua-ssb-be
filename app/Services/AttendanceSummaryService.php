@@ -422,6 +422,16 @@ final class AttendanceSummaryService
         if ($selectedPeriod === 'training_period') {
             $rangeFrom = $trainingPeriodFrom;
             $rangeUntil = $trainingPeriodUntil;
+
+            if (filled($from)) {
+                $selectedFrom = CarbonImmutable::parse($from, $timezone)->startOfDay();
+                $rangeFrom = $selectedFrom->greaterThan($rangeFrom) ? $selectedFrom : $rangeFrom;
+            }
+
+            if (filled($until)) {
+                $selectedUntil = CarbonImmutable::parse($until, $timezone)->startOfDay();
+                $rangeUntil = $selectedUntil->lessThan($rangeUntil) ? $selectedUntil : $rangeUntil;
+            }
         } elseif ($trainingPeriodFrom !== null && $trainingPeriodUntil !== null && ! filled($from) && ! filled($until)) {
             $monthCount = match ($selectedPeriod) {
                 'this_month' => 1,
