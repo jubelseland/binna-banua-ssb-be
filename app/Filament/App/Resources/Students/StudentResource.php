@@ -11,6 +11,7 @@ use App\Filament\App\Resources\TenantResource;
 use App\Filament\App\Widgets\StudentSummaryStats;
 use App\Models\Student;
 use App\Models\User;
+use App\Support\StudentAge;
 use BackedEnum;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
@@ -65,7 +66,7 @@ class StudentResource extends TenantResource
     public static function dateRangeFilter(): Filter
     {
         return Filter::make('date_range')
-            ->label('Rentang tanggal siswa baru')
+            ->label('Tanggal bergabung')
             ->schema([
                 DatePicker::make('from')
                     ->label('Dari tanggal')
@@ -101,6 +102,44 @@ class StudentResource extends TenantResource
         return $query
             ->when(filled($from), fn (Builder $query): Builder => $query->where('join_date', '>=', $from))
             ->when(filled($until), fn (Builder $query): Builder => $query->where('join_date', '<=', $until));
+    }
+
+    /** @return array<string, string> */
+    public static function ageGroupOptions(): array
+    {
+        $ages = static::getEloquentQuery()
+            ->reorder()
+            ->select('students.birth_date')
+            ->whereNotNull('students.birth_date')
+            ->distinct()
+            ->pluck('students.birth_date')
+            ->map(fn (mixed $birthDate): ?int => StudentAge::fromBirthDate(Carbon::parse($birthDate)))
+            ->filter(fn (?int $age): bool => $age !== null && $age >= 0)
+            ->unique()
+            ->sort()
+            ->mapWithKeys(fn (int $age): array => [(string) $age => "Usia {$age} tahun"])
+            ->all();
+
+        return $ages + ['unknown' => 'Usia belum diisi'];
+    }
+
+    public static function applyAgeGroupFilter(Builder $query, ?string $ageGroup): Builder
+    {
+        if (blank($ageGroup)) {
+            return $query;
+        }
+
+        if ($ageGroup === 'unknown') {
+            return $query->whereNull('students.birth_date');
+        }
+
+        if (! ctype_digit($ageGroup)) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $birthDateRange = StudentAge::birthDateRangeForAge((int) $ageGroup);
+
+        return $query->whereBetween('students.birth_date', [$birthDateRange['from'], $birthDateRange['to']]);
     }
 
     public static function getNavigationBadge(): ?string

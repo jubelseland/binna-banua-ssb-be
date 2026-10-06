@@ -53,6 +53,29 @@ test('student list provides a date range modal filter', function (): void {
         ->toBe(FiltersLayout::Dropdown);
 });
 
+test('student list filters by calculated age', function (): void {
+    $referenceYear = now()->year;
+    $studentAge12 = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Usia 12',
+        'birth_date' => ($referenceYear - 12) . '-05-10',
+    ]);
+    $studentAge13 = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Usia 13',
+        'birth_date' => ($referenceYear - 13) . '-05-10',
+    ]);
+    Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->assertTableFilterExists('age_group')
+        ->filterTable('age_group', '12')
+        ->assertCanSeeTableRecords([$studentAge12])
+        ->assertCanNotSeeTableRecords([$studentAge13]);
+
+    expect(StudentResource::ageGroupOptions())
+        ->toHaveKey('unknown', 'Usia belum diisi');
+});
+
 test('student list eager loads account and deletion counters', function (): void {
     $account = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $student = Student::factory()->create([
@@ -168,6 +191,38 @@ test('student export applies the selected date range', function (): void {
 
         return $names->contains($studentInRange->name)
             && ! $names->contains($studentOutsideRange->name);
+    });
+});
+
+test('student export receives and applies the selected age group', function (): void {
+    $referenceYear = now()->year;
+    $studentAge12 = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Export Usia 12',
+        'birth_date' => ($referenceYear - 12) . '-05-10',
+    ]);
+    $studentAge13 = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Export Usia 13',
+        'birth_date' => ($referenceYear - 13) . '-05-10',
+    ]);
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->set('tableFilters', ['age_group' => ['value' => '12']]);
+    $getExportFilters = new ReflectionMethod(ManageStudents::class, 'getExportFilters');
+    $getExportFilters->setAccessible(true);
+    $filters = $getExportFilters->invoke($component->instance());
+
+    Excel::fake();
+
+    $this->get(route('students.export', ['filters' => $filters]))->assertOk();
+
+    Excel::assertDownloaded('data-siswa.xlsx', function (StudentExport $export) use ($studentAge12, $studentAge13): bool {
+        $names = $export->collection()->pluck(0);
+
+        return $names->contains($studentAge12->name)
+            && ! $names->contains($studentAge13->name)
+            && $names->count() === 1;
     });
 });
 

@@ -5269,6 +5269,35 @@
         order: 3;
     }
 
+    .fi-panel-ssb .fi-ta-header-toolbar:has(.ssb-student-team-help-action) {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .fi-panel-ssb .fi-ta-header-toolbar:has(.ssb-student-team-help-action) > .fi-ta-actions:has(.ssb-student-team-help-action),
+    .fi-panel-ssb .fi-ta-header-toolbar:has(.ssb-student-team-help-action) > div:has(> .fi-ta-search-field) {
+        display: contents;
+    }
+
+    .fi-panel-ssb .fi-ta-header-toolbar:has(.ssb-student-team-help-action) .fi-ta-search-field {
+        order: 1;
+        margin-inline-start: auto;
+    }
+
+    .fi-panel-ssb .fi-ta-header-toolbar:has(.ssb-student-team-help-action) .fi-ta-filters-dropdown,
+    .fi-panel-ssb .fi-ta-header-toolbar:has(.ssb-student-team-help-action) .fi-ta-filters-trigger-action-ctn {
+        order: 2;
+    }
+
+    .fi-panel-ssb .fi-ta-header-toolbar:has(.ssb-student-team-help-action) .fi-ta-col-manager-dropdown {
+        order: 3;
+    }
+
+    .fi-panel-ssb .ssb-student-team-help-action {
+        order: 4;
+    }
+
     .fi-panel-ssb .fi-ta-group-header > div:has(> .fi-ta-group-heading + .fi-ta-group-description > .ssb-attendance-percentage) > .fi-ta-group-heading {
         flex: 1 1 auto;
         min-width: 0;

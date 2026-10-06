@@ -32,17 +32,14 @@ trait SharedPwaEndpoints
             ],
             'address' => [
                 'full' => $tenant->main_address,
+                'email' => $tenant->email,
                 'province' => $tenant->main_province,
                 'city' => $tenant->main_city,
                 'district' => $tenant->main_district,
                 'postal_code' => $tenant->main_postal_code,
             ],
-            'homebase' => [
-                'name' => $tenant->homebase_name,
-                'address' => $tenant->homebase_address,
-                'description' => $tenant->homebase_description,
-                'quality' => $tenant->homebase_quality,
-                'map_url' => $tenant->homebase_map_url,
+            'contact' => [
+                'phone' => $tenant->phone,
             ],
         ]);
     }
@@ -54,14 +51,17 @@ trait SharedPwaEndpoints
         $tenant = $user->tenant()->firstOrFail();
         $contacts = collect($tenant->admin_contacts ?? []);
 
-        foreach ([
-            ['label' => 'Email Resmi Akademi', 'type' => 'email', 'value' => $tenant->email, 'channel' => 'copy'],
-            ['label' => 'Telepon Akademi', 'type' => 'phone', 'value' => $tenant->phone, 'channel' => 'copy'],
-        ] as $legacyContact) {
-            if (filled($legacyContact['value']) && ! $contacts->contains(fn (array $contact): bool => ($contact['type'] ?? null) === $legacyContact['type'] && ($contact['value'] ?? null) === $legacyContact['value'])) {
-                $contacts->push($legacyContact);
-            }
+        if (filled($tenant->phone) && ! $contacts->contains(fn (array $contact): bool => ($contact['number'] ?? null) === $tenant->phone)) {
+            $contacts->push([
+                'name' => 'Telepon Akademi',
+                'number' => $tenant->phone,
+            ]);
         }
+
+        $contacts = $contacts->map(fn (array $contact): array => [
+            'name' => $contact['name'] ?? null,
+            'number' => $contact['number'] ?? null,
+        ]);
 
         return $this->success($contacts->values()->all());
     }

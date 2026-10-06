@@ -145,18 +145,6 @@ class TenantProfile extends EditTenantProfile
                                         Toggle::make('is_verified')->label('Akademi Resmi & Terverifikasi'),
                                     ])
                                     ->columns(2),
-                                Section::make('Fasilitas Latihan & Homebase')
-                                    ->description('Informasi fasilitas dan homebase yang ditampilkan pada profil Akademi.')
-                                    ->icon(Heroicon::OutlinedMapPin)
-                                    ->iconSize(IconSize::Small)
-                                    ->schema([
-                                        TextInput::make('homebase_name')->label('Nama Lapangan / Stadion')->maxLength(150)->nullable(),
-                                        TextInput::make('homebase_quality')->label('Label Kualitas Fasilitas')->maxLength(150)->nullable(),
-                                        Textarea::make('homebase_address')->label('Alamat Homebase')->rows(2)->nullable()->columnSpanFull(),
-                                        Textarea::make('homebase_description')->label('Deskripsi Homebase')->rows(3)->nullable()->columnSpanFull(),
-                                        TextInput::make('homebase_map_url')->label('Tautan Peta')->url()->maxLength(2000)->nullable()->columnSpanFull(),
-                                    ])
-                                    ->columns(2),
                                 Section::make('Alamat Utama')
                                     ->description('Alamat resmi Akademi yang digunakan pada header dan tanggal kwitansi. Data ini terpisah dari lokasi absensi.')
                                     ->icon(Heroicon::OutlinedMapPin)
@@ -168,6 +156,11 @@ class TenantProfile extends EditTenantProfile
                                             ->rows(3)
                                             ->nullable()
                                             ->columnSpanFull(),
+                                        TextInput::make('email')
+                                            ->label('Email')
+                                            ->placeholder('email@akademi.id')
+                                            ->email()
+                                            ->nullable(),
                                         TextInput::make('main_province')
                                             ->label('Provinsi')
                                             ->nullable(),
@@ -187,47 +180,21 @@ class TenantProfile extends EditTenantProfile
                                     ->icon(Heroicon::OutlinedPhone)
                                     ->iconSize(IconSize::Small)
                                     ->schema([
-                                        TextInput::make('email')
-                                            ->label('Email')
-                                            ->placeholder('email@akademi.id')
-                                            ->email()
-                                            ->nullable(),
                                         TextInput::make('phone')
                                             ->label('Telepon')
                                             ->placeholder('08xxxxxxxxxx')
                                             ->nullable(),
-                                    ])
-                                    ->columns(2),
-                                Section::make('Kontak Admin Tambahan')
-                                    ->description('Tambah kontak sebanyak yang diperlukan. Kontak email dan telepon utama tetap dikelola pada Informasi Kontak.')
-                                    ->icon(Heroicon::OutlinedPhone)
-                                    ->iconSize(IconSize::Small)
-                                    ->schema([
                                         Repeater::make('admin_contacts')
-                                            ->label('Daftar Kontak')
+                                            ->label('Kontak Admin')
                                             ->schema([
-                                                TextInput::make('label')->label('Label Kontak')->placeholder('Kontak Utama, Finance, Pendaftaran')->required()->maxLength(100),
-                                                Select::make('type')->label('Jenis Kontak')->options([
-                                                    'phone' => 'Telepon',
-                                                    'email' => 'Email',
-                                                    'instagram' => 'Instagram',
-                                                    'facebook' => 'Facebook',
-                                                    'website' => 'Website',
-                                                    'other' => 'Lainnya',
-                                                ])->required(),
-                                                TextInput::make('value')->label('Nomor / Alamat / Akun')->required()->maxLength(255),
-                                                Select::make('channel')->label('Aksi Kontak')->options([
-                                                    'copy' => 'Salin',
-                                                    'whatsapp' => 'WhatsApp',
-                                                    'link' => 'Buka tautan',
-                                                ])->default('copy')->required(),
-                                                TextInput::make('channel_url')->label('Tautan Aksi (opsional)')->url()->maxLength(2000)->nullable()->columnSpanFull(),
+                                                TextInput::make('name')->label('Nama Admin')->placeholder('Admin 1')->required()->maxLength(100),
+                                                TextInput::make('number')->label('Nomor')->placeholder('08xxxxxxxxxx')->required()->maxLength(30),
                                             ])
                                             ->columns(2)
-                                            ->addActionLabel('Tambah Kontak')
+                                            ->addActionLabel('Tambah Nomor Admin')
                                             ->columnSpanFull(),
                                     ])
-                                    ->columnSpanFull(),
+                                    ->columns(2),
                             ]),
                         Tab::make('Pengaturan Absensi')
                             ->icon(Heroicon::OutlinedClock)
@@ -543,11 +510,6 @@ class TenantProfile extends EditTenantProfile
                 'official_nickname',
                 'description',
                 'is_verified',
-                'homebase_name',
-                'homebase_address',
-                'homebase_description',
-                'homebase_quality',
-                'homebase_map_url',
                 'admin_contacts',
                 'main_address',
                 'main_province',

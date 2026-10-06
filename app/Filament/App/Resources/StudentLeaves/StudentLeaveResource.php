@@ -2,7 +2,9 @@
 
 namespace App\Filament\App\Resources\StudentLeaves;
 
+use App\Filament\App\Resources\Students\StudentResource;
 use App\Filament\App\Resources\TenantResource;
+use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentLeaveRequest;
 use App\Models\User;
@@ -237,14 +239,27 @@ class StudentLeaveResource extends TenantResource
             ->defaultGroup('student.name')
             ->defaultSort('created_at', 'desc')
             ->groupingSettingsHidden()
+            ->toolbarActions([
+                Action::make('teamFilterInfo')
+                    ->label('Keterangan filter tim siswa')
+                    ->icon(Heroicon::OutlinedQuestionMarkCircle)
+                    ->iconButton()
+                    ->tooltip('Mengikuti tim siswa saat ini. Jika siswa pindah tim, riwayat izin ikut muncul pada tim barunya. Tim saat pengajuan tidak disimpan.')
+                    ->extraAttributes(['class' => 'ssb-student-team-help-action']),
+            ])
             ->filters([
                 SelectFilter::make('status')
-                    ->label('Status')
+                    ->label('Status persetujuan')
                     ->options(static::statusOptions()),
+                SelectFilter::make('age_group')
+                    ->label('Kelompok usia')
+                    ->options(fn (): array => StudentResource::ageGroupOptions())
+                    ->query(fn (Builder $query, array $data): Builder => static::applyAgeGroupFilter($query, $data['value'] ?? null)),
+                static::squadFilter(),
                 static::dateRangeFilter(),
             ])
             ->filtersFormColumns(1)
-            ->filtersFormWidth(Width::Small)
+            ->filtersFormWidth(Width::Medium)
             ->recordActions([
                 ViewAction::make()
                     ->label('Lihat')
@@ -365,10 +380,10 @@ class StudentLeaveResource extends TenantResource
     public static function dateRangeFilter(): Filter
     {
         return Filter::make('date_range')
-            ->label('Rentang tanggal')
+            ->label('Periode izin')
             ->schema([
-                DatePicker::make('date_from')->label('Dari tanggal')->native(false),
-                DatePicker::make('date_until')->label('Sampai tanggal')->native(false)->afterOrEqual('date_from'),
+                DatePicker::make('date_from')->label('Tanggal mulai')->native(false),
+                DatePicker::make('date_until')->label('Tanggal sampai')->native(false)->afterOrEqual('date_from'),
             ])
             ->columns(1)
             ->query(fn (Builder $query, array $data): Builder => static::applyDateRangeFilter($query, $data))
@@ -407,7 +422,74 @@ class StudentLeaveResource extends TenantResource
             return [];
         }
 
-        return ['Tanggal: ' . ($from ?: 'awal') . ' s/d ' . ($until ?: 'akhir')];
+        return ['Periode izin: ' . ($from ?: 'awal') . ' s/d ' . ($until ?: 'akhir')];
+    }
+
+    public static function squadFilter(): SelectFilter
+    {
+        return SelectFilter::make('squad_id')
+            ->label('Tim siswa saat ini')
+            ->options(fn (): array => static::squadOptions())
+            ->searchable()
+            ->preload()
+            ->query(fn (Builder $query, array $data): Builder => static::applySquadFilter($query, $data['value'] ?? null));
+    }
+
+    /** @return array<string, string> */
+    public static function squadOptions(): array
+    {
+        $user = auth()->user();
+        $tenantId = $user instanceof User ? $user->tenant_id : null;
+
+        if ($tenantId === null) {
+            return [];
+        }
+
+        return Squad::query()
+            ->where('tenant_id', $tenantId)
+            ->whereHas('memberships', fn (Builder $query): Builder => $query->where('status', 'active'))
+            ->when($user instanceof User && static::isCoachScoped($user), function (Builder $query) use ($user): void {
+                $coachProfileId = $user->coachProfile?->getKey();
+
+                if ($coachProfileId === null) {
+                    $query->whereKey('__no_coach_scope__');
+
+                    return;
+                }
+
+                $query->whereHas('coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery
+                    ->active()
+                    ->where('coach_profile_id', $coachProfileId));
+            })
+            ->with('ageClass:id,name')
+            ->orderBy('name')
+            ->get(['id', 'name', 'age_class_id'])
+            ->mapWithKeys(fn (Squad $squad): array => [
+                $squad->getKey() => $squad->ageClass === null
+                    ? $squad->name
+                    : "{$squad->name} — {$squad->ageClass->name}",
+            ])
+            ->all();
+    }
+
+    public static function applyAgeGroupFilter(Builder $query, ?string $ageGroup): Builder
+    {
+        if (blank($ageGroup)) {
+            return $query;
+        }
+
+        return $query->whereHas('student', fn (Builder $studentQuery): Builder => StudentResource::applyAgeGroupFilter($studentQuery, $ageGroup));
+    }
+
+    public static function applySquadFilter(Builder $query, ?string $squadId): Builder
+    {
+        if (blank($squadId)) {
+            return $query;
+        }
+
+        return $query->whereHas('student.squadMemberships', fn (Builder $membershipQuery): Builder => $membershipQuery
+            ->where('status', 'active')
+            ->where('squad_id', $squadId));
     }
 
     protected static function recordIsAccessible(Model $record): bool

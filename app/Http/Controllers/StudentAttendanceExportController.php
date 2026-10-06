@@ -7,6 +7,7 @@ use App\Filament\App\Resources\Squads\StudentAttendances\StudentAttendanceResour
 use App\Models\TrainingPeriod;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -25,6 +26,8 @@ final class StudentAttendanceExportController extends Controller
             'filters' => ['nullable', 'array'],
             'filters.training_period_id.value' => ['nullable', 'in:' . implode(',', $periodIds)],
             'filters.status.value' => ['nullable', 'in:hadir,terlambat,izin,sakit,alpa'],
+            'filters.squad_id.value' => ['nullable', Rule::in(array_keys(StudentAttendanceResource::sessionSquadOptions()))],
+            'filters.age_class_id.value' => ['nullable', Rule::in(array_keys(StudentAttendanceResource::sessionAgeClassOptions()))],
             'filters.date_range' => ['nullable', 'array'],
             'filters.date_range.date_from' => ['nullable', 'date'],
             'filters.date_range.date_until' => ['nullable', 'date', 'after_or_equal:filters.date_range.date_from'],
@@ -41,6 +44,8 @@ final class StudentAttendanceExportController extends Controller
         StudentAttendanceResource::applyPeriodFilter($query, data_get($filters, 'filters.training_period_id.value'));
         StudentAttendanceResource::applyDateRangeFilter($query, $dateRange);
         StudentAttendanceResource::applyStatusFilter($query, data_get($filters, 'filters.status.value', $filters['status'] ?? null));
+        StudentAttendanceResource::applySquadFilter($query, data_get($filters, 'filters.squad_id.value'));
+        StudentAttendanceResource::applyAgeClassFilter($query, data_get($filters, 'filters.age_class_id.value'));
 
         return Excel::download(new StudentAttendanceExport($query, $user), 'absensi-siswa.xlsx');
     }
