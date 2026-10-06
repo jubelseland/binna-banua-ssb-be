@@ -146,7 +146,6 @@ class StudentAttendanceResource extends TenantResource
     public static function table(Table $table): Table
     {
         return $table
-            ->description(fn (Table $table): string => static::attendanceTableDescription($table->getLivewire()))
             ->columns([
                 TextColumn::make('trainingSession.session_date')->label('Sesi')->date()->sortable(),
                 TextColumn::make('trainingSession.status')
@@ -177,6 +176,14 @@ class StudentAttendanceResource extends TenantResource
             ->defaultGroup('student.name')
             ->defaultSort('created_at', 'desc')
             ->groupingSettingsHidden()
+            ->toolbarActions([
+                Action::make('attendanceInfo')
+                    ->label('Informasi perhitungan persentase absensi siswa')
+                    ->icon(Heroicon::OutlinedQuestionMarkCircle)
+                    ->iconButton()
+                    ->tooltip(fn (HasTable $livewire): string => static::attendanceTableDescription($livewire))
+                    ->extraAttributes(['class' => 'ssb-attendance-info-action']),
+            ])
             ->filters([
                 SelectFilter::make('status')->options(static::statusOptions()),
                 static::periodFilter(),
@@ -238,7 +245,7 @@ class StudentAttendanceResource extends TenantResource
                 'student_attendance_entries.created_at',
             ])
             ->with([
-                'trainingSession:id,session_date,start_time,end_time,status,attendance_closed_at',
+                'trainingSession:id,training_period_id,session_date,start_time,end_time,status,attendance_closed_at',
                 'student:id,tenant_id,name',
                 'student.squadMemberships' => function (Relation $membershipQuery): void {
                     $membershipQuery
@@ -309,20 +316,26 @@ class StudentAttendanceResource extends TenantResource
         $dateFrom = $dateRange['date_from'] ?? null;
         $dateUntil = $dateRange['date_until'] ?? null;
 
-        $rangeLabel = match (true) {
-            filled($dateFrom) || filled($dateUntil) => sprintf(
-                'filter tanggal %s s/d %s',
-                static::formatAttendanceDate($dateFrom, 'awal'),
-                static::formatAttendanceDate($dateUntil, 'akhir'),
-            ),
-            $period !== null => sprintf(
+        $rangeLabels = [];
+
+        if ($period !== null) {
+            $rangeLabels[] = sprintf(
                 '%s (%s s/d %s)',
                 $period->name,
                 $period->start_date?->format('d/m/Y'),
                 $period->end_date?->format('d/m/Y'),
-            ),
-            default => 'seluruh data',
-        };
+            );
+        }
+
+        if (filled($dateFrom) || filled($dateUntil)) {
+            $rangeLabels[] = sprintf(
+                'filter tanggal %s s/d %s',
+                static::formatAttendanceDate($dateFrom, 'awal'),
+                static::formatAttendanceDate($dateUntil, 'akhir'),
+            );
+        }
+
+        $rangeLabel = $rangeLabels === [] ? 'seluruh data' : implode('; ', $rangeLabels);
 
         return "Presentase Siswa: (Hadir + Terlambat) / Total sesi latihan x 100%. Izin, sakit, alpa, dan sesi tanpa absensi tidak dihitung. Periode: {$rangeLabel}.";
     }
@@ -409,10 +422,21 @@ class StudentAttendanceResource extends TenantResource
 
     private static function studentGroupDescription(StudentAttendanceEntry $record): ?HtmlString
     {
-        $period = static::activeTrainingPeriod();
         $user = auth()->user();
 
-        if (! $user instanceof User || $period === null || $record->student_id === null) {
+        if (! $user instanceof User || $record->student_id === null) {
+            return null;
+        }
+
+        $periodId = $record->trainingSession?->training_period_id;
+        $period = filled($periodId)
+            ? TrainingPeriod::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->find($periodId)
+            : null;
+        $period ??= static::activeTrainingPeriod();
+
+        if ($period === null) {
             return null;
         }
 

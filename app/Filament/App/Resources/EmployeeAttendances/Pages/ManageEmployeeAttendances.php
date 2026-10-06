@@ -78,11 +78,43 @@ class ManageEmployeeAttendances extends ManageTenantRecords
             Action::make('exportAttendance')
                 ->label('Export Excel')
                 ->icon(Heroicon::OutlinedArrowDownTray)
-                ->url(fn (): string => route('employee-attendances.export', array_filter([
-                    'date_from' => data_get($this->tableFilters, 'date_range.date_from'),
-                    'date_until' => data_get($this->tableFilters, 'date_range.date_until'),
-                ], static fn (mixed $value): bool => filled($value))), shouldOpenInNewTab: true)
+                ->url(fn (): string => route('employee-attendances.export', ['filters' => $this->getExportFilters()]), shouldOpenInNewTab: true)
                 ->visible(fn (): bool => EmployeeAttendanceResource::canViewAny()),
         ];
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    protected function getExportFilters(): array
+    {
+        $filters = [];
+        $periodId = data_get($this->tableFilters, 'training_period_id.value');
+
+        if (filled($periodId)) {
+            $filters['training_period_id'] = ['value' => $periodId];
+        }
+
+        $dateRange = [];
+
+        foreach (['date_from', 'date_until'] as $dateField) {
+            $value = data_get($this->tableFilters, "date_range.{$dateField}");
+
+            if (filled($value)) {
+                $dateRange[$dateField] = $value;
+            }
+        }
+
+        if ($dateRange !== []) {
+            $filters['date_range'] = $dateRange;
+        }
+
+        foreach (['attendance_source', 'status', 'employee_role'] as $filter) {
+            $value = data_get($this->tableFilters, "{$filter}.value");
+
+            if (filled($value)) {
+                $filters[$filter] = ['value' => $value];
+            }
+        }
+
+        return $filters;
     }
 }

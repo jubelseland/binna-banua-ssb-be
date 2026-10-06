@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Filament\App\Resources\Employees\EmployeeResource;
 use App\Models\Employee;
 use App\Models\User;
 use App\Support\EmailNormalizer;
@@ -13,15 +14,19 @@ use Maatwebsite\Excel\Concerns\WithHeadings;
 
 final class EmployeeExport extends SafeExcelValueBinder implements FromCollection, ShouldAutoSize, WithHeadings
 {
-    public function __construct(private readonly User $actor) {}
+    /** @param array<string, mixed> $filters */
+    public function __construct(private readonly User $actor, private readonly array $filters = []) {}
 
     /** @return Collection<int, array<int, mixed>> */
     public function collection(): Collection
     {
-        return Employee::query()
+        $query = Employee::query()
             ->where('tenant_id', $this->actor->tenant_id)
-            ->with(['user.roles', 'coachProfile.squads'])
-            ->get()
+            ->with(['user.roles', 'coachProfile.squads']);
+
+        EmployeeResource::applyExportFilters($query, $this->filters, $this->actor);
+
+        return $query->get()
             ->map(fn (Employee $employee): array => [
                 $employee->full_name,
                 $employee->employee_number,

@@ -83,6 +83,9 @@ final class CreateStudentWithAccount
 
         return DB::transaction(function () use ($tenantId, $student, $data): Student {
             $this->ensureUniqueIdentifiers($tenantId, $data, $student);
+            $hasUserEmail = array_key_exists('user_email', $data);
+            $userEmail = $data['user_email'] ?? null;
+            $userPassword = $data['user_password'] ?? null;
 
             $accountMode = (string) ($data['account_mode'] ?? 'none');
             $user = match ($accountMode) {
@@ -94,10 +97,24 @@ final class CreateStudentWithAccount
                 ]),
             };
 
-            unset($data['account_mode'], $data['account_email'], $data['account_password']);
+            unset($data['account_mode'], $data['account_email'], $data['account_password'], $data['user_email'], $data['user_password']);
             $data['user_id'] = $user?->getKey();
 
             $student->update($data);
+
+            $userAttributes = [];
+
+            if ($hasUserEmail) {
+                $userAttributes['email'] = $userEmail;
+            }
+
+            if (filled($userPassword)) {
+                $userAttributes['password'] = $userPassword;
+            }
+
+            if ($userAttributes !== [] && $user instanceof User) {
+                $user->update($userAttributes);
+            }
 
             return $student->refresh();
         });

@@ -6,6 +6,7 @@ use App\Filament\App\Resources\TenantResource;
 use App\Models\AgeClass;
 use App\Models\Squad;
 use App\Models\SquadProgressionRule;
+use App\Models\StudentSquadMembership;
 use App\Models\User;
 use App\Services\NameCodeGenerator;
 use BackedEnum;
@@ -198,6 +199,13 @@ class SquadResource extends TenantResource
                     ->label('Status')
                     ->options(['1' => 'Aktif', '0' => 'Nonaktif'])
                     ->query(fn (Builder $query, array $data): Builder => static::applyActiveFilter($query, $data['value'] ?? null)),
+                SelectFilter::make('student_membership')
+                    ->label('Siswa aktif')
+                    ->options([
+                        'with_active_students' => 'Ada siswa aktif',
+                        'without_active_students' => 'Belum ada siswa aktif',
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => static::applyStudentMembershipFilter($query, $data['value'] ?? null)),
             ])->recordActions([
                 Action::make('viewTeam')
                     ->label('Lihat detail')
@@ -447,9 +455,12 @@ class SquadResource extends TenantResource
     /** @param array<string, mixed> $filters */
     public static function applyFilters(Builder $query, array $filters): Builder
     {
-        return static::applyActiveFilter(
-            static::applyAgeClassFilter($query, data_get($filters, 'age_class_id.value')),
-            data_get($filters, 'is_active.value'),
+        return static::applyStudentMembershipFilter(
+            static::applyActiveFilter(
+                static::applyAgeClassFilter($query, data_get($filters, 'age_class_id.value')),
+                data_get($filters, 'is_active.value'),
+            ),
+            data_get($filters, 'student_membership.value'),
         );
     }
 
@@ -461,6 +472,21 @@ class SquadResource extends TenantResource
     public static function applyActiveFilter(Builder $query, ?string $active): Builder
     {
         return $query->when(filled($active), fn (Builder $squadQuery): Builder => $squadQuery->where('is_active', $active === '1'));
+    }
+
+    public static function applyStudentMembershipFilter(Builder $query, ?string $membership): Builder
+    {
+        $tenantId = auth()->user()?->tenant_id;
+
+        return match ($membership) {
+            'with_active_students' => $query->whereHas('memberships', fn (Builder $membershipQuery): Builder => $membershipQuery
+                ->where('tenant_id', $tenantId)
+                ->where('status', StudentSquadMembership::STATUS_ACTIVE)),
+            'without_active_students' => $query->whereDoesntHave('memberships', fn (Builder $membershipQuery): Builder => $membershipQuery
+                ->where('tenant_id', $tenantId)
+                ->where('status', StudentSquadMembership::STATUS_ACTIVE)),
+            default => $query,
+        };
     }
 
     protected static function recordIsAccessible(Model $record): bool
