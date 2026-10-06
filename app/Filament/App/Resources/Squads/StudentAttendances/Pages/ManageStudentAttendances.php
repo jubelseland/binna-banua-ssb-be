@@ -62,8 +62,12 @@ class ManageStudentAttendances extends ManageTenantRecords
                     ->columnSpanFull(),
             ])
             ->mountUsing(function (Schema $schema): void {
+                $periodId = data_get($this->tableFilters, 'training_period_id.value');
+
                 $schema->fill([
-                    'training_period_id' => StudentAttendanceResource::activeTrainingPeriod()?->getKey(),
+                    'training_period_id' => filled($periodId)
+                        ? $periodId
+                        : StudentAttendanceResource::activeTrainingPeriod()?->getKey(),
                     'date_from' => null,
                     'date_until' => null,
                 ]);
@@ -86,6 +90,11 @@ class ManageStudentAttendances extends ManageTenantRecords
     protected function getExportFilters(): array
     {
         $filters = [];
+        $periodId = data_get($this->tableFilters, 'training_period_id.value');
+
+        if (filled($periodId)) {
+            $filters['training_period_id'] = ['value' => $periodId];
+        }
 
         if (filled(data_get($this->tableFilters, 'date_range.date_from')) || filled(data_get($this->tableFilters, 'date_range.date_until'))) {
             $filters['date_range'] = [

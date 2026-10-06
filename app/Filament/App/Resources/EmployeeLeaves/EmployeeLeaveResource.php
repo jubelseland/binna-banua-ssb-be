@@ -32,6 +32,7 @@ use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
@@ -300,6 +301,30 @@ class EmployeeLeaveResource extends TenantResource
         return $query
             ->whereDate('end_date', '>=', $period->start_date->toDateString())
             ->whereDate('start_date', '<=', $period->end_date->toDateString());
+    }
+
+    /**
+     * @param  Builder<EmployeeLeaveRequest>  $query
+     * @return Builder<EmployeeLeaveRequest>
+     */
+    public static function applyEmployeeRoleFilter(Builder $query, ?string $roleId): Builder
+    {
+        if (blank($roleId)) {
+            return $query;
+        }
+
+        return $query->whereHas('employee.user', function (Builder $userQuery) use ($roleId): void {
+            $userQuery->whereExists(function (QueryBuilder $roleQuery) use ($roleId): void {
+                $roleQuery
+                    ->selectRaw('1')
+                    ->from('user_roles')
+                    ->join('roles', 'roles.id', '=', 'user_roles.role_id')
+                    ->whereColumn('user_roles.user_id', 'users.id')
+                    ->where('user_roles.role_id', $roleId)
+                    ->where('roles.tenant_id', auth()->user()?->tenant_id)
+                    ->whereNotIn('roles.code', ['admin', 'siswa']);
+            });
+        });
     }
 
     /**

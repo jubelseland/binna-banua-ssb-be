@@ -252,9 +252,13 @@ test('student attendance table uses the active period and shows session attendan
     $component = Livewire::actingAs($this->admin)
         ->test(ManageStudentAttendances::class)
         ->assertTableFilterExists('training_period_id')
-        ->assertSee('Siswa: (Hadir + Terlambat) / Total sesi latihan x 100%')
-        ->assertSee('Periode: Periode Akademik')
+        ->assertSee('ssb-attendance-info-action', false)
+        ->assertDontSee('fi-ta-header-description', false)
         ->assertCanSeeTableRecords([$attendance, $secondAttendance, $latestAttendance]);
+
+    expect($component->instance()->getTable()->getToolbarActions()[0]->getTooltip())
+        ->toContain('Siswa: (Hadir + Terlambat) / Total sesi latihan x 100%')
+        ->toContain('Periode: Periode Akademik');
 
     $group = $component->instance()->getTable()->getDefaultGroup();
     $records = $component->instance()->getTableRecords();
@@ -265,9 +269,10 @@ test('student attendance table uses the active period and shows session attendan
         ->and($records->pluck('id')->all())
         ->toBe([$latestAttendance->id, $secondAttendance->id, $attendance->id])
         ->and($studentTitle?->toHtml())
-        ->toContain('Siswa Periode Aktif (Persentase: 50.0%)')
+        ->toContain('Siswa Periode Aktif')
         ->not->toContain('<button')
         ->and($group?->getDescription($records->firstWhere('id', $attendance->id), $studentTitle)?->toHtml())
+        ->toContain('Persentase: 50.0%')
         ->toContain('<button');
 
     $component
@@ -281,6 +286,95 @@ test('student attendance table uses the active period and shows session attendan
             'Persentase kehadiran',
             '50.0%',
             'Periode: 14/09/2026 s/d 15/09/2026',
+        ]);
+});
+
+test('student attendance group and detail use the selected training period', function (): void {
+    TrainingPeriod::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->update(['is_active' => false]);
+    $activePeriod = TrainingPeriod::factory()->active()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Periode Aktif',
+        'start_date' => '2026-09-01',
+        'end_date' => '2026-09-02',
+    ]);
+    $selectedPeriod = TrainingPeriod::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Periode Pilihan',
+        'start_date' => '2026-10-05',
+        'end_date' => '2026-10-06',
+    ]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $squad->memberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'starts_at' => '2026-01-01',
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+    $activeSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $activePeriod->id,
+        'squad_id' => $squad->id,
+        'session_date' => '2026-09-01',
+    ]);
+    $selectedPresentSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $selectedPeriod->id,
+        'squad_id' => $squad->id,
+        'session_date' => '2026-10-05',
+    ]);
+    $selectedAbsentSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $selectedPeriod->id,
+        'squad_id' => $squad->id,
+        'session_date' => '2026-10-06',
+    ]);
+    $activeAttendance = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $activeSession->id,
+        'student_id' => $student->id,
+        'status' => 'hadir',
+    ]);
+    $selectedAttendance = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $selectedPresentSession->id,
+        'student_id' => $student->id,
+        'status' => 'hadir',
+    ]);
+    $selectedAbsence = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $selectedAbsentSession->id,
+        'student_id' => $student->id,
+        'status' => 'alpa',
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageStudentAttendances::class)
+        ->set('tableFilters', [
+            'training_period_id' => ['value' => $selectedPeriod->id],
+        ])
+        ->assertCanSeeTableRecords([$selectedAttendance, $selectedAbsence])
+        ->assertCanNotSeeTableRecords([$activeAttendance]);
+
+    $group = $component->instance()->getTable()->getDefaultGroup();
+    $records = $component->instance()->getTableRecords();
+    $title = $group?->getTitle($records->firstWhere('id', $selectedAttendance->id));
+
+    expect($group?->getDescription($records->firstWhere('id', $selectedAttendance->id), $title)?->toHtml())
+        ->toContain('Persentase: 50.0%');
+
+    $component
+        ->mountAction('attendanceSummary', [
+            'student_id' => $student->id,
+            'person_name' => $student->name,
+        ])
+        ->assertActionMounted('attendanceSummary')
+        ->assertMountedActionModalSee([
+            'Periode: 05/10/2026 s/d 06/10/2026',
+            '50.0%',
         ]);
 });
 
@@ -499,6 +593,98 @@ test('student operation exports use the selected date range', function (): void 
     });
     Excel::assertDownloaded('cedera-siswa.xlsx', function (InjuryExport $export): bool {
         return $export->collection()->count() === 1;
+    });
+});
+
+test('student attendance export follows the selected period, date range, and status filters', function (): void {
+    TrainingPeriod::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->update(['is_active' => false]);
+    $selectedPeriod = TrainingPeriod::factory()->active()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Periode Export Pilihan',
+        'start_date' => '2026-09-10',
+        'end_date' => '2026-09-15',
+    ]);
+    $otherPeriod = TrainingPeriod::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'start_date' => '2026-09-10',
+        'end_date' => '2026-09-15',
+    ]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $selectedSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $selectedPeriod->id,
+        'squad_id' => $squad->id,
+        'session_date' => '2026-09-12',
+    ]);
+    $selectedWrongStatusSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $selectedPeriod->id,
+        'squad_id' => $squad->id,
+        'session_date' => '2026-09-12',
+    ]);
+    $otherPeriodSession = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $otherPeriod->id,
+        'squad_id' => $squad->id,
+        'session_date' => '2026-09-12',
+    ]);
+    $selectedEntry = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $selectedSession->id,
+        'student_id' => $student->id,
+        'status' => 'hadir',
+    ]);
+    $wrongStatusEntry = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $selectedWrongStatusSession->id,
+        'student_id' => $student->id,
+        'status' => 'alpa',
+    ]);
+    $otherPeriodEntry = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $otherPeriodSession->id,
+        'student_id' => $student->id,
+        'status' => 'hadir',
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageStudentAttendances::class)
+        ->set('tableFilters', [
+            'training_period_id' => ['value' => $selectedPeriod->id],
+            'date_range' => ['date_from' => '2026-09-12', 'date_until' => '2026-09-12'],
+            'status' => ['value' => 'hadir'],
+        ])
+        ->assertSee('ssb-attendance-info-action', false)
+        ->assertCanSeeTableRecords([$selectedEntry])
+        ->assertCanNotSeeTableRecords([$wrongStatusEntry, $otherPeriodEntry]);
+
+    expect($component->instance()->getTable()->getToolbarActions()[0]->getTooltip())
+        ->toContain('Periode: Periode Export Pilihan (10/09/2026 s/d 15/09/2026); filter tanggal 12/09/2026 s/d 12/09/2026');
+
+    $getExportFilters = new ReflectionMethod(ManageStudentAttendances::class, 'getExportFilters');
+    $getExportFilters->setAccessible(true);
+    $filters = $getExportFilters->invoke($component->instance());
+
+    expect($filters)->toBe([
+        'training_period_id' => ['value' => $selectedPeriod->id],
+        'date_range' => ['date_from' => '2026-09-12', 'date_until' => '2026-09-12'],
+        'status' => ['value' => 'hadir'],
+    ]);
+
+    Excel::fake();
+
+    $this->get(route('student-attendances.export', ['filters' => $filters]))->assertOk();
+
+    Excel::assertDownloaded('absensi-siswa.xlsx', function (StudentAttendanceExport $export): bool {
+        $rows = $export->collection();
+
+        expect($rows)->toHaveCount(1)
+            ->and($rows->first()[2])->toBe('hadir');
+
+        return true;
     });
 });
 

@@ -73,7 +73,7 @@ class ManageSquads extends ManageTenantRecords
                 ])
                 ->visible(fn (): bool => SquadResource::canViewAny())
                 ->action(function (array $data): void {
-                    $parameters = ['filters' => $this->getExportFilters()];
+                    $parameters = [];
 
                     if (($data['scope'] ?? 'all') === 'selected') {
                         $parameters['squads'] = $data['squads'] ?? [];
@@ -175,22 +175,6 @@ class ManageSquads extends ManageTenantRecords
                 'memberships as active_members_count' => fn (Builder $query): Builder => $query
                     ->where('status', StudentSquadMembership::STATUS_ACTIVE),
             ]);
-    }
-
-    /** @return array<string, array<string, mixed>> */
-    protected function getExportFilters(): array
-    {
-        $filters = [];
-
-        if (filled(data_get($this->tableFilters, 'age_class_id.value'))) {
-            $filters['age_class_id'] = ['value' => data_get($this->tableFilters, 'age_class_id.value')];
-        }
-
-        if (filled(data_get($this->tableFilters, 'is_active.value'))) {
-            $filters['is_active'] = ['value' => data_get($this->tableFilters, 'is_active.value')];
-        }
-
-        return $filters;
     }
 
     private static function canAssign(): bool

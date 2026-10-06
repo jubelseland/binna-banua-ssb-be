@@ -77,6 +77,15 @@ class EmployeeAttendanceResource extends TenantResource
         ];
     }
 
+    /** @return array<string, string> */
+    public static function attendanceTypeOptions(): array
+    {
+        return [
+            'employee' => 'Official',
+            'coach' => 'Pelatih',
+        ];
+    }
+
     public static function statusColor(?string $status): string
     {
         return match ($status) {
@@ -91,7 +100,6 @@ class EmployeeAttendanceResource extends TenantResource
     public static function table(Table $table): Table
     {
         return $table
-            ->description(fn (Table $table): string => static::attendanceTableDescription($table->getLivewire()))
             ->columns([
                 TextColumn::make('record_type')->label('Jenis')->badge(),
                 TextColumn::make('employee.full_name')->label('Nama')->searchable()->sortable(),
@@ -109,9 +117,23 @@ class EmployeeAttendanceResource extends TenantResource
             ->defaultGroup('employee.full_name')
             ->defaultSort('created_at', 'desc')
             ->groupingSettingsHidden()
+            ->toolbarActions([
+                Action::make('attendanceInfo')
+                    ->label('Informasi perhitungan persentase absensi')
+                    ->icon(Heroicon::OutlinedQuestionMarkCircle)
+                    ->iconButton()
+                    ->tooltip(fn (HasTable $livewire): string => static::attendanceTableDescription($livewire))
+                    ->extraAttributes(['class' => 'ssb-attendance-info-action']),
+            ])
             ->filters([
                 static::periodFilter(),
                 static::dateRangeFilter(),
+                SelectFilter::make('attendance_source')
+                    ->label('Jenis')
+                    ->options(static::attendanceTypeOptions()),
+                SelectFilter::make('status')
+                    ->label('Status')
+                    ->options(static::statusOptions()),
                 static::employeeRoleFilter(),
             ])
             ->filtersFormColumns(1)
@@ -284,20 +306,26 @@ class EmployeeAttendanceResource extends TenantResource
         $dateFrom = $dateRange['date_from'] ?? null;
         $dateUntil = $dateRange['date_until'] ?? null;
 
-        $rangeLabel = match (true) {
-            filled($dateFrom) || filled($dateUntil) => sprintf(
-                'filter tanggal %s s/d %s',
-                static::formatAttendanceDate($dateFrom, 'awal'),
-                static::formatAttendanceDate($dateUntil, 'akhir'),
-            ),
-            $period !== null => sprintf(
+        $rangeLabels = [];
+
+        if ($period !== null) {
+            $rangeLabels[] = sprintf(
                 '%s (%s s/d %s)',
                 $period->name,
                 $period->start_date?->format('d/m/Y'),
                 $period->end_date?->format('d/m/Y'),
-            ),
-            default => 'seluruh data',
-        };
+            );
+        }
+
+        if (filled($dateFrom) || filled($dateUntil)) {
+            $rangeLabels[] = sprintf(
+                'filter tanggal %s s/d %s',
+                static::formatAttendanceDate($dateFrom, 'awal'),
+                static::formatAttendanceDate($dateUntil, 'akhir'),
+            );
+        }
+
+        $rangeLabel = $rangeLabels === [] ? 'seluruh data' : implode('; ', $rangeLabels);
 
         return "Presentase Official: (Hadir + Terlambat) / (Hari kerja - Izin resmi) x 100%. Presentase Pelatih: (Hadir + Terlambat) / (Sesi latihan - Izin resmi) x 100%. Sesi dibatalkan tidak dihitung. Periode: {$rangeLabel}.";
     }

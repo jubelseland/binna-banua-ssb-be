@@ -22,6 +22,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Unique;
 use UnitEnum;
@@ -224,6 +225,19 @@ class UserResource extends TenantResource
                     ->action(function (User $record, array $data): void {
                         static::authorizeStatus($record, 'user.reset_password');
                         $record->update(['password' => Hash::make($data['password'])]);
+
+                        $currentUser = auth()->user();
+
+                        if ($currentUser instanceof User && $currentUser->is($record)) {
+                            $updatedUser = $record->fresh('roles');
+                            auth()->setUser($updatedUser);
+                            $guard = auth()->guard();
+                            Session::put(
+                                'password_hash_' . auth()->getDefaultDriver(),
+                                $guard->hashPasswordForCookie($updatedUser->getAuthPassword()),
+                            );
+                        }
+
                         Notification::make()->success()->title('Kata sandi pengguna berhasil diubah')->send();
                     }),
                 DeleteAction::make()

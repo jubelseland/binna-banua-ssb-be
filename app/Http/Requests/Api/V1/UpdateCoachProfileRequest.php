@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Support\EmailNormalizer;
 use App\Support\StudentValueLabel;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -20,6 +21,10 @@ class UpdateCoachProfileRequest extends FormRequest
     {
         if ($this->has('gender')) {
             $this->merge(['gender' => StudentValueLabel::normalizeGender($this->input('gender'))]);
+        }
+
+        if ($this->has('email')) {
+            $this->merge(['email' => EmailNormalizer::normalize($this->input('email'))]);
         }
     }
 
