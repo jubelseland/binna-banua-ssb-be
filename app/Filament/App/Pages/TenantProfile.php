@@ -168,6 +168,11 @@ class TenantProfile extends EditTenantProfile
                                             ->rows(3)
                                             ->nullable()
                                             ->columnSpanFull(),
+                                        TextInput::make('email')
+                                            ->label('Email')
+                                            ->placeholder('email@akademi.id')
+                                            ->email()
+                                            ->nullable(),
                                         TextInput::make('main_province')
                                             ->label('Provinsi')
                                             ->nullable(),
@@ -187,15 +192,19 @@ class TenantProfile extends EditTenantProfile
                                     ->icon(Heroicon::OutlinedPhone)
                                     ->iconSize(IconSize::Small)
                                     ->schema([
-                                        TextInput::make('email')
-                                            ->label('Email')
-                                            ->placeholder('email@akademi.id')
-                                            ->email()
-                                            ->nullable(),
                                         TextInput::make('phone')
                                             ->label('Telepon')
                                             ->placeholder('08xxxxxxxxxx')
                                             ->nullable(),
+                                        Repeater::make('admin_contacts')
+                                            ->label('Kontak Admin')
+                                            ->schema([
+                                                TextInput::make('name')->label('Nama Admin')->placeholder('Admin 1')->required()->maxLength(100),
+                                                TextInput::make('number')->label('Nomor')->placeholder('08xxxxxxxxxx')->required()->maxLength(30),
+                                            ])
+                                            ->columns(2)
+                                            ->addActionLabel('Tambah Nomor Admin')
+                                            ->columnSpanFull(),
                                     ])
                                     ->columns(2),
                                 Section::make('Kontak Admin Tambahan')
