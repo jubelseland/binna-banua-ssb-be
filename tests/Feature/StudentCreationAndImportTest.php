@@ -259,6 +259,7 @@ test('student edit is available with the same account options as create', functi
 test('student edit keeps the currently linked account visible even when its legacy role is missing', function (): void {
     $account = User::factory()->create([
         'tenant_id' => $this->tenant->id,
+        'username' => 'legacy.student',
         'email' => 'legacy.student@example.com',
     ]);
     $student = Student::factory()->create([
@@ -273,14 +274,31 @@ test('student edit keeps the currently linked account visible even when its lega
         ->assertFormSet([
             'account_mode' => 'assign',
             'user_id' => $account->id,
+            'user_email' => 'legacy.student@example.com',
+            'user_password' => null,
         ])
-        ->assertSee('legacy.student@example.com')
-        ->fillForm(['name' => 'Siswa Legacy'])
+        ->assertSee('legacy.student')
+        ->assertDontSee('legacy.student@example.com')
+        ->fillForm([
+            'name' => 'Siswa Legacy',
+            'user_email' => 'legacy.student.updated@example.com',
+        ])
         ->call('save')
         ->assertHasNoFormErrors();
 
     expect($student->refresh()->name)->toBe('Siswa Legacy')
+        ->and($account->fresh()->email)->toBe('legacy.student.updated@example.com')
+        ->and(Hash::check('password', $account->fresh()->password))->toBeTrue()
         ->and($account->fresh()->hasRole('siswa'))->toBeTrue();
+
+    Livewire::actingAs($this->admin)
+        ->test(EditStudent::class, ['record' => $student->id])
+        ->fillForm(['user_password' => 'student-only-password'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($account->fresh()->email)->toBe('legacy.student.updated@example.com')
+        ->and(Hash::check('student-only-password', $account->fresh()->password))->toBeTrue();
 });
 
 test('editing a student keeps a legacy linked account and restores its siswa role', function (): void {

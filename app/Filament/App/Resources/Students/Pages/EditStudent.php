@@ -13,6 +13,7 @@ use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Session;
 
 class EditStudent extends EditRecord
 {
@@ -36,6 +37,10 @@ class EditStudent extends EditRecord
             'user_id' => $record->user_id,
             'account_email' => null,
             'account_password' => null,
+            'user_email' => User::query()
+                ->where('tenant_id', $record->tenant_id)
+                ->whereKey($record->user_id)
+                ->value('email'),
         ];
     }
 
@@ -46,7 +51,22 @@ class EditStudent extends EditRecord
 
         abort_unless($user instanceof User && $record instanceof Student, 403);
 
-        return app(CreateStudentWithAccount::class)->update($user, $record, $data);
+        $student = app(CreateStudentWithAccount::class)->update($user, $record, $data);
+
+        if ((string) $student->user_id === (string) $user->getKey()) {
+            $updatedUser = $user->fresh('roles');
+            auth()->setUser($updatedUser);
+
+            if (filled($data['user_password'] ?? null)) {
+                $guard = auth()->guard();
+                Session::put(
+                    'password_hash_' . auth()->getDefaultDriver(),
+                    $guard->hashPasswordForCookie($updatedUser->getAuthPassword()),
+                );
+            }
+        }
+
+        return $student;
     }
 
     protected function getHeaderActions(): array

@@ -18,6 +18,19 @@ class Tenant extends Model
     protected $fillable = [
         'name',
         'slug',
+        'academy_code',
+        'owner_name',
+        'founded_at',
+        'short_name',
+        'official_nickname',
+        'description',
+        'is_verified',
+        'homebase_name',
+        'homebase_address',
+        'homebase_description',
+        'homebase_quality',
+        'homebase_map_url',
+        'admin_contacts',
         'address',
         'main_address',
         'main_province',
@@ -29,6 +42,15 @@ class Tenant extends Model
         'logo_path',
         'status',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'admin_contacts' => 'array',
+            'founded_at' => 'date:Y-m-d',
+            'is_verified' => 'boolean',
+        ];
+    }
 
     protected ?string $oldLogoPathPendingDeletion = null;
 
