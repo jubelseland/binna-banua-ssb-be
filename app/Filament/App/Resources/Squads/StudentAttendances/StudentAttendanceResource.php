@@ -258,12 +258,7 @@ class StudentAttendanceResource extends TenantResource
                 'student_attendance_entries.created_at',
             ])
             ->with([
-                'trainingSession:id,training_period_id,squad_id,tournament_team_id,session_date,start_time,end_time,status,attendance_closed_at',
-                'trainingSession.squad:id,name,age_class_id',
-                'trainingSession.squad.ageClass:id,name',
-                'trainingSession.tournamentTeam:id,squad_id',
-                'trainingSession.tournamentTeam.squad:id,name,age_class_id',
-                'trainingSession.tournamentTeam.squad.ageClass:id,name',
+                'trainingSession:id,training_period_id,session_date,start_time,end_time,status,attendance_closed_at',
                 'student:id,tenant_id,name',
             ])
             ->orderByDesc(
@@ -498,8 +493,7 @@ class StudentAttendanceResource extends TenantResource
             return null;
         }
 
-        $periodId = data_get($livewire->getTableFilterState('training_period_id'), 'value')
-            ?: $record->trainingSession?->training_period_id;
+        $periodId = $record->trainingSession?->training_period_id;
         $period = filled($periodId)
             ? TrainingPeriod::query()
                 ->where('tenant_id', $user->tenant_id)
