@@ -33,7 +33,7 @@ class FinancePaymentAttemptResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Keuangan';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 5;
 
     protected static ?string $navigationLabel = 'Riwayat & Verifikasi Pembayaran';
 

@@ -8,6 +8,8 @@ use App\Models\StudentAttendanceEntry;
 use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Services\AttendanceSummaryService;
+use App\Support\AttendancePercentageColor;
 use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
 use BackedEnum;
@@ -30,6 +32,8 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\HtmlString;
+use Illuminate\Support\Js;
 use UnitEnum;
 
 class StudentAttendanceResource extends TenantResource
@@ -42,7 +46,7 @@ class StudentAttendanceResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Siswa';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $navigationLabel = 'Absensi Siswa';
 
@@ -271,12 +275,7 @@ class StudentAttendanceResource extends TenantResource
     {
         return SelectFilter::make('training_period_id')
             ->label('Periode')
-            ->options(fn (): array => TrainingPeriod::query()
-                ->where('tenant_id', auth()->user()?->tenant_id)
-                ->orderByDesc('start_date')
-                ->orderBy('name')
-                ->pluck('name', 'id')
-                ->all())
+            ->options(fn (): array => static::periodOptions())
             ->default(fn (): ?string => static::activeTrainingPeriod()?->getKey())
             ->searchable()
             ->preload()
@@ -325,7 +324,7 @@ class StudentAttendanceResource extends TenantResource
             default => 'seluruh data',
         };
 
-        return "Persentase kehadiran siswa pada sesi latihan di periode ini. Periode: {$rangeLabel}.";
+        return "Presentase Siswa: (Hadir + Terlambat) / Total sesi latihan x 100%. Izin, sakit, alpa, dan sesi tanpa absensi tidak dihitung. Periode: {$rangeLabel}.";
     }
 
     private static function formatAttendanceDate(mixed $date, string $fallback): string
@@ -393,19 +392,28 @@ class StudentAttendanceResource extends TenantResource
             ->titlePrefixedWithLabel(false)
             ->orderQueryUsing(fn (Builder $query): Builder => $query
                 ->reorder()
+                ->orderByRaw('MAX(student_attendance_entries.created_at) OVER (PARTITION BY student_attendance_entries.student_id) DESC')
+                ->orderBy('student_attendance_entries.student_id')
                 ->orderByDesc('student_attendance_entries.created_at')
                 ->orderByDesc('student_attendance_entries.id'))
-            ->getTitleFromRecordUsing(fn (StudentAttendanceEntry $record): string => static::studentGroupTitle($record));
+            ->getTitleFromRecordUsing(fn (StudentAttendanceEntry $record): HtmlString => static::studentGroupTitle($record))
+            ->getDescriptionFromRecordUsing(fn (StudentAttendanceEntry $record): ?HtmlString => static::studentGroupDescription($record));
     }
 
-    private static function studentGroupTitle(StudentAttendanceEntry $record): string
+    private static function studentGroupTitle(StudentAttendanceEntry $record): HtmlString
     {
         $name = $record->student?->name ?? 'Siswa tidak ditemukan';
+
+        return new HtmlString(e($name));
+    }
+
+    private static function studentGroupDescription(StudentAttendanceEntry $record): ?HtmlString
+    {
         $period = static::activeTrainingPeriod();
         $user = auth()->user();
 
         if (! $user instanceof User || $period === null || $record->student_id === null) {
-            return $name;
+            return null;
         }
 
         $student = Student::query()
@@ -413,40 +421,148 @@ class StudentAttendanceResource extends TenantResource
             ->find($record->student_id);
 
         if ($student === null) {
-            return $name;
+            return null;
         }
 
-        $sessionIds = TrainingSession::query()
-            ->where('tenant_id', $student->tenant_id)
-            ->where('training_period_id', $period->getKey())
-            ->whereDate('session_date', '>=', $period->start_date->toDateString())
-            ->whereDate('session_date', '<=', $period->end_date->toDateString())
-            ->where('status', '!=', TrainingSession::STATUS_CANCELLED)
-            ->where(function (Builder $sessionQuery) use ($student): void {
-                $sessionQuery
-                    ->whereHas('squad.memberships', fn (Builder $membershipQuery): Builder => $membershipQuery
-                        ->where('student_id', $student->id)
-                        ->whereColumn('student_squad_memberships.starts_at', '<=', 'training_sessions.session_date')
-                        ->where(function (Builder $membershipDateQuery): void {
-                            $membershipDateQuery
-                                ->whereNull('student_squad_memberships.ends_at')
-                                ->orWhereColumn('student_squad_memberships.ends_at', '>=', 'training_sessions.session_date');
-                        }))
-                    ->orWhereHas('tournamentTeam.rosters', fn (Builder $rosterQuery): Builder => $rosterQuery
-                        ->where('student_id', $student->id));
-            })
-            ->pluck('id');
-        $attendedSessions = StudentAttendanceEntry::query()
-            ->where('tenant_id', $student->tenant_id)
-            ->where('student_id', $student->id)
-            ->whereIn('training_session_id', $sessionIds)
-            ->whereIn('status', ['hadir', 'terlambat'])
-            ->count();
-        $percentage = $sessionIds->count() > 0
-            ? round(($attendedSessions / $sessionIds->count()) * 100, 1)
-            : 0.0;
+        $summary = app(AttendanceSummaryService::class)->student(
+            $user,
+            $student,
+            period: 'training_period',
+            trainingPeriodId: (string) $period->getKey(),
+            includeFormatted: true,
+        );
+        $percentage = ($summary['total'] ?? 0) > 0
+            ? ($summary['percentage_formatted'] ?? null)
+            : null;
+        $tone = AttendancePercentageColor::tone($percentage);
 
-        return sprintf('%s (Persentase: %s)', $name, number_format($percentage, 1, '.', '') . '%');
+        $arguments = Js::from([
+            'student_id' => (string) $record->student_id,
+            'person_name' => $record->student?->name ?? 'Siswa tidak ditemukan',
+        ])->toHtml();
+
+        return new HtmlString(sprintf(
+            '<span class="ssb-attendance-percentage ssb-attendance-percentage--%s">Persentase: %s</span><button type="button" wire:click.stop="mountAction(\'attendanceSummary\', %s)" class="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium text-primary-600 ring-1 ring-inset ring-primary-200 hover:bg-primary-50 ssb-attendance-group-detail">Detail</button>',
+            $tone,
+            e($percentage ?? '-'),
+            $arguments,
+        ));
+    }
+
+    /** @return array<string, string> */
+    public static function periodOptions(): array
+    {
+        return TrainingPeriod::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->orderByDesc('start_date')
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
+    }
+
+    public static function renderAttendanceSummary(array $arguments, Get $get): HtmlString
+    {
+        $periodId = $get('training_period_id');
+        $period = filled($periodId)
+            ? TrainingPeriod::query()
+                ->where('tenant_id', auth()->user()?->tenant_id)
+                ->find($periodId)
+            : null;
+
+        if ($period === null) {
+            return new HtmlString('<p class="text-sm text-gray-500">Pilih periode untuk melihat detail absensi.</p>');
+        }
+
+        $summary = static::attendanceSummary(
+            $arguments,
+            $period,
+            $get('date_from'),
+            $get('date_until'),
+        );
+
+        if ($summary === null) {
+            return new HtmlString('<p class="text-sm text-gray-500">Belum ada data absensi pada filter tersebut.</p>');
+        }
+
+        $items = [
+            ['Hadir', $summary['present_sessions'] ?? 0],
+            ['Terlambat', $summary['late_sessions'] ?? 0],
+            ['Izin', $summary['permission_sessions'] ?? 0],
+            ['Sakit', $summary['sick_sessions'] ?? 0],
+            ['Alpa', $summary['alpha_sessions'] ?? 0],
+            ['Belum dicatat', $summary['unrecorded_sessions'] ?? 0],
+        ];
+        $total = $summary['total_sessions'] ?? 0;
+        $rows = collect($items)->map(function (array $item) use ($total): string {
+            $percentage = $total > 0 ? number_format(($item[1] / $total) * 100, 1) . '%' : '0.0%';
+
+            return sprintf(
+                '<div class="flex items-center justify-between gap-4 border-b border-gray-100 py-2"><span class="text-sm text-gray-600">%s</span><span class="text-sm font-semibold text-gray-950">%s <span class="font-normal text-gray-500">(%s)</span></span></div>',
+                e($item[0]),
+                e((string) $item[1]),
+                e($percentage),
+            );
+        })->implode('');
+        $range = $summary['period'] ?? [];
+        $rangeText = sprintf(
+            '%s s/d %s',
+            Carbon::parse((string) ($range['from'] ?? $period->start_date))->format('d/m/Y'),
+            Carbon::parse((string) ($range['until'] ?? $period->end_date))->format('d/m/Y'),
+        );
+
+        return new HtmlString(sprintf(
+            '<div class="space-y-4"><div class="rounded-lg bg-primary-50 p-4"><div class="text-xs text-primary-700">Persentase kehadiran</div><div class="text-2xl font-bold text-primary-900">%s</div><div class="mt-1 text-xs text-primary-700">Hadir + terlambat dibanding total sesi latihan siswa.</div></div><div><div class="mb-2 text-xs font-medium text-gray-500">Periode: %s</div>%s<div class="flex items-center justify-between gap-4 pt-3\"><span class="text-sm font-medium text-gray-700\">Total sesi</span><span class="text-sm font-bold text-gray-950\">%s</span></div></div></div>',
+            e($summary['percentage_formatted'] ?? '0.0%'),
+            e($rangeText),
+            $rows,
+            e((string) $total),
+        ));
+    }
+
+    /** @return array<string, mixed>|null */
+    private static function attendanceSummary(array $arguments, TrainingPeriod $period, mixed $dateFrom, mixed $dateUntil): ?array
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User || $user->tenant_id === null) {
+            return null;
+        }
+
+        $from = Carbon::parse($period->start_date->toDateString());
+        $until = Carbon::parse($period->end_date->toDateString());
+
+        if (filled($dateFrom)) {
+            $selectedFrom = Carbon::parse((string) $dateFrom);
+            $from = $selectedFrom->greaterThan($from) ? $selectedFrom : $from;
+        }
+
+        if (filled($dateUntil)) {
+            $selectedUntil = Carbon::parse((string) $dateUntil);
+            $until = $selectedUntil->lessThan($until) ? $selectedUntil : $until;
+        }
+
+        if ($from->greaterThan($until)) {
+            return null;
+        }
+
+        $student = Student::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->find($arguments['student_id'] ?? null);
+
+        if ($student === null) {
+            return null;
+        }
+
+        return app(AttendanceSummaryService::class)->student(
+            $user,
+            $student,
+            $from->toDateString(),
+            $until->toDateString(),
+            period: 'training_period',
+            trainingPeriodId: (string) $period->getKey(),
+            includeLate: true,
+            includeFormatted: true,
+        );
     }
 
     /** @return array<int, string> */

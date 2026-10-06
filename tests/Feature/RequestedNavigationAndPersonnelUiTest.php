@@ -2,6 +2,7 @@
 
 use App\Actions\Training\SaveTrainingPeriod;
 use App\Exceptions\ApiException;
+use App\Filament\App\Pages\ScholarshipStudents;
 use App\Filament\App\Pages\TenantProfile;
 use App\Filament\App\Resources\AchievementTypes\AchievementTypeResource;
 use App\Filament\App\Resources\AgeClasses\AgeClassResource;
@@ -27,9 +28,13 @@ use App\Filament\App\Resources\MarketplaceOrders\RelationManagers\MarketplaceOrd
 use App\Filament\App\Resources\MarketplaceProducts\MarketplaceProductResource;
 use App\Filament\App\Resources\MarketplaceProducts\RelationManagers\MarketplaceProductVariantsRelationManager;
 use App\Filament\App\Resources\Notifications\NotificationResource;
+use App\Filament\App\Resources\PaymentMethods\PaymentMethodResource;
 use App\Filament\App\Resources\PlayerReports\PlayerReportResource;
 use App\Filament\App\Resources\PromotionRuns\PromotionRunResource;
 use App\Filament\App\Resources\Schedules\ScheduleResource;
+use App\Filament\App\Resources\Scholarships\ScholarshipResource;
+use App\Filament\App\Resources\Squads\SquadResource;
+use App\Filament\App\Resources\Squads\StudentAttendances\StudentAttendanceResource;
 use App\Filament\App\Resources\StudentFeeOverrides\StudentFeeOverrideResource;
 use App\Filament\App\Resources\StudentLeaves\StudentLeaveResource;
 use App\Filament\App\Resources\Students\StudentResource;
@@ -141,6 +146,25 @@ test('sidebar places the public home link above the academy profile', function (
     expect($items->map(fn (NavigationItem $item): string => $item->getLabel())->take(2)->all())
         ->toBe(['Beranda', 'Profil Akademi & Pengaturan'])
         ->and($items->first()->getUrl())->toBe(route('home'));
+});
+
+test('finance sidebar items are sorted by billing and scholarship modules', function (): void {
+    expect(BillTypeResource::getNavigationSort())->toBe(1)
+        ->and(StudentFeeOverrideResource::getNavigationSort())->toBe(2)
+        ->and(FinanceBillResource::getNavigationSort())->toBe(3)
+        ->and(PaymentMethodResource::getNavigationSort())->toBe(4)
+        ->and(FinancePaymentAttemptResource::getNavigationSort())->toBe(5)
+        ->and(ScholarshipResource::getNavigationSort())->toBe(6)
+        ->and(ScholarshipStudents::getNavigationSort())->toBe(7);
+});
+
+test('student sidebar keeps teams second and injuries after student leave', function (): void {
+    expect(AgeClassResource::getNavigationSort())->toBe(1)
+        ->and(SquadResource::getNavigationSort())->toBe(2)
+        ->and(StudentResource::getNavigationSort())->toBe(3)
+        ->and(StudentAttendanceResource::getNavigationSort())->toBe(4)
+        ->and(StudentLeaveResource::getNavigationSort())->toBe(5)
+        ->and(InjuryResource::getNavigationSort())->toBe(6);
 });
 
 test('priority tables expose consistent Indonesian status labels and colors', function (): void {

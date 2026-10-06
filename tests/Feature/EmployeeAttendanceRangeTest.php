@@ -156,6 +156,13 @@ test('employee attendance table uses the active period and shows period attendan
         'created_at' => '2026-09-14 08:00:00',
         'status' => 'present',
     ]);
+    $officialSecondEntry = EmployeeAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $official->id,
+        'attendance_date' => '2026-09-15',
+        'created_at' => '2026-09-14 09:00:00',
+        'status' => 'absent',
+    ]);
     $latestOfficial = Employee::factory()->create([
         'tenant_id' => $this->tenant->id,
         'full_name' => 'Official Terbaru',
@@ -209,21 +216,42 @@ test('employee attendance table uses the active period and shows period attendan
 
     $component
         ->assertTableFilterExists('training_period_id')
-        ->assertSee('Persentase kehadiran pada periode ini. Official dihitung dari hari kerja, Pelatih dari sesi latihan')
+        ->assertSee('Official: (Hadir + Terlambat) / (Hari kerja - Izin resmi) x 100%')
         ->assertSee('Periode: Periode Akademik')
-        ->assertCanSeeTableRecords([$officialEntry, $latestOfficialEntry, $coachEntry])
+        ->assertCanSeeTableRecords([$officialEntry, $officialSecondEntry, $latestOfficialEntry, $coachEntry])
         ->assertCanNotSeeTableRecords([$outsidePeriod]);
 
     $group = $component->instance()->getTable()->getDefaultGroup();
     $records = $component->instance()->getTableRecords();
+    $officialTitle = $group?->getTitle($records->firstWhere('id', $officialEntry->id));
+    $coachTitle = $group?->getTitle($records->firstWhere('id', $coachEntry->id));
 
     expect($records->pluck('id')->first())
         ->toBe($latestOfficialEntry->id)
-        ->and($group?->getTitle($records->firstWhere('id', $officialEntry->id)))
-        ->toBe('Official Periode Aktif (Persentase: 50.0%)')
-        ->and($group?->getTitle($records->firstWhere('id', $coachEntry->id)))
-        ->toBe('Pelatih Periode Aktif (Persentase: 50.0%)')
+        ->and($records->pluck('id')->all())
+        ->toBe([$latestOfficialEntry->id, $officialSecondEntry->id, $officialEntry->id, $coachEntry->id])
+        ->and($officialTitle?->toHtml())
+        ->toContain('Official Periode Aktif (Persentase: 50.0%)')
+        ->not->toContain('<button')
+        ->and($coachTitle?->toHtml())
+        ->toContain('Pelatih Periode Aktif (Persentase: 50.0%)')
+        ->not->toContain('<button')
+        ->and($group?->getDescription($records->firstWhere('id', $officialEntry->id), $officialTitle)?->toHtml())
+        ->toContain('<button')
         ->and($secondSession->exists)->toBeTrue();
+
+    $component
+        ->mountAction('attendanceSummary', [
+            'employee_id' => $official->id,
+            'attendance_source' => 'employee',
+            'person_name' => $official->full_name,
+        ])
+        ->assertActionMounted('attendanceSummary')
+        ->assertMountedActionModalSee([
+            'Detail absensi - Official Periode Aktif',
+            'Persentase kehadiran',
+            'Periode: 14/09/2026 s/d 15/09/2026',
+        ]);
 });
 
 test('employee attendance table includes official and coach api entries', function (): void {

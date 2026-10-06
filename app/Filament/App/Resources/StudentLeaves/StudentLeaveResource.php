@@ -37,7 +37,7 @@ class StudentLeaveResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Siswa';
 
-    protected static ?int $navigationSort = 6;
+    protected static ?int $navigationSort = 5;
 
     protected static ?string $navigationLabel = 'Izin Siswa';
 
@@ -229,6 +229,8 @@ class StudentLeaveResource extends TenantResource
                     ->titlePrefixedWithLabel(false)
                     ->orderQueryUsing(fn (Builder $query): Builder => $query
                         ->reorder()
+                        ->orderByRaw('MAX(student_leave_requests.created_at) OVER (PARTITION BY student_leave_requests.student_id) DESC')
+                        ->orderBy('student_leave_requests.student_id')
                         ->orderByDesc('student_leave_requests.created_at')
                         ->orderByDesc('student_leave_requests.id')),
             ])
