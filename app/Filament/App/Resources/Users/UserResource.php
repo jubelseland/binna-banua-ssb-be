@@ -18,6 +18,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -127,6 +128,43 @@ class UserResource extends TenantResource
                     ->badge()
                     ->color(fn (bool $state): string => $state ? 'success' : 'danger')
                     ->sortable(),
+            ])
+            ->filters([
+                SelectFilter::make('role')
+                    ->label('Peran')
+                    ->options(fn (): array => Role::query()
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->all())
+                    ->searchable()
+                    ->preload()
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['value'] ?? null),
+                        fn (Builder $userQuery): Builder => $userQuery->whereHas(
+                            'roles',
+                            fn (Builder $roleQuery): Builder => $roleQuery->where('roles.id', $data['value']),
+                        ),
+                    )),
+                SelectFilter::make('is_active')
+                    ->label('Status akun')
+                    ->options([
+                        '1' => 'Aktif',
+                        '0' => 'Nonaktif',
+                    ]),
+                SelectFilter::make('profile_type')
+                    ->label('Jenis profil')
+                    ->options([
+                        'student' => 'Siswa',
+                        'employee' => 'Official/Pelatih',
+                        'none' => 'Tanpa profil',
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                        'student' => $query->whereHas('student'),
+                        'employee' => $query->whereHas('employee'),
+                        'none' => $query->whereDoesntHave('student')->whereDoesntHave('employee'),
+                        default => $query,
+                    }),
             ])
             ->recordActions([
                 Action::make('assignRole')

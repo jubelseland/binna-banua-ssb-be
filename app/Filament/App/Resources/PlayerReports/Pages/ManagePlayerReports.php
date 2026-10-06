@@ -62,10 +62,14 @@ class ManagePlayerReports extends ManageTenantRecords
     /** @return array<string, array<string, mixed>> */
     protected function getExportFilters(): array
     {
-        $periodId = data_get($this->tableFilters, 'training_period_id.value');
+        $filters = [];
 
-        return filled($periodId)
-            ? ['training_period_id' => ['value' => $periodId]]
-            : [];
+        foreach (['training_period_id', 'age_class_id', 'squad_id', 'report_status', 'attendance_band'] as $filter) {
+            if (filled(data_get($this->tableFilters, "{$filter}.value"))) {
+                $filters[$filter] = ['value' => data_get($this->tableFilters, "{$filter}.value")];
+            }
+        }
+
+        return $filters;
     }
 }

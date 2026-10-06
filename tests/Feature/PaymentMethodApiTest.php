@@ -117,3 +117,25 @@ test('payment methods support bulk deletion and skip methods used by payment att
     expect(PaymentMethod::query()->whereKey($usedMethod->id)->exists())->toBeTrue()
         ->and(PaymentMethod::query()->whereKey($freeMethod->id)->exists())->toBeFalse();
 });
+
+test('payment methods can be filtered by status and whether they were used', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $usedMethod = PaymentMethod::factory()->create(['tenant_id' => $this->tenant->id, 'is_active' => true]);
+    $unusedMethod = PaymentMethod::factory()->create(['tenant_id' => $this->tenant->id, 'is_active' => false]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'payment_method_id' => $usedMethod->id,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($admin)
+        ->test(ManagePaymentMethods::class)
+        ->assertTableFilterExists('is_active')
+        ->assertTableFilterExists('usage')
+        ->filterTable('is_active', '1')
+        ->filterTable('usage', 'used')
+        ->assertCanSeeTableRecords([$usedMethod])
+        ->assertCanNotSeeTableRecords([$unusedMethod]);
+});

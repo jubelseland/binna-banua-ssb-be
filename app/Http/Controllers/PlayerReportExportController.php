@@ -20,10 +20,15 @@ final class PlayerReportExportController extends Controller
         $filters = $request->validate([
             'filters' => ['nullable', 'array'],
             'filters.training_period_id.value' => ['nullable', 'string'],
+            'filters.age_class_id.value' => ['nullable', 'string'],
+            'filters.squad_id.value' => ['nullable', 'string'],
+            'filters.report_status.value' => ['nullable', 'in:uploaded,missing'],
+            'filters.attendance_band.value' => ['nullable', 'in:green,yellow,red'],
         ]);
 
         $query = PlayerReportResource::getEloquentQuery();
         PlayerReportResource::applyPeriodFilter($query, data_get($filters, 'filters.training_period_id.value'));
+        PlayerReportResource::applyRosterFiltersToReportQuery($query, $filters['filters'] ?? []);
 
         return Excel::download(new PlayerReportExport($query), 'data-rapor.xlsx');
     }

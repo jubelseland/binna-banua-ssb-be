@@ -6,16 +6,19 @@ use App\Actions\Finance\SettleFinancePayment;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
+use App\Models\PaymentMethod;
 use App\Models\User;
 use App\Support\StudentValueLabel;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
+use Filament\Forms\Components\DatePicker;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
@@ -136,6 +139,17 @@ class FinancePaymentAttemptResource extends TenantResource
                         'expired' => 'Kedaluwarsa',
                         'cancelled' => 'Dibatalkan',
                     ]),
+                SelectFilter::make('payment_method_id')
+                    ->label('Metode pembayaran')
+                    ->options(fn (): array => PaymentMethod::query()
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->all())
+                    ->searchable()
+                    ->preload()
+                    ->query(fn (Builder $query, array $data): Builder => static::applyPaymentMethodFilter($query, $data['value'] ?? null)),
+                static::dateRangeFilter(),
             ])
             ->recordActions([
                 ViewAction::make()
@@ -206,6 +220,51 @@ class FinancePaymentAttemptResource extends TenantResource
             'expired' => 'gray',
             default => 'gray',
         };
+    }
+
+    public static function dateRangeFilter(): Filter
+    {
+        return Filter::make('date_range')
+            ->label('Tanggal pengajuan')
+            ->schema([
+                DatePicker::make('date_from')->label('Dari tanggal')->native(false),
+                DatePicker::make('date_until')->label('Sampai tanggal')->native(false)->afterOrEqual('date_from'),
+            ])
+            ->columns(1)
+            ->query(fn (Builder $query, array $data): Builder => static::applyDateRangeFilter($query, $data));
+    }
+
+    /** @param array<string, mixed> $filters
+     * @return Builder<FinancePaymentAttempt>
+     */
+    public static function applyTableFiltersToQuery(Builder $query, array $filters): Builder
+    {
+        $query = $query->when(filled(data_get($filters, 'status.value')), fn (Builder $attemptQuery): Builder => $attemptQuery
+            ->where('status', data_get($filters, 'status.value')));
+        $query = static::applyPaymentMethodFilter($query, data_get($filters, 'payment_method_id.value'));
+
+        $dateRange = data_get($filters, 'date_range', []);
+
+        return static::applyDateRangeFilter($query, is_array($dateRange) ? $dateRange : []);
+    }
+
+    public static function applyPaymentMethodFilter(Builder $query, ?string $paymentMethodId): Builder
+    {
+        if (blank($paymentMethodId)) {
+            return $query;
+        }
+
+        return $query->whereHas('paymentMethod', fn (Builder $methodQuery): Builder => $methodQuery
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->whereKey($paymentMethodId));
+    }
+
+    /** @param array<string, mixed> $dateRange */
+    public static function applyDateRangeFilter(Builder $query, array $dateRange): Builder
+    {
+        return $query
+            ->when(filled($dateRange['date_from'] ?? null), fn (Builder $attemptQuery): Builder => $attemptQuery->whereDate('created_at', '>=', $dateRange['date_from']))
+            ->when(filled($dateRange['date_until'] ?? null), fn (Builder $attemptQuery): Builder => $attemptQuery->whereDate('created_at', '<=', $dateRange['date_until']));
     }
 
     public static function getNavigationBadge(): ?string

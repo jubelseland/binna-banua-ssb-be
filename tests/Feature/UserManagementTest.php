@@ -1,8 +1,10 @@
 <?php
 
+use App\Filament\App\Resources\Roles\Pages\ManageRoles;
 use App\Filament\App\Resources\Users\Pages\ManageUsers;
 use App\Filament\App\Resources\Users\UserResource;
 use App\Models\Announcement;
+use App\Models\Employee;
 use App\Models\Notification;
 use App\Models\Role;
 use App\Models\Tenant;
@@ -213,4 +215,56 @@ test('password recovery accepts uppercase account email', function (): void {
         ->getJson('/api/v1/pwa/student/me')
         ->assertUnauthorized()
         ->assertJsonPath('error_code', 'UNAUTHENTICATED');
+});
+
+test('role list filters system type and whether roles are assigned to users', function (): void {
+    $usedRole = Role::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'is_system' => false,
+        'code' => 'used_custom_role',
+    ]);
+    $unusedRole = Role::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'is_system' => false,
+        'code' => 'unused_custom_role',
+    ]);
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $usedRole->users()->attach($user->id);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageRoles::class)
+        ->assertTableFilterExists('is_system')
+        ->assertTableFilterExists('usage')
+        ->filterTable('is_system', '0')
+        ->filterTable('usage', 'used')
+        ->assertCanSeeTableRecords([$usedRole])
+        ->assertCanNotSeeTableRecords([$unusedRole]);
+});
+
+test('user list filters by role, account status, and profile type', function (): void {
+    $customRole = Role::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'is_system' => false,
+        'code' => 'employee_role',
+    ]);
+    $employeeUser = User::factory()->create(['tenant_id' => $this->tenant->id, 'is_active' => true]);
+    Employee::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $employeeUser->id]);
+    $customRole->users()->attach($employeeUser->id);
+
+    $inactiveStudent = User::factory()->asStudent()->create([
+        'tenant_id' => $this->tenant->id,
+        'is_active' => false,
+    ]);
+    $unprofiledUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageUsers::class)
+        ->assertTableFilterExists('role')
+        ->assertTableFilterExists('is_active')
+        ->assertTableFilterExists('profile_type')
+        ->filterTable('role', $customRole->id)
+        ->filterTable('is_active', '1')
+        ->filterTable('profile_type', 'employee')
+        ->assertCanSeeTableRecords([$employeeUser])
+        ->assertCanNotSeeTableRecords([$inactiveStudent, $unprofiledUser]);
 });

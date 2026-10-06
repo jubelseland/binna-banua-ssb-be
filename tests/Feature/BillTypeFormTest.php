@@ -10,7 +10,9 @@ use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
+use Filament\Support\Enums\Width;
 use Filament\Support\RawJs;
+use Filament\Tables\Enums\FiltersLayout;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 
@@ -38,6 +40,41 @@ test('bill type default amount uses Indonesian rupiah formatting', function (): 
         ->and($defaultAmount->getStripCharacters())->toBe(['.'])
         ->and($defaultAmount->isNumeric())->toBeTrue()
         ->and($defaultAmount->getMinValue())->toBe(0);
+});
+
+test('bill types can be filtered by status and billing cycle', function (): void {
+    $activeMonthly = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Iuran Bulanan Aktif',
+        'billing_cycle' => 'monthly',
+        'is_active' => true,
+    ]);
+    $inactiveMonthly = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Iuran Bulanan Nonaktif',
+        'billing_cycle' => 'monthly',
+        'is_active' => false,
+    ]);
+    $activeYearly = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Iuran Tahunan Aktif',
+        'billing_cycle' => 'yearly',
+        'is_active' => true,
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageBillTypes::class)
+        ->assertTableFilterExists('is_active')
+        ->assertTableFilterExists('billing_cycle')
+        ->filterTable('billing_cycle', 'monthly')
+        ->assertCanSeeTableRecords([$activeMonthly, $inactiveMonthly])
+        ->assertCanNotSeeTableRecords([$activeYearly])
+        ->filterTable('is_active', '0')
+        ->assertCanSeeTableRecords([$inactiveMonthly])
+        ->assertCanNotSeeTableRecords([$activeMonthly]);
+
+    expect($component->instance()->getTable()->getFiltersLayout())->toBe(FiltersLayout::Modal)
+        ->and($component->instance()->getTable()->getFiltersFormWidth())->toBe(Width::Large);
 });
 
 test('bill type delete action is disabled when it has related finance data', function (): void {

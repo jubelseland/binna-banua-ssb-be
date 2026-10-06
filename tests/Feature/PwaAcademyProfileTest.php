@@ -4,6 +4,7 @@ use App\Filament\App\Pages\TenantProfile;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Support\Facades\Schema;
 
 beforeEach(function (): void {
     $this->seed();
@@ -12,7 +13,9 @@ beforeEach(function (): void {
     $this->token = $this->student->createToken('academy-profile')->plainTextToken;
 });
 
-test('shared SSB profile returns configured academy identity and homebase details', function (): void {
+test('shared SSB profile returns academy identity and address email without homebase data', function (): void {
+    expect(Schema::hasColumn('tenants', 'is_verified'))->toBeFalse();
+
     $this->tenant->update([
         'name' => 'FC Binna Banua',
         'academy_code' => '320121001',
@@ -21,17 +24,12 @@ test('shared SSB profile returns configured academy identity and homebase detail
         'short_name' => 'Gondang / JK',
         'official_nickname' => 'Siluman Putih',
         'description' => 'Membina Bintang Muda Sepak Bola Indonesia Sejak 2021',
-        'is_verified' => true,
+        'email' => 'info@example.com',
         'main_address' => 'Jl. Patani No. 1',
         'main_province' => 'Jawa Barat',
         'main_city' => 'Bogor',
         'main_district' => 'Cibinong',
         'main_postal_code' => '16911',
-        'homebase_name' => 'Stadion Pakansari',
-        'homebase_address' => 'Cibinong, Kab. Bogor',
-        'homebase_description' => 'Lapangan dengan rumput bertaraf internasional.',
-        'homebase_quality' => 'Kualitas FIFA Standar',
-        'homebase_map_url' => 'https://maps.google.com/?q=Pakansari',
     ]);
 
     $this->withToken($this->token)
@@ -39,23 +37,21 @@ test('shared SSB profile returns configured academy identity and homebase detail
         ->assertOk()
         ->assertJsonPath('data.name', 'FC Binna Banua')
         ->assertJsonPath('data.academy.id', '320121001')
-        ->assertJsonPath('data.academy.is_verified', true)
+        ->assertJsonMissingPath('data.academy.is_verified')
         ->assertJsonPath('data.academy.owner_name', 'Poniman')
         ->assertJsonPath('data.academy.founded_at', '2021-05-02')
         ->assertJsonPath('data.academy.short_name', 'Gondang / JK')
         ->assertJsonPath('data.academy.official_nickname', 'Siluman Putih')
+        ->assertJsonPath('data.address.email', 'info@example.com')
         ->assertJsonPath('data.address.province', 'Jawa Barat')
-        ->assertJsonPath('data.homebase.name', 'Stadion Pakansari')
-        ->assertJsonPath('data.homebase.quality', 'Kualitas FIFA Standar')
-        ->assertJsonPath('data.homebase.map_url', 'https://maps.google.com/?q=Pakansari');
+        ->assertJsonMissingPath('data.homebase');
 });
 
-test('admin contacts endpoint returns dynamic contacts and retains legacy email and phone', function (): void {
+test('admin contacts endpoint returns labeled phone numbers and converts the legacy contact format', function (): void {
     $this->tenant->update([
         'email' => 'info@example.com',
         'phone' => '08123456789',
         'admin_contacts' => [
-            ['label' => 'Email Resmi', 'type' => 'email', 'value' => 'info@example.com', 'channel' => 'copy'],
             ['label' => 'Finance', 'type' => 'phone', 'value' => '081111111111', 'channel' => 'whatsapp', 'channel_url' => 'https://wa.me/628111111111'],
         ],
     ]);
@@ -63,15 +59,22 @@ test('admin contacts endpoint returns dynamic contacts and retains legacy email 
     $this->withToken($this->token)
         ->getJson('/api/v1/pwa/admin-contacts')
         ->assertOk()
-        ->assertJsonCount(3, 'data')
-        ->assertJsonPath('data.0.label', 'Email Resmi')
-        ->assertJsonPath('data.1.label', 'Finance')
-        ->assertJsonPath('data.1.channel', 'whatsapp')
-        ->assertJsonPath('data.2.label', 'Telepon Akademi')
-        ->assertJsonPath('data.2.value', '08123456789');
+        ->assertJsonCount(2, 'data')
+        ->assertJsonPath('data.0.name', 'Finance')
+        ->assertJsonPath('data.0.number', '081111111111')
+        ->assertJsonPath('data.1.name', 'Telepon Akademi')
+        ->assertJsonPath('data.1.number', '08123456789')
+        ->assertJsonMissingPath('data.0.label')
+        ->assertJsonMissingPath('data.0.type')
+        ->assertJsonMissingPath('data.0.value');
 });
 
 test('academy profile dashboard renders the new profile CMS fields', function (): void {
+    $this->tenant->update([
+        'phone' => '08123456789',
+        'admin_contacts' => null,
+    ]);
+
     $role = Role::query()->firstOrCreate([
         'tenant_id' => $this->tenant->id,
         'code' => 'admin',
@@ -85,11 +88,19 @@ test('academy profile dashboard renders the new profile CMS fields', function ()
     $this->actingAs($admin)
         ->get('/app/profile')
         ->assertOk()
+        ->assertSee('Alamat Utama')
+        ->assertSee('Informasi Kontak')
+        ->assertSeeInOrder(['Alamat Utama', 'Email', 'Alamat Lengkap'])
         ->assertSee('Pemilik / Ketua / CEO')
         ->assertSee('Tanggal Berdiri')
         ->assertSee('Julukan Resmi')
-        ->assertSee('Nama Lapangan / Stadion')
-        ->assertSee('Tambah Kontak');
+        ->assertSee('Nama / Label Kontak')
+        ->assertSee('Kontak Utama')
+        ->assertSee('08123456789')
+        ->assertSee('Tambah Kontak')
+        ->assertDontSee('Akademi Resmi &amp; Terverifikasi')
+        ->assertDontSee('Fasilitas Latihan &amp; Homebase')
+        ->assertDontSee('Kontak Admin Tambahan');
 });
 
 test('academy profile dashboard saves academy fields and a variable contact list', function (): void {
@@ -112,16 +123,11 @@ test('academy profile dashboard saves academy fields and a variable contact list
         'short_name' => 'AU',
         'official_nickname' => 'Julukan Uji',
         'description' => 'Deskripsi akademi uji',
-        'is_verified' => true,
-        'homebase_name' => 'Stadion Uji',
-        'homebase_address' => 'Alamat stadion uji',
-        'homebase_description' => 'Deskripsi stadion uji',
-        'homebase_quality' => 'Standar Uji',
-        'homebase_map_url' => 'https://maps.google.com/?q=test',
         'admin_contacts' => [
-            ['label' => 'Pendaftaran', 'type' => 'phone', 'value' => '081234567890', 'channel' => 'whatsapp', 'channel_url' => 'https://wa.me/6281234567890'],
-            ['label' => 'Finance', 'type' => 'email', 'value' => 'finance@example.com', 'channel' => 'copy', 'channel_url' => null],
+            ['name' => 'Admin 1', 'number' => '081234567890'],
+            ['name' => 'Finance', 'number' => '082222222222'],
         ],
+        'email' => 'info@example.com',
         'main_address' => 'Alamat resmi uji',
         'main_province' => 'Jawa Barat',
         'main_city' => 'Bogor',
@@ -148,5 +154,7 @@ test('academy profile dashboard saves academy fields and a variable contact list
 
     expect($this->tenant->fresh()->admin_contacts)->toHaveCount(2)
         ->and($this->tenant->fresh()->academy_code)->toBe('TEST-001')
-        ->and($this->tenant->fresh()->homebase_name)->toBe('Stadion Uji');
+        ->and($this->tenant->fresh()->admin_contacts[0])->toBe(['name' => 'Admin 1', 'number' => '081234567890'])
+        ->and($this->tenant->fresh()->phone)->toBe('081234567890')
+        ->and($this->tenant->fresh()->email)->toBe('info@example.com');
 });

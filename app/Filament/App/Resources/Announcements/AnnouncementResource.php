@@ -94,7 +94,15 @@ class AnnouncementResource extends TenantResource
                     ->state(fn (Announcement $record): ?string => static::imageAttachmentUrl($record))
                     ->imageSize(64)
                     ->square(),
-                TextColumn::make('title_id')->label('Judul')->state(fn (Announcement $record): ?string => $record->translated('title'))->searchable(false)->sortable(false),
+                TextColumn::make('title_id')
+                    ->label('Judul')
+                    ->state(fn (Announcement $record): ?string => $record->translated('title'))
+                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->where(function (Builder $searchQuery) use ($search): void {
+                        $searchQuery
+                            ->where('title->id', 'like', "%{$search}%")
+                            ->orWhere('title->en', 'like', "%{$search}%");
+                    }))
+                    ->sortable(false),
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
@@ -117,6 +125,36 @@ class AnnouncementResource extends TenantResource
             ])
             ->filters([
                 SelectFilter::make('status')->options(static::$filters['status']),
+                SelectFilter::make('target_type')
+                    ->label('Target pengumuman')
+                    ->options([
+                        'all' => 'Semua pengguna',
+                        'role' => 'Peran',
+                        'age_class' => 'Kelompok usia',
+                        'squad' => 'Tim',
+                        'student' => 'Siswa',
+                        'employee' => 'Official/Pelatih',
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['value'] ?? null),
+                        fn (Builder $announcementQuery): Builder => $announcementQuery->whereHas(
+                            'targets',
+                            fn (Builder $targetQuery): Builder => $targetQuery->where('target_type', $data['value']),
+                        ),
+                    )),
+                SelectFilter::make('validity')
+                    ->label('Masa berlaku')
+                    ->options([
+                        'active' => 'Belum berakhir',
+                        'expired' => 'Sudah berakhir',
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                        'active' => $query->where(fn (Builder $validityQuery): Builder => $validityQuery
+                            ->whereNull('expires_at')
+                            ->orWhere('expires_at', '>=', now())),
+                        'expired' => $query->whereNotNull('expires_at')->where('expires_at', '<', now()),
+                        default => $query,
+                    }),
             ])
             ->recordUrl(null)
             ->recordAction(null)

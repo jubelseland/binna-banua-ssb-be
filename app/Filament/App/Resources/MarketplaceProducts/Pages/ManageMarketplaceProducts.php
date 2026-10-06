@@ -47,6 +47,10 @@ class ManageMarketplaceProducts extends ManageTenantRecords
             $filters['status'] = ['value' => data_get($this->tableFilters, 'status.value')];
         }
 
+        if (filled(data_get($this->tableFilters, 'stock_availability.value'))) {
+            $filters['stock_availability'] = ['value' => data_get($this->tableFilters, 'stock_availability.value')];
+        }
+
         return $filters;
     }
 }

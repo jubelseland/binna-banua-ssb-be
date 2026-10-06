@@ -17,6 +17,7 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -104,6 +105,18 @@ class PaymentMethodResource extends TenantResource
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
                 ->badge()
                 ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
+        ])->filters([
+            SelectFilter::make('is_active')
+                ->label('Status')
+                ->options(['1' => 'Aktif', '0' => 'Nonaktif']),
+            SelectFilter::make('usage')
+                ->label('Penggunaan metode')
+                ->options(['used' => 'Sudah pernah dipakai', 'unused' => 'Belum pernah dipakai'])
+                ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                    'used' => $query->has('paymentAttempts'),
+                    'unused' => $query->doesntHave('paymentAttempts'),
+                    default => $query,
+                }),
         ])->modifyQueryUsing(fn (Builder $query): Builder => $query
             ->withCount('paymentAttempts')
             ->orderBy('sort_order')
