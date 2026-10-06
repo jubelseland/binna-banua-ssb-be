@@ -6,6 +6,7 @@ use App\Actions\Marketplace\CompleteMarketplaceOrder;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\MarketplaceOrder;
 use App\Models\MarketplaceOrderItem;
+use App\Models\MarketplaceProduct;
 use App\Models\User;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -197,6 +198,12 @@ class MarketplaceOrderResource extends TenantResource
                 SelectFilter::make('payment_method')
                     ->label('Metode pembayaran')
                     ->options(static::$filters['payment_method']),
+                SelectFilter::make('product')
+                    ->label('Produk yang dipesan')
+                    ->options(fn (): array => static::orderedProductOptions())
+                    ->searchable()
+                    ->preload()
+                    ->query(fn (Builder $query, array $data): Builder => static::applyProductFilter($query, $data['value'] ?? null)),
                 static::dateRangeFilter(),
             ])
             ->filtersFormColumns(1)
@@ -271,6 +278,33 @@ class MarketplaceOrderResource extends TenantResource
     public static function applyPaymentMethodFilter(Builder $query, ?string $paymentMethod): Builder
     {
         return $query->when(filled($paymentMethod), fn (Builder $orderQuery): Builder => $orderQuery->where('marketplace_orders.payment_method', $paymentMethod));
+    }
+
+    /** @param Builder<MarketplaceOrder> $query */
+    public static function applyProductFilter(Builder $query, ?string $productId): Builder
+    {
+        return $query->when(filled($productId), fn (Builder $orderQuery): Builder => $orderQuery->whereHas(
+            'orderItems',
+            fn (Builder $itemQuery): Builder => $itemQuery->where('marketplace_product_id', $productId),
+        ));
+    }
+
+    /** @return array<string, string> */
+    private static function orderedProductOptions(): array
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User) {
+            return [];
+        }
+
+        return MarketplaceProduct::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereHas('orderItems')
+            ->orderBy('name->id')
+            ->get(['id', 'name'])
+            ->mapWithKeys(fn (MarketplaceProduct $product): array => [(string) $product->getKey() => $product->name_id ?? 'Produk tanpa nama'])
+            ->all();
     }
 
     /** @return array<int, string> */

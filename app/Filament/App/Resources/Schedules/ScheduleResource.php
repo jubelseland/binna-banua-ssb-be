@@ -28,6 +28,7 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -171,10 +172,12 @@ class ScheduleResource extends TenantResource
                     ->options(static::dayOptions())
                     ->query(fn (Builder $query, array $data): Builder => static::applyDayFilter($query, $data['value'] ?? null)),
                 SelectFilter::make('is_active')
-                    ->label('Status')
+                    ->label('Status jadwal')
                     ->options(['1' => 'Aktif', '0' => 'Nonaktif'])
                     ->query(fn (Builder $query, array $data): Builder => static::applyActiveFilter($query, $data['value'] ?? null)),
             ])
+            ->filtersFormColumns(['default' => 1, 'sm' => 2])
+            ->filtersFormWidth(Width::Large)
             ->recordActions([
                 Action::make('editSchedule')
                     ->label('Edit')
@@ -477,7 +480,7 @@ class ScheduleResource extends TenantResource
     public static function periodFilter(): SelectFilter
     {
         return SelectFilter::make('training_period_id')
-            ->label('Periode')
+            ->label('Periode akademik')
             ->options(fn (): array => TrainingPeriod::query()
                 ->where('tenant_id', auth()->user()?->tenant_id)
                 ->orderByDesc('start_date')

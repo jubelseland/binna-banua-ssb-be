@@ -273,6 +273,50 @@ test('create announcement form hides status input and table shows indonesian sta
         });
 });
 
+test('announcement list searches titles and filters targets and expired validity', function (): void {
+    $targeted = Announcement::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'created_by' => $this->admin->id,
+        'title' => ['id' => 'Pengumuman Seleksi Tim', 'en' => 'Team Selection Announcement'],
+        'expires_at' => now()->addDay(),
+    ]);
+    $targeted->targets()->create([
+        'tenant_id' => $this->tenant->id,
+        'target_type' => 'squad',
+        'target_id' => null,
+        'created_at' => now(),
+    ]);
+
+    $expired = Announcement::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'created_by' => $this->admin->id,
+        'title' => ['id' => 'Pengumuman Lama', 'en' => 'Old Announcement'],
+        'expires_at' => now()->subDay(),
+    ]);
+    $expired->targets()->create([
+        'tenant_id' => $this->tenant->id,
+        'target_type' => 'student',
+        'target_id' => null,
+        'created_at' => now(),
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageAnnouncements::class)
+        ->assertTableFilterExists('target_type')
+        ->assertTableFilterExists('validity')
+        ->searchTable('Seleksi Tim')
+        ->assertCanSeeTableRecords([$targeted])
+        ->assertCanNotSeeTableRecords([$expired])
+        ->searchTable(null)
+        ->filterTable('target_type', 'squad')
+        ->assertCanSeeTableRecords([$targeted])
+        ->assertCanNotSeeTableRecords([$expired])
+        ->filterTable('target_type', null)
+        ->filterTable('validity', 'expired')
+        ->assertCanSeeTableRecords([$expired])
+        ->assertCanNotSeeTableRecords([$targeted]);
+});
+
 test('announcements can be deleted with a bulk table action', function (): void {
     $announcements = Announcement::factory()->count(2)->create([
         'tenant_id' => $this->tenant->id,

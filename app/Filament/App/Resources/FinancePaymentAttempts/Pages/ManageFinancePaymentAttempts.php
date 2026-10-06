@@ -35,14 +35,25 @@ class ManageFinancePaymentAttempts extends ManageTenantRecords
     /** @return array<string, array<string, mixed>> */
     protected function getExportFilters(): array
     {
-        if (blank(data_get($this->tableFilters, 'status.value'))) {
-            return [];
+        $filters = [];
+
+        foreach (['status', 'payment_method_id'] as $filter) {
+            $value = data_get($this->tableFilters, "{$filter}.value");
+
+            if (filled($value)) {
+                $filters[$filter] = ['value' => $value];
+            }
         }
 
-        return [
-            'status' => [
-                'value' => data_get($this->tableFilters, 'status.value'),
-            ],
-        ];
+        $dateRange = data_get($this->tableFilters, 'date_range');
+
+        if (is_array($dateRange) && (filled($dateRange['date_from'] ?? null) || filled($dateRange['date_until'] ?? null))) {
+            $filters['date_range'] = [
+                'date_from' => $dateRange['date_from'] ?? null,
+                'date_until' => $dateRange['date_until'] ?? null,
+            ];
+        }
+
+        return $filters;
     }
 }

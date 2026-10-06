@@ -217,27 +217,44 @@ test('payment verification sidebar exposes only the web receipt action for paid 
         ->assertTableActionHasUrl('receipt', route('finance-bills.receipt.pdf', ['bill' => $bill]), $attempt);
 });
 
-test('payment verification exports attempts with the selected status', function (): void {
+test('payment verification filters and exports status, method, and submission date', function (): void {
     $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create([
         'tenant_id' => $this->tenant->id,
         'student_id' => $studentUser->student->id,
     ]);
+    $paymentMethod = PaymentMethod::factory()->create(['tenant_id' => $this->tenant->id]);
+    $otherPaymentMethod = PaymentMethod::factory()->create(['tenant_id' => $this->tenant->id]);
     $included = FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
         'finance_bill_id' => $bill->id,
         'status' => 'paid',
+        'payment_method_id' => $paymentMethod->id,
+        'created_at' => '2030-09-15 12:00:00',
     ]);
     FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
         'finance_bill_id' => $bill->id,
-        'status' => 'failed',
+        'status' => 'paid',
+        'payment_method_id' => $otherPaymentMethod->id,
+        'created_at' => '2030-09-15 12:00:00',
+    ]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'status' => 'paid',
+        'payment_method_id' => $paymentMethod->id,
+        'created_at' => '2030-10-01 12:00:00',
     ]);
 
     Livewire::actingAs($this->admin)
         ->test(ManageFinancePaymentAttempts::class)
         ->assertTableFilterExists('status')
+        ->assertTableFilterExists('payment_method_id')
+        ->assertTableFilterExists('date_range')
         ->filterTable('status', 'paid')
+        ->filterTable('payment_method_id', $paymentMethod->id)
+        ->filterTable('date_range', ['date_from' => '2030-09-01', 'date_until' => '2030-09-30'])
         ->assertCanSeeTableRecords([$included]);
 
     $this->get('/app/finance-payment-attempts')
@@ -247,7 +264,11 @@ test('payment verification exports attempts with the selected status', function 
     Excel::fake();
 
     $this->get(route('finance-payment-attempts.export', [
-        'filters' => ['status' => ['value' => 'paid']],
+        'filters' => [
+            'status' => ['value' => 'paid'],
+            'payment_method_id' => ['value' => $paymentMethod->id],
+            'date_range' => ['date_from' => '2030-09-01', 'date_until' => '2030-09-30'],
+        ],
     ]))->assertOk();
 
     Excel::assertDownloaded('riwayat-verifikasi-pembayaran.xlsx', function (FinancePaymentAttemptExport $export) use ($included): bool {

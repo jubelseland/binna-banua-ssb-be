@@ -182,6 +182,45 @@ test('marketplace order export applies the selected date range', function (): vo
     });
 });
 
+test('marketplace order product filter narrows both the table and Excel export', function (): void {
+    $orderedProduct = MarketplaceProduct::factory()->create(['tenant_id' => $this->tenant->id, 'name' => ['id' => 'Jersey Pilihan']]);
+    $otherProduct = MarketplaceProduct::factory()->create(['tenant_id' => $this->tenant->id, 'name' => ['id' => 'Kaos Lain']]);
+    $matchingOrder = createMarketplaceOrderForHistory($this->tenant, '2026-09-10 10:00:00');
+    $otherOrder = createMarketplaceOrderForHistory($this->tenant, '2026-09-11 10:00:00');
+
+    MarketplaceOrderItem::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_order_id' => $matchingOrder->id,
+        'marketplace_product_id' => $orderedProduct->id,
+    ]);
+    MarketplaceOrderItem::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_order_id' => $otherOrder->id,
+        'marketplace_product_id' => $otherProduct->id,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageMarketplaceOrders::class)
+        ->assertTableFilterExists('product')
+        ->filterTable('product', $orderedProduct->id)
+        ->assertCanSeeTableRecords([$matchingOrder])
+        ->assertCanNotSeeTableRecords([$otherOrder]);
+
+    Excel::fake();
+
+    $this->get(route('marketplace-orders.export', [
+        'filters' => ['product' => ['value' => $orderedProduct->id]],
+    ]))->assertOk();
+
+    Excel::assertDownloaded('riwayat-pesanan.xlsx', function (MarketplaceOrderExport $export) use ($matchingOrder): bool {
+        $rows = $export->collection();
+
+        return $rows instanceof Collection
+            && $rows->count() === 1
+            && $rows->first()[0] === $matchingOrder->order_number;
+    });
+});
+
 test('marketplace order detail exposes the completion action with payment and sales note fields', function (): void {
     $order = createMarketplaceOrderForHistory($this->tenant, '2026-09-10 10:00:00');
 

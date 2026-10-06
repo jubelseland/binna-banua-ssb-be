@@ -5,6 +5,9 @@ use App\Filament\App\Resources\MarketplaceProducts\MarketplaceProductResource;
 use App\Filament\App\Resources\MarketplaceProducts\Pages\ManageMarketplaceProducts;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceProduct;
+use App\Models\MarketplaceProductSize;
+use App\Models\MarketplaceProductVariant;
+use App\Models\MarketplaceProductVariantSize;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
@@ -46,10 +49,12 @@ test('marketplace product list provides filters and an export action', function 
         ->test(ManageMarketplaceProducts::class)
         ->assertTableFilterExists('category')
         ->assertTableFilterExists('status')
+        ->assertTableFilterExists('stock_availability')
         ->assertTableFilterExists('date_range')
         ->set('tableFilters', [
             'category' => ['value' => $category->id],
             'status' => ['value' => 'active'],
+            'stock_availability' => ['value' => 'in_stock'],
             'date_range' => [
                 'date_from' => '2026-09-01',
                 'date_until' => '2026-09-30',
@@ -72,6 +77,7 @@ test('marketplace product list provides filters and an export action', function 
         ],
         'category' => ['value' => $category->id],
         'status' => ['value' => 'active'],
+        'stock_availability' => ['value' => 'in_stock'],
     ]);
 });
 
@@ -85,6 +91,7 @@ test('marketplace product export applies the selected filters', function (): voi
         'marketplace_category_id' => $category->id,
         'is_active' => true,
         'name' => ['id' => 'Produk Dalam Filter', 'en' => 'Filtered Product'],
+        'stock_quantity' => 4,
         'created_at' => '2026-09-10 10:00:00',
     ]);
     MarketplaceProduct::factory()->create([
@@ -100,6 +107,7 @@ test('marketplace product export applies the selected filters', function (): voi
         'filters' => [
             'category' => ['value' => $category->id],
             'status' => ['value' => 'active'],
+            'stock_availability' => ['value' => 'in_stock'],
             'date_range' => [
                 'date_from' => '2026-09-01',
                 'date_until' => '2026-09-30',
@@ -114,4 +122,68 @@ test('marketplace product export applies the selected filters', function (): voi
             && $rows->count() === 1
             && $rows->first()[0] === $inside->name_id;
     });
+});
+
+test('marketplace products can be searched by product name or SKU and filtered by stock availability', function (): void {
+    $available = MarketplaceProduct::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => ['id' => 'Jersey Tersedia', 'en' => 'Available Jersey'],
+        'sku' => 'SKU-AVAILABLE-123456789012',
+        'stock_quantity' => 5,
+    ]);
+    $empty = MarketplaceProduct::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => ['id' => 'Jersey Habis', 'en' => 'Sold Out Jersey'],
+        'sku' => 'SKU-EMPTY-123456789012',
+        'stock_quantity' => 0,
+    ]);
+    $sizeAvailable = MarketplaceProduct::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'stock_quantity' => 0,
+    ]);
+    MarketplaceProductSize::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_product_id' => $sizeAvailable->id,
+        'stock_quantity' => 2,
+    ]);
+    $variantAvailable = MarketplaceProduct::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'stock_quantity' => 0,
+    ]);
+    $variant = MarketplaceProductVariant::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_product_id' => $variantAvailable->id,
+        'is_active' => true,
+    ]);
+    MarketplaceProductVariantSize::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_product_variant_id' => $variant->id,
+        'stock_quantity' => 3,
+    ]);
+    $sizeEmpty = MarketplaceProduct::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'stock_quantity' => 10,
+    ]);
+    MarketplaceProductSize::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_product_id' => $sizeEmpty->id,
+        'stock_quantity' => 0,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageMarketplaceProducts::class)
+        ->searchTable('SKU-AVAILABLE')
+        ->assertCanSeeTableRecords([$available])
+        ->assertCanNotSeeTableRecords([$empty])
+        ->searchTable(null)
+        ->searchTable('Jersey Tersedia')
+        ->assertCanSeeTableRecords([$available])
+        ->assertCanNotSeeTableRecords([$empty])
+        ->searchTable(null)
+        ->filterTable('stock_availability', 'in_stock')
+        ->assertCanSeeTableRecords([$available, $sizeAvailable, $variantAvailable])
+        ->assertCanNotSeeTableRecords([$empty, $sizeEmpty])
+        ->filterTable('stock_availability', 'out_of_stock')
+        ->assertCanSeeTableRecords([$empty, $sizeEmpty])
+        ->assertCanNotSeeTableRecords([$available, $sizeAvailable, $variantAvailable]);
 });
