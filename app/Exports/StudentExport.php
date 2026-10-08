@@ -44,6 +44,7 @@ final class StudentExport extends SafeExcelValueBinder implements FromCollection
             ->with('user:id,tenant_id,username,email');
 
         StudentResource::applyAgeGroupFilter($query, data_get($this->filters, 'age_group.value'));
+        StudentResource::applySquadFilter($query, data_get($this->filters, 'squad_id.value'));
 
         if (is_array($this->filters['date_range'] ?? null)) {
             StudentResource::applyDateRangeFilter($query, $this->filters['date_range']);
