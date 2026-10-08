@@ -7,6 +7,7 @@ use App\Filament\App\Resources\TenantResource;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentLeaveRequest;
+use App\Models\StudentSquadMembership;
 use App\Models\User;
 use App\Support\DocumentStorage;
 use BackedEnum;
@@ -27,6 +28,7 @@ use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
@@ -171,6 +173,11 @@ class StudentLeaveResource extends TenantResource
         return parent::table($table)
             ->columns([
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
+                TextColumn::make('student_team')
+                    ->label('Tim & kelompok usia')
+                    ->state(fn (StudentLeaveRequest $record): ?string => static::studentTeamLabel($record))
+                    ->placeholder('-')
+                    ->wrap(),
                 TextColumn::make('start_date')->label('Mulai')->date()->sortable(),
                 TextColumn::make('end_date')->label('Selesai')->date()->sortable(),
                 TextColumn::make('reason')
@@ -370,11 +377,35 @@ class StudentLeaveResource extends TenantResource
         return $query
             ->with([
                 'student:id,name',
+                'student.squadMemberships' => function (HasMany $membershipQuery): void {
+                    $membershipQuery
+                        ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+                        ->orderByDesc('starts_at')
+                        ->with('squad:id,name,age_class_id', 'squad.ageClass:id,name,age');
+                },
                 'coachReviewedBy:id,email',
                 'adminReviewedBy:id,email',
             ])
             ->orderByDesc('student_leave_requests.created_at')
             ->orderByDesc('student_leave_requests.id');
+    }
+
+    private static function studentTeamLabel(StudentLeaveRequest $record): ?string
+    {
+        $squad = $record->student?->squadMemberships->first()?->squad;
+        $ageClass = $squad?->ageClass;
+
+        if ($squad === null) {
+            return null;
+        }
+
+        $ageClassLabel = $ageClass?->name;
+
+        if ($ageClass?->age !== null) {
+            $ageClassLabel .= sprintf(' (U-%d)', $ageClass->age);
+        }
+
+        return filled($ageClassLabel) ? sprintf('%s · %s', $squad->name, $ageClassLabel) : $squad->name;
     }
 
     public static function dateRangeFilter(): Filter

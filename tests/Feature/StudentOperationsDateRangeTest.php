@@ -635,6 +635,45 @@ test('injury table eager loads students and summary uses one aggregate query', f
         ->and($summarySql)->not->toContain('order by');
 });
 
+test('student leave and injury tables show the active team and age group together', function (): void {
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Kelompok 12 Tahun',
+        'age' => 12,
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'name' => 'Tim U12',
+    ]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+        'status' => StudentSquadMembership::STATUS_ACTIVE,
+    ]);
+    $leave = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+    ]);
+    $injury = Injury::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+    ]);
+    $combinedTeamLabel = 'Tim U12 · Kelompok 12 Tahun (U-12)';
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageStudentLeaves::class)
+        ->assertCanSeeTableRecords([$leave])
+        ->assertSee($combinedTeamLabel);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageInjuries::class)
+        ->assertCanSeeTableRecords([$injury])
+        ->assertSee($combinedTeamLabel);
+});
+
 test('student operation date filters fit the sidebar layout', function (): void {
     foreach ([ManageStudentAttendances::class, ManageStudentLeaves::class, ManageInjuries::class] as $page) {
         $component = Livewire::actingAs($this->admin)

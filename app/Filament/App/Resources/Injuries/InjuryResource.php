@@ -7,6 +7,7 @@ use App\Filament\App\Resources\TenantResource;
 use App\Models\Injury;
 use App\Models\Squad;
 use App\Models\Student;
+use App\Models\StudentSquadMembership;
 use App\Models\User;
 use App\Services\InjuryService;
 use App\Support\ImageStorage;
@@ -29,6 +30,7 @@ use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use UnitEnum;
 
 class InjuryResource extends TenantResource
@@ -74,6 +76,11 @@ class InjuryResource extends TenantResource
         return $table
             ->columns([
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
+                TextColumn::make('student_team')
+                    ->label('Tim & kelompok usia')
+                    ->state(fn (Injury $record): ?string => static::studentTeamLabel($record))
+                    ->placeholder('-')
+                    ->wrap(),
                 TextColumn::make('category')->label('Kategori cidera')->searchable(),
                 TextColumn::make('detail')->label('Keterangan')->limit(50)->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('image_path')
@@ -196,9 +203,35 @@ class InjuryResource extends TenantResource
                 'review_note',
                 'created_at',
             ])
-            ->with('student:id,tenant_id,name')
+            ->with([
+                'student:id,tenant_id,name',
+                'student.squadMemberships' => function (HasMany $membershipQuery): void {
+                    $membershipQuery
+                        ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+                        ->orderByDesc('starts_at')
+                        ->with('squad:id,name,age_class_id', 'squad.ageClass:id,name,age');
+                },
+            ])
             ->orderByDesc('injuries.created_at')
             ->orderByDesc('injuries.id');
+    }
+
+    private static function studentTeamLabel(Injury $record): ?string
+    {
+        $squad = $record->student?->squadMemberships->first()?->squad;
+        $ageClass = $squad?->ageClass;
+
+        if ($squad === null) {
+            return null;
+        }
+
+        $ageClassLabel = $ageClass?->name;
+
+        if ($ageClass?->age !== null) {
+            $ageClassLabel .= sprintf(' (U-%d)', $ageClass->age);
+        }
+
+        return filled($ageClassLabel) ? sprintf('%s · %s', $squad->name, $ageClassLabel) : $squad->name;
     }
 
     public static function statusColor(?string $status): string
