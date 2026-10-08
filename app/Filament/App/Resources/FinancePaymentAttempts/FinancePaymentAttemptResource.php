@@ -82,6 +82,11 @@ class FinancePaymentAttemptResource extends TenantResource
     {
         return $table
             ->columns([
+                TextColumn::make('financeBill.student.student_code')
+                    ->label('Kode siswa')
+                    ->searchable()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('financeBill.student.name')
                     ->label('Siswa')
                     ->searchable()
@@ -203,7 +208,7 @@ class FinancePaymentAttemptResource extends TenantResource
         return parent::getEloquentQuery()
             ->with([
                 'financeBill:id,student_id,invoice_number,title,status',
-                'financeBill.student:id,name',
+                'financeBill.student:id,student_code,name',
                 'paymentMethod:id,name',
                 'payment:id,payment_attempt_id,settled_at',
             ])

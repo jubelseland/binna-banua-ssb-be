@@ -165,7 +165,7 @@ class ManageStudents extends ManageTenantRecords
             ];
         }
 
-        foreach (['age_group', 'registration_status', 'player_status'] as $filter) {
+        foreach (['squad_id', 'age_group', 'registration_status', 'player_status'] as $filter) {
             if (filled(data_get($this->tableFilters, "{$filter}.value"))) {
                 $filters[$filter] = [
                     'value' => data_get($this->tableFilters, "{$filter}.value"),

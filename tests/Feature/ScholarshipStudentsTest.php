@@ -104,11 +104,15 @@ test('scholarship students eager load only relationships used by the table', fun
         ->getTableRecords()
         ->firstWhere('id', $studentScholarship->id);
 
+    $columns = array_keys($component->instance()->getTable()->getColumns());
+
     expect($record)->not->toBeNull()
         ->and($record->relationLoaded('student'))->toBeTrue()
         ->and($record->relationLoaded('scholarship'))->toBeTrue()
-        ->and($record->student->getAttributes())->toHaveKeys(['id', 'name', 'nisn', 'nik'])
+        ->and($record->student->getAttributes())->toHaveKeys(['id', 'student_code', 'name', 'nisn', 'nik'])
         ->and($record->scholarship->getAttributes())->toHaveKeys(['id', 'name', 'discount_type', 'discount_value'])
+        ->and($component->instance()->getTable()->getColumn('student.student_code')->isToggledHiddenByDefault())->toBeTrue()
+        ->and(array_search('student.student_code', $columns, true))->toBe(array_search('student.name', $columns, true) - 1)
         ->and($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('student.name')
         ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())->toBeTrue()
         ->and($component->instance()->getTable()->areGroupingSettingsHidden())->toBeTrue();
@@ -145,11 +149,12 @@ test('scholarship student export applies the selected scholarship period range',
         ],
     ]))->assertOk();
 
-    Excel::assertDownloaded('penerima-beasiswa.xlsx', function (ScholarshipStudentExport $export): bool {
+    Excel::assertDownloaded('penerima-beasiswa.xlsx', function (ScholarshipStudentExport $export) use ($includedStudent): bool {
         $rows = $export->collection();
 
         return $rows->count() === 1
-            && $rows->first()[0] === 'Siswa Dalam Range';
+            && $rows->first()[0] === $includedStudent->student_code
+            && $rows->first()[1] === 'Siswa Dalam Range';
     });
 });
 
@@ -197,9 +202,11 @@ test('scholarship students filter by current age class and squad in the table an
         ],
     ]))->assertOk();
 
-    Excel::assertDownloaded('penerima-beasiswa.xlsx', function (ScholarshipStudentExport $export): bool {
+    Excel::assertDownloaded('penerima-beasiswa.xlsx', function (ScholarshipStudentExport $export) use ($includedStudent): bool {
         $rows = $export->collection();
 
-        return $rows->count() === 1 && $rows->first()[0] === 'Penerima Garuda';
+        return $rows->count() === 1
+            && $rows->first()[0] === $includedStudent->student_code
+            && $rows->first()[1] === 'Penerima Garuda';
     });
 });

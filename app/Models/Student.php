@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\StudentCodeGenerator;
 use App\Support\StudentPhotoStorage;
 use Closure;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -43,7 +44,20 @@ class Student extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (Student $student): void {
+            $student->student_code = app(StudentCodeGenerator::class)->generate((string) $student->tenant_id);
+        });
+
         static::updating(function (Student $student): void {
+            $originalAttributes = $student->getRawOriginal();
+            $storedStudentCode = array_key_exists('student_code', $originalAttributes)
+                ? $originalAttributes['student_code']
+                : static::query()->whereKey($student->getKey())->value('student_code');
+
+            $student->student_code = filled($storedStudentCode)
+                ? $storedStudentCode
+                : app(StudentCodeGenerator::class)->generate((string) $student->tenant_id);
+
             if ($student->isDirty('photo_path')) {
                 $student->oldPhotoPathPendingDeletion = $student->getRawOriginal('photo_path');
             }

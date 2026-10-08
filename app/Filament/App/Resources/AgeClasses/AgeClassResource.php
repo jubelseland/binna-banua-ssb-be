@@ -59,7 +59,11 @@ class AgeClassResource extends TenantResource
                         ->required()
                         ->maxLength(100)
                         ->live(onBlur: true)
-                        ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $set('code', static::generateCode($state))),
+                        ->afterStateUpdated(function (Set $set, Get $get, ?string $state): void {
+                            if (blank($get('code'))) {
+                                $set('code', static::generateCode($state));
+                            }
+                        }),
                     TextInput::make('age')
                         ->label('Usia')
                         ->numeric()
@@ -78,8 +82,8 @@ class AgeClassResource extends TenantResource
                         ->default(true),
                     TextInput::make('code')
                         ->label('Kode Kelompok Usia')
-                        ->placeholder('Contoh: usia_12_123456')
-                        ->helperText('Kode otomatis dari nama dengan suffix angka acak 6 digit dan tidak dapat diubah manual.')
+                        ->placeholder('Contoh: usia_12_661234')
+                        ->helperText('Kode otomatis dari nama, 2 digit kode Akademi, dan 4 digit acak. Kode tersimpan tidak berubah.')
                         ->readOnly()
                         ->required()
                         ->alphaDash()

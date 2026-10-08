@@ -9,6 +9,7 @@ use App\Filament\App\Resources\Students\Schemas\StudentForm;
 use App\Filament\App\Resources\Students\Tables\StudentsTable;
 use App\Filament\App\Resources\TenantResource;
 use App\Filament\App\Widgets\StudentSummaryStats;
+use App\Models\Squad;
 use App\Models\Student;
 use App\Models\User;
 use App\Support\StudentAge;
@@ -21,6 +22,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use UnitEnum;
 
@@ -142,6 +144,50 @@ class StudentResource extends TenantResource
         return $query->whereBetween('students.birth_date', [$birthDateRange['from'], $birthDateRange['to']]);
     }
 
+    /** @return array<string, string> */
+    public static function squadOptions(): array
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User || $user->tenant_id === null) {
+            return [];
+        }
+
+        $query = Squad::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereHas('memberships', fn (Builder $membershipQuery): Builder => $membershipQuery->active())
+            ->with('ageClass:id,name')
+            ->orderBy('name');
+
+        if (static::isCoachScoped($user)) {
+            $coachProfileId = $user->coachProfile?->getKey();
+
+            if ($coachProfileId === null) {
+                return [];
+            }
+
+            $query->whereHas('coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery
+                ->active()
+                ->where('coach_profile_id', $coachProfileId));
+        }
+
+        return $query
+            ->get(['id', 'name', 'age_class_id'])
+            ->mapWithKeys(fn (Squad $squad): array => [
+                (string) $squad->getKey() => $squad->name . ($squad->ageClass?->name ? ' — ' . $squad->ageClass->name : ''),
+            ])
+            ->all();
+    }
+
+    /** @param Builder<Student> $query */
+    public static function applySquadFilter(Builder $query, ?string $squadId): Builder
+    {
+        return $query->when(filled($squadId), fn (Builder $studentQuery): Builder => $studentQuery->whereHas(
+            'squadMemberships',
+            fn (Builder $membershipQuery): Builder => $membershipQuery->active()->where('squad_id', $squadId),
+        ));
+    }
+
     public static function getNavigationBadge(): ?string
     {
         $studentsRequiringAttention = static::getEloquentQuery()
@@ -229,7 +275,13 @@ class StudentResource extends TenantResource
         }
 
         return $query
-            ->with('user:id,tenant_id,username')
+            ->with([
+                'user:id,tenant_id,username',
+                'squadMemberships' => fn (HasMany $membershipQuery): HasMany => $membershipQuery
+                    ->active()
+                    ->with('squad:id,name,age_class_id'),
+                'squadMemberships.squad.ageClass:id,name',
+            ])
             ->withCount([
                 'squadMemberships',
                 'attendanceEntries',

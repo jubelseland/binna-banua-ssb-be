@@ -573,6 +573,12 @@ test('manajemen tim provides import templates and all or selected team exports',
         'name' => 'Under 12 Template',
     ]);
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+    ]);
 
     $this->get(route('teams.students.import-template', ['squad' => $squad]))
         ->assertOk()
@@ -588,10 +594,13 @@ test('manajemen tim provides import templates and all or selected team exports',
         ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 
     $sheets = (new SquadStudentImportTemplateExport($squad))->sheets();
+    $studentExport = new SquadStudentExport($this->admin, $squad);
 
     expect($sheets)->toHaveCount(3)
         ->and($sheets[0]->headings())->toContain('nisn_siswa *', 'nama_lengkap_siswa *')
         ->and($sheets[1]->array())->toHaveCount(3)
-        ->and((new SquadStudentExport($this->admin, $squad))->headings())->toContain('Nama siswa', 'NISN')
+        ->and(array_slice($studentExport->headings(), 0, 1))->toBe(['Kode siswa'])
+        ->and($studentExport->headings())->toContain('Nama siswa', 'NISN')
+        ->and($studentExport->collection()->first()[0])->toBe($student->student_code)
         ->and((new SquadsStudentExport($this->admin, collect([$squad])))->sheets())->toHaveCount(1);
 });

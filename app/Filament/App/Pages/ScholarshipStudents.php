@@ -74,6 +74,7 @@ class ScholarshipStudents extends SsbListPage implements HasTable
     {
         return $table
             ->columns([
+                TextColumn::make('student.student_code')->label('Kode siswa')->searchable()->sortable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('student.name')->label('Nama siswa')->searchable()->sortable(),
                 TextColumn::make('student.nisn')->label('NISN')->searchable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('student.nik')->label('NIK')->searchable()->toggleable(isToggledHiddenByDefault: true),
@@ -218,7 +219,7 @@ class ScholarshipStudents extends SsbListPage implements HasTable
         return StudentScholarship::query()
             ->where('student_scholarships.tenant_id', $user instanceof User ? $user->tenant_id : '__no_tenant__')
             ->with([
-                'student:id,name,nisn,nik',
+                'student:id,student_code,name,nisn,nik',
                 'scholarship:id,name,discount_type,discount_value',
             ])
             ->orderByDesc('student_scholarships.is_active')

@@ -33,8 +33,17 @@ class FinanceBill extends Model
     public static function invoiceNumberFromId(string $id): string
     {
         $normalizedId = strtoupper(str_replace('-', '', $id));
+        $invoiceNumber = 'INV-' . substr($normalizedId, 0, 8) . '-' . substr($normalizedId, -12);
 
-        return 'INV-' . substr($normalizedId, 0, 8) . '-' . substr($normalizedId, -12);
+        if (! static::query()->where('invoice_number', $invoiceNumber)->where('id', '!=', $id)->exists()) {
+            return $invoiceNumber;
+        }
+
+        do {
+            $candidate = $invoiceNumber . '-' . str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
+        } while (static::query()->where('invoice_number', $candidate)->exists());
+
+        return $candidate;
     }
 
     /** @param string|array{id?: string|null, en?: string|null}|null $value */

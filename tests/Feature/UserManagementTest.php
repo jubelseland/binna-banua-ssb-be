@@ -27,6 +27,12 @@ beforeEach(function (): void {
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
 });
 
+test('user management hides the create user button', function (): void {
+    Livewire::actingAs($this->admin)
+        ->test(ManageUsers::class)
+        ->assertSeeHtml('user-create-button-hidden');
+});
+
 test('user management validates duplicate email within the current tenant', function (): void {
     User::factory()->create([
         'tenant_id' => $this->tenant->id,

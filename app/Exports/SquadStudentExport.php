@@ -2,18 +2,21 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\HasProfessionalExcelPresentation;
 use App\Models\Squad;
 use App\Models\StudentSquadMembership;
 use App\Models\User;
 use App\Support\StudentAge;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
-final class SquadStudentExport extends SafeExcelValueBinder implements FromCollection, ShouldAutoSize, WithHeadings, WithTitle
+final class SquadStudentExport extends SafeExcelValueBinder implements FromCollection, WithHeadings, WithStyles, WithTitle
 {
+    use HasProfessionalExcelPresentation;
+
     public function __construct(
         private readonly User $actor,
         private readonly Squad $squad,
@@ -27,10 +30,11 @@ final class SquadStudentExport extends SafeExcelValueBinder implements FromColle
             ->where('tenant_id', $this->actor->tenant_id)
             ->where('squad_id', $this->squad->getKey())
             ->where('status', StudentSquadMembership::STATUS_ACTIVE)
-            ->with('student:id,name,nisn,nik,birth_date')
+            ->with('student:id,student_code,name,nisn,nik,birth_date')
             ->orderBy('starts_at')
             ->get()
             ->map(fn (StudentSquadMembership $membership): array => [
+                $membership->student?->student_code,
                 $membership->student?->name,
                 $membership->student?->nisn,
                 $membership->student?->nik,
@@ -43,7 +47,7 @@ final class SquadStudentExport extends SafeExcelValueBinder implements FromColle
 
     public function headings(): array
     {
-        return ['Nama siswa', 'NISN', 'NIK', 'Tanggal lahir', 'Usia', 'Tanggal mulai', 'Catatan'];
+        return ['Kode siswa', 'Nama siswa', 'NISN', 'NIK', 'Tanggal lahir', 'Usia', 'Tanggal mulai', 'Catatan'];
     }
 
     public function title(): string

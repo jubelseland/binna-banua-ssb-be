@@ -49,9 +49,9 @@ class ManageSquads extends ManageTenantRecords
         return [
             ...parent::getHeaderActions(),
             Action::make('exportTeams')
-                ->label('Export Tim')
+                ->label('Export Data')
                 ->icon(Heroicon::OutlinedArrowDownTray)
-                ->modalHeading('Export Data Tim')
+                ->modalHeading('Export Data Siswa berdasarkan Tim')
                 ->modalDescription('Pilih semua Tim atau hanya Tim tertentu dari data yang tersedia.')
                 ->modalSubmitActionLabel('Export')
                 ->schema([
@@ -200,7 +200,7 @@ class ManageSquads extends ManageTenantRecords
                     ])->fullWidth(),
                 ]),
             Section::make('2. Unggah file')
-                ->description('Isi kode Tim dan salah satu identitas siswa: NISN atau email akun. Format XLSX, XLS, atau CSV; ukuran maksimal 10 MB (tidak ada batas minimum).')
+                ->description('Isi kode Tim dan kode siswa 6 angka dari Data Siswa. Kode siswa harus berasal dari Akademi yang sama dan bersifat tetap.')
                 ->schema([
                     FileUpload::make('file')
                         ->label('File Excel siswa')
@@ -212,7 +212,7 @@ class ManageSquads extends ManageTenantRecords
                         ->storeFiles(false)
                         ->maxSize(10240)
                         ->required()
-                        ->helperText('Sheet pertama harus Data Siswa Tim. Sheet Contoh Data dan Petunjuk tidak diproses. Format: XLSX, XLS, CSV. Ukuran maksimal 10 MB.'),
+                        ->helperText('Sheet pertama harus Data Siswa Tim. Gunakan Kode siswa dari daftar atau export Data Siswa. Sheet Contoh Data dan Petunjuk tidak diproses. Format: XLSX, XLS, CSV. Ukuran maksimal 10 MB.'),
                 ]),
         ];
     }
