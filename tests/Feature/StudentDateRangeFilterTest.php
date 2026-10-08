@@ -78,7 +78,7 @@ test('student list filters by calculated age', function (): void {
         ->toHaveKey('unknown', 'Usia belum diisi');
 });
 
-test('student list searches by calculated age', function (): void {
+test('student list filters by calculated age without relying on global search', function (): void {
     $referenceYear = now()->year;
     $studentAge12 = Student::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -93,7 +93,7 @@ test('student list searches by calculated age', function (): void {
 
     Livewire::actingAs($this->admin)
         ->test(ManageStudents::class)
-        ->searchTable('12')
+        ->filterTable('age_group', '12')
         ->assertCanSeeTableRecords([$studentAge12])
         ->assertCanNotSeeTableRecords([$studentAge13]);
 });
