@@ -22,7 +22,7 @@ final class PlayerAchievementExport extends SafeExcelValueBinder implements From
     public function collection(): Collection
     {
         return $this->query
-            ->with(['student', 'squad', 'achievementType'])
+            ->with(['student', 'squad.ageClass', 'achievementType'])
             ->orderByDesc('player_achievements.achievement_date')
             ->orderBy('player_achievements.title')
             ->get()
@@ -37,10 +37,15 @@ final class PlayerAchievementExport extends SafeExcelValueBinder implements From
     /** @return array<int, mixed> */
     private function mapAchievement(PlayerAchievement $achievement): array
     {
+        $squadName = $achievement->squad?->name;
+        $ageClassName = $achievement->squad?->ageClass?->name;
+
         return [
             $achievement->type === PlayerAchievement::TYPE_TEAM ? 'Tim' : 'Individu',
-            data_get($achievement->squad, 'name'),
-            data_get($achievement->student, 'name'),
+            $squadName === null ? null : $squadName . ($ageClassName ? ' — ' . $ageClassName : ''),
+            $achievement->type === PlayerAchievement::TYPE_TEAM
+                ? 'Dikirim ke siswa yang tergabung di tim'
+                : data_get($achievement->student, 'name'),
             data_get($achievement->achievementType, 'name'),
             $achievement->title,
             $achievement->level,

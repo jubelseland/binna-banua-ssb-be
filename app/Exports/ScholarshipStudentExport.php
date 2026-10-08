@@ -22,13 +22,14 @@ final class ScholarshipStudentExport extends SafeExcelValueBinder implements Fro
     {
         return $this->query
             ->with([
-                'student:id,name,nisn,nik',
+                'student:id,student_code,name,nisn,nik',
                 'scholarship:id,name,discount_type,discount_value',
             ])
             ->orderBy('starts_on')
             ->orderBy('student_id')
             ->get()
             ->map(fn (StudentScholarship $studentScholarship): array => [
+                $studentScholarship->student?->student_code,
                 $studentScholarship->student?->name,
                 $studentScholarship->student?->nisn,
                 $studentScholarship->student?->nik,
@@ -43,7 +44,7 @@ final class ScholarshipStudentExport extends SafeExcelValueBinder implements Fro
 
     public function headings(): array
     {
-        return ['Nama siswa', 'NISN', 'NIK', 'Kategori beasiswa', 'Jenis diskon', 'Nilai diskon', 'Mulai', 'Selesai', 'Status'];
+        return ['Kode siswa', 'Nama siswa', 'NISN', 'NIK', 'Kategori beasiswa', 'Jenis diskon', 'Nilai diskon', 'Mulai', 'Selesai', 'Status'];
     }
 
     private function discountTypeLabel(StudentScholarship $studentScholarship): ?string

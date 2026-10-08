@@ -105,20 +105,29 @@ test('attendance percentage filter narrows the rapor roster and Excel export', f
         ]);
     }
 
-    $session = TrainingSession::factory()->create([
+    $sessions = collect(['2031-01-13', '2031-01-20'])->map(fn (string $date): TrainingSession => TrainingSession::factory()->create([
         'tenant_id' => $this->tenant->id,
         'training_period_id' => $period->id,
         'squad_id' => $squad->id,
-        'session_date' => '2031-01-13',
+        'session_date' => $date,
         'status' => TrainingSession::STATUS_COMPLETED,
-    ]);
-    StudentAttendanceEntry::factory()->create([
-        'tenant_id' => $this->tenant->id,
-        'training_session_id' => $session->id,
-        'student_id' => $greenStudent->id,
-        'status' => 'hadir',
-        'recorded_by' => $this->admin->id,
-    ]);
+    ]));
+    foreach ($sessions as $index => $session) {
+        StudentAttendanceEntry::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'training_session_id' => $session->id,
+            'student_id' => $redStudent->id,
+            'status' => $index === 0 ? 'alpa' : 'izin',
+            'recorded_by' => $this->admin->id,
+        ]);
+        StudentAttendanceEntry::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'training_session_id' => $session->id,
+            'student_id' => $greenStudent->id,
+            'status' => $index === 0 ? 'hadir' : 'izin',
+            'recorded_by' => $this->admin->id,
+        ]);
+    }
 
     foreach ([$redStudent, $greenStudent] as $student) {
         PlayerReport::factory()->create([
@@ -133,15 +142,15 @@ test('attendance percentage filter narrows the rapor roster and Excel export', f
         'training_period_id' => ['value' => $period->id],
         'age_class_id' => ['value' => $ageClass->id],
         'squad_id' => ['value' => $squad->id],
-        'attendance_band' => ['value' => 'red'],
+        'attendance_band' => ['value' => 'green'],
     ];
 
     Livewire::actingAs($this->admin)
         ->test(ManagePlayerReports::class)
         ->assertTableFilterExists('attendance_band')
         ->set('tableFilters', $filters)
-        ->assertCanSeeTableRecords([$redStudent])
-        ->assertCanNotSeeTableRecords([$greenStudent]);
+        ->assertCanSeeTableRecords([$greenStudent])
+        ->assertCanNotSeeTableRecords([$redStudent]);
 
     Excel::fake();
 
@@ -150,14 +159,45 @@ test('attendance percentage filter narrows the rapor roster and Excel export', f
     Excel::assertDownloaded('data-rapor.xlsx', function (PlayerReportExport $export): bool {
         $rows = $export->collection();
 
-        return $rows->count() === 1 && $rows->first()[0] === 'Siswa Absensi Merah';
+        return $rows->count() === 1
+            && $rows->first()[1] === 'Siswa Absensi Hijau'
+            && $rows->first()[5] === '50.0%';
     });
 });
 
 test('data rapor export applies the selected academic period', function (): void {
-    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Ekspor Lengkap',
+        'birth_date' => '2013-04-05',
+        'birth_place' => 'Bandung',
+        'religion' => 'islam',
+        'nik' => '1234567890123456',
+        'nisn' => '0012345678',
+        'gender' => 'male',
+        'address' => 'Jalan Lapangan 1',
+        'phone' => '081234567890',
+        'join_date' => '2025-01-10',
+    ]);
     $selectedPeriod = TrainingPeriod::factory()->create(['tenant_id' => $this->tenant->id]);
     $otherPeriod = TrainingPeriod::factory()->create(['tenant_id' => $this->tenant->id]);
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'U-13',
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'name' => 'Garuda Muda',
+    ]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+        'starts_at' => $selectedPeriod->start_date->toDateString(),
+        'ends_at' => $selectedPeriod->end_date->toDateString(),
+        'status' => StudentSquadMembership::STATUS_ENDED,
+    ]);
     $selectedReport = PlayerReport::factory()->create([
         'tenant_id' => $this->tenant->id,
         'student_id' => $student->id,
@@ -179,14 +219,34 @@ test('data rapor export applies the selected academic period', function (): void
         ],
     ]))->assertOk();
 
-    Excel::assertDownloaded('data-rapor.xlsx', function (PlayerReportExport $export) use ($selectedReport): bool {
+    Excel::assertDownloaded('data-rapor.xlsx', function (PlayerReportExport $export) use ($selectedPeriod, $selectedReport): bool {
         $rows = $export->collection();
 
         return $rows instanceof Collection
             && $rows->count() === 1
-            && $export->headings() === ['Nama siswa', 'Periode rapor', 'Nama file', 'Tipe file', 'Ukuran file (byte)', 'Tanggal upload']
-            && count($rows->first()) === 6
-            && $rows->first()[0] === $selectedReport->student->name;
+            && $export->headings() === [
+                'Kode siswa', 'Nama lengkap', 'Tim', 'Kelompok usia', 'Periode rapor', 'Persentase absensi',
+                'Nama file', 'Link Raport', 'Tanggal lahir', 'Tempat lahir', 'Agama', 'NIK', 'NISN',
+                'Jenis kelamin', 'Alamat', 'No. telepon', 'Tanggal bergabung',
+            ]
+            && count($rows->first()) === 17
+            && $rows->first()[0] === $selectedReport->student->student_code
+            && $rows->first()[1] === 'Siswa Ekspor Lengkap'
+            && $rows->first()[2] === 'Garuda Muda'
+            && $rows->first()[3] === 'U-13'
+            && $rows->first()[4] === $selectedPeriod->name
+            && $rows->first()[5] === '0.0%'
+            && $rows->first()[6] === $selectedReport->original_name
+            && filter_var($rows->first()[7], FILTER_VALIDATE_URL) !== false
+            && $rows->first()[8] === '2013-04-05'
+            && $rows->first()[9] === 'Bandung'
+            && $rows->first()[10] === 'Islam'
+            && $rows->first()[11] === '1234567890123456'
+            && $rows->first()[12] === '0012345678'
+            && $rows->first()[13] === 'Laki-laki'
+            && $rows->first()[14] === 'Jalan Lapangan 1'
+            && $rows->first()[15] === '081234567890'
+            && $rows->first()[16] === '2025-01-10';
     });
 });
 

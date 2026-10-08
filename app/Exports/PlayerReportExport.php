@@ -4,10 +4,12 @@ namespace App\Exports;
 
 use App\Exports\Concerns\HasProfessionalExcelPresentation;
 use App\Models\PlayerReport;
+use App\Models\Student;
+use App\Models\StudentSquadMembership;
 use App\Models\User;
-use App\Support\TenantTimezone;
-use Carbon\CarbonImmutable;
-use Carbon\CarbonInterface;
+use App\Services\AttendanceSummaryService;
+use App\Support\DocumentStorage;
+use App\Support\StudentValueLabel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -25,8 +27,11 @@ final class PlayerReportExport extends SafeExcelValueBinder implements FromColle
     /** @return Collection<int, array<int, mixed>> */
     public function collection(): Collection
     {
-        return $this->query
-            ->with(['student', 'trainingPeriod'])
+        $query = clone $this->query;
+        $query->setEagerLoads([]);
+
+        return $query
+            ->with(['student.squadMemberships.squad.ageClass', 'trainingPeriod'])
             ->orderBy('player_reports.training_period_id')
             ->orderBy('player_reports.student_id')
             ->get()
@@ -35,29 +40,77 @@ final class PlayerReportExport extends SafeExcelValueBinder implements FromColle
 
     public function headings(): array
     {
-        return ['Nama siswa', 'Periode rapor', 'Nama file', 'Tipe file', 'Ukuran file (byte)', 'Tanggal upload'];
+        return [
+            'Kode siswa',
+            'Nama lengkap',
+            'Tim',
+            'Kelompok usia',
+            'Periode rapor',
+            'Persentase absensi',
+            'Nama file',
+            'Link Raport',
+            'Tanggal lahir',
+            'Tempat lahir',
+            'Agama',
+            'NIK',
+            'NISN',
+            'Jenis kelamin',
+            'Alamat',
+            'No. telepon',
+            'Tanggal bergabung',
+        ];
     }
 
     /** @return array<int, mixed> */
     private function mapReport(PlayerReport $report): array
     {
-        $uploadedAt = $report->getAttribute('created_at');
         $user = auth()->user();
+        $student = $report->student;
+        $membership = $this->studentMembershipForReport($student, $report);
+        $attendance = $user instanceof User && $student instanceof Student && $report->training_period_id !== null
+            ? app(AttendanceSummaryService::class)->student(
+                $user,
+                $student,
+                period: 'training_period',
+                trainingPeriodId: (string) $report->training_period_id,
+                includeLate: true,
+                includeFormatted: true,
+            )
+            : null;
 
         return [
-            $report->student?->name,
+            $student?->student_code,
+            $student?->name,
+            $membership?->squad?->name,
+            $membership?->squad?->ageClass?->name,
             $report->trainingPeriod?->name,
+            $attendance['attendance_percentage_formatted'] ?? null,
             $report->original_name,
-            $report->mime_type,
-            $report->file_size,
-            $this->formatDate($uploadedAt instanceof CarbonInterface ? $uploadedAt : null, $user instanceof User ? $user : null),
+            DocumentStorage::temporaryUrl($report->file_path, $report->original_name, $report->mime_type),
+            $student?->birth_date?->format('Y-m-d'),
+            $student?->birth_place,
+            StudentValueLabel::religion($student?->religion),
+            $student?->nik,
+            $student?->nisn,
+            StudentValueLabel::gender($student?->gender),
+            $student?->address,
+            $student?->phone,
+            $student?->join_date?->format('Y-m-d'),
         ];
     }
 
-    private function formatDate(?CarbonInterface $date, ?User $user): ?string
+    private function studentMembershipForReport(?Student $student, PlayerReport $report): ?StudentSquadMembership
     {
-        return $date === null
-            ? null
-            : CarbonImmutable::instance($date)->setTimezone(TenantTimezone::forUser($user))->format('Y-m-d H:i:s');
+        $period = $report->trainingPeriod;
+
+        if ($student === null || $period === null) {
+            return null;
+        }
+
+        return $student->squadMemberships
+            ->filter(fn (StudentSquadMembership $membership): bool => $membership->starts_at->lte($period->end_date)
+                && ($membership->ends_at === null || $membership->ends_at->gte($period->start_date)))
+            ->sortByDesc(fn (StudentSquadMembership $membership): string => $membership->starts_at->toDateString())
+            ->first();
     }
 }

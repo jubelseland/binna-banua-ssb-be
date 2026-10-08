@@ -81,6 +81,18 @@ class StudentsTable
                 TextColumn::make('age')
                     ->label('Usia')
                     ->state(fn (Student $record): ?int => StudentAge::fromBirthDate($record->birth_date))
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        if (! ctype_digit($search)) {
+                            return $query->whereRaw('1 = 0');
+                        }
+
+                        $birthDateRange = StudentAge::birthDateRangeForAge((int) $search);
+
+                        return $query->whereBetween('students.birth_date', [
+                            $birthDateRange['from'],
+                            $birthDateRange['to'],
+                        ]);
+                    })
                     ->suffix(' tahun'),
                 TextColumn::make('religion')
                     ->label('Agama')

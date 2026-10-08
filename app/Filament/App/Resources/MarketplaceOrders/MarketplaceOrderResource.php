@@ -50,7 +50,7 @@ class MarketplaceOrderResource extends TenantResource
 
     protected static array $formFields = ['order_number' => 'text', 'buyer_user_id' => ['type' => 'relation', 'model' => 'App\Models\User', 'display' => 'email'], 'status' => 'badge', 'payment_method' => 'badge', 'sale_note' => 'textarea', 'completed_at' => 'datetime'];
 
-    protected static array $tableFields = ['order_number' => 'text', 'buyer.email' => 'text', 'status' => 'badge', 'payment_method' => 'badge', 'completed_at' => 'datetime'];
+    protected static array $tableFields = ['order_number' => 'text', 'buyer.student.student_code' => 'text', 'buyer.student.name' => 'text', 'status' => 'badge', 'payment_method' => 'badge', 'completed_at' => 'datetime'];
 
     protected static array $filters = ['status' => ['pending' => 'Menunggu', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan'], 'payment_method' => ['cash' => 'Tunai', 'transfer' => 'Transfer', 'qris' => 'QRIS']];
 
@@ -145,8 +145,12 @@ class MarketplaceOrderResource extends TenantResource
                     ->label('Nomor pesanan')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('buyer.email')
-                    ->label('Pembeli')
+                TextColumn::make('buyer.student.student_code')
+                    ->label('Kode siswa')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('buyer.student.name')
+                    ->label('Siswa')
+                    ->state(fn (MarketplaceOrder $record): string => $record->buyer?->student?->name ?? $record->buyer?->email ?? '-')
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('product_summary')
@@ -184,12 +188,12 @@ class MarketplaceOrderResource extends TenantResource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->groups([
-                Group::make('buyer.email')
-                    ->label('Pembeli')
+                Group::make('buyer.student.name')
+                    ->label('Siswa')
                     ->collapsible()
                     ->titlePrefixedWithLabel(false),
             ])
-            ->defaultGroup('buyer.email')
+            ->defaultGroup('buyer.student.name')
             ->groupingSettingsHidden()
             ->filters([
                 SelectFilter::make('status')
@@ -352,7 +356,7 @@ class MarketplaceOrderResource extends TenantResource
     {
         return parent::getEloquentQuery()
             ->with([
-                'buyer',
+                'buyer.student',
                 'orderItems:id,marketplace_order_id,product_name_snapshot,variant_name_snapshot,size_snapshot,unit_price_snapshot,quantity',
             ])
             ->withCount('orderItems')

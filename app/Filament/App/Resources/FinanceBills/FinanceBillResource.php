@@ -69,6 +69,7 @@ class FinanceBillResource extends TenantResource
         return parent::table($table)
             ->columns([
                 TextColumn::make('invoice_number')->label('Nomor invoice')->searchable()->sortable(),
+                TextColumn::make('student.student_code')->label('Kode siswa')->searchable()->sortable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('billType.name')->label('Jenis tagihan')->searchable()->sortable(),
                 TextColumn::make('title_id')->label('Judul tagihan')->state(fn (FinanceBill $record): ?string => $record->title_id)->searchable(false)->toggleable(isToggledHiddenByDefault: true),
@@ -226,7 +227,7 @@ class FinanceBillResource extends TenantResource
     {
         return parent::getEloquentQuery()
             ->with([
-                'student:id,name',
+                'student:id,student_code,name',
                 'billType:id,name',
             ])
             ->withSum('payments', 'amount_paid')
