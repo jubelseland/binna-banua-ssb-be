@@ -115,12 +115,14 @@ class MarketplaceProductResource extends TenantResource
                                 ->columnSpan(1),
                             TextInput::make('sku')
                                 ->label('SKU produk utama')
-                                ->default(fn (): string => MarketplaceProduct::generateUniqueSku())
+                                ->default(fn (): string => MarketplaceProduct::generateUniqueSku(
+                                    tenantId: auth()->user()?->tenant_id,
+                                ))
                                 ->required()
                                 ->maxLength(100)
-                                ->regex('/^SKU-[A-Z0-9-]+-[A-Z0-9]{12}$/')
+                                ->regex('/^SKU-[A-Z0-9-]+-\d{8}$/')
                                 ->unique(table: MarketplaceProduct::class, column: 'sku', ignoreRecord: true)
-                                ->helperText('SKU dibuat otomatis dan dapat disesuaikan.')
+                                ->helperText('SKU dibuat dari nama produk, 2 digit kode Akademi, dan 6 digit acak.')
                                 ->columnSpan(1),
                             RichEditorStorage::configure(
                                 RichEditor::make('description_id')
@@ -174,7 +176,10 @@ class MarketplaceProductResource extends TenantResource
                     Repeater::make('variants')
                         ->relationship()
                         ->defaultItems(0)
-                        ->schema(fn (Get $get): array => self::variantFormComponents($get->string('../name_id', true)))
+                        ->schema(fn (Get $get): array => self::variantFormComponents(
+                            $get->string('../name_id', true),
+                            auth()->user()?->tenant_id,
+                        ))
                         ->mutateRelationshipDataBeforeCreateUsing(function (array $data): array {
                             $user = auth()->user();
                             $tenantId = $user instanceof User ? $user->getAttribute('tenant_id') : null;
@@ -689,7 +694,7 @@ class MarketplaceProductResource extends TenantResource
     }
 
     /** @return array<int, Component> */
-    public static function variantFormComponents(?string $productName = null): array
+    public static function variantFormComponents(?string $productName = null, ?string $tenantId = null): array
     {
         return [
             TextInput::make('name')
@@ -700,13 +705,13 @@ class MarketplaceProductResource extends TenantResource
                 ->columnSpan(1),
             TextInput::make('sku')
                 ->label('SKU')
-                ->default(fn (): string => MarketplaceProductVariant::generateUniqueSku($productName))
+                ->default(fn (): string => MarketplaceProductVariant::generateUniqueSku($productName, $tenantId))
                 ->required()
                 ->maxLength(100)
-                ->regex('/^SKU-[A-Z0-9-]+-[A-Z0-9]{12}$/')
+                ->regex('/^SKU-[A-Z0-9-]+-\d{8}$/')
                 ->unique(table: MarketplaceProductVariant::class, column: 'sku', ignoreRecord: true)
-                ->placeholder('Contoh: SKU-JERSEY-LATIHAN-XXXXXXXXXXXX')
-                ->helperText('SKU dibuat dari nama produk dan 12 karakter unik.')
+                ->placeholder('Contoh: SKU-JERSEY-LATIHAN-66123456')
+                ->helperText('SKU dibuat dari nama produk, 2 digit kode Akademi, dan 6 digit acak.')
                 ->columnSpan(1),
             static::galleryUpload(
                 'image_paths',

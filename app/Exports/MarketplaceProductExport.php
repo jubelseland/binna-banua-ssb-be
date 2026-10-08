@@ -2,17 +2,20 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\HasProfessionalExcelPresentation;
 use App\Models\MarketplaceProduct;
 use App\Models\MarketplaceProductVariant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithStyles;
 
 /** @implements FromCollection<int, array<int, mixed>> */
-final class MarketplaceProductExport extends SafeExcelValueBinder implements FromCollection, ShouldAutoSize, WithHeadings
+final class MarketplaceProductExport extends SafeExcelValueBinder implements FromCollection, WithHeadings, WithStyles
 {
+    use HasProfessionalExcelPresentation;
+
     /** @param Builder<MarketplaceProduct> $query */
     public function __construct(private readonly Builder $query) {}
 

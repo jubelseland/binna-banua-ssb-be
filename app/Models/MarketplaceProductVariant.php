@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\ImageStorage;
+use App\Support\TenantCodePrefix;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -33,7 +34,7 @@ class MarketplaceProductVariant extends Model
                     ? $variant->product
                     : MarketplaceProduct::query()->find($variant->marketplace_product_id);
 
-                $variant->sku = static::generateUniqueSku($product?->name_id);
+                $variant->sku = static::generateUniqueSku($product?->name_id, (string) $product?->tenant_id);
             }
         });
 
@@ -75,13 +76,14 @@ class MarketplaceProductVariant extends Model
         });
     }
 
-    public static function generateUniqueSku(?string $productName = null): string
+    public static function generateUniqueSku(?string $productName = null, ?string $tenantId = null): string
     {
         $productPrefix = Str::upper(Str::slug($productName ?? 'PRODUCT'));
         $productPrefix = Str::limit($productPrefix !== '' ? $productPrefix : 'PRODUCT', 80, '');
+        $tenantPrefix = app(TenantCodePrefix::class)->forTenant($tenantId);
 
         do {
-            $sku = 'SKU-' . $productPrefix . '-' . Str::upper(Str::random(12));
+            $sku = 'SKU-' . $productPrefix . '-' . $tenantPrefix . str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         } while (static::query()->where('sku', $sku)->exists());
 
         return $sku;

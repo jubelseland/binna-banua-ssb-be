@@ -41,6 +41,6 @@ final class StudentLeaveExportController extends Controller
         StudentLeaveResource::applyAgeGroupFilter($query, data_get($filters, 'filters.age_group.value', $filters['age_group'] ?? null));
         StudentLeaveResource::applySquadFilter($query, data_get($filters, 'filters.squad_id.value', $filters['squad_id'] ?? null));
 
-        return Excel::download(new StudentLeaveExport($query), 'izin-siswa.xlsx');
+        return Excel::download(new StudentLeaveExport($query, $user), 'izin-siswa.xlsx');
     }
 }

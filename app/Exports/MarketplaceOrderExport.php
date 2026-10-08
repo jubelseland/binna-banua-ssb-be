@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\HasProfessionalExcelPresentation;
 use App\Filament\App\Resources\MarketplaceOrders\MarketplaceOrderResource;
 use App\Models\MarketplaceOrder;
 use App\Models\User;
@@ -11,12 +12,14 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithStyles;
 
 /** @implements FromCollection<int, array<int, mixed>> */
-final class MarketplaceOrderExport extends SafeExcelValueBinder implements FromCollection, ShouldAutoSize, WithHeadings
+final class MarketplaceOrderExport extends SafeExcelValueBinder implements FromCollection, WithHeadings, WithStyles
 {
+    use HasProfessionalExcelPresentation;
+
     /** @param Builder<MarketplaceOrder> $query */
     public function __construct(
         private readonly Builder $query,

@@ -87,11 +87,15 @@ class SquadResource extends TenantResource
                             ->required()
                             ->maxLength(100)
                             ->live(onBlur: true)
-                            ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $set('code', static::generateCode($state))),
+                            ->afterStateUpdated(function (Set $set, Get $get, ?string $state): void {
+                                if (blank($get('code'))) {
+                                    $set('code', static::generateCode($state));
+                                }
+                            }),
                         TextInput::make('code')
                             ->label('Kode Tim')
-                            ->placeholder('Contoh: tim_utama_123456')
-                            ->helperText('Kode otomatis dari nama dengan suffix angka acak 6 digit dan tidak dapat diubah manual.')
+                            ->placeholder('Contoh: tim_utama_661234')
+                            ->helperText('Kode otomatis dari nama, 2 digit kode Akademi, dan 4 digit acak. Kode tersimpan tidak berubah.')
                             ->readOnly()
                             ->required()
                             ->alphaDash()
@@ -144,6 +148,14 @@ class SquadResource extends TenantResource
                 ->width('20rem')
                 ->wrap()
                 ->formatStateUsing(fn (?string $state, Squad $record): string => static::teamNameLabel($record)),
+            TextColumn::make('age_class_label')
+                ->label('Kelompok usia')
+                ->state(fn (Squad $record): string => static::ageClassLabel($record->ageClass))
+                ->badge()
+                ->color('info')
+                ->width('9rem')
+                ->alignCenter()
+                ->grow(false),
             TextColumn::make('transfer_arrow')
                 ->label('')
                 ->state(fn (): string => '->')

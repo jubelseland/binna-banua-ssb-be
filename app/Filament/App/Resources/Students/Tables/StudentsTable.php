@@ -37,6 +37,25 @@ class StudentsTable
                     ->label('Nama')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('student_code')
+                    ->label('Kode siswa')
+                    ->searchable()
+                    ->sortable()
+                    ->copyable(),
+                TextColumn::make('squad_name')
+                    ->label('Tim')
+                    ->state(fn (Student $record): string => $record->squadMemberships
+                        ->map(fn ($membership): ?string => $membership->squad?->name)
+                        ->filter()
+                        ->unique()
+                        ->implode(', '))
+                    ->placeholder('Belum masuk tim')
+                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas(
+                        'squadMemberships',
+                        fn (Builder $membershipQuery): Builder => $membershipQuery
+                            ->active()
+                            ->whereHas('squad', fn (Builder $squadQuery): Builder => $squadQuery->where('name', 'like', "%{$search}%")),
+                    )),
                 TextColumn::make('user.username')
                     ->label('Username')
                     ->searchable()
@@ -100,6 +119,11 @@ class StudentsTable
             ->groupingSettingsHidden()
             ->filters([
                 StudentResource::dateRangeFilter(),
+                SelectFilter::make('squad_id')
+                    ->label('Tim')
+                    ->options(fn (): array => StudentResource::squadOptions())
+                    ->searchable()
+                    ->query(fn (Builder $query, array $data): Builder => StudentResource::applySquadFilter($query, $data['value'] ?? null)),
                 SelectFilter::make('age_group')
                     ->label('Kelompok usia')
                     ->options(fn (): array => StudentResource::ageGroupOptions())

@@ -2,11 +2,13 @@
 
 namespace App\Filament\App\Resources\EmployeeAttendances;
 
+use App\Filament\App\Resources\Squads\SquadResource;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\CoachAttendanceEntry;
 use App\Models\CoachProfile;
 use App\Models\Employee;
 use App\Models\EmployeeAttendanceEntry;
+use App\Models\Squad;
 use App\Models\TrainingPeriod;
 use App\Models\User;
 use App\Services\AttendanceSummaryService;
@@ -436,6 +438,10 @@ class EmployeeAttendanceResource extends TenantResource
 
     public static function renderAttendanceSummary(array $arguments, Get $get): HtmlString
     {
+        $source = $arguments['attendance_source'] ?? 'employee';
+        $teamDetails = $source === 'coach'
+            ? static::coachTeamDetailsHtml($arguments)
+            : '';
         $periodId = $get('training_period_id');
         $period = filled($periodId)
             ? TrainingPeriod::query()
@@ -444,7 +450,7 @@ class EmployeeAttendanceResource extends TenantResource
             : null;
 
         if ($period === null) {
-            return new HtmlString('<p class="text-sm text-gray-500">Pilih periode untuk melihat detail absensi.</p>');
+            return new HtmlString($teamDetails . '<p class="text-sm text-gray-500">Pilih periode untuk melihat detail absensi.</p>');
         }
 
         $summary = static::attendanceSummary(
@@ -455,10 +461,9 @@ class EmployeeAttendanceResource extends TenantResource
         );
 
         if ($summary === null) {
-            return new HtmlString('<p class="text-sm text-gray-500">Belum ada data absensi pada filter tersebut.</p>');
+            return new HtmlString($teamDetails . '<p class="text-sm text-gray-500">Belum ada data absensi pada filter tersebut.</p>');
         }
 
-        $source = $arguments['attendance_source'] ?? 'employee';
         $isOfficial = $source === 'employee';
         $total = $isOfficial ? ($summary['total_workdays'] ?? 0) : ($summary['total_sessions'] ?? 0);
         $present = $isOfficial ? ($summary['present_workdays'] ?? 0) : ($summary['present_sessions'] ?? 0);
@@ -502,7 +507,8 @@ class EmployeeAttendanceResource extends TenantResource
         $basis = $isOfficial ? 'hari kerja efektif' : 'sesi latihan efektif';
 
         return new HtmlString(sprintf(
-            '<div class="space-y-4"><div class="rounded-lg bg-primary-50 p-4"><div class="text-xs text-primary-700">Persentase kehadiran</div><div class="text-2xl font-bold text-primary-900">%s</div><div class="mt-1 text-xs text-primary-700">Hadir + terlambat dibanding %s.</div></div><div><div class="mb-2 text-xs font-medium text-gray-500">Periode: %s</div>%s<div class="flex items-center justify-between gap-4 pt-3"><span class="text-sm font-medium text-gray-700">Total %s</span><span class="text-sm font-bold text-gray-950">%s</span></div></div></div>',
+            '<div class="space-y-4">%s<div class="rounded-lg bg-primary-50 p-4"><div class="text-xs text-primary-700">Persentase kehadiran</div><div class="text-2xl font-bold text-primary-900">%s</div><div class="mt-1 text-xs text-primary-700">Hadir + terlambat dibanding %s.</div></div><div><div class="mb-2 text-xs font-medium text-gray-500">Periode: %s</div>%s<div class="flex items-center justify-between gap-4 pt-3"><span class="text-sm font-medium text-gray-700">Total %s</span><span class="text-sm font-bold text-gray-950">%s</span></div></div></div>',
+            $teamDetails,
             e($summary['percentage_formatted'] ?? '0.0%'),
             e($basis),
             e($rangeText),
@@ -510,6 +516,38 @@ class EmployeeAttendanceResource extends TenantResource
             $isOfficial ? 'hari kerja' : 'sesi',
             e((string) $total),
         ));
+    }
+
+    /** @param array<string, mixed> $arguments */
+    private static function coachTeamDetailsHtml(array $arguments): string
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User || $user->tenant_id === null) {
+            return '';
+        }
+
+        $coach = CoachProfile::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('employee_id', $arguments['employee_id'] ?? null)
+            ->with('squads.ageClass')
+            ->first();
+
+        if ($coach === null) {
+            return '';
+        }
+
+        $teams = $coach->squads->map(fn (Squad $squad): string => sprintf(
+            '<div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 py-2 last:border-0"><span class="text-sm font-medium text-gray-900">%s <span class="font-normal text-gray-500">(%s)</span></span><span class="text-xs text-gray-600">%s</span></div>',
+            e($squad->name),
+            e($squad->code),
+            e(SquadResource::ageClassLabel($squad->ageClass)),
+        ))->implode('');
+
+        return sprintf(
+            '<div class="rounded-lg border border-gray-200 p-4"><div class="mb-1 text-xs font-medium text-gray-500">Tim aktif yang diajar</div>%s</div>',
+            $teams !== '' ? $teams : '<div class="text-sm text-gray-500">Belum terdaftar pada tim aktif.</div>',
+        );
     }
 
     /** @return array<string, mixed>|null */

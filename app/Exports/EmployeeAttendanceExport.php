@@ -2,9 +2,12 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\HasProfessionalExcelPresentation;
 use App\Filament\App\Resources\EmployeeAttendances\EmployeeAttendanceResource;
+use App\Filament\App\Resources\Squads\SquadResource;
 use App\Models\CoachAttendanceEntry;
 use App\Models\EmployeeAttendanceEntry;
+use App\Models\Squad;
 use App\Models\TrainingPeriod;
 use App\Models\User;
 use App\Support\StudentValueLabel;
@@ -14,12 +17,14 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithStyles;
 
 /** @implements FromCollection<int, array<int, mixed>> */
-final class EmployeeAttendanceExport extends SafeExcelValueBinder implements FromCollection, ShouldAutoSize, WithHeadings
+final class EmployeeAttendanceExport extends SafeExcelValueBinder implements FromCollection, WithHeadings, WithStyles
 {
+    use HasProfessionalExcelPresentation;
+
     public function __construct(
         private readonly User $actor,
         private readonly ?string $from = null,
@@ -77,6 +82,8 @@ final class EmployeeAttendanceExport extends SafeExcelValueBinder implements Fro
             ->with([
                 'coachProfile:id,employee_id',
                 'coachProfile.employee:id,full_name',
+                'coachProfile.squads:id,tenant_id,age_class_id,name,code',
+                'coachProfile.squads.ageClass:id,tenant_id,name,age',
                 'trainingSession:id,session_date',
             ])
             ->get()
@@ -87,7 +94,7 @@ final class EmployeeAttendanceExport extends SafeExcelValueBinder implements Fro
 
     public function headings(): array
     {
-        return ['Jenis', 'Nama', 'Tanggal', 'Status', 'Check-in', 'Check-out', 'Jarak masuk (m)', 'Jarak keluar (m)', 'Catatan'];
+        return ['Jenis', 'Nama', 'Kode tim', 'Nama tim', 'Kelompok usia tim', 'Tanggal', 'Status', 'Check-in', 'Check-out', 'Jarak masuk (m)', 'Jarak keluar (m)', 'Catatan'];
     }
 
     /** @return array<int, mixed> */
@@ -96,6 +103,9 @@ final class EmployeeAttendanceExport extends SafeExcelValueBinder implements Fro
         return [
             'Official',
             $entry->employee?->getAttribute('full_name'),
+            null,
+            null,
+            null,
             $this->formatValue($entry->getAttribute('attendance_date'), 'Y-m-d'),
             self::statusLabel($entry->getAttribute('status')),
             $this->formatTimestamp($entry->getAttribute('check_in_at'), 'Y-m-d H:i:s'),
@@ -109,9 +119,17 @@ final class EmployeeAttendanceExport extends SafeExcelValueBinder implements Fro
     /** @return array<int, mixed> */
     private function mapCoachEntry(CoachAttendanceEntry $entry): array
     {
+        $squads = $entry->coachProfile?->squads ?? collect();
+
         return [
             'Pelatih',
             data_get($entry->getRelation('coachProfile'), 'employee.full_name'),
+            $squads->pluck('code')->filter()->implode(', '),
+            $squads->pluck('name')->filter()->implode(', '),
+            $squads
+                ->map(fn (Squad $squad): string => SquadResource::ageClassLabel($squad->ageClass))
+                ->unique()
+                ->implode(', '),
             $this->formatValue($entry->trainingSession?->getAttribute('session_date'), 'Y-m-d'),
             self::statusLabel($entry->getAttribute('status')),
             $this->formatTimestamp($entry->getAttribute('check_in_at'), 'Y-m-d H:i:s'),

@@ -561,7 +561,7 @@ class EmployeeResource extends TenantResource
                             ->label('Nomor Official')
                             ->readOnly()
                             ->maxLength(50)
-                            ->helperText('Nomor dibuat otomatis dari role dengan suffix angka acak 6 digit dan tidak dapat diubah manual.'),
+                            ->helperText('Nomor dibuat dari role, 2 digit kode Akademi, dan 4 digit acak. Nomor tersimpan tidak berubah.'),
                         TextInput::make('full_name')
                             ->label('Nama lengkap')
                             ->required()
