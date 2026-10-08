@@ -24,7 +24,7 @@ final class FinanceBillExport extends SafeExcelValueBinder implements FromCollec
     {
         return $this->query
             ->with([
-                'student:id,name',
+                'student:id,student_code,name',
                 'billType:id,name',
             ])
             ->withSum('payments', 'amount_paid')
@@ -37,6 +37,7 @@ final class FinanceBillExport extends SafeExcelValueBinder implements FromCollec
 
                 return [
                     $bill->invoice_number,
+                    $bill->student?->student_code,
                     $bill->student?->name,
                     $bill->billType?->name,
                     $bill->title_id,
@@ -55,6 +56,6 @@ final class FinanceBillExport extends SafeExcelValueBinder implements FromCollec
 
     public function headings(): array
     {
-        return ['Nomor invoice', 'Nama siswa', 'Jenis tagihan', 'Judul tagihan', 'Nominal awal', 'Diskon', 'Jumlah tagihan', 'Sudah dibayar', 'Sisa tagihan', 'Tanggal terbit', 'Jatuh tempo', 'Status', 'Catatan'];
+        return ['Nomor invoice', 'Kode siswa', 'Nama siswa', 'Jenis tagihan', 'Judul tagihan', 'Nominal awal', 'Diskon', 'Jumlah tagihan', 'Sudah dibayar', 'Sisa tagihan', 'Tanggal terbit', 'Jatuh tempo', 'Status', 'Catatan'];
     }
 }

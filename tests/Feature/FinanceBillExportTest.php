@@ -55,8 +55,13 @@ test('student bills provide an excel export action and respect the selected stat
         ->assertCanSeeTableRecords([$included])
         ->assertCanNotSeeTableRecords([$excluded]);
 
-    expect($tableComponent->instance()->getTable()->getFiltersLayout())->toBe(FiltersLayout::Modal)
-        ->and($tableComponent->instance()->getTable()->getFiltersFormWidth())->toBe(Width::TwoExtraLarge);
+    $table = $tableComponent->instance()->getTable();
+    $columnNames = array_keys($table->getColumns());
+
+    expect($table->getFiltersLayout())->toBe(FiltersLayout::Modal)
+        ->and($table->getFiltersFormWidth())->toBe(Width::TwoExtraLarge)
+        ->and($table->getColumn('student.student_code')->isToggledHiddenByDefault())->toBeTrue()
+        ->and(array_search('student.student_code', $columnNames, true))->toBe(array_search('student.name', $columnNames, true) - 1);
 
     $this->get('/app/finance-bills')
         ->assertOk()
@@ -71,13 +76,15 @@ test('student bills provide an excel export action and respect the selected stat
     ]));
     $response->assertOk();
 
-    Excel::assertDownloaded('data-tagihan-siswa.xlsx', function (FinanceBillExport $export) use ($included, $excluded): bool {
+    Excel::assertDownloaded('data-tagihan-siswa.xlsx', function (FinanceBillExport $export) use ($included, $excluded, $student): bool {
         $rows = $export->collection();
 
         return $rows->pluck(0)->contains($included->invoice_number)
             && ! $rows->pluck(0)->contains($excluded->invoice_number)
-            && $rows->first()[1] === 'Siswa Export Tagihan'
-            && $rows->first()[11] === 'Lunas';
+            && $rows->first()[1] === $student->student_code
+            && $rows->first()[2] === 'Siswa Export Tagihan'
+            && $rows->first()[12] === 'Lunas'
+            && $export->headings()[1] === 'Kode siswa';
     });
 });
 
@@ -221,6 +228,7 @@ test('student bills eager load table relationships and payment totals', function
         ->firstOrFail();
 
     expect($record->relationLoaded('student'))->toBeTrue()
+        ->and($record->student->student_code)->toBe($student->student_code)
         ->and($record->relationLoaded('billType'))->toBeTrue()
         ->and($record->payments_sum_amount_paid)->toEqual('125000.00');
 });

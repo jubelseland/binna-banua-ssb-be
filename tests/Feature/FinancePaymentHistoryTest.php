@@ -247,7 +247,7 @@ test('payment verification filters and exports status, method, and submission da
         'created_at' => '2030-10-01 12:00:00',
     ]);
 
-    Livewire::actingAs($this->admin)
+    $component = Livewire::actingAs($this->admin)
         ->test(ManageFinancePaymentAttempts::class)
         ->assertTableFilterExists('status')
         ->assertTableFilterExists('payment_method_id')
@@ -256,6 +256,13 @@ test('payment verification filters and exports status, method, and submission da
         ->filterTable('payment_method_id', $paymentMethod->id)
         ->filterTable('date_range', ['date_from' => '2030-09-01', 'date_until' => '2030-09-30'])
         ->assertCanSeeTableRecords([$included]);
+
+    $table = $component->instance()->getTable();
+    $columnNames = array_keys($table->getColumns());
+
+    expect($table->getColumn('financeBill.student.student_code')->isToggledHiddenByDefault())->toBeTrue()
+        ->and(array_search('financeBill.student.student_code', $columnNames, true))
+        ->toBe(array_search('financeBill.student.name', $columnNames, true) - 1);
 
     $this->get('/app/finance-payment-attempts')
         ->assertOk()
@@ -271,13 +278,16 @@ test('payment verification filters and exports status, method, and submission da
         ],
     ]))->assertOk();
 
-    Excel::assertDownloaded('riwayat-verifikasi-pembayaran.xlsx', function (FinancePaymentAttemptExport $export) use ($included): bool {
+    Excel::assertDownloaded('riwayat-verifikasi-pembayaran.xlsx', function (FinancePaymentAttemptExport $export) use ($included, $studentUser): bool {
         $rows = $export->collection();
 
         return $rows instanceof Collection
             && $rows->count() === 1
             && $rows->first()[0] === $included->financeBill->invoice_number
-            && $rows->first()[7] === 'Lunas';
+            && $rows->first()[1] === $studentUser->student->student_code
+            && $rows->first()[2] === $studentUser->student->name
+            && $rows->first()[8] === 'Lunas'
+            && $export->headings()[1] === 'Kode siswa';
     });
 });
 

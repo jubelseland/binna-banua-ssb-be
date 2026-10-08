@@ -30,14 +30,19 @@ final class FinancePaymentAttemptExport extends SafeExcelValueBinder implements 
     public function collection(): Collection
     {
         return $this->query
-            ->with(['financeBill.student', 'paymentMethod', 'payment'])
+            ->with([
+                'financeBill:id,student_id,invoice_number,title,status',
+                'financeBill.student:id,student_code,name',
+                'paymentMethod',
+                'payment',
+            ])
             ->get()
             ->map(fn (FinancePaymentAttempt $attempt): array => $this->mapAttempt($attempt));
     }
 
     public function headings(): array
     {
-        return ['Nomor invoice', 'Nama siswa', 'Tagihan', 'Nominal', 'Metode pembayaran', 'Penyedia', 'Referensi eksternal', 'Status', 'Diajukan pada', 'Diselesaikan pada'];
+        return ['Nomor invoice', 'Kode siswa', 'Nama siswa', 'Tagihan', 'Nominal', 'Metode pembayaran', 'Penyedia', 'Referensi eksternal', 'Status', 'Diajukan pada', 'Diselesaikan pada'];
     }
 
     /** @return array<int, mixed> */
@@ -48,6 +53,7 @@ final class FinancePaymentAttemptExport extends SafeExcelValueBinder implements 
 
         return [
             $attempt->financeBill?->invoice_number,
+            data_get($attempt->financeBill?->student, 'student_code'),
             data_get($attempt->financeBill?->student, 'name'),
             $attempt->financeBill?->title_id,
             $attempt->amount,
