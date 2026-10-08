@@ -91,11 +91,15 @@ test('student list searches by calculated age', function (): void {
         'birth_date' => ($referenceYear - 13) . '-05-10',
     ]);
 
-    Livewire::actingAs($this->admin)
+    $component = Livewire::actingAs($this->admin)
         ->test(ManageStudents::class)
         ->searchTable('12')
         ->assertCanSeeTableRecords([$studentAge12])
         ->assertCanNotSeeTableRecords([$studentAge13]);
+
+    $component
+        ->searchTable('685681')
+        ->assertCanNotSeeTableRecords([$studentAge12, $studentAge13]);
 });
 
 test('student list shows and filters current team and exports only matching students', function (): void {

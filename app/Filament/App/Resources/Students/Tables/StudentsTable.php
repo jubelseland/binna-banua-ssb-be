@@ -82,7 +82,7 @@ class StudentsTable
                     ->label('Usia')
                     ->state(fn (Student $record): ?int => StudentAge::fromBirthDate($record->birth_date))
                     ->searchable(query: function (Builder $query, string $search): Builder {
-                        if (! ctype_digit($search)) {
+                        if (! ctype_digit($search) || (int) $search > now()->year - 1) {
                             return $query->whereRaw('1 = 0');
                         }
 
