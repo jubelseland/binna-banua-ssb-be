@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\HasTranslatedAttributes;
 use App\Models\Concerns\ManagesRichEditorAttachments;
 use App\Support\ImageStorage;
+use App\Support\TenantCodePrefix;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -102,10 +103,16 @@ class MarketplaceProduct extends Model
     {
         $productPrefix = Str::upper(Str::slug($productName ?? 'PRODUCT'));
         $productPrefix = Str::limit($productPrefix !== '' ? $productPrefix : 'PRODUCT', 80, '');
+        $tenantPrefix = app(TenantCodePrefix::class)->forTenant($tenantId);
 
         do {
-            $sku = 'SKU-' . $productPrefix . '-' . Str::upper(Str::random(12));
-        } while (static::query()->where('tenant_id', $tenantId)->where('sku', $sku)->exists());
+            $sku = 'SKU-' . $productPrefix . '-' . $tenantPrefix . str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+            $query = static::query()->where('sku', $sku);
+
+            if ($tenantId !== null) {
+                $query->where('tenant_id', $tenantId);
+            }
+        } while ($query->exists());
 
         return $sku;
     }

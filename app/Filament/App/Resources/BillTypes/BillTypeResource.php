@@ -74,10 +74,15 @@ class BillTypeResource extends TenantResource
                 ->required()
                 ->maxLength(150)
                 ->live(onBlur: true)
-                ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $set('code', static::generateCode($state))),
+                ->afterStateUpdated(function (Set $set, Get $get, ?string $state): void {
+                    if (blank($get('code'))) {
+                        $set('code', static::generateCode($state));
+                    }
+                }),
             TextInput::make('code')
                 ->label('Kode tagihan')
-                ->helperText('Kode otomatis dari nama dengan suffix angka acak 6 digit dan tidak dapat diubah manual.')
+                ->placeholder('Contoh: iuran_bulanan_661234')
+                ->helperText('Kode otomatis dari nama, 2 digit kode Akademi, dan 4 digit acak. Kode tersimpan tidak berubah.')
                 ->readOnly()
                 ->required()
                 ->alphaDash()

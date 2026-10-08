@@ -47,6 +47,8 @@ beforeEach(function (): void {
 });
 
 test('creating an employee creates an account and a custom role', function (): void {
+    $this->tenant->update(['name' => 'Bina Banua']);
+
     $employee = app(CreateEmployeeWithAccount::class)($this->admin, [
         'full_name' => 'Sari Keuangan',
         'employee_number' => 'EMP-100',
@@ -60,7 +62,7 @@ test('creating an employee creates an account and a custom role', function (): v
     expect($employee->user)->not->toBeNull()
         ->and($employee->user->email)->toBe('sari@example.com')
         ->and($employee->user->hasRole('operator_keuangan'))->toBeTrue()
-        ->and($employee->employee_number)->toMatch('/^operator_keuangan_\d{6}$/')
+        ->and($employee->employee_number)->toMatch('/^operator_keuangan_66\d{4}$/')
         ->and(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'operator_keuangan')->value('is_system'))->toBeFalse();
 
     $role = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'operator_keuangan')->firstOrFail();
@@ -77,6 +79,7 @@ test('creating an employee creates an account and a custom role', function (): v
 });
 
 test('employee numbers are generated from the role with a random six-digit suffix', function (): void {
+    $this->tenant->update(['name' => 'Bina Banua']);
     Employee::factory()->create([
         'tenant_id' => $this->tenant->id,
         'employee_number' => 'ADMINISTRASI-007',
@@ -88,7 +91,7 @@ test('employee numbers are generated from the role with a random six-digit suffi
 
     $generatedNumber = app(EmployeeNumberService::class)->nextNumber((string) $this->tenant->id, 'official');
 
-    expect($generatedNumber)->toMatch('/^official_\d{6}$/');
+    expect($generatedNumber)->toMatch('/^official_66\d{4}$/');
 
     $employee = app(CreateEmployeeWithAccount::class)($this->admin, [
         'full_name' => 'Nomor Otomatis',
@@ -99,7 +102,7 @@ test('employee numbers are generated from the role with a random six-digit suffi
         'account_password' => 'password123',
     ]);
 
-    expect($employee->employee_number)->toMatch('/^administrasi_\d{6}$/');
+    expect($employee->employee_number)->toMatch('/^administrasi_66\d{4}$/');
 });
 
 test('employee table shows the newest employees first', function (): void {

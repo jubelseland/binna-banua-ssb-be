@@ -37,6 +37,11 @@ class StudentsTable
                     ->label('Nama')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('student_code')
+                    ->label('Kode siswa')
+                    ->searchable()
+                    ->sortable()
+                    ->copyable(),
                 TextColumn::make('squad_name')
                     ->label('Tim')
                     ->state(fn (Student $record): string => $record->squadMemberships

@@ -19,6 +19,7 @@ use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
 use App\Models\StudentLeaveRequest;
+use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\Tournament;
 use App\Models\TournamentTeam;
@@ -700,6 +701,98 @@ test('student operation exports use the selected date range', function (): void 
     Excel::assertDownloaded('cedera-siswa.xlsx', function (InjuryExport $export): bool {
         return $export->collection()->count() === 1;
     });
+});
+
+test('student attendance export includes the session team and its age group', function (): void {
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Kelompok 12 Tahun',
+        'age' => 12,
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'name' => 'Tim U12',
+    ]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => $squad->id,
+    ]);
+    $entry = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $session->id,
+        'student_id' => $student->id,
+    ]);
+    $export = new StudentAttendanceExport(StudentAttendanceEntry::query()->whereKey($entry->id), $this->admin);
+    $row = $export->collection()->first();
+
+    expect($export->headings())
+        ->toContain('Nama tim', 'Kelompok usia tim')
+        ->and($row[3])->toBe('Tim U12')
+        ->and($row[4])->toBe('Kelompok 12 Tahun (U-12)');
+});
+
+test('student leave export includes the active team and its age group', function (): void {
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Kelompok 12 Tahun',
+        'age' => 12,
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'name' => 'Tim U12',
+    ]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+        'status' => StudentSquadMembership::STATUS_ACTIVE,
+    ]);
+    $leave = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+    ]);
+    $export = new StudentLeaveExport(StudentLeaveRequest::query()->whereKey($leave->id), $this->admin);
+    $row = $export->collection()->first();
+
+    expect($export->headings())
+        ->toContain('Nama tim', 'Kelompok usia tim')
+        ->and($row[2])->toBe('Tim U12')
+        ->and($row[3])->toBe('Kelompok 12 Tahun (U-12)');
+});
+
+test('injury export includes the active team and its age group', function (): void {
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Kelompok 12 Tahun',
+        'age' => 12,
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'name' => 'Tim U12',
+    ]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+        'status' => StudentSquadMembership::STATUS_ACTIVE,
+    ]);
+    $injury = Injury::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+    ]);
+    $export = new InjuryExport(Injury::query()->whereKey($injury->id));
+    $row = $export->collection()->first();
+
+    expect($export->headings())
+        ->toContain('Nama tim', 'Kelompok usia tim')
+        ->and($row[2])->toBe('Tim U12')
+        ->and($row[3])->toBe('Kelompok 12 Tahun (U-12)');
 });
 
 test('student leave and injury filters narrow table queries and Excel exports', function (): void {

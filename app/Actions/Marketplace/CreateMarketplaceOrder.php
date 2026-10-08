@@ -12,7 +12,6 @@ use App\Models\User;
 use App\Services\MarketplaceCartService;
 use App\Services\MarketplaceOrderService;
 use App\Services\NotificationService;
-use App\Support\TenantTimezone;
 use Illuminate\Support\Facades\DB;
 
 final class CreateMarketplaceOrder
@@ -121,7 +120,7 @@ final class CreateMarketplaceOrder
 
             $order = MarketplaceOrder::query()->create([
                 'tenant_id' => $buyer->tenant_id,
-                'order_number' => $this->orderService->nextNumber((string) $buyer->tenant_id, TenantTimezone::forUser($buyer)),
+                'order_number' => $this->orderService->nextNumber((string) $buyer->tenant_id),
                 'buyer_user_id' => $buyer->id,
                 'status' => 'pending',
             ]);

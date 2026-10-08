@@ -41,11 +41,11 @@ class InjuryResource extends TenantResource
 
     protected static ?int $navigationSort = 6;
 
-    protected static ?string $navigationLabel = 'Riwayat Cedera';
+    protected static ?string $navigationLabel = 'Riwayat Cidera';
 
-    protected static ?string $modelLabel = 'Riwayat Cedera Siswa';
+    protected static ?string $modelLabel = 'Riwayat Cidera Siswa';
 
-    protected static ?string $pluralModelLabel = 'Cedera Siswa';
+    protected static ?string $pluralModelLabel = 'Cidera Siswa';
 
     protected static string $viewPermission = 'injury.view';
 
@@ -63,7 +63,7 @@ class InjuryResource extends TenantResource
     {
         return [
             Select::make('student_id')->label('Siswa')->options(fn (): array => Student::query()->where('tenant_id', auth()->user()?->tenant_id)->orderBy('name')->pluck('name', 'id')->all())->searchable()->preload()->required(),
-            TextInput::make('category')->label('Kategori cedera')->required()->maxLength(100),
+            TextInput::make('category')->label('Kategori cidera')->required()->maxLength(100),
             Textarea::make('detail')->label('Keterangan detail')->required()->rows(5),
             Textarea::make('review_note')->label('Catatan keputusan')->disabled()->rows(3),
         ];
@@ -74,7 +74,7 @@ class InjuryResource extends TenantResource
         return $table
             ->columns([
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
-                TextColumn::make('category')->label('Kategori cedera')->searchable(),
+                TextColumn::make('category')->label('Kategori cidera')->searchable(),
                 TextColumn::make('detail')->label('Keterangan')->limit(50)->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('image_path')
                     ->label('Gambar')
@@ -103,7 +103,7 @@ class InjuryResource extends TenantResource
                     ->label('Keterangan filter tim siswa')
                     ->icon(Heroicon::OutlinedQuestionMarkCircle)
                     ->iconButton()
-                    ->tooltip('Mengikuti tim siswa saat ini. Jika siswa pindah tim, riwayat cedera ikut muncul pada tim barunya. Tim saat laporan dibuat tidak disimpan.')
+                    ->tooltip('Mengikuti tim siswa saat ini. Jika siswa pindah tim, riwayat cidera ikut muncul pada tim barunya. Tim saat laporan dibuat tidak disimpan.')
                     ->extraAttributes(['class' => 'ssb-student-team-help-action']),
             ])
             ->filters([
@@ -124,7 +124,7 @@ class InjuryResource extends TenantResource
                     ->label('Lihat gambar')
                     ->icon(Heroicon::OutlinedEye)
                     ->iconButton()
-                    ->tooltip('Lihat gambar cedera')
+                    ->tooltip('Lihat gambar cidera')
                     ->url(fn (Injury $record): ?string => ImageStorage::temporaryUrl($record->image_path))
                     ->openUrlInNewTab()
                     ->visible(fn (Injury $record): bool => static::canView($record) && filled($record->image_path)),
@@ -132,7 +132,7 @@ class InjuryResource extends TenantResource
                     ->label('Setujui')
                     ->icon(Heroicon::OutlinedCheckCircle)
                     ->iconButton()
-                    ->tooltip('Setujui laporan cedera')
+                    ->tooltip('Setujui laporan cidera')
                     ->color('success')
                     ->schema([Textarea::make('note')->label('Catatan')->rows(3)])
                     ->visible(fn (Injury $record): bool => $record->status === Injury::STATUS_PENDING && static::allowsPermission('injury.update'))
@@ -140,13 +140,13 @@ class InjuryResource extends TenantResource
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
                         app(InjuryService::class)->review($user, $record, Injury::STATUS_APPROVED, $data['note'] ?? null);
-                        Notification::make()->success()->title('Cedera disetujui')->send();
+                        Notification::make()->success()->title('cidera disetujui')->send();
                     }),
                 Action::make('reject')
                     ->label('Tolak')
                     ->icon(Heroicon::OutlinedXCircle)
                     ->iconButton()
-                    ->tooltip('Tolak laporan cedera')
+                    ->tooltip('Tolak laporan cidera')
                     ->color('danger')
                     ->schema([Textarea::make('note')->label('Catatan penolakan')->required()->rows(3)])
                     ->visible(fn (Injury $record): bool => $record->status === Injury::STATUS_PENDING && static::allowsPermission('injury.update'))
@@ -154,7 +154,7 @@ class InjuryResource extends TenantResource
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
                         app(InjuryService::class)->review($user, $record, Injury::STATUS_REJECTED, $data['note']);
-                        Notification::make()->success()->title('Cedera ditolak')->send();
+                        Notification::make()->success()->title('cidera ditolak')->send();
                     }),
             ])
             ->poll('10s');
