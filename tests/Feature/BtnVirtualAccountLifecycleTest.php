@@ -874,6 +874,12 @@ it('links only a matching pre-existing BTN attempt and never creates or settles 
 
     expect($account->finance_payment_attempt_id)->toBe($attempt->id)
         ->and($attempt->status)->toBe('pending')
+        ->and($attempt->deployment_mode)->toBe($account->deployment_mode)
+        ->and($attempt->deployment_mode_version)->toBe($account->deployment_mode_version)
+        ->and($attempt->merchant_owner_type)->toBe($account->merchant_owner_type)
+        ->and($attempt->merchant_owner_key)->toBe($account->merchant_owner_key)
+        ->and($attempt->recipient_route)->toBe($account->recipient_route)
+        ->and($attempt->destination_version)->toBe($account->destination_version)
         ->and($bill->payments()->count())->toBe(0)
         ->and($bill->refresh()->status)->toBe('issued');
 });

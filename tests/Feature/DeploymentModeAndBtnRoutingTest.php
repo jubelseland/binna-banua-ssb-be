@@ -15,6 +15,7 @@ use App\Models\BtnCredentialOwnershipConfirmation;
 use App\Models\BtnProviderStateChange;
 use App\Models\DeploymentModeChange;
 use App\Models\FinanceBill;
+use App\Models\FinancePayment;
 use App\Models\FinancePaymentAttempt;
 use App\Models\PlatformSetting;
 use App\Models\PlatformUser;
@@ -32,8 +33,11 @@ use App\Services\DeploymentModeSwitcher;
 use App\Services\TenantBtnGiroDestinationWriter;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\FileUpload;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -237,6 +241,7 @@ it('shows a financial preflight blocker in the switch action without changing mo
     FinancePaymentAttempt::factory()->create([
         'tenant_id' => $tenant->getKey(),
         'finance_bill_id' => $bill->getKey(),
+        'provider' => 'btn_snap',
     ]);
     $this->actingAs($owner, 'platform');
     Filament::setCurrentPanel(Filament::getPanel('platform'));
@@ -450,19 +455,42 @@ it('does not treat an unpaid invoice without a route snapshot as an unsafe finan
         ->and($bill->tenant_id)->toBe($student->tenant_id);
 });
 
-it('continues to block a finance payment attempt without a route snapshot', function (): void {
-    $owner = platformUser();
+it('allows mode changes when legacy finance attempts and payments are completed', function (): void {
+    $tenant = Tenant::factory()->create(['phone' => null]);
+    [$student, $bill] = studentInvoice($tenant);
+    $attempt = FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $tenant->getKey(),
+        'finance_bill_id' => $bill->getKey(),
+        'provider' => 'btn_snap',
+        'status' => 'paid',
+    ]);
+    FinancePayment::factory()->create([
+        'tenant_id' => $tenant->getKey(),
+        'finance_bill_id' => $bill->getKey(),
+        'payment_attempt_id' => $attempt->getKey(),
+    ]);
+
+    $preflight = app(DeploymentModeSwitcher::class)->preflight(DeploymentMode::SaaSMultiTenant);
+
+    expect($preflight->allowed)->toBeTrue()
+        ->and($preflight->blockers)->toBeEmpty()
+        ->and($attempt->fresh()->status)->toBe('paid');
+});
+
+it('blocks mode changes while a BTN payment attempt is pending', function (): void {
     $tenant = Tenant::factory()->create(['phone' => null]);
     [$student, $bill] = studentInvoice($tenant);
     FinancePaymentAttempt::factory()->create([
         'tenant_id' => $tenant->getKey(),
         'finance_bill_id' => $bill->getKey(),
+        'provider' => 'btn_snap',
+        'status' => 'pending',
     ]);
 
     $preflight = app(DeploymentModeSwitcher::class)->preflight(DeploymentMode::SaaSMultiTenant);
 
     expect($preflight->allowed)->toBeFalse()
-        ->and(collect($preflight->blockers)->join(' '))->toContain('finance_payment_attempts');
+        ->and(collect($preflight->blockers)->join(' '))->toContain('attempt BTN');
 });
 
 it('activates BTN provider only after current mode and credential ownership are ready, and audits it', function (): void {
@@ -792,6 +820,51 @@ it('saves profile fields from the academy profile tab action', function (): void
         ->and($tenant->fresh()->admin_contacts[0]['number'])->toBe('081234567891')
         ->and($tenant->fresh()->academy_code)->toBe('AKD-01')
         ->and($tenant->fresh()->main_address)->toBe('Jl. Merdeka 1');
+});
+
+it('shows an existing uploaded academy logo when the profile form is opened', function (): void {
+    Storage::fake('s3');
+    $tenant = Tenant::factory()->create(['phone' => null]);
+    $this->actingAs(tenantAdmin($tenant));
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    Filament::setTenant($tenant);
+
+    Livewire::test(TenantProfile::class)
+        ->set('data.logo_path', UploadedFile::fake()->image('academy-logo.png'))
+        ->callAction(TestAction::make('saveAcademyProfile')->schemaComponent(true, 'form'))
+        ->assertNotified();
+
+    $logoPath = (string) $tenant->fresh()->logo_path;
+    Storage::disk('s3')->assertExists($logoPath);
+    Filament::setTenant($tenant->fresh());
+    $profile = Livewire::test(TenantProfile::class)->assertFormSet(['logo_path' => $logoPath]);
+    $logoField = $profile->instance()->form->getFlatComponents(withHidden: true)['logo_path'] ?? null;
+    $uploadedFile = $logoField instanceof FileUpload
+        ? collect($logoField->getUploadedFiles())->filter()->first()
+        : null;
+
+    expect($logoPath)->toStartWith('tenants/logos/')
+        ->and($logoField)->toBeInstanceOf(FileUpload::class)
+        ->and($logoField->isPreviewable())->toBeFalse()
+        ->and($logoField->shouldFetchFileInformation())->toBeTrue()
+        ->and($uploadedFile)->toBeArray()
+        ->and($uploadedFile['name'] ?? null)->toBe(basename($logoPath))
+        ->and($uploadedFile['type'] ?? null)->toBe('image/webp');
+});
+
+it('requires the academy name when saving the academy profile tab', function (): void {
+    $tenant = Tenant::factory()->create(['phone' => null]);
+    $this->actingAs(tenantAdmin($tenant));
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    Filament::setTenant($tenant);
+
+    Livewire::test(TenantProfile::class)
+        ->assertSeeHtml('fi-fo-field-label-required-mark')
+        ->fillForm(['name' => ''])
+        ->callAction(TestAction::make('saveAcademyProfile')->schemaComponent(true, 'form'))
+        ->assertHasFormErrors(['name' => 'required']);
+
+    expect($tenant->fresh()->name)->not->toBe('');
 });
 
 it('rejects non digit characters in active academy contact numbers', function (): void {

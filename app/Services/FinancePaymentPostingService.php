@@ -46,6 +46,13 @@ final class FinancePaymentPostingService
             'fee_amount' => $feeAmount,
             'paid_at' => $paidAt,
             'settled_at' => $settledAt,
+            'deployment_mode' => $attempt->deployment_mode,
+            'deployment_mode_version' => $attempt->deployment_mode_version,
+            'merchant_owner_type' => $attempt->merchant_owner_type,
+            'merchant_owner_tenant_id' => $attempt->merchant_owner_tenant_id,
+            'merchant_owner_key' => $attempt->merchant_owner_key,
+            'recipient_route' => $attempt->recipient_route,
+            'destination_version' => $attempt->destination_version,
         ]);
 
         $attempt->update(['status' => 'paid']);

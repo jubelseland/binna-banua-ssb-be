@@ -108,6 +108,10 @@ final class BtnVirtualAccountLifecycle
                         && in_array($priorOperation->status, [BtnVaOperationStatus::Rejected, BtnVaOperationStatus::Reconciled], true))) {
                     $existingAccount = $priorOperation->virtualAccount;
                     if ($existingAccount instanceof BtnVirtualAccount) {
+                        if ($attempt !== null) {
+                            $this->snapshotFinancePaymentAttemptRoute($attempt, $existingAccount);
+                        }
+
                         return ['account' => $existingAccount, 'operation' => null, 'payload' => null];
                     }
                 }
@@ -116,6 +120,10 @@ final class BtnVirtualAccountLifecycle
                     && in_array($priorOperation->status, [BtnVaOperationStatus::Prepared, BtnVaOperationStatus::Sending, BtnVaOperationStatus::Unknown], true)) {
                     $existingAccount = $priorOperation->virtualAccount;
                     if ($existingAccount instanceof BtnVirtualAccount) {
+                        if ($attempt !== null) {
+                            $this->snapshotFinancePaymentAttemptRoute($attempt, $existingAccount);
+                        }
+
                         return ['account' => $existingAccount, 'operation' => null, 'payload' => null];
                     }
                 }
@@ -562,12 +570,20 @@ final class BtnVirtualAccountLifecycle
                             'update_operation_id' => $updateOperation->getKey(),
                         ]);
 
+                        if ($attempt !== null) {
+                            $this->snapshotFinancePaymentAttemptRoute($attempt, $existing);
+                        }
+
                         return ['account' => $existing, 'operation' => $updateOperation, 'payload' => $updatePayload];
                     }
                 }
 
                 if ($existing !== null) {
                     if ($existing->status === BtnVirtualAccountStatus::Active) {
+                        if ($attempt !== null) {
+                            $this->snapshotFinancePaymentAttemptRoute($attempt, $existing);
+                        }
+
                         return ['account' => $existing, 'operation' => null, 'payload' => null];
                     }
 
@@ -707,6 +723,10 @@ final class BtnVirtualAccountLifecycle
                 ],
             ];
 
+            if ($attempt !== null) {
+                $this->snapshotFinancePaymentAttemptRoute($attempt, $account);
+            }
+
             $operation = $this->createOperation(
                 $account,
                 $payerIdentity,
@@ -801,6 +821,32 @@ final class BtnVirtualAccountLifecycle
         }
 
         return $account;
+    }
+
+    private function snapshotFinancePaymentAttemptRoute(FinancePaymentAttempt $attempt, BtnVirtualAccount $account): void
+    {
+        $lockedAttempt = FinancePaymentAttempt::query()->whereKey($attempt->getKey())->lockForUpdate()->firstOrFail();
+        $snapshot = [
+            'deployment_mode' => $account->deployment_mode,
+            'deployment_mode_version' => $account->deployment_mode_version,
+            'merchant_owner_type' => $account->merchant_owner_type,
+            'merchant_owner_tenant_id' => $account->merchant_owner_tenant_id,
+            'merchant_owner_key' => $account->merchant_owner_key,
+            'recipient_route' => $account->recipient_route,
+            'destination_version' => $account->destination_version,
+        ];
+
+        if ($lockedAttempt->deployment_mode !== null) {
+            foreach ($snapshot as $key => $value) {
+                if ($lockedAttempt->getAttribute($key) !== $value) {
+                    throw new BtnSnapException('Finance payment attempt already has a different immutable BTN route snapshot.');
+                }
+            }
+
+            return;
+        }
+
+        $lockedAttempt->forceFill($snapshot)->save();
     }
 
     public function inquire(BtnVirtualAccount $account, string $idempotencyKey): BtnVaOperation
