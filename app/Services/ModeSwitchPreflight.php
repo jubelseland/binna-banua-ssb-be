@@ -47,12 +47,6 @@ final class ModeSwitchPreflight
         'bank_account_replacements',
     ];
 
-    /** @var array<int, string> */
-    private const UNSNAPSHOTTED_BILLING_TABLES = [
-        'finance_payment_attempts',
-        'finance_payments',
-    ];
-
     public function evaluate(DeploymentMode $target): ModeSwitchPreflightResult
     {
         $setting = PlatformSetting::query()->find(1);
@@ -84,21 +78,18 @@ final class ModeSwitchPreflight
             $blockers[] = 'Tabel bukti riwayat BTN tidak tersedia; keamanan operasional tidak dapat diverifikasi.';
         }
 
-        foreach (self::UNSNAPSHOTTED_BILLING_TABLES as $table) {
-            if (! Schema::hasTable($table)) {
-                continue;
-            }
-
+        if (Schema::hasTable('finance_payment_attempts')) {
             try {
-                $count = DB::table($table)->count();
+                $pendingBtnAttempts = DB::table('finance_payment_attempts')
+                    ->where('provider', 'btn_snap')
+                    ->where('status', 'pending')
+                    ->count();
+
+                if ($pendingBtnAttempts > 0) {
+                    $blockers[] = "Terdapat {$pendingBtnAttempts} attempt BTN yang masih pending; hasil callback atau status provider harus dipastikan sebelum pergantian mode.";
+                }
             } catch (Throwable) {
-                $blockers[] = "Kewajiban historis pada {$table} tidak dapat diperiksa.";
-
-                continue;
-            }
-
-            if ($count > 0) {
-                $blockers[] = "{$count} record pada {$table} belum memiliki snapshot mode/rute immutable Phase 04A.";
+                $blockers[] = 'Attempt BTN yang masih pending tidak dapat diperiksa.';
             }
         }
 

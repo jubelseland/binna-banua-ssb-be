@@ -62,6 +62,14 @@ it('posts one full verified payment through the Finance ledger and exposes the n
         ->and(FinancePayment::query()->whereKey($event->finance_payment_id)->value('settled_at'))->toBeNull()
         ->and(app(StudentBillPaymentStatus::class)->statusFor($fixture['bill']->refresh())['payment_status'])->toBe('paid');
 
+    $payment = FinancePayment::query()->whereKey($event->finance_payment_id)->firstOrFail();
+    expect($payment->deployment_mode)->toBe($fixture['account']->deployment_mode)
+        ->and($payment->deployment_mode_version)->toBe($fixture['account']->deployment_mode_version)
+        ->and($payment->merchant_owner_type)->toBe($fixture['account']->merchant_owner_type)
+        ->and($payment->merchant_owner_key)->toBe($fixture['account']->merchant_owner_key)
+        ->and($payment->recipient_route)->toBe($fixture['account']->recipient_route)
+        ->and($payment->destination_version)->toBe($fixture['account']->destination_version);
+
     $token = $fixture['user']->createToken('btn-payment-status')->plainTextToken;
     $this->withToken($token)
         ->getJson('/api/v1/pwa/student/bills/' . $fixture['bill']->id . '/payment-status')
@@ -627,6 +635,15 @@ function btnPaymentEventFixture(): array
         'provider_created_at' => now(),
         'provider_response_encrypted' => ['responseCode' => '2002700'],
     ]);
+    $attempt->forceFill([
+        'deployment_mode' => $account->deployment_mode,
+        'deployment_mode_version' => $account->deployment_mode_version,
+        'merchant_owner_type' => $account->merchant_owner_type,
+        'merchant_owner_tenant_id' => $account->merchant_owner_tenant_id,
+        'merchant_owner_key' => $account->merchant_owner_key,
+        'recipient_route' => $account->recipient_route,
+        'destination_version' => $account->destination_version,
+    ])->save();
     $operation = BtnVaOperation::query()->create([
         'tenant_id' => $tenant->id,
         'btn_payer_identity_id' => $payer->id,

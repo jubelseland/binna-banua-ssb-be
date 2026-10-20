@@ -13,9 +13,18 @@ class FinancePaymentAttempt extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'finance_bill_id', 'payment_method_id', 'provider', 'external_reference', 'amount', 'status', 'expires_at', 'callback_payload'];
+    protected $fillable = [
+        'tenant_id', 'finance_bill_id', 'payment_method_id', 'provider', 'external_reference', 'amount', 'status', 'expires_at', 'callback_payload',
+        'deployment_mode', 'deployment_mode_version', 'merchant_owner_type', 'merchant_owner_tenant_id', 'merchant_owner_key', 'recipient_route', 'destination_version',
+    ];
 
-    protected $casts = ['amount' => 'decimal:2', 'expires_at' => 'datetime', 'callback_payload' => 'array'];
+    protected $casts = [
+        'amount' => 'decimal:2',
+        'expires_at' => 'datetime',
+        'callback_payload' => 'array',
+        'deployment_mode_version' => 'integer',
+        'destination_version' => 'integer',
+    ];
 
     /** @return BelongsTo<Tenant, $this> */
     public function tenant(): BelongsTo
