@@ -7,6 +7,7 @@ use App\Models\SquadProgressionRule;
 use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\StudentAge;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -69,6 +70,16 @@ final class AutomaticSquadPromotionService
                     $summary['skipped'][] = [
                         'student_id' => $membership->student_id,
                         'reason' => 'destination_age_invalid',
+                        'to_squad_id' => $target->getKey(),
+                    ];
+
+                    continue;
+                }
+
+                if (StudentAge::fromBirthDate($membership->student?->birth_date, $effectiveDate) !== $toAge) {
+                    $summary['skipped'][] = [
+                        'student_id' => $membership->student_id,
+                        'reason' => 'student_age_invalid',
                         'to_squad_id' => $target->getKey(),
                     ];
 

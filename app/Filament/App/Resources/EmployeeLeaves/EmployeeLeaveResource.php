@@ -7,6 +7,7 @@ use App\Filament\App\Resources\TenantResource;
 use App\Models\Employee;
 use App\Models\EmployeeLeaveRequest;
 use App\Models\Role;
+use App\Models\TrainingPeriod;
 use App\Models\User;
 use App\Services\EmployeeLeaveService;
 use App\Support\DocumentStorage;
@@ -31,6 +32,7 @@ use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
@@ -145,9 +147,16 @@ class EmployeeLeaveResource extends TenantResource
                 Group::make('employee.full_name')
                     ->label('Nama')
                     ->collapsible()
-                    ->titlePrefixedWithLabel(false),
+                    ->titlePrefixedWithLabel(false)
+                    ->orderQueryUsing(fn (Builder $query): Builder => $query
+                        ->reorder()
+                        ->orderByRaw('MAX(employee_leave_requests.created_at) OVER (PARTITION BY employee_leave_requests.employee_id) DESC')
+                        ->orderBy('employee_leave_requests.employee_id')
+                        ->orderByDesc('employee_leave_requests.created_at')
+                        ->orderByDesc('employee_leave_requests.id')),
             ])
             ->defaultGroup('employee.full_name')
+            ->defaultSort('created_at', 'desc')
             ->groupingSettingsHidden()
             ->filters([
                 SelectFilter::make('status')
@@ -156,6 +165,7 @@ class EmployeeLeaveResource extends TenantResource
                 SelectFilter::make('leave_type')
                     ->label('Jenis izin')
                     ->options(EmployeeLeaveRequest::typeOptions()),
+                static::periodFilter(),
                 static::employeeRoleFilter(),
                 static::dateRangeFilter(),
             ])
@@ -237,6 +247,84 @@ class EmployeeLeaveResource extends TenantResource
 
                 return 'Periode: ' . $formatDate($from) . ' s.d. ' . $formatDate($until);
             });
+    }
+
+    public static function periodFilter(): SelectFilter
+    {
+        return SelectFilter::make('training_period_id')
+            ->label('Periode')
+            ->options(fn (): array => TrainingPeriod::query()
+                ->where('tenant_id', auth()->user()?->tenant_id)
+                ->orderByDesc('start_date')
+                ->orderBy('name')
+                ->pluck('name', 'id')
+                ->all())
+            ->default(fn (): ?string => static::activeTrainingPeriod()?->getKey())
+            ->searchable()
+            ->preload()
+            ->query(fn (Builder $query, array $data): Builder => static::applyPeriodFilter($query, $data['value'] ?? null));
+    }
+
+    public static function activeTrainingPeriod(): ?TrainingPeriod
+    {
+        $tenantId = auth()->user()?->tenant_id;
+
+        if ($tenantId === null) {
+            return null;
+        }
+
+        return TrainingPeriod::query()
+            ->where('tenant_id', $tenantId)
+            ->active()
+            ->orderByDesc('start_date')
+            ->first();
+    }
+
+    /**
+     * @param  Builder<EmployeeLeaveRequest>  $query
+     * @return Builder<EmployeeLeaveRequest>
+     */
+    public static function applyPeriodFilter(Builder $query, ?string $periodId): Builder
+    {
+        if (blank($periodId)) {
+            return $query;
+        }
+
+        $period = TrainingPeriod::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->find($periodId);
+
+        if ($period === null) {
+            return $query->whereKey('__no_training_period__');
+        }
+
+        return $query
+            ->whereDate('end_date', '>=', $period->start_date->toDateString())
+            ->whereDate('start_date', '<=', $period->end_date->toDateString());
+    }
+
+    /**
+     * @param  Builder<EmployeeLeaveRequest>  $query
+     * @return Builder<EmployeeLeaveRequest>
+     */
+    public static function applyEmployeeRoleFilter(Builder $query, ?string $roleId): Builder
+    {
+        if (blank($roleId)) {
+            return $query;
+        }
+
+        return $query->whereHas('employee.user', function (Builder $userQuery) use ($roleId): void {
+            $userQuery->whereExists(function (QueryBuilder $roleQuery) use ($roleId): void {
+                $roleQuery
+                    ->selectRaw('1')
+                    ->from('user_roles')
+                    ->join('roles', 'roles.id', '=', 'user_roles.role_id')
+                    ->whereColumn('user_roles.user_id', 'users.id')
+                    ->where('user_roles.role_id', $roleId)
+                    ->where('roles.tenant_id', auth()->user()?->tenant_id)
+                    ->whereNotIn('roles.code', ['admin', 'siswa']);
+            });
+        });
     }
 
     /**

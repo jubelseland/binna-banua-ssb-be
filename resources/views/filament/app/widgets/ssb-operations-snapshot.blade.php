@@ -108,7 +108,7 @@
                 </article>
                 <article class="ssb-operations-snapshot__finance-card">
                     <div class="ssb-operations-snapshot__finance-card-header">
-                        <span>Tagihan sudah lunas</span>
+                        <span>Pembayaran diterima</span>
                         <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedBanknotes" class="h-5 w-5 text-info-500" />
                     </div>
                     <strong>{{ $finance['payments'] }}</strong>

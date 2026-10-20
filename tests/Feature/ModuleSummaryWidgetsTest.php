@@ -199,6 +199,7 @@ test('student attendance shows latest sessions first without correction action',
     $component = Livewire::actingAs($this->admin)
         ->test(ManageStudentAttendances::class)
         ->assertTableActionDoesNotExist('editAttendance')
+        ->assertSee('Persentase kehadiran siswa pada sesi latihan di periode ini')
         ->assertSee('U12')
         ->assertSee('Tim U12');
 

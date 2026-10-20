@@ -2,6 +2,7 @@
 
 use App\Actions\Training\SaveTrainingPeriod;
 use App\Exceptions\ApiException;
+use App\Filament\App\Pages\ScholarshipStudents;
 use App\Filament\App\Pages\TenantProfile;
 use App\Filament\App\Resources\AchievementTypes\AchievementTypeResource;
 use App\Filament\App\Resources\AgeClasses\AgeClassResource;
@@ -27,9 +28,13 @@ use App\Filament\App\Resources\MarketplaceOrders\RelationManagers\MarketplaceOrd
 use App\Filament\App\Resources\MarketplaceProducts\MarketplaceProductResource;
 use App\Filament\App\Resources\MarketplaceProducts\RelationManagers\MarketplaceProductVariantsRelationManager;
 use App\Filament\App\Resources\Notifications\NotificationResource;
+use App\Filament\App\Resources\PaymentMethods\PaymentMethodResource;
 use App\Filament\App\Resources\PlayerReports\PlayerReportResource;
 use App\Filament\App\Resources\PromotionRuns\PromotionRunResource;
 use App\Filament\App\Resources\Schedules\ScheduleResource;
+use App\Filament\App\Resources\Scholarships\ScholarshipResource;
+use App\Filament\App\Resources\Squads\SquadResource;
+use App\Filament\App\Resources\Squads\StudentAttendances\StudentAttendanceResource;
 use App\Filament\App\Resources\StudentFeeOverrides\StudentFeeOverrideResource;
 use App\Filament\App\Resources\StudentLeaves\StudentLeaveResource;
 use App\Filament\App\Resources\Students\StudentResource;
@@ -141,6 +146,26 @@ test('sidebar places the public home link above the academy profile', function (
     expect($items->map(fn (NavigationItem $item): string => $item->getLabel())->take(2)->all())
         ->toBe(['Beranda', 'Profil Akademi & Pengaturan'])
         ->and($items->first()->getUrl())->toBe(route('home'));
+});
+
+test('finance sidebar items are sorted by billing and scholarship modules', function (): void {
+    expect(BillTypeResource::getNavigationSort())->toBe(1)
+        ->and(BillingRuleResource::shouldRegisterNavigation())->toBeFalse()
+        ->and(StudentFeeOverrideResource::shouldRegisterNavigation())->toBeFalse()
+        ->and(FinanceBillResource::getNavigationSort())->toBe(2)
+        ->and(PaymentMethodResource::getNavigationSort())->toBe(5)
+        ->and(FinancePaymentAttemptResource::getNavigationSort())->toBe(6)
+        ->and(ScholarshipResource::getNavigationSort())->toBe(7)
+        ->and(ScholarshipStudents::getNavigationSort())->toBe(8);
+});
+
+test('student sidebar keeps teams second and injuries after student leave', function (): void {
+    expect(AgeClassResource::getNavigationSort())->toBe(1)
+        ->and(SquadResource::getNavigationSort())->toBe(2)
+        ->and(StudentResource::getNavigationSort())->toBe(3)
+        ->and(StudentAttendanceResource::getNavigationSort())->toBe(4)
+        ->and(StudentLeaveResource::getNavigationSort())->toBe(5)
+        ->and(InjuryResource::getNavigationSort())->toBe(6);
 });
 
 test('priority tables expose consistent Indonesian status labels and colors', function (): void {
@@ -678,8 +703,11 @@ test('academic period table selects only fields required by the tenant UI', func
     $admin = User::factory()->create(['tenant_id' => $tenant->id]);
     $admin->roles()->attach($adminRole);
     $this->actingAs($admin);
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
 
     $query = TrainingPeriodResource::getEloquentQuery();
+    $component = Livewire::actingAs($admin)->test(ManageTrainingPeriods::class);
+    $statusFilter = $component->instance()->getTable()->getFilters()['is_active'];
 
     expect(array_slice($query->getQuery()->columns, 0, 6))->toBe([
         'training_periods.id',
@@ -690,7 +718,8 @@ test('academic period table selects only fields required by the tenant UI', func
         'training_periods.is_active',
     ])
         ->and($query->getQuery()->columns)->toHaveCount(9)
-        ->and($query->whereKey('__missing__')->exists())->toBeFalse();
+        ->and($query->whereKey('__missing__')->exists())->toBeFalse()
+        ->and($statusFilter->getLabel())->toBe('Status periode');
 });
 
 test('academic period deletion is disabled when related data exists', function (): void {

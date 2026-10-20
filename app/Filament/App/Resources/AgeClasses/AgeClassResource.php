@@ -16,6 +16,7 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -58,7 +59,11 @@ class AgeClassResource extends TenantResource
                         ->required()
                         ->maxLength(100)
                         ->live(onBlur: true)
-                        ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $set('code', static::generateCode($state))),
+                        ->afterStateUpdated(function (Set $set, Get $get, ?string $state): void {
+                            if (blank($get('code'))) {
+                                $set('code', static::generateCode($state));
+                            }
+                        }),
                     TextInput::make('age')
                         ->label('Usia')
                         ->numeric()
@@ -77,8 +82,8 @@ class AgeClassResource extends TenantResource
                         ->default(true),
                     TextInput::make('code')
                         ->label('Kode Kelompok Usia')
-                        ->placeholder('Contoh: usia_12_123456')
-                        ->helperText('Kode otomatis dari nama dengan suffix angka acak 6 digit dan tidak dapat diubah manual.')
+                        ->placeholder('Contoh: usia_12_661234')
+                        ->helperText('Kode otomatis dari nama, 2 digit kode Akademi, dan 4 digit acak. Kode tersimpan tidak berubah.')
                         ->readOnly()
                         ->required()
                         ->alphaDash()
@@ -126,6 +131,36 @@ class AgeClassResource extends TenantResource
             ->orderBy('age')
             ->orderBy('name')
             ->orderBy('id'))
+            ->filters([
+                SelectFilter::make('is_active')
+                    ->label('Status')
+                    ->options(['1' => 'Aktif', '0' => 'Nonaktif'])
+                    ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                        '1' => $query->where('is_active', true),
+                        '0' => $query->where('is_active', false),
+                        default => $query,
+                    }),
+                SelectFilter::make('age')
+                    ->label('Usia')
+                    ->options(fn (): array => AgeClass::query()
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->select('age')
+                        ->distinct()
+                        ->orderBy('age')
+                        ->pluck('age')
+                        ->mapWithKeys(fn (int $age): array => [(string) $age => "{$age} tahun"])
+                        ->all()),
+                SelectFilter::make('squad_usage')
+                    ->label('Penggunaan tim')
+                    ->options(['used' => 'Sudah masuk tim', 'unused' => 'Belum masuk tim'])
+                    ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                        'used' => $query->whereHas('squads', fn (Builder $squadQuery): Builder => $squadQuery
+                            ->where('tenant_id', auth()->user()?->tenant_id)),
+                        'unused' => $query->whereDoesntHave('squads', fn (Builder $squadQuery): Builder => $squadQuery
+                            ->where('tenant_id', auth()->user()?->tenant_id)),
+                        default => $query,
+                    }),
+            ])
             ->recordActions([
                 EditAction::make()
                     ->visible(fn (Model $record): bool => static::canEdit($record)),

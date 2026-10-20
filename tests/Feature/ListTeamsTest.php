@@ -14,6 +14,7 @@ use App\Models\Role;
 use App\Models\Squad;
 use App\Models\SquadProgressionRule;
 use App\Models\Student;
+use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\TrainingScheduleTemplate;
 use App\Models\User;
@@ -218,62 +219,113 @@ test('data tim groups records by age class', function (): void {
         ->toBeTrue();
 });
 
-test('data tim forwards its active filters to the export', function (): void {
+test('data tim table can filter teams with active students', function (): void {
     $ageClass = AgeClass::factory()->create([
         'tenant_id' => $this->tenant->id,
         'age' => 12,
-        'code' => 'u_12_export_filter',
-        'name' => 'Under 12 Export Filter',
+        'code' => 'u_12_membership_filter',
+        'name' => 'Under 12 Membership Filter',
     ]);
-    $component = Livewire::actingAs($this->admin)
+    $teamWithStudents = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'name' => 'Tim Dengan Siswa',
+    ]);
+    $teamWithoutStudents = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'name' => 'Tim Tanpa Siswa',
+    ]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $teamWithStudents->id,
+    ]);
+
+    Livewire::actingAs($this->admin)
         ->test(ManageSquads::class)
         ->assertTableFilterExists('age_class_id')
         ->assertTableFilterExists('is_active')
-        ->set('tableFilters', [
-            'age_class_id' => ['value' => $ageClass->id],
-            'is_active' => ['value' => '1'],
-        ]);
-    $getExportFilters = new ReflectionMethod(ManageSquads::class, 'getExportFilters');
-    $getExportFilters->setAccessible(true);
-
-    expect($getExportFilters->invoke($component->instance()))->toBe([
-        'age_class_id' => ['value' => $ageClass->id],
-        'is_active' => ['value' => '1'],
-    ]);
+        ->assertTableFilterExists('student_membership')
+        ->set('tableFilters', ['student_membership' => ['value' => 'with_active_students']])
+        ->assertCanSeeTableRecords([$teamWithStudents])
+        ->assertCanNotSeeTableRecords([$teamWithoutStudents]);
 });
 
-test('data tim export applies its active filters', function (): void {
-    $ageClass = AgeClass::factory()->create([
+test('data tim export ignores table filters and names sheets by team and age class', function (): void {
+    $u12 = AgeClass::factory()->create([
         'tenant_id' => $this->tenant->id,
         'age' => 12,
-        'code' => 'u_12_export_result',
-        'name' => 'Under 12 Export Result',
+        'code' => 'u_12_export_all',
+        'name' => 'Usia 12',
     ]);
-    $included = Squad::factory()->create([
+    $u14 = AgeClass::factory()->create([
         'tenant_id' => $this->tenant->id,
-        'age_class_id' => $ageClass->id,
+        'age' => 14,
+        'code' => 'u_14_export_all',
+        'name' => 'Usia 14',
+    ]);
+    $teamWithStudents = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $u12->id,
+        'name' => 'Tim Aktif',
         'is_active' => true,
     ]);
-    Squad::factory()->create([
+    $teamWithoutStudents = Squad::factory()->create([
         'tenant_id' => $this->tenant->id,
-        'age_class_id' => $ageClass->id,
+        'age_class_id' => $u12->id,
+        'name' => 'Tim Kosong',
+        'is_active' => true,
+    ]);
+    $duplicateNamedTeam = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $u12->id,
+        'name' => 'Tim Aktif',
+        'is_active' => true,
+    ]);
+    $inactiveTeam = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $u14->id,
+        'name' => 'Tim Nonaktif',
         'is_active' => false,
+    ]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $teamWithStudents->id,
+        'status' => StudentSquadMembership::STATUS_ACTIVE,
+    ]);
+    $otherTenant = Tenant::factory()->create();
+    $otherAgeClass = AgeClass::factory()->create(['tenant_id' => $otherTenant->id, 'code' => 'foreign_u12_export']);
+    Squad::factory()->create([
+        'tenant_id' => $otherTenant->id,
+        'age_class_id' => $otherAgeClass->id,
+        'name' => 'Tim Tenant Lain',
     ]);
 
     Excel::fake();
 
     $this->get(route('teams.students.export-all', [
         'filters' => [
-            'age_class_id' => ['value' => $ageClass->id],
+            'age_class_id' => ['value' => $u12->id],
             'is_active' => ['value' => '1'],
+            'student_membership' => ['value' => 'with_active_students'],
         ],
     ]))->assertOk();
 
-    Excel::assertDownloaded('siswa-semua-tim.xlsx', function (SquadsStudentExport $export) use ($included): bool {
+    Excel::assertDownloaded('siswa-semua-tim.xlsx', function (SquadsStudentExport $export) use ($teamWithStudents, $teamWithoutStudents, $duplicateNamedTeam, $inactiveTeam): bool {
         $sheets = $export->sheets();
 
-        return count($sheets) === 1
-            && $sheets[0]->title() === $included->code;
+        $titles = array_map(fn (SquadStudentExport $sheet): string => $sheet->title(), $sheets);
+
+        return count($sheets) === 4
+            && in_array($teamWithStudents->name . ' - Usia 12 (U-12)', $titles, true)
+            && in_array($duplicateNamedTeam->name . ' - Usia 12 (U-12) (2)', $titles, true)
+            && in_array($teamWithoutStudents->name . ' - Usia 12 (U-12)', $titles, true)
+            && in_array($inactiveTeam->name . ' - Usia 14 (U-14)', $titles, true)
+            && ! str_contains(implode(' ', $titles), 'Tim Tenant Lain');
     });
 });
 
@@ -521,6 +573,12 @@ test('manajemen tim provides import templates and all or selected team exports',
         'name' => 'Under 12 Template',
     ]);
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+    ]);
 
     $this->get(route('teams.students.import-template', ['squad' => $squad]))
         ->assertOk()
@@ -536,10 +594,13 @@ test('manajemen tim provides import templates and all or selected team exports',
         ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 
     $sheets = (new SquadStudentImportTemplateExport($squad))->sheets();
+    $studentExport = new SquadStudentExport($this->admin, $squad);
 
     expect($sheets)->toHaveCount(3)
         ->and($sheets[0]->headings())->toContain('nisn_siswa *', 'nama_lengkap_siswa *')
         ->and($sheets[1]->array())->toHaveCount(3)
-        ->and((new SquadStudentExport($this->admin, $squad))->headings())->toContain('Nama siswa', 'NISN')
+        ->and(array_slice($studentExport->headings(), 0, 1))->toBe(['Kode siswa'])
+        ->and($studentExport->headings())->toContain('Nama siswa', 'NISN')
+        ->and($studentExport->collection()->first()[0])->toBe($student->student_code)
         ->and((new SquadsStudentExport($this->admin, collect([$squad])))->sheets())->toHaveCount(1);
 });

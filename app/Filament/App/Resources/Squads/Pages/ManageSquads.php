@@ -49,9 +49,9 @@ class ManageSquads extends ManageTenantRecords
         return [
             ...parent::getHeaderActions(),
             Action::make('exportTeams')
-                ->label('Export Tim')
+                ->label('Export Data')
                 ->icon(Heroicon::OutlinedArrowDownTray)
-                ->modalHeading('Export Data Tim')
+                ->modalHeading('Export Data Siswa berdasarkan Tim')
                 ->modalDescription('Pilih semua Tim atau hanya Tim tertentu dari data yang tersedia.')
                 ->modalSubmitActionLabel('Export')
                 ->schema([
@@ -73,7 +73,7 @@ class ManageSquads extends ManageTenantRecords
                 ])
                 ->visible(fn (): bool => SquadResource::canViewAny())
                 ->action(function (array $data): void {
-                    $parameters = ['filters' => $this->getExportFilters()];
+                    $parameters = [];
 
                     if (($data['scope'] ?? 'all') === 'selected') {
                         $parameters['squads'] = $data['squads'] ?? [];
@@ -177,22 +177,6 @@ class ManageSquads extends ManageTenantRecords
             ]);
     }
 
-    /** @return array<string, array<string, mixed>> */
-    protected function getExportFilters(): array
-    {
-        $filters = [];
-
-        if (filled(data_get($this->tableFilters, 'age_class_id.value'))) {
-            $filters['age_class_id'] = ['value' => data_get($this->tableFilters, 'age_class_id.value')];
-        }
-
-        if (filled(data_get($this->tableFilters, 'is_active.value'))) {
-            $filters['is_active'] = ['value' => data_get($this->tableFilters, 'is_active.value')];
-        }
-
-        return $filters;
-    }
-
     private static function canAssign(): bool
     {
         $user = auth()->user();
@@ -216,7 +200,7 @@ class ManageSquads extends ManageTenantRecords
                     ])->fullWidth(),
                 ]),
             Section::make('2. Unggah file')
-                ->description('Isi kode Tim dan salah satu identitas siswa: NISN atau email akun. Format XLSX, XLS, atau CSV; ukuran maksimal 10 MB (tidak ada batas minimum).')
+                ->description('Isi kode Tim dan kode siswa 6 angka dari Data Siswa. Kode siswa harus berasal dari Akademi yang sama dan bersifat tetap.')
                 ->schema([
                     FileUpload::make('file')
                         ->label('File Excel siswa')
@@ -228,7 +212,7 @@ class ManageSquads extends ManageTenantRecords
                         ->storeFiles(false)
                         ->maxSize(10240)
                         ->required()
-                        ->helperText('Sheet pertama harus Data Siswa Tim. Sheet Contoh Data dan Petunjuk tidak diproses. Format: XLSX, XLS, CSV. Ukuran maksimal 10 MB.'),
+                        ->helperText('Sheet pertama harus Data Siswa Tim. Gunakan Kode siswa dari daftar atau export Data Siswa. Sheet Contoh Data dan Petunjuk tidak diproses. Format: XLSX, XLS, CSV. Ukuran maksimal 10 MB.'),
                 ]),
         ];
     }

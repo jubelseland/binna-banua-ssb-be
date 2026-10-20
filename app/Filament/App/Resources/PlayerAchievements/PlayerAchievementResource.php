@@ -27,6 +27,7 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -85,7 +86,7 @@ class PlayerAchievementResource extends TenantResource
                 }),
             Select::make('squad_id')
                 ->label('Tim')
-                ->options(fn (): array => Squad::query()->where('tenant_id', auth()->user()?->tenant_id)->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())
+                ->options(fn (): array => static::squadOptions())
                 ->searchable()
                 ->preload()
                 ->required(fn (Get $get): bool => $get('type') === PlayerAchievement::TYPE_TEAM)
@@ -123,15 +124,16 @@ class PlayerAchievementResource extends TenantResource
     {
         return $table
             ->columns([
-                TextColumn::make('type')->label('Penerima')->formatStateUsing(fn (?string $state): ?string => $state === PlayerAchievement::TYPE_TEAM ? 'Tim' : 'Individu')->badge()->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('squad.name')->label('Tim')->placeholder('-')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('type')->label('Penerima')->formatStateUsing(fn (?string $state): ?string => $state === PlayerAchievement::TYPE_TEAM ? 'Tim' : 'Individu')->badge(),
+                TextColumn::make('squad.name')->label('Tim')->state(fn (PlayerAchievement $record): ?string => static::squadDisplayName($record->squad))->placeholder('-'),
                 TextColumn::make('age_class')
                     ->label('Kelompok usia')
-                    ->state(fn (PlayerAchievement $record): string => $record->squad?->ageClass?->name
-                        ?? static::studentAgeClassName($record->student))
+                    ->state(fn (PlayerAchievement $record): ?string => $record->type === PlayerAchievement::TYPE_TEAM
+                        ? null
+                        : static::studentAgeClassName($record->student))
                     ->placeholder('-')
                     ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('student.name')->label('Siswa')->placeholder('-')->searchable()->sortable(),
+                TextColumn::make('student.name')->label('Siswa')->state(fn (PlayerAchievement $record): ?string => static::studentDisplayName($record))->placeholder('-')->searchable()->sortable(),
                 TextColumn::make('title')->label('Judul')->searchable()->sortable(),
                 TextColumn::make('achievementType.name')->label('Jenis')->searchable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('achievement_date')->label('Tanggal')->date()->sortable(),
@@ -152,6 +154,8 @@ class PlayerAchievementResource extends TenantResource
                         ->orderBy('name')
                         ->pluck('name', 'id')
                         ->all())
+                    ->searchable()
+                    ->preload()
                     ->query(fn (Builder $query, array $data): Builder => static::applySquadFilter($query, $data['value'] ?? null)),
                 SelectFilter::make('achievement_type_id')
                     ->label('Jenis prestasi')
@@ -160,9 +164,13 @@ class PlayerAchievementResource extends TenantResource
                         ->orderBy('name')
                         ->pluck('name', 'id')
                         ->all())
+                    ->searchable()
+                    ->preload()
                     ->query(fn (Builder $query, array $data): Builder => static::applyAchievementTypeFilter($query, $data['value'] ?? null)),
-                static::dateRangeFilter(),
+                static::dateRangeFilter()->columnSpanFull(),
             ])
+            ->filtersFormColumns(['default' => 1, 'sm' => 2])
+            ->filtersFormWidth(Width::Large)
             ->recordActions([
                 Action::make('viewCertificate')
                     ->label('Lihat sertifikat')
@@ -321,6 +329,39 @@ class PlayerAchievementResource extends TenantResource
     public static function applyAchievementTypeFilter(Builder $query, ?string $achievementTypeId): Builder
     {
         return $query->when(filled($achievementTypeId), fn (Builder $achievementQuery): Builder => $achievementQuery->where('achievement_type_id', $achievementTypeId));
+    }
+
+    /** @return array<string, string> */
+    public static function squadOptions(): array
+    {
+        return Squad::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->where('is_active', true)
+            ->with('ageClass:id,name')
+            ->orderBy('name')
+            ->get(['id', 'name', 'age_class_id'])
+            ->mapWithKeys(fn (Squad $squad): array => [
+                (string) $squad->getKey() => $squad->name . ($squad->ageClass?->name ? ' — ' . $squad->ageClass->name : ''),
+            ])
+            ->all();
+    }
+
+    public static function squadDisplayName(?Squad $squad): ?string
+    {
+        if ($squad === null) {
+            return null;
+        }
+
+        return $squad->name . ($squad->ageClass?->name ? ' — ' . $squad->ageClass->name : '');
+    }
+
+    public static function studentDisplayName(PlayerAchievement $record): ?string
+    {
+        if ($record->type === PlayerAchievement::TYPE_TEAM) {
+            return 'Dikirim ke siswa yang tergabung di tim';
+        }
+
+        return $record->student?->name;
     }
 
     /** @param array<string, mixed> $filters */

@@ -2,13 +2,16 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\HasProfessionalExcelPresentation;
 use Maatwebsite\Excel\Concerns\FromArray;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
-final class StudentImportGuideExport implements FromArray, ShouldAutoSize, WithHeadings, WithTitle
+final class StudentImportGuideExport implements FromArray, WithHeadings, WithStyles, WithTitle
 {
+    use HasProfessionalExcelPresentation;
+
     public function array(): array
     {
         return [
@@ -20,7 +23,7 @@ final class StudentImportGuideExport implements FromArray, ShouldAutoSize, WithH
             ['nisn', 'Opsional', 'Nomor Induk Siswa Nasional.'],
             ['jenis_kelamin', 'Opsional', 'Gunakan Laki-laki atau Perempuan. Kode male/female lama tetap diterima.'],
             ['alamat', 'Opsional', 'Alamat tempat tinggal siswa.'],
-            ['no_telp', 'Opsional', 'Nomor telepon siswa.'],
+            ['no_telp *', 'Wajib (*)', 'Nomor telepon siswa. Digunakan untuk kebutuhan nomor virtual account.'],
             ['tanggal_bergabung', 'Opsional', 'Gunakan sel tanggal Excel atau format teks YYYY-MM-DD.'],
             ['status_pendaftaran', 'Otomatis', 'Import siswa selalu menetapkan status pendaftaran Diterima. Nilai pada kolom ini diabaikan.'],
             ['status_pemain', 'Otomatis', 'Import siswa selalu menetapkan status pemain Aktif. Nilai pada kolom ini diabaikan.'],

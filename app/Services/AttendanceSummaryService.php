@@ -27,8 +27,16 @@ final class AttendanceSummaryService
     ) {}
 
     /** @return array<string, mixed> */
-    public function student(User $user, Student $student, ?string $from = null, ?string $until = null, ?string $period = null, ?string $trainingPeriodId = null): array
-    {
+    public function student(
+        User $user,
+        Student $student,
+        ?string $from = null,
+        ?string $until = null,
+        ?string $period = null,
+        ?string $trainingPeriodId = null,
+        bool $includeLate = false,
+        bool $includeFormatted = false,
+    ): array {
         $range = $this->range($user, $from, $until, $period, $trainingPeriodId);
         $blockedDates = $this->calendar->trainingBlockedDates(
             (string) $student->tenant_id,
@@ -91,7 +99,7 @@ final class AttendanceSummaryService
             'late' => ['terlambat'],
             'excused' => ['izin', 'sakit'],
             'absent' => ['alpa'],
-        ], $sessions->count() - $statuses->count(), includeLate: false, includeFormatted: false);
+        ], $sessions->count() - $statuses->count(), includeLate: $includeLate, includeFormatted: $includeFormatted);
     }
 
     /** @return array<string, mixed> */
@@ -414,6 +422,16 @@ final class AttendanceSummaryService
         if ($selectedPeriod === 'training_period') {
             $rangeFrom = $trainingPeriodFrom;
             $rangeUntil = $trainingPeriodUntil;
+
+            if (filled($from)) {
+                $selectedFrom = CarbonImmutable::parse($from, $timezone)->startOfDay();
+                $rangeFrom = $selectedFrom->greaterThan($rangeFrom) ? $selectedFrom : $rangeFrom;
+            }
+
+            if (filled($until)) {
+                $selectedUntil = CarbonImmutable::parse($until, $timezone)->startOfDay();
+                $rangeUntil = $selectedUntil->lessThan($rangeUntil) ? $selectedUntil : $rangeUntil;
+            }
         } elseif ($trainingPeriodFrom !== null && $trainingPeriodUntil !== null && ! filled($from) && ! filled($until)) {
             $monthCount = match ($selectedPeriod) {
                 'this_month' => 1,

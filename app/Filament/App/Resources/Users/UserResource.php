@@ -18,10 +18,12 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Unique;
 use UnitEnum;
@@ -127,6 +129,43 @@ class UserResource extends TenantResource
                     ->color(fn (bool $state): string => $state ? 'success' : 'danger')
                     ->sortable(),
             ])
+            ->filters([
+                SelectFilter::make('role')
+                    ->label('Peran')
+                    ->options(fn (): array => Role::query()
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->all())
+                    ->searchable()
+                    ->preload()
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['value'] ?? null),
+                        fn (Builder $userQuery): Builder => $userQuery->whereHas(
+                            'roles',
+                            fn (Builder $roleQuery): Builder => $roleQuery->where('roles.id', $data['value']),
+                        ),
+                    )),
+                SelectFilter::make('is_active')
+                    ->label('Status akun')
+                    ->options([
+                        '1' => 'Aktif',
+                        '0' => 'Nonaktif',
+                    ]),
+                SelectFilter::make('profile_type')
+                    ->label('Jenis profil')
+                    ->options([
+                        'student' => 'Siswa',
+                        'employee' => 'Official/Pelatih',
+                        'none' => 'Tanpa profil',
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                        'student' => $query->whereHas('student'),
+                        'employee' => $query->whereHas('employee'),
+                        'none' => $query->whereDoesntHave('student')->whereDoesntHave('employee'),
+                        default => $query,
+                    }),
+            ])
             ->recordActions([
                 Action::make('assignRole')
                     ->label('Atur Peran')
@@ -224,6 +263,19 @@ class UserResource extends TenantResource
                     ->action(function (User $record, array $data): void {
                         static::authorizeStatus($record, 'user.reset_password');
                         $record->update(['password' => Hash::make($data['password'])]);
+
+                        $currentUser = auth()->user();
+
+                        if ($currentUser instanceof User && $currentUser->is($record)) {
+                            $updatedUser = $record->fresh('roles');
+                            auth()->setUser($updatedUser);
+                            $guard = auth()->guard();
+                            Session::put(
+                                'password_hash_' . auth()->getDefaultDriver(),
+                                $guard->hashPasswordForCookie($updatedUser->getAuthPassword()),
+                            );
+                        }
+
                         Notification::make()->success()->title('Kata sandi pengguna berhasil diubah')->send();
                     }),
                 DeleteAction::make()

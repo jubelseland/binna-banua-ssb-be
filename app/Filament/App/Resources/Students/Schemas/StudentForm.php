@@ -17,6 +17,7 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -25,7 +26,7 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class StudentForm
 {
-    public static function configure(Schema $schema, bool $includeAccountSetup = false): Schema
+    public static function configure(Schema $schema, bool $includeAccountSetup = false, bool $allowAccountEmailEdit = false): Schema
     {
         return $schema
             ->components([
@@ -92,6 +93,7 @@ class StudentForm
                         ]),
                         TextInput::make('phone')
                             ->label('No. telepon')
+                            ->required()
                             ->maxLength(30),
                         Textarea::make('address')
                             ->label('Alamat')
@@ -150,7 +152,7 @@ class StudentForm
                 ...($includeAccountSetup ? [
                     Section::make('Akun Pengguna')
                         ->description('Opsional. Akun dapat dibuat sekarang atau dihubungkan dengan akun siswa yang sudah tersedia.')
-                        ->schema(self::accountSetupFields())
+                        ->schema(self::accountSetupFields($allowAccountEmailEdit))
                         ->columnSpanFull(),
                 ] : [
                     Section::make('Akun')
@@ -168,11 +170,11 @@ class StudentForm
 
     public static function configureForEdit(Schema $schema): Schema
     {
-        return self::configure($schema, true);
+        return self::configure($schema, true, true);
     }
 
     /** @return array<int, Component> */
-    private static function accountSetupFields(): array
+    private static function accountSetupFields(bool $allowAccountEmailEdit = false): array
     {
         return [
             Select::make('account_mode')
@@ -215,6 +217,37 @@ class StudentForm
                         ->helperText('Jika dikosongkan, sistem memakai tanggal lahir dengan format DDMMYY.')
                         ->minLength(6)
                         ->maxLength(150),
+                    ...($allowAccountEmailEdit ? [
+                        TextInput::make('user_email')
+                            ->label('Email akun siswa')
+                            ->placeholder('nama@contoh.com')
+                            ->email()
+                            ->nullable()
+                            ->maxLength(150)
+                            ->mutateStateForValidationUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
+                            ->dehydrateStateUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
+                            ->visible(fn (Get $get): bool => $get('account_mode') === 'assign' && filled($get('user_id')))
+                            ->unique(
+                                User::class,
+                                'email',
+                                ignorable: fn (Get $get): ?User => User::query()
+                                    ->where('tenant_id', auth()->user()?->tenant_id)
+                                    ->find($get('user_id')),
+                                ignoreRecord: false,
+                                modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('tenant_id', auth()->user()?->tenant_id),
+                            )
+                            ->validationMessages(['unique' => 'Email akun sudah digunakan.']),
+                        TextInput::make('user_password')
+                            ->label('Kata sandi akun')
+                            ->password()
+                            ->revealable()
+                            ->nullable()
+                            ->minLength(8)
+                            ->maxLength(150)
+                            ->dehydrated(fn (?string $state): bool => filled($state))
+                            ->visible(fn (Get $get): bool => $get('account_mode') === 'assign' && filled($get('user_id')))
+                            ->helperText('Kosongkan jika tidak ingin mengubah kata sandi.'),
+                    ] : []),
                 ])
                 ->columnSpanFull(),
         ];
@@ -226,7 +259,7 @@ class StudentForm
             ->label('Akun siswa')
             ->relationship(
                 'user',
-                'email',
+                'username',
                 function (Builder $query, ?Student $record): Builder {
                     $tenantId = auth()->user()?->tenant_id;
 
@@ -270,13 +303,15 @@ class StudentForm
                         });
                 },
             )
-            ->getOptionLabelFromRecordUsing(fn (User $record): string => collect([
-                $record->username,
-                $record->email,
-            ])->filter()->implode(' / ') ?: 'Akun siswa')
-            ->searchable()
+            ->getOptionLabelFromRecordUsing(fn (User $record): string => $record->username ?: 'Akun siswa')
+            ->searchable(['username', 'email'])
             ->preload()
             ->nullable()
+            ->live()
+            ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $set(
+                'user_email',
+                User::query()->where('tenant_id', auth()->user()?->tenant_id)->whereKey($state)->value('email'),
+            ))
             ->helperText('Akun yang belum terhubung ke personel atau profil siswa. Role Siswa akan ditetapkan otomatis.');
     }
 }

@@ -118,7 +118,7 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
             ],
             'jenis_kelamin' => ['nullable', Rule::in(['male', 'female'])],
             'alamat' => ['nullable', 'string'],
-            'no_telp' => ['nullable', 'string', 'max:30'],
+            'no_telp' => ['required', 'string', 'max:30'],
             'tanggal_bergabung' => ['nullable', 'date_format:Y-m-d'],
             'email_akun' => [
                 'nullable',
@@ -136,6 +136,7 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
         return [
             '*.nama_lengkap.required' => 'Nama lengkap siswa wajib diisi.',
             '*.tanggal_lahir.required' => 'Tanggal lahir siswa wajib diisi.',
+            '*.no_telp.required' => 'Nomor telepon siswa wajib diisi.',
             '*.tanggal_lahir.date_format' => 'Tanggal lahir harus berupa tanggal Excel atau format YYYY-MM-DD. Jangan gunakan format tanggal teks lain yang ambigu.',
             '*.tanggal_bergabung.date_format' => 'Tanggal bergabung harus berupa tanggal Excel atau format YYYY-MM-DD.',
             '*.nik.unique' => 'NIK sudah digunakan oleh siswa lain.',

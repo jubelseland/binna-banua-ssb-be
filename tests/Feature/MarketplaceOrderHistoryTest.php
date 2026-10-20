@@ -10,6 +10,7 @@ use App\Models\MarketplaceOrder;
 use App\Models\MarketplaceOrderItem;
 use App\Models\MarketplaceProduct;
 use App\Models\Role;
+use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -111,7 +112,7 @@ test('marketplace order history shows product names and opens the detail in a mo
         ->and($productSummaryColumn->getLineClamp())->toBe(1)
         ->and($totalQuantityColumn->getState())->toBe(3);
 
-    expect($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('buyer.email')
+    expect($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('buyer.student.name')
         ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())->toBeTrue()
         ->and($component->instance()->getTable()->areGroupingSettingsHidden())->toBeTrue();
 
@@ -131,6 +132,33 @@ test('marketplace order history shows product names and opens the detail in a mo
         ->assertSee('Jersey Utama')
         ->assertSee('Celana Training')
         ->assertSee('Merah / M');
+});
+
+test('marketplace order table and export show the student name and student code', function (): void {
+    $order = createMarketplaceOrderForHistory($this->tenant, '2026-09-10 10:00:00');
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $order->buyer_user_id,
+        'name' => 'Siswa Pesanan',
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageMarketplaceOrders::class)
+        ->assertCanSeeTableRecords([$order]);
+    $record = $component->instance()->getTableRecords()->firstWhere('id', $order->id);
+    $table = $component->instance()->getTable();
+
+    expect($table->getColumn('buyer.student.student_code')->isToggledHiddenByDefault())->toBeTrue()
+        ->and($table->getColumn('buyer.student.name')->getLabel())->toBe('Siswa')
+        ->and($table->getColumn('buyer.student.student_code')->record($record)->getState())->toBe($student->student_code)
+        ->and($table->getColumn('buyer.student.name')->record($record)->getState())->toBe('Siswa Pesanan');
+
+    $export = new MarketplaceOrderExport(MarketplaceOrderResource::getEloquentQuery()->whereKey($order->id), $this->admin);
+    $row = $export->collection()->first();
+
+    expect($export->headings())->toContain('Kode siswa', 'Siswa')
+        ->and($row[2])->toBe($student->student_code)
+        ->and($row[3])->toBe('Siswa Pesanan');
 });
 
 test('marketplace order summary follows the selected date range', function (): void {
@@ -179,6 +207,45 @@ test('marketplace order export applies the selected date range', function (): vo
         $rows = $export->collection();
 
         return $rows instanceof Collection && $rows->count() === 1;
+    });
+});
+
+test('marketplace order product filter narrows both the table and Excel export', function (): void {
+    $orderedProduct = MarketplaceProduct::factory()->create(['tenant_id' => $this->tenant->id, 'name' => ['id' => 'Jersey Pilihan']]);
+    $otherProduct = MarketplaceProduct::factory()->create(['tenant_id' => $this->tenant->id, 'name' => ['id' => 'Kaos Lain']]);
+    $matchingOrder = createMarketplaceOrderForHistory($this->tenant, '2026-09-10 10:00:00');
+    $otherOrder = createMarketplaceOrderForHistory($this->tenant, '2026-09-11 10:00:00');
+
+    MarketplaceOrderItem::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_order_id' => $matchingOrder->id,
+        'marketplace_product_id' => $orderedProduct->id,
+    ]);
+    MarketplaceOrderItem::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_order_id' => $otherOrder->id,
+        'marketplace_product_id' => $otherProduct->id,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageMarketplaceOrders::class)
+        ->assertTableFilterExists('product')
+        ->filterTable('product', $orderedProduct->id)
+        ->assertCanSeeTableRecords([$matchingOrder])
+        ->assertCanNotSeeTableRecords([$otherOrder]);
+
+    Excel::fake();
+
+    $this->get(route('marketplace-orders.export', [
+        'filters' => ['product' => ['value' => $orderedProduct->id]],
+    ]))->assertOk();
+
+    Excel::assertDownloaded('riwayat-pesanan.xlsx', function (MarketplaceOrderExport $export) use ($matchingOrder): bool {
+        $rows = $export->collection();
+
+        return $rows instanceof Collection
+            && $rows->count() === 1
+            && $rows->first()[0] === $matchingOrder->order_number;
     });
 });
 

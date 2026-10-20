@@ -86,6 +86,7 @@ final class TenantDashboardQuery
             ->sum('amount_paid');
         $activeStudents = Student::query()
             ->where('tenant_id', $tenantId)
+            ->where('registration_status', 'accepted')
             ->where('player_status', 'active')
             ->count();
         $activeSquads = Squad::query()

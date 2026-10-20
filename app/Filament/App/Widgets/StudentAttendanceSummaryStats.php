@@ -3,6 +3,7 @@
 namespace App\Filament\App\Widgets;
 
 use App\Filament\App\Resources\Squads\StudentAttendances\Pages\ManageStudentAttendances;
+use App\Models\TrainingSession;
 use App\Models\User;
 use App\Support\TenantTimezone;
 use Filament\Support\Icons\Heroicon;
@@ -30,6 +31,7 @@ class StudentAttendanceSummaryStats extends ModuleSummaryStats
         $today = TenantTimezone::todayForUser($user instanceof User ? $user : null);
 
         $query = $this->getPageTableQuery();
+        $query->whereHas('trainingSession', fn (Builder $sessionQuery): Builder => $sessionQuery->where('status', '!=', TrainingSession::STATUS_CANCELLED));
         $dateFrom = data_get($this->tableFilters, 'date_range.date_from');
         $dateUntil = data_get($this->tableFilters, 'date_range.date_until');
         $hasDateRange = filled($dateFrom) || filled($dateUntil);

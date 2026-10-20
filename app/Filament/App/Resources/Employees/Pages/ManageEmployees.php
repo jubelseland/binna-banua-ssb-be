@@ -48,7 +48,7 @@ class ManageEmployees extends ManageTenantRecords
             Action::make('exportEmployees')
                 ->label('Export Excel')
                 ->icon(Heroicon::OutlinedArrowDownTray)
-                ->url(route('employees.export'), shouldOpenInNewTab: true)
+                ->url(fn (): string => route('employees.export', ['filters' => $this->getExportFilters()]), shouldOpenInNewTab: true)
                 ->visible(fn (): bool => EmployeeResource::canViewAny()),
             Action::make('importEmployees')
                 ->label('Import Official')
@@ -144,5 +144,21 @@ class ManageEmployees extends ManageTenantRecords
                 })
                 ->visible(fn (): bool => EmployeeResource::canCreate()),
         ];
+    }
+
+    /** @return array<string, array{value: mixed}> */
+    protected function getExportFilters(): array
+    {
+        $filters = [];
+
+        foreach (['status', 'employee_role', 'gender', 'religion'] as $filter) {
+            $value = data_get($this->tableFilters, "{$filter}.value");
+
+            if (filled($value)) {
+                $filters[$filter] = ['value' => $value];
+            }
+        }
+
+        return $filters;
     }
 }

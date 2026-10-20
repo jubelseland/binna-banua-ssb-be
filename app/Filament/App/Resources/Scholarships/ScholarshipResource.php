@@ -21,6 +21,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\RawJs;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -35,7 +36,7 @@ class ScholarshipResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Keuangan';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 7;
 
     protected static ?string $navigationLabel = 'Data Beasiswa';
 
@@ -148,6 +149,17 @@ class ScholarshipResource extends TenantResource
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
                 ->badge()
                 ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
+        ])->filters([
+            SelectFilter::make('is_active')
+                ->label('Status')
+                ->options(['1' => 'Aktif', '0' => 'Nonaktif']),
+            SelectFilter::make('discount_type')
+                ->label('Jenis diskon')
+                ->options([
+                    'full' => 'Gratis penuh',
+                    'percentage' => 'Persentase',
+                    'fixed' => 'Nominal tetap',
+                ]),
         ])->modifyQueryUsing(fn (Builder $query): Builder => $query
             ->withCount(['billTypes', 'studentScholarships'])
             ->orderBy('name')

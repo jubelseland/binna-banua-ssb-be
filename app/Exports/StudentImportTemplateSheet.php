@@ -2,15 +2,18 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\HasProfessionalExcelPresentation;
 use Maatwebsite\Excel\Concerns\FromArray;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
-final class StudentImportTemplateSheet implements FromArray, ShouldAutoSize, WithColumnFormatting, WithHeadings, WithTitle
+final class StudentImportTemplateSheet implements FromArray, WithColumnFormatting, WithHeadings, WithStyles, WithTitle
 {
+    use HasProfessionalExcelPresentation;
+
     public function array(): array
     {
         return [];
@@ -27,7 +30,7 @@ final class StudentImportTemplateSheet implements FromArray, ShouldAutoSize, Wit
             'nisn',
             'jenis_kelamin',
             'alamat',
-            'no_telp',
+            'no_telp *',
             'tanggal_bergabung',
             'status_pendaftaran',
             'status_pemain',

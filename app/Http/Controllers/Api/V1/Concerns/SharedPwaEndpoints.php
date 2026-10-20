@@ -21,7 +21,61 @@ trait SharedPwaEndpoints
         return $this->success([
             'name' => $tenant->name,
             'image' => TenantLogoStorage::url($tenant->logo_path),
+            'academy' => [
+                'id' => $tenant->academy_code,
+                'owner_name' => $tenant->owner_name,
+                'founded_at' => $tenant->founded_at?->format('Y-m-d'),
+                'short_name' => $tenant->short_name,
+                'official_nickname' => $tenant->official_nickname,
+                'description' => $tenant->description,
+            ],
+            'address' => [
+                'full' => $tenant->main_address,
+                'email' => $tenant->email,
+                'province' => $tenant->main_province,
+                'city' => $tenant->main_city,
+                'district' => $tenant->main_district,
+                'postal_code' => $tenant->main_postal_code,
+            ],
         ]);
+    }
+
+    public function adminContacts(Request $request): JsonResponse
+    {
+        $user = $this->user($request);
+        $this->tenant($user);
+        $tenant = $user->tenant()->firstOrFail();
+        $contacts = collect($tenant->admin_contacts ?? [])
+            ->map(function (array $contact): ?array {
+                $type = $contact['type'] ?? null;
+                $name = $contact['name'] ?? $contact['label'] ?? null;
+                $number = $contact['number'] ?? ($type === 'phone' ? ($contact['value'] ?? null) : null);
+
+                if (! filled($number)) {
+                    return null;
+                }
+
+                return [
+                    'name' => filled($name) ? $name : 'Kontak Admin',
+                    'number' => $number,
+                ];
+            })
+            ->filter()
+            ->values();
+
+        if ($contacts->isEmpty() && filled($tenant->phone)) {
+            $contacts->push([
+                'name' => 'Kontak Utama',
+                'number' => $tenant->phone,
+            ]);
+        } elseif (filled($tenant->phone) && ! $contacts->contains(fn (array $contact): bool => $contact['number'] === $tenant->phone)) {
+            $contacts->push([
+                'name' => 'Telepon Akademi',
+                'number' => $tenant->phone,
+            ]);
+        }
+
+        return $this->success($contacts->values()->all());
     }
 
     public function banners(Request $request): JsonResponse

@@ -3,6 +3,7 @@
 use App\Exports\PlayerAchievementExport;
 use App\Filament\App\Resources\PlayerAchievements\Pages\ManagePlayerAchievements;
 use App\Models\AchievementType;
+use App\Models\AgeClass;
 use App\Models\PlayerAchievement;
 use App\Models\Role;
 use App\Models\Squad;
@@ -10,6 +11,8 @@ use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Filament\Support\Enums\Width;
+use Filament\Tables\Enums\FiltersLayout;
 use Illuminate\Support\Collection;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
@@ -55,6 +58,15 @@ test('data prestasi provides filters that are forwarded to the export', function
             ],
         ]);
 
+    $table = $component->instance()->getTable();
+
+    expect($table->getColumn('type')->isToggledHiddenByDefault())->toBeFalse()
+        ->and($table->getColumn('squad.name')->isToggledHiddenByDefault())->toBeFalse()
+        ->and($table->getFiltersLayout())->toBe(FiltersLayout::Dropdown)
+        ->and($table->getFiltersFormColumns())->toBe(['default' => 1, 'sm' => 2])
+        ->and($table->getFiltersFormWidth())->toBe(Width::Large)
+        ->and($table->getFilter('date_range')->getColumnSpan())->toBe(['default' => 'full']);
+
     $getExportFilters = new ReflectionMethod(ManagePlayerAchievements::class, 'getExportFilters');
     $getExportFilters->setAccessible(true);
 
@@ -70,7 +82,15 @@ test('data prestasi provides filters that are forwarded to the export', function
 });
 
 test('data prestasi export applies the selected filters', function (): void {
-    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'U-12',
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'name' => 'Garuda',
+    ]);
     $achievementType = AchievementType::factory()->create(['tenant_id' => $this->tenant->id]);
     $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
     $included = PlayerAchievement::factory()->create([
@@ -107,6 +127,8 @@ test('data prestasi export applies the selected filters', function (): void {
         $rows = $export->collection();
 
         return $rows->count() === 1
+            && $rows->first()[1] === 'Garuda — U-12'
+            && $rows->first()[2] === 'Dikirim ke siswa yang tergabung di tim'
             && $rows->first()[4] === $included->title;
     });
 });

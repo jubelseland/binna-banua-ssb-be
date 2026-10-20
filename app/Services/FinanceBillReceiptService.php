@@ -45,7 +45,8 @@ final class FinanceBillReceiptService
         $ageClassRelation = $squad?->getRelation('ageClass');
         $ageClass = $ageClassRelation instanceof AgeClass ? $ageClassRelation : null;
         $lastPayment = $payments->last();
-        $paidAt = $lastPayment === null ? $bill->issued_at : $lastPayment->paid_at;
+        $paidAt = $lastPayment === null ? null : $this->paymentDate($lastPayment);
+        $paidAt ??= ($bill->status === 'paid' ? $bill->updated_at : $bill->issued_at);
 
         return [
             'bill' => $bill,
@@ -143,7 +144,11 @@ final class FinanceBillReceiptService
             ->map(function (FinancePayment $payment): ?string {
                 $attempt = $payment->getRelation('paymentAttempt');
 
-                return $attempt instanceof FinancePaymentAttempt ? $attempt->external_reference : null;
+                if (! $attempt instanceof FinancePaymentAttempt) {
+                    return null;
+                }
+
+                return $attempt->provider === 'btn_snap' ? 'BTN' : $attempt->external_reference;
             })
             ->filter()
             ->unique()
@@ -153,6 +158,25 @@ final class FinanceBillReceiptService
     private function formatRupiah(float $amount): string
     {
         return 'Rp ' . number_format($amount, 2, ',', '.');
+    }
+
+    private function paymentDate(FinancePayment $payment): ?CarbonInterface
+    {
+        $paidAt = $payment->paid_at;
+        $attempt = $payment->getRelation('paymentAttempt');
+        $attemptCreatedAt = $attempt instanceof FinancePaymentAttempt
+            ? $attempt->getAttribute('created_at')
+            : null;
+
+        if ($paidAt instanceof CarbonInterface
+            && $attemptCreatedAt instanceof CarbonInterface
+            && $paidAt->lessThan($attemptCreatedAt)) {
+            $createdAt = $payment->getAttribute('created_at');
+
+            return $createdAt instanceof CarbonInterface ? $createdAt : null;
+        }
+
+        return $paidAt instanceof CarbonInterface ? $paidAt : null;
     }
 
     private function formatDate(?CarbonInterface $date, User $user): ?string

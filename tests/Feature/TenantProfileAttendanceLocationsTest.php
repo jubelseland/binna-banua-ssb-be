@@ -5,6 +5,7 @@ use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\TenantLocation;
 use App\Models\User;
+use Illuminate\Validation\ValidationException;
 
 test('tenant profile persists ten attendance locations', function (): void {
     $tenant = Tenant::factory()->create();
@@ -52,4 +53,30 @@ test('tenant profile persists ten attendance locations', function (): void {
     expect(TenantLocation::query()->where('tenant_id', $tenant->id)->count())->toBe(10)
         ->and(TenantLocation::query()->where('tenant_id', $tenant->id)->where('slot', 10)->value('name'))->toBe('Lapangan 10')
         ->and(TenantLocation::query()->where('tenant_id', $tenant->id)->where('slot', 10)->value('maps_place_id'))->toBe('place-10');
+});
+
+test('tenant profile rejects out of range attendance coordinates before saving', function (): void {
+    $tenant = Tenant::factory()->create();
+    $role = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    $user->roles()->attach($role->id);
+    $this->actingAs($user);
+
+    $page = app(TenantProfile::class);
+    $handleRecordUpdate = new ReflectionMethod(TenantProfile::class, 'handleRecordUpdate');
+
+    expect(fn () => $handleRecordUpdate->invoke($page, $tenant, [
+        'attendance_location_count' => 1,
+        'location_name' => 'Lapangan Utama',
+        'location_address' => 'Alamat Akademi',
+        'maps_latitude' => '141141.0000000',
+        'maps_longitude' => '-13423532.0000000',
+    ]))->toThrow(ValidationException::class);
+
+    expect($tenant->locations()->count())->toBe(0);
 });

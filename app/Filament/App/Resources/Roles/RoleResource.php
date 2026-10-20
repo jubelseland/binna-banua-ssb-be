@@ -21,7 +21,9 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -244,6 +246,25 @@ class RoleResource extends TenantResource
                     ->alignCenter()
                     ->placeholder('0')
                     ->sortable(),
+            ])
+            ->filters([
+                SelectFilter::make('is_system')
+                    ->label('Jenis peran')
+                    ->options([
+                        '1' => 'Bawaan sistem',
+                        '0' => 'Khusus',
+                    ]),
+                SelectFilter::make('usage')
+                    ->label('Penggunaan')
+                    ->options([
+                        'used' => 'Sudah digunakan',
+                        'unused' => 'Belum digunakan',
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                        'used' => $query->whereHas('users'),
+                        'unused' => $query->whereDoesntHave('users'),
+                        default => $query,
+                    }),
             ])
             ->description('Kelola role dan akses fitur dashboard dan API pengguna dalam satu tempat.')
             ->emptyStateHeading('Belum ada role')

@@ -12,6 +12,7 @@ use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
+use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
@@ -96,6 +97,14 @@ class FinancePaymentResource extends TenantResource
                 ->toggleable(isToggledHiddenByDefault: true)
                 ->sortable(),
         ])
+            ->groups([
+                Group::make('financeBill.student.name')
+                    ->label('Siswa')
+                    ->collapsible()
+                    ->titlePrefixedWithLabel(false),
+            ])
+            ->defaultGroup('financeBill.student.name')
+            ->groupingSettingsHidden()
             ->filters([
                 static::dateRangeFilter(),
             ])

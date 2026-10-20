@@ -4,15 +4,49 @@ namespace App\Filament\App\Resources\PlayerReports\Pages;
 
 use App\Filament\App\Resources\Pages\ManageTenantRecords;
 use App\Filament\App\Resources\PlayerReports\PlayerReportResource;
-use App\Models\User;
-use App\Services\PlayerReportService;
+use App\Filament\App\Widgets\PlayerReportSummaryStats;
 use Filament\Actions\Action;
-use Filament\Notifications\Notification;
+use Filament\Pages\Concerns\ExposesTableToWidgets;
 use Filament\Support\Icons\Heroicon;
 
 class ManagePlayerReports extends ManageTenantRecords
 {
+    use ExposesTableToWidgets;
+
     protected static string $resource = PlayerReportResource::class;
+
+    /** @return array<class-string> */
+    protected function getHeaderWidgets(): array
+    {
+        return [PlayerReportSummaryStats::class];
+    }
+
+    public function bootedInteractsWithTable(): void
+    {
+        parent::bootedInteractsWithTable();
+
+        $this->normalizeTableFilterSelection();
+    }
+
+    public function updatedTableFilters(): void
+    {
+        $this->normalizeTableFilterSelection();
+
+        parent::updatedTableFilters();
+    }
+
+    private function normalizeTableFilterSelection(): void
+    {
+        $normalizedFilters = PlayerReportResource::normalizeRosterFilters(
+            data_get($this->tableFilters, 'training_period_id.value'),
+            data_get($this->tableFilters, 'age_class_id.value'),
+            data_get($this->tableFilters, 'squad_id.value'),
+        );
+
+        data_set($this->tableFilters, 'training_period_id.value', $normalizedFilters['period_id']);
+        data_set($this->tableFilters, 'age_class_id.value', $normalizedFilters['age_class_id']);
+        data_set($this->tableFilters, 'squad_id.value', $normalizedFilters['squad_id']);
+    }
 
     protected function getHeaderActions(): array
     {
@@ -22,44 +56,20 @@ class ManagePlayerReports extends ManageTenantRecords
                 ->icon(Heroicon::OutlinedArrowDownTray)
                 ->url(fn (): string => route('player-reports.export', ['filters' => $this->getExportFilters()]), shouldOpenInNewTab: true)
                 ->visible(fn (): bool => PlayerReportResource::canViewAny()),
-            Action::make('createReport')
-                ->label('Upload Rapor')
-                ->schema(PlayerReportResource::uploadFormComponents())
-                ->disabled(fn (): bool => PlayerReportResource::activeTrainingPeriod() === null)
-                ->tooltip(fn (): string => PlayerReportResource::activeTrainingPeriod() === null
-                    ? 'Buat periode akademik aktif terlebih dahulu'
-                    : 'Upload rapor pada periode akademik aktif')
-                ->visible(fn (): bool => PlayerReportResource::canCreate())
-                ->action(function (array $data): void {
-                    $user = auth()->user();
-                    abort_unless($user instanceof User, 403);
-
-                    $activePeriod = PlayerReportResource::activeTrainingPeriod();
-
-                    if ($activePeriod === null) {
-                        Notification::make()
-                            ->danger()
-                            ->title('Periode akademik aktif belum tersedia')
-                            ->body('Buat atau aktifkan periode akademik terlebih dahulu.')
-                            ->send();
-
-                        return;
-                    }
-
-                    $data['training_period_id'] = $activePeriod->getKey();
-                    app(PlayerReportService::class)->create($user, $data);
-                    Notification::make()->success()->title('Rapor berhasil diunggah')->send();
-                }),
         ];
     }
 
     /** @return array<string, array<string, mixed>> */
     protected function getExportFilters(): array
     {
-        $periodId = data_get($this->tableFilters, 'training_period_id.value');
+        $filters = [];
 
-        return filled($periodId)
-            ? ['training_period_id' => ['value' => $periodId]]
-            : [];
+        foreach (['training_period_id', 'age_class_id', 'squad_id', 'report_status', 'attendance_band'] as $filter) {
+            if (filled(data_get($this->tableFilters, "{$filter}.value"))) {
+                $filters[$filter] = ['value' => data_get($this->tableFilters, "{$filter}.value")];
+            }
+        }
+
+        return $filters;
     }
 }

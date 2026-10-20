@@ -6,6 +6,7 @@ use App\Actions\Marketplace\CompleteMarketplaceOrder;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\MarketplaceOrder;
 use App\Models\MarketplaceOrderItem;
+use App\Models\MarketplaceProduct;
 use App\Models\User;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -49,7 +50,7 @@ class MarketplaceOrderResource extends TenantResource
 
     protected static array $formFields = ['order_number' => 'text', 'buyer_user_id' => ['type' => 'relation', 'model' => 'App\Models\User', 'display' => 'email'], 'status' => 'badge', 'payment_method' => 'badge', 'sale_note' => 'textarea', 'completed_at' => 'datetime'];
 
-    protected static array $tableFields = ['order_number' => 'text', 'buyer.email' => 'text', 'status' => 'badge', 'payment_method' => 'badge', 'completed_at' => 'datetime'];
+    protected static array $tableFields = ['order_number' => 'text', 'buyer.student.student_code' => 'text', 'buyer.student.name' => 'text', 'status' => 'badge', 'payment_method' => 'badge', 'completed_at' => 'datetime'];
 
     protected static array $filters = ['status' => ['pending' => 'Menunggu', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan'], 'payment_method' => ['cash' => 'Tunai', 'transfer' => 'Transfer', 'qris' => 'QRIS']];
 
@@ -144,8 +145,12 @@ class MarketplaceOrderResource extends TenantResource
                     ->label('Nomor pesanan')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('buyer.email')
-                    ->label('Pembeli')
+                TextColumn::make('buyer.student.student_code')
+                    ->label('Kode siswa')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('buyer.student.name')
+                    ->label('Siswa')
+                    ->state(fn (MarketplaceOrder $record): string => $record->buyer?->student?->name ?? $record->buyer?->email ?? '-')
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('product_summary')
@@ -183,12 +188,12 @@ class MarketplaceOrderResource extends TenantResource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->groups([
-                Group::make('buyer.email')
-                    ->label('Pembeli')
+                Group::make('buyer.student.name')
+                    ->label('Siswa')
                     ->collapsible()
                     ->titlePrefixedWithLabel(false),
             ])
-            ->defaultGroup('buyer.email')
+            ->defaultGroup('buyer.student.name')
             ->groupingSettingsHidden()
             ->filters([
                 SelectFilter::make('status')
@@ -197,6 +202,12 @@ class MarketplaceOrderResource extends TenantResource
                 SelectFilter::make('payment_method')
                     ->label('Metode pembayaran')
                     ->options(static::$filters['payment_method']),
+                SelectFilter::make('product')
+                    ->label('Produk yang dipesan')
+                    ->options(fn (): array => static::orderedProductOptions())
+                    ->searchable()
+                    ->preload()
+                    ->query(fn (Builder $query, array $data): Builder => static::applyProductFilter($query, $data['value'] ?? null)),
                 static::dateRangeFilter(),
             ])
             ->filtersFormColumns(1)
@@ -273,6 +284,33 @@ class MarketplaceOrderResource extends TenantResource
         return $query->when(filled($paymentMethod), fn (Builder $orderQuery): Builder => $orderQuery->where('marketplace_orders.payment_method', $paymentMethod));
     }
 
+    /** @param Builder<MarketplaceOrder> $query */
+    public static function applyProductFilter(Builder $query, ?string $productId): Builder
+    {
+        return $query->when(filled($productId), fn (Builder $orderQuery): Builder => $orderQuery->whereHas(
+            'orderItems',
+            fn (Builder $itemQuery): Builder => $itemQuery->where('marketplace_product_id', $productId),
+        ));
+    }
+
+    /** @return array<string, string> */
+    private static function orderedProductOptions(): array
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User) {
+            return [];
+        }
+
+        return MarketplaceProduct::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereHas('orderItems')
+            ->orderBy('name->id')
+            ->get(['id', 'name'])
+            ->mapWithKeys(fn (MarketplaceProduct $product): array => [(string) $product->getKey() => $product->name_id ?? 'Produk tanpa nama'])
+            ->all();
+    }
+
     /** @return array<int, string> */
     private static function dateRangeIndicators(array $data): array
     {
@@ -318,7 +356,7 @@ class MarketplaceOrderResource extends TenantResource
     {
         return parent::getEloquentQuery()
             ->with([
-                'buyer',
+                'buyer.student',
                 'orderItems:id,marketplace_order_id,product_name_snapshot,variant_name_snapshot,size_snapshot,unit_price_snapshot,quantity',
             ])
             ->withCount('orderItems')

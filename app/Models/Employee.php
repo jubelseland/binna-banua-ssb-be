@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\SyncsPhoneRegistry;
 use App\Services\EmployeeNumberService;
 use App\Support\EmployeePhotoStorage;
 use Closure;
@@ -18,6 +19,7 @@ class Employee extends Model
 {
     use HasFactory;
     use HasUuids;
+    use SyncsPhoneRegistry;
 
     protected $fillable = ['tenant_id', 'user_id', 'employee_number', 'nik', 'ktp_number', 'kta_number', 'full_name', 'phone', 'address', 'birth_date', 'birth_place', 'gender', 'religion', 'join_date', 'employment_status', 'is_active', 'photo_path'];
 
@@ -53,6 +55,12 @@ class Employee extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /** @return BelongsTo<CanonicalIdentity, $this> */
+    public function canonicalIdentity(): BelongsTo
+    {
+        return $this->belongsTo(CanonicalIdentity::class);
     }
 
     public function user(): BelongsTo

@@ -3,6 +3,8 @@
 use App\Actions\Finance\CreateFinancePaymentAttempt;
 use App\Exports\FinancePaymentAttemptExport;
 use App\Exports\FinancePaymentExport;
+use App\Filament\App\Resources\FinanceBills\Pages\ViewFinanceBill;
+use App\Filament\App\Resources\FinanceBills\RelationManagers\PaymentAttemptsRelationManager;
 use App\Filament\App\Resources\FinancePaymentAttempts\FinancePaymentAttemptResource;
 use App\Filament\App\Resources\FinancePaymentAttempts\Pages\ManageFinancePaymentAttempts;
 use App\Filament\App\Resources\FinancePayments\FinancePaymentResource;
@@ -132,7 +134,28 @@ test('payment history and verification eager load every relationship used by the
         ->and($paymentRecord->paymentAttempt?->relationLoaded('paymentMethod'))->toBeTrue();
 });
 
-test('payment verification navigation badge counts unpaid attempts in the current tenant', function (): void {
+test('payment verification shows the Indonesian bill title once', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'title' => [
+            'id' => 'Iuran September',
+            'en' => 'September Fee',
+        ],
+    ]);
+    $attempt = FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageFinancePaymentAttempts::class)
+        ->assertCanSeeTableRecords([$attempt])
+        ->assertTableColumnStateSet('financeBill.title', 'Iuran September', $attempt);
+});
+
+test('payment verification navigation badge counts only pending attempts in the current tenant', function (): void {
     FinancePaymentAttempt::factory()->count(2)->create([
         'tenant_id' => $this->tenant->id,
         'status' => 'pending',
@@ -140,6 +163,14 @@ test('payment verification navigation badge counts unpaid attempts in the curren
     FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
         'status' => 'failed',
+    ]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'status' => 'cancelled',
+    ]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'status' => 'expired',
     ]);
     FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -153,7 +184,7 @@ test('payment verification navigation badge counts unpaid attempts in the curren
     ]);
 
     expect(FinancePaymentAttemptResource::getNavigationBadge())
-        ->toBe('3')
+        ->toBe('2')
         ->and(FinancePaymentAttemptResource::getNavigationBadgeColor())
         ->toBe('warning');
 });
@@ -196,6 +227,40 @@ test('payment verification sidebar lists attempts and can approve them', functio
     expect($studentUser->notifications()->where('type', 'finance_payment_settled')->exists())->toBeTrue();
 });
 
+test('BTN payment approval is disabled in verification and bill detail modules', function (): void {
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentUser->student->id,
+        'status' => 'issued',
+    ]);
+    $attempt = FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'provider' => 'btn_snap',
+        'status' => 'pending',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageFinancePaymentAttempts::class)
+        ->assertCanSeeTableRecords([$attempt])
+        ->assertTableActionVisible('approve', $attempt)
+        ->assertTableActionDisabled('approve', $attempt);
+
+    Livewire::actingAs($this->admin)
+        ->test(PaymentAttemptsRelationManager::class, [
+            'ownerRecord' => $bill,
+            'pageClass' => ViewFinanceBill::class,
+        ])
+        ->assertCanSeeTableRecords([$attempt])
+        ->assertTableActionVisible('settle', $attempt)
+        ->assertTableActionDisabled('settle', $attempt);
+
+    expect($attempt->refresh()->status)->toBe('pending')
+        ->and($bill->refresh()->status)->toBe('issued')
+        ->and(FinancePayment::query()->where('payment_attempt_id', $attempt->id)->exists())->toBeFalse();
+});
+
 test('payment verification sidebar exposes only the web receipt action for paid bills', function (): void {
     $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create([
@@ -217,28 +282,52 @@ test('payment verification sidebar exposes only the web receipt action for paid 
         ->assertTableActionHasUrl('receipt', route('finance-bills.receipt.pdf', ['bill' => $bill]), $attempt);
 });
 
-test('payment verification exports attempts with the selected status', function (): void {
+test('payment verification filters and exports status, method, and submission date', function (): void {
     $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create([
         'tenant_id' => $this->tenant->id,
         'student_id' => $studentUser->student->id,
     ]);
+    $paymentMethod = PaymentMethod::factory()->create(['tenant_id' => $this->tenant->id]);
+    $otherPaymentMethod = PaymentMethod::factory()->create(['tenant_id' => $this->tenant->id]);
     $included = FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
         'finance_bill_id' => $bill->id,
         'status' => 'paid',
+        'payment_method_id' => $paymentMethod->id,
+        'created_at' => '2030-09-15 12:00:00',
     ]);
     FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
         'finance_bill_id' => $bill->id,
-        'status' => 'failed',
+        'status' => 'paid',
+        'payment_method_id' => $otherPaymentMethod->id,
+        'created_at' => '2030-09-15 12:00:00',
+    ]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'status' => 'paid',
+        'payment_method_id' => $paymentMethod->id,
+        'created_at' => '2030-10-01 12:00:00',
     ]);
 
-    Livewire::actingAs($this->admin)
+    $component = Livewire::actingAs($this->admin)
         ->test(ManageFinancePaymentAttempts::class)
         ->assertTableFilterExists('status')
+        ->assertTableFilterExists('payment_method_id')
+        ->assertTableFilterExists('date_range')
         ->filterTable('status', 'paid')
+        ->filterTable('payment_method_id', $paymentMethod->id)
+        ->filterTable('date_range', ['date_from' => '2030-09-01', 'date_until' => '2030-09-30'])
         ->assertCanSeeTableRecords([$included]);
+
+    $table = $component->instance()->getTable();
+    $columnNames = array_keys($table->getColumns());
+
+    expect($table->getColumn('financeBill.student.student_code')->isToggledHiddenByDefault())->toBeTrue()
+        ->and(array_search('financeBill.student.student_code', $columnNames, true))
+        ->toBe(array_search('financeBill.student.name', $columnNames, true) - 1);
 
     $this->get('/app/finance-payment-attempts')
         ->assertOk()
@@ -247,16 +336,23 @@ test('payment verification exports attempts with the selected status', function 
     Excel::fake();
 
     $this->get(route('finance-payment-attempts.export', [
-        'filters' => ['status' => ['value' => 'paid']],
+        'filters' => [
+            'status' => ['value' => 'paid'],
+            'payment_method_id' => ['value' => $paymentMethod->id],
+            'date_range' => ['date_from' => '2030-09-01', 'date_until' => '2030-09-30'],
+        ],
     ]))->assertOk();
 
-    Excel::assertDownloaded('riwayat-verifikasi-pembayaran.xlsx', function (FinancePaymentAttemptExport $export) use ($included): bool {
+    Excel::assertDownloaded('riwayat-verifikasi-pembayaran.xlsx', function (FinancePaymentAttemptExport $export) use ($included, $studentUser): bool {
         $rows = $export->collection();
 
         return $rows instanceof Collection
             && $rows->count() === 1
             && $rows->first()[0] === $included->financeBill->invoice_number
-            && $rows->first()[7] === 'Lunas';
+            && $rows->first()[1] === $studentUser->student->student_code
+            && $rows->first()[2] === $studentUser->student->name
+            && $rows->first()[8] === 'Lunas'
+            && $export->headings()[1] === 'Kode siswa';
     });
 });
 
