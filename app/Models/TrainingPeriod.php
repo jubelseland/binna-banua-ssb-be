@@ -49,6 +49,12 @@ class TrainingPeriod extends Model
         return $this->hasMany(PlayerReport::class);
     }
 
+    /** @return HasMany<FinanceBill, $this> */
+    public function financeBills(): HasMany
+    {
+        return $this->hasMany(FinanceBill::class);
+    }
+
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true);
@@ -66,6 +72,7 @@ class TrainingPeriod extends Model
             'template jadwal' => $this->relatedCount('schedule_templates_count', fn (): int => $this->scheduleTemplates()->count()),
             'sesi latihan' => $this->relatedCount('training_sessions_count', fn (): int => $this->trainingSessions()->count()),
             'laporan pemain' => $this->relatedCount('reports_count', fn (): int => $this->reports()->count()),
+            'tagihan siswa' => $this->relatedCount('finance_bills_count', fn (): int => $this->financeBills()->count()),
         ];
 
         return array_filter($counts, static fn (int $count): bool => $count > 0);

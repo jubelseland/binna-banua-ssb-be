@@ -48,7 +48,7 @@ test('backfills missing generated identifiers and keeps them after later runs', 
         'tenant_id' => $tenant->id,
         'name' => 'Iuran Bulanan',
         'default_amount' => 100000,
-        'billing_cycle' => 'monthly',
+        'billing_cycle' => 'four_monthly',
         'is_active' => true,
     ]);
     $category = MarketplaceCategory::factory()->create(['tenant_id' => $tenant->id]);

@@ -30,7 +30,7 @@ final class StudentImportTemplateSheet implements FromArray, WithColumnFormattin
             'nisn',
             'jenis_kelamin',
             'alamat',
-            'no_telp',
+            'no_telp *',
             'tanggal_bergabung',
             'status_pendaftaran',
             'status_pemain',

@@ -150,12 +150,13 @@ test('sidebar places the public home link above the academy profile', function (
 
 test('finance sidebar items are sorted by billing and scholarship modules', function (): void {
     expect(BillTypeResource::getNavigationSort())->toBe(1)
-        ->and(StudentFeeOverrideResource::getNavigationSort())->toBe(2)
-        ->and(FinanceBillResource::getNavigationSort())->toBe(3)
-        ->and(PaymentMethodResource::getNavigationSort())->toBe(4)
-        ->and(FinancePaymentAttemptResource::getNavigationSort())->toBe(5)
-        ->and(ScholarshipResource::getNavigationSort())->toBe(6)
-        ->and(ScholarshipStudents::getNavigationSort())->toBe(7);
+        ->and(BillingRuleResource::shouldRegisterNavigation())->toBeFalse()
+        ->and(StudentFeeOverrideResource::shouldRegisterNavigation())->toBeFalse()
+        ->and(FinanceBillResource::getNavigationSort())->toBe(2)
+        ->and(PaymentMethodResource::getNavigationSort())->toBe(5)
+        ->and(FinancePaymentAttemptResource::getNavigationSort())->toBe(6)
+        ->and(ScholarshipResource::getNavigationSort())->toBe(7)
+        ->and(ScholarshipStudents::getNavigationSort())->toBe(8);
 });
 
 test('student sidebar keeps teams second and injuries after student leave', function (): void {

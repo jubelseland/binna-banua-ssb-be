@@ -3,6 +3,8 @@
 use App\Actions\Finance\CreateFinancePaymentAttempt;
 use App\Exports\FinancePaymentAttemptExport;
 use App\Exports\FinancePaymentExport;
+use App\Filament\App\Resources\FinanceBills\Pages\ViewFinanceBill;
+use App\Filament\App\Resources\FinanceBills\RelationManagers\PaymentAttemptsRelationManager;
 use App\Filament\App\Resources\FinancePaymentAttempts\FinancePaymentAttemptResource;
 use App\Filament\App\Resources\FinancePaymentAttempts\Pages\ManageFinancePaymentAttempts;
 use App\Filament\App\Resources\FinancePayments\FinancePaymentResource;
@@ -132,7 +134,28 @@ test('payment history and verification eager load every relationship used by the
         ->and($paymentRecord->paymentAttempt?->relationLoaded('paymentMethod'))->toBeTrue();
 });
 
-test('payment verification navigation badge counts unpaid attempts in the current tenant', function (): void {
+test('payment verification shows the Indonesian bill title once', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'title' => [
+            'id' => 'Iuran September',
+            'en' => 'September Fee',
+        ],
+    ]);
+    $attempt = FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageFinancePaymentAttempts::class)
+        ->assertCanSeeTableRecords([$attempt])
+        ->assertTableColumnStateSet('financeBill.title', 'Iuran September', $attempt);
+});
+
+test('payment verification navigation badge counts only pending attempts in the current tenant', function (): void {
     FinancePaymentAttempt::factory()->count(2)->create([
         'tenant_id' => $this->tenant->id,
         'status' => 'pending',
@@ -140,6 +163,14 @@ test('payment verification navigation badge counts unpaid attempts in the curren
     FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
         'status' => 'failed',
+    ]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'status' => 'cancelled',
+    ]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'status' => 'expired',
     ]);
     FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -153,7 +184,7 @@ test('payment verification navigation badge counts unpaid attempts in the curren
     ]);
 
     expect(FinancePaymentAttemptResource::getNavigationBadge())
-        ->toBe('3')
+        ->toBe('2')
         ->and(FinancePaymentAttemptResource::getNavigationBadgeColor())
         ->toBe('warning');
 });
@@ -194,6 +225,40 @@ test('payment verification sidebar lists attempts and can approve them', functio
 
     expect(FinancePayment::query()->where('payment_attempt_id', $attempt->id)->exists())->toBeTrue();
     expect($studentUser->notifications()->where('type', 'finance_payment_settled')->exists())->toBeTrue();
+});
+
+test('BTN payment approval is disabled in verification and bill detail modules', function (): void {
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentUser->student->id,
+        'status' => 'issued',
+    ]);
+    $attempt = FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'provider' => 'btn_snap',
+        'status' => 'pending',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageFinancePaymentAttempts::class)
+        ->assertCanSeeTableRecords([$attempt])
+        ->assertTableActionVisible('approve', $attempt)
+        ->assertTableActionDisabled('approve', $attempt);
+
+    Livewire::actingAs($this->admin)
+        ->test(PaymentAttemptsRelationManager::class, [
+            'ownerRecord' => $bill,
+            'pageClass' => ViewFinanceBill::class,
+        ])
+        ->assertCanSeeTableRecords([$attempt])
+        ->assertTableActionVisible('settle', $attempt)
+        ->assertTableActionDisabled('settle', $attempt);
+
+    expect($attempt->refresh()->status)->toBe('pending')
+        ->and($bill->refresh()->status)->toBe('issued')
+        ->and(FinancePayment::query()->where('payment_attempt_id', $attempt->id)->exists())->toBeFalse();
 });
 
 test('payment verification sidebar exposes only the web receipt action for paid bills', function (): void {

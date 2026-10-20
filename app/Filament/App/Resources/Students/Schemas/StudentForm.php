@@ -93,6 +93,7 @@ class StudentForm
                         ]),
                         TextInput::make('phone')
                             ->label('No. telepon')
+                            ->required()
                             ->maxLength(30),
                         Textarea::make('address')
                             ->label('Alamat')

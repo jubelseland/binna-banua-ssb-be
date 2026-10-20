@@ -37,8 +37,8 @@ beforeEach(function (): void {
 test('finance billing precedence and historical snapshots are preserved', function (): void {
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
-    $billType = BillType::factory()->create(['tenant_id' => $this->tenant->id, 'default_amount' => 100]);
-    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
+    $billType = BillType::factory()->create(['tenant_id' => $this->tenant->id, 'default_amount' => 100, 'billing_cycle' => 'one_time']);
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'PHASE05-A']);
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
     BillingRule::factory()->create(['tenant_id' => $this->tenant->id, 'bill_type_id' => $billType->id, 'squad_id' => $squad->id, 'amount' => 300]);
     BillingRule::factory()->create(['tenant_id' => $this->tenant->id, 'bill_type_id' => $billType->id, 'age_class_id' => $ageClass->id, 'amount' => 200]);
@@ -80,9 +80,9 @@ test('finance billing precedence and historical snapshots are preserved', functi
 test('finance bills can be issued to all students, an age group, or a class', function (): void {
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
-    $billType = BillType::factory()->create(['tenant_id' => $this->tenant->id, 'default_amount' => 100]);
-    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
-    $otherAgeClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
+    $billType = BillType::factory()->create(['tenant_id' => $this->tenant->id, 'default_amount' => 100, 'billing_cycle' => 'one_time']);
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'PHASE05-B', 'age' => 12]);
+    $otherAgeClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'PHASE05-C', 'age' => 13]);
     $class = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
     $otherClass = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $otherAgeClass->id]);
     $allStudents = User::factory()->count(3)->asStudent()->create(['tenant_id' => $this->tenant->id]);
