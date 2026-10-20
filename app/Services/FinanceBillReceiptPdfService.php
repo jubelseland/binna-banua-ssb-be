@@ -13,7 +13,7 @@ use RuntimeException;
 
 final class FinanceBillReceiptPdfService
 {
-    private const TEMPLATE_VERSION = 16;
+    private const TEMPLATE_VERSION = 19;
 
     /** @var array{0: float, 1: float, 2: float, 3: float} */
     private const PAPER_SIZE = [0.0, 0.0, 595.28, 368.50];
@@ -67,13 +67,15 @@ final class FinanceBillReceiptPdfService
         $tenant = Tenant::query()->whereKey($bill->tenant_id)->first();
         $payments = FinancePayment::query()
             ->where('finance_bill_id', $bill->id)
+            ->with('paymentAttempt:id,created_at')
             ->orderBy('id')
-            ->get(['id', 'amount_paid', 'paid_at', 'updated_at'])
+            ->get(['id', 'payment_attempt_id', 'amount_paid', 'paid_at', 'updated_at'])
             ->map(fn (FinancePayment $payment): array => [
                 'id' => (string) $payment->id,
                 'amount_paid' => (string) $payment->amount_paid,
                 'paid_at' => (string) $payment->getRawOriginal('paid_at'),
                 'updated_at' => (string) $payment->getRawOriginal('updated_at'),
+                'payment_attempt_created_at' => $payment->paymentAttempt?->getRawOriginal('created_at'),
             ])
             ->all();
         $version = hash('sha256', serialize([

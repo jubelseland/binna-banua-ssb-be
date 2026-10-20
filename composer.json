@@ -17,6 +17,7 @@
         "filament/spatie-laravel-media-library-plugin": "^5.0",
         "filament/spatie-laravel-settings-plugin": "^5.0",
         "filament/spatie-laravel-tags-plugin": "^5.0",
+        "giggsey/libphonenumber-for-php": "^9.0",
         "guava/calendar": "^3.0",
         "guzzlehttp/guzzle": "^7.2",
         "intervention/image": "^4.3",

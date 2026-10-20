@@ -23,7 +23,7 @@ final class StudentImportGuideExport implements FromArray, WithHeadings, WithSty
             ['nisn', 'Opsional', 'Nomor Induk Siswa Nasional.'],
             ['jenis_kelamin', 'Opsional', 'Gunakan Laki-laki atau Perempuan. Kode male/female lama tetap diterima.'],
             ['alamat', 'Opsional', 'Alamat tempat tinggal siswa.'],
-            ['no_telp', 'Opsional', 'Nomor telepon siswa.'],
+            ['no_telp *', 'Wajib (*)', 'Nomor telepon siswa. Digunakan untuk kebutuhan nomor virtual account.'],
             ['tanggal_bergabung', 'Opsional', 'Gunakan sel tanggal Excel atau format teks YYYY-MM-DD.'],
             ['status_pendaftaran', 'Otomatis', 'Import siswa selalu menetapkan status pendaftaran Diterima. Nilai pada kolom ini diabaikan.'],
             ['status_pemain', 'Otomatis', 'Import siswa selalu menetapkan status pemain Aktif. Nilai pada kolom ini diabaikan.'],

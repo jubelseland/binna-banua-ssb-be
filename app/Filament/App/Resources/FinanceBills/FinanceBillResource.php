@@ -44,7 +44,7 @@ class FinanceBillResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Keuangan';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $navigationLabel = 'Tagihan Siswa';
 
@@ -72,6 +72,11 @@ class FinanceBillResource extends TenantResource
                 TextColumn::make('student.student_code')->label('Kode siswa')->searchable()->sortable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('billType.name')->label('Jenis tagihan')->searchable()->sortable(),
+                TextColumn::make('trainingPeriod.name')
+                    ->label('Periode akademik')
+                    ->state(fn (FinanceBill $record): string => $record->trainingPeriod?->name ?? '—')
+                    ->searchable()
+                    ->sortable(),
                 TextColumn::make('title_id')->label('Judul tagihan')->state(fn (FinanceBill $record): ?string => $record->title_id)->searchable(false)->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('amount_due')->label('Jumlah tagihan')->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.')),
                 TextColumn::make('payments_sum_amount_paid')
@@ -171,10 +176,33 @@ class FinanceBillResource extends TenantResource
                 ->options(fn (): array => Student::query()
                     ->where('tenant_id', self::currentTenantId())
                     ->orderBy('name')
-                    ->pluck('name', 'id')
+                    ->with(['squadMemberships' => fn ($query) => $query
+                        ->where('tenant_id', self::currentTenantId())
+                        ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+                        ->with('squad.ageClass')])
+                    ->get()
+                    ->mapWithKeys(function (Student $student): array {
+                        $squadLabels = $student->squadMemberships
+                            ->map(fn (StudentSquadMembership $membership): ?string => $membership->squad === null
+                                ? null
+                                : $membership->squad->name . ($membership->squad->ageClass === null
+                                    ? ''
+                                    : ' — ' . $membership->squad->ageClass->name))
+                            ->filter()
+                            ->unique()
+                            ->implode(', ');
+
+                        return [
+                            $student->getKey() => $student->name . ($squadLabels !== ''
+                                ? ' — ' . $squadLabels
+                                : ' — Kelas belum ditentukan — Kelompok usia belum ditentukan'),
+                        ];
+                    })
                     ->all())
                 ->searchable()
                 ->preload()
+                ->live()
+                ->helperText(fn (Get $get): ?string => static::studentPlacementInformation($get('student_id')))
                 ->required(fn (Get $get): bool => $get('recipient_type') === CreateFinanceBill::TARGET_INDIVIDUAL)
                 ->visible(fn (Get $get): bool => $get('recipient_type') === CreateFinanceBill::TARGET_INDIVIDUAL),
             Select::make('age_class_id')
@@ -194,8 +222,14 @@ class FinanceBillResource extends TenantResource
                 ->options(fn (): array => Squad::query()
                     ->where('tenant_id', self::currentTenantId())
                     ->where('is_active', true)
+                    ->with('ageClass:id,name')
                     ->orderBy('name')
-                    ->pluck('name', 'id')
+                    ->get(['id', 'name', 'age_class_id'])
+                    ->mapWithKeys(fn (Squad $squad): array => [
+                        $squad->getKey() => $squad->ageClass === null
+                            ? $squad->name
+                            : "{$squad->name} — {$squad->ageClass->name}",
+                    ])
                     ->all())
                 ->searchable()
                 ->preload()
@@ -203,8 +237,10 @@ class FinanceBillResource extends TenantResource
                 ->visible(fn (Get $get): bool => $get('recipient_type') === CreateFinanceBill::TARGET_SQUAD),
             Select::make('bill_type_id')
                 ->label('Jenis tagihan')
+                ->helperText('Form ini menerbitkan satu tagihan sekarang. Jenis tagihan bersiklus diterbitkan otomatis sesuai jadwal.')
                 ->options(fn (): array => BillType::query()
                     ->where('tenant_id', self::currentTenantId())
+                    ->where('billing_cycle', 'one_time')
                     ->orderBy('name')
                     ->pluck('name', 'id')
                     ->all())
@@ -245,6 +281,38 @@ class FinanceBillResource extends TenantResource
             'draft', 'cancelled' => 'gray',
             default => 'gray',
         };
+    }
+
+    public static function studentPlacementInformation(?string $studentId): ?string
+    {
+        if (blank($studentId)) {
+            return null;
+        }
+
+        $student = Student::query()
+            ->where('tenant_id', static::currentTenantId())
+            ->whereKey($studentId)
+            ->with(['squadMemberships' => fn ($query) => $query
+                ->where('tenant_id', static::currentTenantId())
+                ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+                ->with('squad.ageClass')])
+            ->first();
+
+        if ($student === null) {
+            return null;
+        }
+
+        $placements = $student->squadMemberships
+            ->map(fn (StudentSquadMembership $membership): ?string => $membership->squad === null
+                ? null
+                : $membership->squad->name . ' — Kelompok usia: ' . ($membership->squad->ageClass?->name ?? 'belum ditentukan'))
+            ->filter()
+            ->unique()
+            ->implode(', ');
+
+        return $placements === ''
+            ? 'Kelas belum ditentukan — Kelompok usia belum ditentukan'
+            : 'Kelas: ' . $placements;
     }
 
     /** @return array<string, string> */

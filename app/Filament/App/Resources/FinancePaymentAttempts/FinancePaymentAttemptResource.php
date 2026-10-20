@@ -36,7 +36,7 @@ class FinancePaymentAttemptResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Keuangan';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 6;
 
     protected static ?string $navigationLabel = 'Riwayat & Verifikasi Pembayaran';
 
@@ -93,6 +93,7 @@ class FinancePaymentAttemptResource extends TenantResource
                     ->sortable(),
                 TextColumn::make('financeBill.title')
                     ->label('Tagihan')
+                    ->state(fn (FinancePaymentAttempt $record): ?string => $record->financeBill?->title_id)
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('financeBill.invoice_number')->label('Nomor invoice')->searchable()->sortable(),
@@ -147,7 +148,7 @@ class FinancePaymentAttemptResource extends TenantResource
                 SelectFilter::make('payment_method_id')
                     ->label('Metode pembayaran')
                     ->options(fn (): array => PaymentMethod::query()
-                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->where('tenant_id', self::currentTenantId())
                         ->orderBy('name')
                         ->pluck('name', 'id')
                         ->all())
@@ -163,13 +164,16 @@ class FinancePaymentAttemptResource extends TenantResource
                     ->iconButton()
                     ->tooltip('Lihat detail pembayaran'),
                 Action::make('approve')
-                    ->label('Setujui')
+                    ->label(fn (FinancePaymentAttempt $record): string => $record->provider === 'btn_snap' ? 'Menunggu verifikasi BTN' : 'Setujui')
                     ->color('success')
                     ->icon(Heroicon::OutlinedCheckCircle)
                     ->iconButton()
-                    ->tooltip('Setujui pembayaran')
+                    ->tooltip(fn (FinancePaymentAttempt $record): string => $record->provider === 'btn_snap'
+                        ? 'Status BTN akan berubah menjadi lunas setelah pembayaran dikonfirmasi oleh bank.'
+                        : 'Setujui pembayaran')
                     ->requiresConfirmation()
                     ->visible(fn (FinancePaymentAttempt $record): bool => $record->status === 'pending' && self::canSettle())
+                    ->disabled(fn (FinancePaymentAttempt $record): bool => $record->provider === 'btn_snap')
                     ->action(function (FinancePaymentAttempt $record): void {
                         $user = auth()->user();
 
@@ -240,6 +244,7 @@ class FinancePaymentAttemptResource extends TenantResource
     }
 
     /** @param array<string, mixed> $filters
+     * @param  Builder<FinancePaymentAttempt>  $query
      * @return Builder<FinancePaymentAttempt>
      */
     public static function applyTableFiltersToQuery(Builder $query, array $filters): Builder
@@ -253,18 +258,26 @@ class FinancePaymentAttemptResource extends TenantResource
         return static::applyDateRangeFilter($query, is_array($dateRange) ? $dateRange : []);
     }
 
+    /**
+     * @param  Builder<FinancePaymentAttempt>  $query
+     * @return Builder<FinancePaymentAttempt>
+     */
     public static function applyPaymentMethodFilter(Builder $query, ?string $paymentMethodId): Builder
     {
         if (blank($paymentMethodId)) {
             return $query;
         }
 
-        return $query->whereHas('paymentMethod', fn (Builder $methodQuery): Builder => $methodQuery
-            ->where('tenant_id', auth()->user()?->tenant_id)
+        return $query->whereHas('paymentMethod', /** @param Builder<PaymentMethod> $methodQuery */ fn (Builder $methodQuery): Builder => $methodQuery
+            ->where('tenant_id', self::currentTenantId())
             ->whereKey($paymentMethodId));
     }
 
-    /** @param array<string, mixed> $dateRange */
+    /**
+     * @param  Builder<FinancePaymentAttempt>  $query
+     * @param  array<string, mixed>  $dateRange
+     * @return Builder<FinancePaymentAttempt>
+     */
     public static function applyDateRangeFilter(Builder $query, array $dateRange): Builder
     {
         return $query
@@ -272,11 +285,18 @@ class FinancePaymentAttemptResource extends TenantResource
             ->when(filled($dateRange['date_until'] ?? null), fn (Builder $attemptQuery): Builder => $attemptQuery->whereDate('created_at', '<=', $dateRange['date_until']));
     }
 
+    private static function currentTenantId(): ?string
+    {
+        $user = auth()->user();
+
+        return $user instanceof User ? (string) $user->tenant_id : null;
+    }
+
     public static function getNavigationBadge(): ?string
     {
-        $unpaidCount = static::getEloquentQuery()->where('status', '!=', 'paid')->count();
+        $pendingCount = static::getEloquentQuery()->where('status', 'pending')->count();
 
-        return $unpaidCount > 0 ? (string) $unpaidCount : null;
+        return $pendingCount > 0 ? (string) $pendingCount : null;
     }
 
     public static function getNavigationBadgeColor(): string | array | null

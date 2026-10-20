@@ -108,8 +108,9 @@ test('student bill filters narrow table and Excel by type, cohort, team, and dat
     $billType = BillType::factory()->create([
         'tenant_id' => $this->tenant->id,
         'name' => 'Iuran Khusus Filter',
+        'billing_cycle' => 'one_time',
     ]);
-    $otherBillType = BillType::factory()->create(['tenant_id' => $this->tenant->id]);
+    $otherBillType = BillType::factory()->create(['tenant_id' => $this->tenant->id, 'billing_cycle' => 'one_time']);
     $included = FinanceBill::factory()->create([
         'tenant_id' => $this->tenant->id,
         'student_id' => $student->id,

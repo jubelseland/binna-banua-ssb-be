@@ -114,6 +114,37 @@ test('tenant dashboard exposes separate attendance metric cards', function (): v
     Carbon::setTestNow();
 });
 
+test('tenant dashboard counts only accepted active students from its own tenant', function (): void {
+    $tenant = Tenant::factory()->create();
+    $otherTenant = Tenant::factory()->create();
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+
+    Student::factory()->create([
+        'tenant_id' => $tenant->id,
+        'registration_status' => 'accepted',
+        'player_status' => 'active',
+    ]);
+    Student::factory()->create([
+        'tenant_id' => $tenant->id,
+        'registration_status' => 'submitted',
+        'player_status' => 'active',
+    ]);
+    Student::factory()->create([
+        'tenant_id' => $tenant->id,
+        'registration_status' => 'accepted',
+        'player_status' => 'inactive',
+    ]);
+    Student::factory()->create([
+        'tenant_id' => $otherTenant->id,
+        'registration_status' => 'accepted',
+        'player_status' => 'active',
+    ]);
+
+    $metric = collect(app(TenantDashboardQuery::class)->for($user)['metrics'])->firstWhere('label', 'Siswa aktif');
+
+    expect($metric['value'])->toBe('1');
+});
+
 test('tenant dashboard does not lazily load schedule relationships', function (): void {
     $tenant = Tenant::factory()->create();
     $user = User::factory()->create(['tenant_id' => $tenant->id]);
@@ -397,7 +428,7 @@ test('tenant dashboard keeps the protected visual shell and renders canonical da
             'Tingkat kehadiran pelatih',
             'Ringkasan keuangan',
             'Tagihan belum lunas',
-            'Tagihan sudah lunas',
+            'Pembayaran diterima',
         ])
         ->assertSee('ssb-operations-snapshot__metrics--overview', false)
         ->assertSee('ssb-operations-snapshot__metrics--attendance', false)
@@ -570,23 +601,23 @@ test('tenant profile navigation is marked active on the profile page', function 
     $response = $this->actingAs($user)->get('/app/profile');
 
     $response->assertOk()
-        ->assertSee('Profil SSB & Pengaturan')
-        ->assertSee('Kelola identitas SSB, absensi, dan pengaturan dasar.')
-        ->assertSee('Pengaturan SSB')
+        ->assertSee('Profil Akademi & Pengaturan')
+        ->assertSee('Kelola identitas Akademi, absensi, dan pengaturan dasar.')
+        ->assertSee('Pengaturan Akademi')
         ->assertSee('ssb-tenant-profile-page', false)
         ->assertSee('ssb-profile-tabs', false)
-        ->assertSee('Logo SSB')
+        ->assertSee('Logo Akademi')
         ->assertSee('ssb-profile-location-tabs', false)
         ->assertSee('role="tablist"', false)
-        ->assertSee('aria-label="Pengaturan SSB"', false)
+        ->assertSee('aria-label="Pengaturan Akademi"', false)
         ->assertSee('role="tab"', false)
         ->assertSee('aria-selected', false)
-        ->assertSeeInOrder(['Profil SSB', 'Pengaturan Absensi', 'Pengaturan Umum'])
+        ->assertSeeInOrder(['Profil Akademi', 'Pengaturan Absensi', 'Pengaturan Umum'])
         ->assertSee('Informasi Kontak')
         ->assertSee('Alamat Utama')
         ->assertSee('Alamat Lengkap')
         ->assertDontSee('Kontak & Lokasi')
-        ->assertSee('Informasi Lokasi SSB')
+        ->assertSee('Informasi Lokasi Akademi')
         ->assertSee('Titik Lokasi 1')
         ->assertSee('Tambah Titik Lokasi Absen')
         ->assertSee('Hapus Titik Lokasi')
