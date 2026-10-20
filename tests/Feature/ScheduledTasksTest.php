@@ -11,6 +11,16 @@ test('schedule list contains all four application schedules', function (): void 
         ->assertExitCode(0);
 });
 
+test('BTN pending payment reconciliation is not scheduled', function (): void {
+    $scheduledCommands = collect(Schedule::events())
+        ->pluck('command')
+        ->filter(fn (mixed $command): bool => is_string($command));
+
+    expect($scheduledCommands->every(
+        fn (string $command): bool => ! str_contains($command, 'btn:payments:reconcile-pending'),
+    ))->toBeTrue();
+});
+
 test('automatic promotion runs at half past midnight on January first in each supported tenant timezone', function (): void {
     $promotionEvents = collect(Schedule::events())
         ->filter(fn (object $event): bool => str_contains($event->command, 'squads:promote-automatically'))
