@@ -36,7 +36,7 @@ test('name-based identifiers include the tenant prefix and remain unique', funct
         'tenant_id' => $tenant->id,
         'name' => 'Iuran Bulanan',
         'default_amount' => 500000,
-        'billing_cycle' => 'monthly',
+        'billing_cycle' => 'four_monthly',
         'is_active' => true,
     ]);
     $employee = Employee::query()->create([

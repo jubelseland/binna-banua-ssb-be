@@ -1,17 +1,25 @@
 <?php
 
+use App\Actions\Finance\CreateFinanceBill;
 use App\Actions\Finance\SettleFinancePayment;
+use App\Exceptions\ApiException;
 use App\Filament\App\Resources\FinanceBills\FinanceBillResource;
 use App\Filament\App\Resources\FinanceBills\Pages\ManageFinanceBills;
 use App\Filament\App\Resources\FinanceBills\Pages\ViewFinanceBill;
 use App\Filament\App\Widgets\FinanceBillSummaryStats;
+use App\Models\AgeClass;
+use App\Models\BillType;
 use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
 use App\Models\PaymentMethod;
 use App\Models\Role;
+use App\Models\Squad;
+use App\Models\Student;
+use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -28,6 +36,220 @@ function financePaymentMethodId(string $tenantId, string $code = 'transfer'): st
 {
     return (string) PaymentMethod::query()->where('tenant_id', $tenantId)->where('code', $code)->value('id');
 }
+
+test('manual bill form only offers one-time types and explains recurring billing', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $oneTime = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Biaya pendaftaran',
+        'billing_cycle' => 'one_time',
+    ]);
+    BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'SPP per periode',
+        'billing_cycle' => 'four_monthly',
+    ]);
+    $this->actingAs($admin);
+
+    $billTypeField = collect(FinanceBillResource::createFormComponents())
+        ->first(fn (object $component): bool => $component->getName() === 'bill_type_id');
+
+    expect($billTypeField)
+        ->toBeInstanceOf(Select::class)
+        ->and($billTypeField->getOptions())->toBe([$oneTime->id => $oneTime->name]);
+});
+
+test('manual bill recipient options show each student squad and age group', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'U12']);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id, 'name' => 'Garuda']);
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentUser->student->id,
+        'squad_id' => $squad->id,
+    ]);
+    $unassignedStudentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $this->actingAs($admin);
+
+    $components = collect(FinanceBillResource::createFormComponents());
+    $studentField = $components->first(fn (object $component): bool => $component->getName() === 'student_id');
+    $squadField = $components->first(fn (object $component): bool => $component->getName() === 'squad_id');
+
+    expect($studentField->getOptions()[$studentUser->student->id])->toBe("{$studentUser->student->name} — Garuda — U12")
+        ->and($studentField->getOptions()[$unassignedStudentUser->student->id])->toBe("{$unassignedStudentUser->student->name} — Kelas belum ditentukan — Kelompok usia belum ditentukan")
+        ->and($squadField->getOptions())->toBe([$squad->id => 'Garuda — U12']);
+});
+
+test('manual bill form summarizes the selected student active placements', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'U12']);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id, 'name' => 'Garuda']);
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentUser->student->id,
+        'squad_id' => $squad->id,
+    ]);
+    $endedAgeClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'code' => 'FIN-U10',
+        'name' => 'U10',
+    ]);
+    $endedSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $endedAgeClass->id,
+        'name' => 'Elang',
+    ]);
+    StudentSquadMembership::factory()->ended()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentUser->student->id,
+        'squad_id' => $endedSquad->id,
+        'starts_at' => now()->subDays(2)->toDateString(),
+    ]);
+    $unassignedStudentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $foreignTenant = Tenant::factory()->create();
+    $foreignStudentUser = User::factory()->asStudent()->create(['tenant_id' => $foreignTenant->id]);
+    $this->actingAs($admin);
+
+    expect(FinanceBillResource::studentPlacementInformation($studentUser->student->id))
+        ->toBe('Kelas: Garuda — Kelompok usia: U12')
+        ->and(FinanceBillResource::studentPlacementInformation($unassignedStudentUser->student->id))
+        ->toBe('Kelas belum ditentukan — Kelompok usia belum ditentukan')
+        ->and(FinanceBillResource::studentPlacementInformation($foreignStudentUser->student->id))->toBeNull()
+        ->and(FinanceBillResource::studentPlacementInformation(null))->toBeNull();
+});
+
+test('manual bill action rejects recurring types to prevent duplicate invoices', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $billType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'billing_cycle' => 'four_monthly',
+    ]);
+
+    expect(fn () => app(CreateFinanceBill::class)($admin, [
+        'student_id' => $student->student->id,
+        'bill_type_id' => $billType->id,
+        'title' => 'SPP Oktober',
+    ]))->toThrow(ApiException::class, 'Jenis tagihan bersiklus diterbitkan otomatis');
+});
+
+test('manual bill class recipient excludes memberships attached to another tenant class', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $otherTenant = Tenant::factory()->create();
+    $foreignClass = Squad::factory()->create(['tenant_id' => $otherTenant->id]);
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentUser->student->id,
+        'squad_id' => $foreignClass->id,
+    ]);
+    $billType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'billing_cycle' => 'one_time',
+    ]);
+
+    expect(fn () => app(CreateFinanceBill::class)->createMany($admin, [
+        'recipient_type' => CreateFinanceBill::TARGET_SQUAD,
+        'squad_id' => $foreignClass->id,
+        'bill_type_id' => $billType->id,
+        'title' => 'Tagihan kelas lintas tenant',
+    ]))->toThrow(ApiException::class, 'Tidak ada siswa yang sesuai dengan penerima tagihan');
+});
+
+test('manual bill form routes individual and grouped recipients correctly', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $billType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'billing_cycle' => 'one_time',
+    ]);
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
+    $studentUsers = User::factory()->count(3)->asStudent()->create(['tenant_id' => $this->tenant->id]);
+
+    foreach ($studentUsers->take(2) as $studentUser) {
+        StudentSquadMembership::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'student_id' => $studentUser->student->id,
+            'squad_id' => $squad->id,
+        ]);
+    }
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $component = Livewire::actingAs($admin)->test(ManageFinanceBills::class);
+
+    $component->callAction('createBill', [
+        'recipient_type' => CreateFinanceBill::TARGET_INDIVIDUAL,
+        'student_id' => $studentUsers[0]->student->id,
+        'bill_type_id' => $billType->id,
+        'title_id' => 'Tagihan satu siswa',
+        'due_date' => '2026-11-15',
+        'notes_id' => 'Mohon dibayar tepat waktu',
+    ])->assertHasNoFormErrors();
+
+    $component->callAction('createBill', [
+        'recipient_type' => CreateFinanceBill::TARGET_ALL,
+        'bill_type_id' => $billType->id,
+        'title_id' => 'Tagihan semua siswa',
+    ])->assertHasNoFormErrors();
+
+    $component->callAction('createBill', [
+        'recipient_type' => CreateFinanceBill::TARGET_AGE_CLASS,
+        'age_class_id' => $ageClass->id,
+        'bill_type_id' => $billType->id,
+        'title_id' => 'Tagihan kelompok usia',
+    ])->assertHasNoFormErrors();
+
+    $component->callAction('createBill', [
+        'recipient_type' => CreateFinanceBill::TARGET_SQUAD,
+        'squad_id' => $squad->id,
+        'bill_type_id' => $billType->id,
+        'title_id' => 'Tagihan kelas',
+    ])->assertHasNoFormErrors();
+
+    $individualBill = FinanceBill::query()->where('title->id', 'Tagihan satu siswa')->firstOrFail();
+
+    expect($individualBill->student_id)
+        ->toBe($studentUsers[0]->student->id)
+        ->and($individualBill->due_date->toDateString())->toBe('2026-11-15')
+        ->and($individualBill->notes_id)->toBe('Mohon dibayar tepat waktu')
+        ->and(FinanceBill::query()->where('title->id', 'Tagihan semua siswa')->count())
+        ->toBe(Student::query()->where('tenant_id', $this->tenant->id)->count())
+        ->and(FinanceBill::query()->where('title->id', 'Tagihan kelompok usia')->count())->toBe(2)
+        ->and(FinanceBill::query()->where('title->id', 'Tagihan kelas')->count())->toBe(2);
+});
+
+test('manual bill form requires only the recipient selector for the chosen target', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $billType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'billing_cycle' => 'one_time',
+    ]);
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    foreach ([
+        [CreateFinanceBill::TARGET_INDIVIDUAL, 'student_id'],
+        [CreateFinanceBill::TARGET_AGE_CLASS, 'age_class_id'],
+        [CreateFinanceBill::TARGET_SQUAD, 'squad_id'],
+    ] as [$recipientType, $requiredField]) {
+        Livewire::actingAs($admin)
+            ->test(ManageFinanceBills::class)
+            ->callAction('createBill', [
+                'recipient_type' => $recipientType,
+                'bill_type_id' => $billType->id,
+                'title_id' => 'Tagihan validasi ' . $recipientType,
+            ])
+            ->assertHasFormErrors([$requiredField => 'required']);
+    }
+});
 
 test('student finance API exposes summary, bills, details, history and receipt download', function (): void {
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);

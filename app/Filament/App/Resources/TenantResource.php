@@ -188,6 +188,7 @@ abstract class TenantResource extends Resource
             'type' => 'Jenis',
             'result' => 'Hasil',
             'amount' => 'Nominal',
+            'due_day' => 'Tanggal jatuh tempo khusus',
             'payment_method' => 'Metode pembayaran',
             'order_number' => 'Nomor pesanan',
             default => str($name)->replace('.', ' ')->headline()->toString(),

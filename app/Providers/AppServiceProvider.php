@@ -2,9 +2,13 @@
 
 namespace App\Providers;
 
+use App\Contracts\BtnInboundInquiryAuthenticator;
+use App\Contracts\BtnInboundPaymentAuthenticator;
 use App\Models\Notification;
 use App\Models\User;
 use App\Observers\NotificationObserver;
+use App\Services\BtnHmacInboundPaymentAuthenticator;
+use App\Services\UnavailableBtnInboundInquiryAuthenticator;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
@@ -24,7 +28,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        //
+        $this->app->bind(BtnInboundPaymentAuthenticator::class, BtnHmacInboundPaymentAuthenticator::class);
+        $this->app->bind(BtnInboundInquiryAuthenticator::class, UnavailableBtnInboundInquiryAuthenticator::class);
     }
 
     public function boot(): void

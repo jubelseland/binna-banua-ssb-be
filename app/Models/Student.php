@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\SyncsPhoneRegistry;
+use App\Services\RecurringFinanceBillIssuer;
 use App\Services\StudentCodeGenerator;
 use App\Support\StudentPhotoStorage;
 use Closure;
@@ -21,6 +23,7 @@ class Student extends Model
 
     use HasFactory;
     use HasUuids;
+    use SyncsPhoneRegistry;
 
     protected $fillable = ['tenant_id', 'user_id', 'nik', 'nationality', 'nisn', 'name', 'birth_date', 'birth_place', 'religion', 'gender', 'address', 'phone', 'photo_path', 'join_date', 'registration_status', 'registration_submitted_at', 'registration_reviewed_at', 'registration_reviewed_by', 'registration_notes', 'player_status'];
 
@@ -67,6 +70,18 @@ class Student extends Model
             StudentPhotoStorage::delete($student->oldPhotoPathPendingDeletion);
         });
 
+        static::saved(function (Student $student): void {
+            if ($student->registration_status !== 'accepted' || $student->player_status !== 'active') {
+                return;
+            }
+
+            if (! $student->wasRecentlyCreated && ! $student->wasChanged(['registration_status', 'player_status'])) {
+                return;
+            }
+
+            DB::afterCommit(fn () => app(RecurringFinanceBillIssuer::class)->issueForTenant((string) $student->tenant_id));
+        });
+
         static::deleted(function (Student $student): void {
             StudentPhotoStorage::delete($student->getRawOriginal('photo_path'));
         });
@@ -75,6 +90,12 @@ class Student extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /** @return BelongsTo<CanonicalIdentity, $this> */
+    public function canonicalIdentity(): BelongsTo
+    {
+        return $this->belongsTo(CanonicalIdentity::class);
     }
 
     public function user(): BelongsTo

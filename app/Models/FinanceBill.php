@@ -11,11 +11,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class FinanceBill extends Model
 {
+    /** @use HasFactory<\Database\Factories\FinanceBillFactory> */
     use HasFactory;
+
     use HasTranslatedAttributes;
     use HasUuids;
 
-    protected $fillable = ['tenant_id', 'student_id', 'bill_type_id', 'title', 'title_id', 'original_amount', 'discount_amount', 'amount_due', 'issued_at', 'due_date', 'status', 'notes', 'notes_id'];
+    protected $fillable = ['tenant_id', 'student_id', 'bill_type_id', 'training_period_id', 'period_key', 'title', 'title_id', 'original_amount', 'discount_amount', 'amount_due', 'issued_at', 'due_date', 'status', 'notes', 'notes_id'];
 
     protected $casts = ['title' => 'array', 'notes' => 'array', 'original_amount' => 'decimal:2', 'discount_amount' => 'decimal:2', 'amount_due' => 'decimal:2', 'issued_at' => 'datetime', 'due_date' => 'date'];
 
@@ -78,26 +80,37 @@ class FinanceBill extends Model
         $this->setTranslatedAttribute('notes', $value);
     }
 
+    /** @return BelongsTo<Tenant, $this> */
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
     }
 
+    /** @return BelongsTo<Student, $this> */
     public function student(): BelongsTo
     {
         return $this->belongsTo(Student::class);
     }
 
+    /** @return BelongsTo<BillType, $this> */
     public function billType(): BelongsTo
     {
         return $this->belongsTo(BillType::class);
     }
 
+    /** @return BelongsTo<TrainingPeriod, $this> */
+    public function trainingPeriod(): BelongsTo
+    {
+        return $this->belongsTo(TrainingPeriod::class);
+    }
+
+    /** @return HasMany<FinancePaymentAttempt, $this> */
     public function paymentAttempts(): HasMany
     {
         return $this->hasMany(FinancePaymentAttempt::class);
     }
 
+    /** @return HasMany<FinancePayment, $this> */
     public function payments(): HasMany
     {
         return $this->hasMany(FinancePayment::class);

@@ -17,6 +17,8 @@ class BillingRuleResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Keuangan';
 
+    protected static ?int $navigationSort = 2;
+
     protected static ?string $navigationLabel = 'Aturan Tagihan';
 
     protected static ?string $modelLabel = 'Aturan Tagihan';
