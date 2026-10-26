@@ -135,6 +135,8 @@ class ScholarshipStudents extends SsbListPage implements HasTable
                 Action::make('editScholarship')
                     ->label('Ubah')
                     ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Ubah beasiswa')
                     ->schema($this->scholarshipFormComponents(includeStudent: false, includeInactiveScholarships: true))
                     ->fillForm(fn (StudentScholarship $record): array => $record->only(['scholarship_id', 'starts_on', 'ends_on', 'is_active', 'notes']))
                     ->visible(fn (StudentScholarship $record): bool => static::canManageScholarships() && (string) $record->tenant_id === (string) auth()->user()?->tenant_id)
@@ -148,6 +150,8 @@ class ScholarshipStudents extends SsbListPage implements HasTable
                     ->label('Hentikan')
                     ->color('danger')
                     ->icon(Heroicon::OutlinedNoSymbol)
+                    ->iconButton()
+                    ->tooltip('Hentikan beasiswa')
                     ->requiresConfirmation()
                     ->visible(fn (StudentScholarship $record): bool => $record->is_active && static::canManageScholarships() && (string) $record->tenant_id === (string) auth()->user()?->tenant_id)
                     ->action(function (StudentScholarship $record): void {
