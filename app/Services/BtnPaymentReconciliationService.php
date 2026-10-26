@@ -94,7 +94,7 @@ class BtnPaymentReconciliationService
                     if ($bill instanceof FinanceBill) {
                         $billAmountCents = BtnPaymentAmount::cents((string) $bill->amount_due);
                         $paidAmountCents = BtnPaymentAmount::cents((string) $bill->payments()->sum('amount_paid'));
-                        $isFinancePaid = $bill->status === 'paid'
+                        $isFinancePaid = in_array($bill->status, ['paid', 'scholarship_covered'], true)
                             || ($billAmountCents !== null && $paidAmountCents !== null && $paidAmountCents >= $billAmountCents);
                         if ($data['paymentFlagStatus'] === '01' && $isFinancePaid) {
                             $operationCases['bank_status_finance_observation_mismatches']++;

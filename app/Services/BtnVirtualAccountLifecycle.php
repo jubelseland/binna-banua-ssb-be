@@ -143,7 +143,7 @@ final class BtnVirtualAccountLifecycle
             $attemptId = $attempt?->getKey();
 
             if ((string) $student->tenant_id !== (string) $lockedBill->tenant_id
-                || in_array($lockedBill->status, ['paid', 'cancelled'], true)
+                || in_array($lockedBill->status, ['paid', 'scholarship_covered', 'cancelled'], true)
                 || $lockedBill->payments()->exists()
                 || $lockedBill->paymentAttempts()
                     ->where('status', 'pending')
@@ -908,7 +908,7 @@ final class BtnVirtualAccountLifecycle
                 ->lockForUpdate()
                 ->first();
             if (! $bill instanceof FinanceBill
-                || in_array($bill->status, ['paid', 'cancelled'], true)
+                || in_array($bill->status, ['paid', 'scholarship_covered', 'cancelled'], true)
                 || $bill->payments()->exists()
                 || $this->hasConflictingPaymentAttempt($locked, $bill)
                 || $this->hasUnresolvedPaymentEvent($locked)) {

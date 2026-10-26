@@ -21,7 +21,7 @@ final class CancelFinanceBill
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin membatalkan tagihan', 403);
         }
 
-        if (in_array($bill->status, ['paid', 'partially_paid'], true)) {
+        if (in_array($bill->status, ['paid', 'scholarship_covered', 'partially_paid'], true)) {
             throw new ApiException('BILL_NOT_CANCELLABLE', 'Tagihan yang sudah dibayar tidak dapat dibatalkan', 422);
         }
 

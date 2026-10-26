@@ -56,9 +56,9 @@ final class StudentBillPaymentStatus
             $operations = $operationsByBill->get($billId, collect());
             $latestOperation = $operations->first();
             $latestAttempt = $attemptsByBill->get($billId, collect())->first();
-            $confirmedAccount = $bill->status === 'paid' || $bill->status === 'cancelled'
-                ? null
-                : $accounts->first(fn (BtnVirtualAccount $account): bool => $this->isConfirmed($account));
+            $confirmedAccount = in_array($bill->status, ['paid', 'scholarship_covered', 'cancelled'], true)
+              ? null
+              : $accounts->first(fn (BtnVirtualAccount $account): bool => $this->isConfirmed($account));
 
             $totalPaid = $bill->getAttribute('payments_sum_amount_paid');
             if ($totalPaid === null) {
@@ -134,7 +134,7 @@ final class StudentBillPaymentStatus
         ?BtnVirtualAccount $confirmedAccount,
         ?BtnVaOperation $latestOperation,
     ): string {
-        if ($bill->status === 'paid' || $outstanding <= 0) {
+        if (in_array($bill->status, ['paid', 'scholarship_covered'], true) || $outstanding <= 0) {
             return 'paid';
         }
 
