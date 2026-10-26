@@ -6,7 +6,6 @@ use App\Exceptions\ApiException;
 use App\Models\BillingRule;
 use App\Models\BillType;
 use App\Models\FinanceBill;
-use App\Models\Scholarship;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentFeeOverride;
@@ -30,6 +29,7 @@ final class CreateFinanceBill
 
     public function __construct(
         private readonly NotificationService $notifications,
+        private readonly ApplyScholarshipDiscountToBill $scholarshipDiscounts,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -249,20 +249,7 @@ final class CreateFinanceBill
             }
         }
 
-        $discount = 0.0;
-        $scholarship = $student->scholarships()->where('is_active', true)->with('scholarship')->first();
-        $scholarshipModel = $scholarship?->getRelation('scholarship');
-
-        if ($scholarshipModel instanceof Scholarship) {
-            $discount = match ((string) $scholarshipModel->getAttribute('discount_type')) {
-                'full' => $amount,
-                'percentage' => $amount * ((float) $scholarshipModel->getAttribute('discount_value') / 100),
-                'fixed' => (float) $scholarshipModel->getAttribute('discount_value'),
-                default => 0.0,
-            };
-        }
-
-        return FinanceBill::query()->create([
+        $bill = FinanceBill::query()->create([
             'tenant_id' => $tenantId,
             'student_id' => $student->id,
             'bill_type_id' => $billType->id,
@@ -270,13 +257,15 @@ final class CreateFinanceBill
             'period_key' => $data['period_key'] ?? null,
             'title' => $data['title'],
             'original_amount' => $amount,
-            'discount_amount' => min($discount, $amount),
-            'amount_due' => max($amount - $discount, 0),
+            'discount_amount' => 0,
+            'amount_due' => $amount,
             'issued_at' => now(),
             'due_date' => $data['due_date'] ?? null,
             'status' => 'issued',
             'notes' => $data['notes'] ?? null,
         ]);
+
+        return $this->scholarshipDiscounts->applyToBill($bill);
     }
 
     private function notify(FinanceBill $bill): FinanceBill

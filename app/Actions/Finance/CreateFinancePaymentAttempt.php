@@ -27,7 +27,7 @@ final class CreateFinancePaymentAttempt
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($lockedBill->status === 'paid') {
+            if (in_array($lockedBill->status, ['paid', 'scholarship_covered'], true)) {
                 throw new ApiException('BILL_ALREADY_PAID', 'Tagihan ini sudah lunas. Tidak perlu mengirim pembayaran lagi.', 409);
             }
 

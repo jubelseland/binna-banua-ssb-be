@@ -125,7 +125,7 @@ class FinanceBillResource extends TenantResource
                         Textarea::make('notes_id')->label('Catatan')->rows(3),
                     ])
                     ->fillForm(fn (FinanceBill $record): array => $record->only(['title_id', 'due_date', 'notes_id']))
-                    ->visible(fn (FinanceBill $record): bool => ! in_array($record->status, ['paid', 'cancelled'], true) && static::canEdit($record))
+                    ->visible(fn (FinanceBill $record): bool => ! in_array($record->status, ['paid', 'scholarship_covered', 'cancelled'], true) && static::canEdit($record))
                     ->action(function (FinanceBill $record, array $data): void {
                         abort_unless(static::canEdit($record), 403);
                         $record->update($data);
@@ -137,7 +137,7 @@ class FinanceBillResource extends TenantResource
                     ->iconButton()
                     ->tooltip('Batalkan tagihan')
                     ->requiresConfirmation()
-                    ->visible(fn (FinanceBill $record): bool => ! in_array($record->status, ['paid', 'partially_paid', 'cancelled'], true) && self::canCancel())
+                    ->visible(fn (FinanceBill $record): bool => ! in_array($record->status, ['paid', 'scholarship_covered', 'partially_paid', 'cancelled'], true) && self::canCancel())
                     ->action(function (FinanceBill $record): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
@@ -274,7 +274,7 @@ class FinanceBillResource extends TenantResource
     public static function statusColor(?string $status): string
     {
         return match ($status) {
-            'paid' => 'success',
+            'paid', 'scholarship_covered' => 'success',
             'issued' => 'info',
             'partially_paid' => 'warning',
             'overdue' => 'danger',
@@ -323,6 +323,7 @@ class FinanceBillResource extends TenantResource
             'issued' => 'Terbit',
             'partially_paid' => 'Sebagian dibayar',
             'paid' => 'Lunas',
+            'scholarship_covered' => 'Lunas (Beasiswa)',
             'overdue' => 'Jatuh tempo',
             'cancelled' => 'Dibatalkan',
         ];

@@ -4,7 +4,9 @@ namespace App\Exports;
 
 use App\Exports\Concerns\HasProfessionalExcelPresentation;
 use App\Models\StudentScholarship;
+use App\Models\StudentSquadMembership;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -23,6 +25,11 @@ final class ScholarshipStudentExport extends SafeExcelValueBinder implements Fro
         return $this->query
             ->with([
                 'student:id,student_code,name,nisn,nik',
+                'student.squadMemberships' => fn (HasMany $membershipQuery): HasMany => $membershipQuery
+                    ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+                    ->orderByDesc('starts_at')
+                    ->orderByDesc('id')
+                    ->with(['squad:id,name,age_class_id', 'squad.ageClass:id,name']),
                 'scholarship:id,name,discount_type,discount_value',
             ])
             ->orderBy('starts_on')
@@ -31,6 +38,8 @@ final class ScholarshipStudentExport extends SafeExcelValueBinder implements Fro
             ->map(fn (StudentScholarship $studentScholarship): array => [
                 $studentScholarship->student?->student_code,
                 $studentScholarship->student?->name,
+                $studentScholarship->student?->squadMemberships->first()?->squad?->ageClass?->name,
+                $studentScholarship->student?->squadMemberships->first()?->squad?->name,
                 $studentScholarship->student?->nisn,
                 $studentScholarship->student?->nik,
                 $studentScholarship->scholarship?->name,
@@ -44,7 +53,7 @@ final class ScholarshipStudentExport extends SafeExcelValueBinder implements Fro
 
     public function headings(): array
     {
-        return ['Kode siswa', 'Nama siswa', 'NISN', 'NIK', 'Kategori beasiswa', 'Jenis diskon', 'Nilai diskon', 'Mulai', 'Selesai', 'Status'];
+        return ['Kode siswa', 'Nama siswa', 'KU', 'Tim', 'NISN', 'NIK', 'Kategori beasiswa', 'Jenis diskon', 'Nilai diskon', 'Mulai', 'Selesai', 'Status'];
     }
 
     private function discountTypeLabel(StudentScholarship $studentScholarship): ?string

@@ -26,7 +26,9 @@ class FinanceBillSummaryStats extends ModuleSummaryStats
 
         $query = $this->getPageTableQuery()
             ->where('finance_bills.tenant_id', $tenantId);
-        $withoutPaymentAttempt = (clone $query)->whereDoesntHave('paymentAttempts');
+        $withoutPaymentAttempt = (clone $query)
+            ->whereIn('status', ['issued', 'partially_paid', 'overdue'])
+            ->whereDoesntHave('paymentAttempts');
         $overdueWithoutPaymentAttempt = (clone $withoutPaymentAttempt)
             ->whereIn('status', ['issued', 'partially_paid', 'overdue'])
             ->where(function (Builder $query): void {
@@ -37,11 +39,11 @@ class FinanceBillSummaryStats extends ModuleSummaryStats
         $withoutPaymentAttemptCount = $withoutPaymentAttempt->count();
         $overdueWithoutPaymentAttemptCount = $overdueWithoutPaymentAttempt->count();
         $overdueWithoutPaymentAttemptAmount = (clone $overdueWithoutPaymentAttempt)->sum('amount_due');
-        $paidBillCount = (clone $query)->where('status', 'paid')->count();
+        $settledBillCount = (clone $query)->whereIn('status', ['paid', 'scholarship_covered'])->count();
 
         return [
             $this->stat('Total tagihan', $this->countValue((clone $query)->count()), 'Seluruh data tagihan', Heroicon::OutlinedRectangleStack, 'primary'),
-            $this->stat('Yang Sudah Bayar Tagihan', $this->countValue($paidBillCount), 'Tagihan yang sudah lunas', Heroicon::OutlinedCheckCircle, 'success'),
+            $this->stat('Tagihan terselesaikan', $this->countValue($settledBillCount), 'Dibayar atau ditanggung beasiswa', Heroicon::OutlinedCheckCircle, 'success'),
             $this->stat(
                 'Belum bayar Tagihan',
                 $this->countValue($withoutPaymentAttemptCount),
