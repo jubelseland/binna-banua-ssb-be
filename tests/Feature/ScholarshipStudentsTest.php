@@ -1,16 +1,23 @@
 <?php
 
+use App\Actions\Finance\CreateFinanceBill;
 use App\Exports\ScholarshipStudentExport;
 use App\Filament\App\Pages\ScholarshipStudents;
 use App\Models\AgeClass;
+use App\Models\BillType;
+use App\Models\FinanceBill;
+use App\Models\FinancePaymentAttempt;
 use App\Models\Role;
 use App\Models\Scholarship;
+use App\Models\ScholarshipBillType;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentScholarship;
 use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\StudentValueLabel;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
@@ -40,6 +47,297 @@ test('scholarship students sidebar page lists students and exposes scholarship c
         ->assertSee('Beasiswa Prestasi')
         ->assertSee('Kategori beasiswa')
         ->assertSee('Export Excel');
+});
+
+test('scholarship management page lets an admin assign a scholarship to a student', function (): void {
+    $scholarship = Scholarship::factory()->create(['tenant_id' => $this->tenant->id]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Siswa Untuk Beasiswa']);
+
+    Livewire::actingAs($this->admin)
+        ->test(ScholarshipStudents::class)
+        ->assertActionExists('assignScholarship')
+        ->callAction('assignScholarship', [
+            'student_id' => $student->id,
+            'scholarship_id' => $scholarship->id,
+            'starts_on' => '2026-10-01',
+            'ends_on' => '2027-10-01',
+            'is_active' => true,
+            'notes' => 'Prestasi akademik',
+        ])
+        ->assertHasNoActionErrors();
+
+    expect(StudentScholarship::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('student_id', $student->id)
+        ->where('scholarship_id', $scholarship->id)
+        ->where('notes', 'Prestasi akademik')
+        ->exists())->toBeTrue();
+});
+
+test('assigning a full scholarship recalculates matching unpaid bills without creating a payment', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $eligibleBillType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'billing_cycle' => 'one_time',
+        'default_amount' => 100000,
+    ]);
+    $unrelatedBillType = BillType::factory()->create(['tenant_id' => $this->tenant->id, 'billing_cycle' => 'one_time']);
+    $scholarship = Scholarship::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'discount_type' => 'full',
+        'discount_value' => null,
+    ]);
+    ScholarshipBillType::query()->create([
+        'tenant_id' => $this->tenant->id,
+        'scholarship_id' => $scholarship->id,
+        'bill_type_id' => $eligibleBillType->id,
+        'created_at' => now(),
+    ]);
+    $eligibleBill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'bill_type_id' => $eligibleBillType->id,
+        'original_amount' => 100000,
+        'discount_amount' => 0,
+        'amount_due' => 100000,
+        'due_date' => now()->addWeek()->toDateString(),
+        'status' => 'issued',
+    ]);
+    $unrelatedBill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'bill_type_id' => $unrelatedBillType->id,
+        'original_amount' => 50000,
+        'discount_amount' => 0,
+        'amount_due' => 50000,
+        'due_date' => now()->addWeek()->toDateString(),
+        'status' => 'issued',
+    ]);
+    $paidBill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'bill_type_id' => $eligibleBillType->id,
+        'original_amount' => 25000,
+        'discount_amount' => 0,
+        'amount_due' => 25000,
+        'due_date' => now()->addWeek()->toDateString(),
+        'status' => 'paid',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ScholarshipStudents::class)
+        ->callAction('assignScholarship', [
+            'student_id' => $student->id,
+            'scholarship_id' => $scholarship->id,
+            'starts_on' => now()->toDateString(),
+            'ends_on' => null,
+            'is_active' => true,
+        ])
+        ->assertHasNoActionErrors();
+
+    expect($eligibleBill->fresh()->discount_amount)->toBe('100000.00')
+        ->and($eligibleBill->fresh()->amount_due)->toBe('0.00')
+        ->and($eligibleBill->fresh()->status)->toBe('scholarship_covered')
+        ->and($eligibleBill->fresh()->payments()->count())->toBe(0)
+        ->and($unrelatedBill->fresh()->amount_due)->toBe('50000.00')
+        ->and($paidBill->fresh()->amount_due)->toBe('25000.00');
+});
+
+test('assigning a scholarship leaves bills with a pending payment attempt unchanged', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $billType = BillType::factory()->create(['tenant_id' => $this->tenant->id, 'billing_cycle' => 'one_time']);
+    $scholarship = Scholarship::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'discount_type' => 'full',
+        'discount_value' => null,
+    ]);
+    ScholarshipBillType::query()->create([
+        'tenant_id' => $this->tenant->id,
+        'scholarship_id' => $scholarship->id,
+        'bill_type_id' => $billType->id,
+        'created_at' => now(),
+    ]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'bill_type_id' => $billType->id,
+        'original_amount' => 100000,
+        'discount_amount' => 0,
+        'amount_due' => 100000,
+        'due_date' => now()->addWeek()->toDateString(),
+        'status' => 'issued',
+    ]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'amount' => 100000,
+        'status' => 'pending',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ScholarshipStudents::class)
+        ->callAction('assignScholarship', [
+            'student_id' => $student->id,
+            'scholarship_id' => $scholarship->id,
+            'starts_on' => now()->toDateString(),
+            'ends_on' => null,
+            'is_active' => true,
+        ])
+        ->assertHasNoActionErrors();
+
+    expect($bill->fresh()->discount_amount)->toBe('0.00')
+        ->and($bill->fresh()->amount_due)->toBe('100000.00')
+        ->and($bill->fresh()->status)->toBe('issued');
+});
+
+test('scholarship covered bills have a distinct completed status label', function (): void {
+    expect(StudentValueLabel::status('scholarship_covered'))->toBe('Lunas (Beasiswa)')
+        ->and(StudentValueLabel::statusColor('scholarship_covered'))->toBe('success');
+});
+
+test('new bills use percentage scholarships only for linked bill types', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $eligibleBillType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'billing_cycle' => 'one_time',
+        'default_amount' => 100000,
+    ]);
+    $unrelatedBillType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'billing_cycle' => 'one_time',
+        'default_amount' => 80000,
+    ]);
+    $scholarship = Scholarship::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'discount_type' => 'percentage',
+        'discount_value' => 50,
+    ]);
+    ScholarshipBillType::query()->create([
+        'tenant_id' => $this->tenant->id,
+        'scholarship_id' => $scholarship->id,
+        'bill_type_id' => $eligibleBillType->id,
+        'created_at' => now(),
+    ]);
+    StudentScholarship::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'scholarship_id' => $scholarship->id,
+        'starts_on' => now()->subDay()->toDateString(),
+        'ends_on' => null,
+        'is_active' => true,
+    ]);
+    $billData = [
+        'recipient_type' => CreateFinanceBill::TARGET_INDIVIDUAL,
+        'student_id' => $student->id,
+        'title' => 'Iuran latihan',
+        'due_date' => now()->addWeek()->toDateString(),
+    ];
+
+    $eligibleBill = app(CreateFinanceBill::class)($this->admin, [...$billData, 'bill_type_id' => $eligibleBillType->id]);
+    $unrelatedBill = app(CreateFinanceBill::class)($this->admin, [...$billData, 'bill_type_id' => $unrelatedBillType->id]);
+
+    expect($eligibleBill->discount_amount)->toBe('50000.00')
+        ->and($eligibleBill->amount_due)->toBe('50000.00')
+        ->and($eligibleBill->status)->toBe('issued')
+        ->and($unrelatedBill->discount_amount)->toBe('0.00')
+        ->and($unrelatedBill->amount_due)->toBe('80000.00');
+});
+
+test('scholarship management page shows current age class and team for scholarship students', function (): void {
+    $scholarship = Scholarship::factory()->create(['tenant_id' => $this->tenant->id]);
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'KU-15']);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id, 'name' => 'Garuda']);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Siswa Garuda']);
+    $studentScholarship = StudentScholarship::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'scholarship_id' => $scholarship->id,
+    ]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+        'status' => StudentSquadMembership::STATUS_ACTIVE,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ScholarshipStudents::class)
+        ->assertCanSeeTableRecords([$studentScholarship])
+        ->assertSee('KU-15')
+        ->assertSee('Garuda');
+});
+
+test('admin can stop an active student scholarship from the management table', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $scholarship = Scholarship::factory()->create(['tenant_id' => $this->tenant->id]);
+    $studentScholarship = StudentScholarship::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'scholarship_id' => $scholarship->id,
+        'is_active' => true,
+        'ends_on' => null,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ScholarshipStudents::class)
+        ->assertTableActionExists('stopScholarship', record: $studentScholarship)
+        ->callAction(TestAction::make('stopScholarship')->table($studentScholarship));
+
+    expect($studentScholarship->fresh()->is_active)->toBeFalse()
+        ->and($studentScholarship->fresh()->ends_on)->not->toBeNull();
+});
+
+test('admin can edit a student scholarship from the management table', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $scholarships = collect([
+        Scholarship::factory()->create(['tenant_id' => $this->tenant->id]),
+        Scholarship::factory()->create(['tenant_id' => $this->tenant->id]),
+    ]);
+    $studentScholarship = StudentScholarship::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'scholarship_id' => $scholarships[0]->id,
+        'starts_on' => '2026-01-01',
+        'ends_on' => '2026-06-01',
+        'notes' => 'Catatan awal',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ScholarshipStudents::class)
+        ->assertTableActionExists('editScholarship', record: $studentScholarship)
+        ->callAction(TestAction::make('editScholarship')->table($studentScholarship), [
+            'scholarship_id' => $scholarships[1]->id,
+            'starts_on' => '2026-07-01',
+            'ends_on' => '2027-07-01',
+            'is_active' => true,
+            'notes' => 'Catatan diperbarui',
+        ]);
+
+    expect($studentScholarship->fresh()->scholarship_id)->toBe($scholarships[1]->id)
+        ->and($studentScholarship->fresh()->notes)->toBe('Catatan diperbarui');
+});
+
+test('scholarship student export includes current age class and team', function (): void {
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'KU-17']);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id, 'name' => 'Rajawali']);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Siswa Export']);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+        'status' => StudentSquadMembership::STATUS_ACTIVE,
+    ]);
+    $studentScholarship = StudentScholarship::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'scholarship_id' => Scholarship::factory()->create(['tenant_id' => $this->tenant->id])->id,
+    ]);
+
+    $export = new ScholarshipStudentExport(StudentScholarship::query()->whereKey($studentScholarship->id));
+
+    expect($export->headings())->toContain('KU', 'Tim')
+        ->and($export->collection()->first()[2])->toBe('KU-17')
+        ->and($export->collection()->first()[3])->toBe('Rajawali');
 });
 
 test('scholarship students page displays unique student and total fixed scholarship summaries', function (): void {

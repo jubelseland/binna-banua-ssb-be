@@ -650,7 +650,7 @@ trait StudentPwaEndpoints
     public function studentBills(Request $request): JsonResponse
     {
         [, $student] = $this->studentActor($request);
-        $data = $request->validate(['status' => ['nullable', Rule::in(['issued', 'partially_paid', 'paid', 'overdue', 'cancelled'])]]);
+        $data = $request->validate(['status' => ['nullable', Rule::in(['issued', 'partially_paid', 'paid', 'scholarship_covered', 'overdue', 'cancelled'])]]);
         $query = $this->studentBillsQuery($student)
             ->when($data['status'] ?? null, fn (Builder $billQuery, string $status): Builder => $billQuery->where('status', $status))
             ->with(['student', 'billType'])
@@ -689,7 +689,7 @@ trait StudentPwaEndpoints
     {
         [, $student] = $this->studentActor($request);
         $bills = $this->studentBillsQuery($student)->withSum('payments', 'amount_paid')->get(['id', 'amount_due', 'status']);
-        $statusCounts = array_fill_keys(['issued', 'partially_paid', 'paid', 'overdue', 'cancelled'], 0);
+        $statusCounts = array_fill_keys(['issued', 'partially_paid', 'paid', 'scholarship_covered', 'overdue', 'cancelled'], 0);
         $totalAmount = 0.0;
         $totalPaid = 0.0;
         $totalOutstanding = 0.0;
@@ -1361,7 +1361,7 @@ trait StudentPwaEndpoints
         return FinanceBill::query()
             ->where('tenant_id', $student->tenant_id)
             ->where('student_id', $student->id)
-            ->whereIn('status', ['issued', 'partially_paid', 'paid', 'overdue', 'cancelled']);
+            ->whereIn('status', ['issued', 'partially_paid', 'paid', 'scholarship_covered', 'overdue', 'cancelled']);
     }
 
     /**

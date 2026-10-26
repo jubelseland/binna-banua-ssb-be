@@ -417,6 +417,14 @@ test('finance bills dashboard highlights bills without payment attempts', functi
         'original_amount' => 300000,
         'status' => 'paid',
     ]);
+    FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'amount_due' => 0,
+        'discount_amount' => 300000,
+        'original_amount' => 300000,
+        'status' => 'scholarship_covered',
+    ]);
     FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
         'finance_bill_id' => $paidBill->id,
@@ -429,8 +437,8 @@ test('finance bills dashboard highlights bills without payment attempts', functi
     $stats = (new ReflectionMethod(FinanceBillSummaryStats::class, 'getStats'))->invoke($widget);
     $cards = collect($stats)->keyBy(fn (object $stat): string => $stat->getLabel());
 
-    expect($cards['Total tagihan']->getValue())->toBe('3')
-        ->and($cards['Yang Sudah Bayar Tagihan']->getValue())->toBe('1')
+    expect($cards['Total tagihan']->getValue())->toBe('4')
+        ->and($cards['Tagihan terselesaikan']->getValue())->toBe('2')
         ->and($cards['Belum bayar Tagihan']->getValue())->toBe('1')
         ->and($cards['Jatuh tempo belum dibayar']->getValue())->toBe('1')
         ->and($cards['Jatuh tempo belum dibayar']->getDescription())->toBe('Rp400.000 perlu ditindaklanjuti');
@@ -438,7 +446,7 @@ test('finance bills dashboard highlights bills without payment attempts', functi
     Livewire::actingAs($admin)
         ->test(ManageFinanceBills::class)
         ->assertSee('Belum bayar Tagihan')
-        ->assertSee('Yang Sudah Bayar Tagihan')
+        ->assertSee('Tagihan terselesaikan')
         ->assertDontSee('Nominal belum diverifikasi');
 });
 
