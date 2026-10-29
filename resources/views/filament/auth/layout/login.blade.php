@@ -1,6 +1,10 @@
 @php
     $livewire ??= null;
     $productBrand ??= false;
+    $loginBadge ??= 'Sistem operasional Akademi';
+    $loginBannerTitle ??= 'Rapikan operasional lapangan.';
+    $loginBannerText ??= 'Satu panel untuk siswa, jadwal, dan tagihan Binna Banua.';
+    $loginFootnote ??= 'Akun dibuat admin Akademi · Tanpa daftar mandiri';
 @endphp
 
 <x-filament-panels::layout.base :livewire="$livewire">
@@ -27,9 +31,9 @@
             <div class="sky-login-sky-veil-left" aria-hidden="true"></div>
             @if ($productBrand)
                 <div class="sky-login-copy">
-                    <p class="sky-login-copy-badge">Sistem operasional Akademi</p>
-                    <h2 class="sky-login-copy-title">Rapikan operasional lapangan.</h2>
-                    <p class="sky-login-copy-text">Satu panel untuk siswa, jadwal, dan tagihan Binna Banua.</p>
+                    <p class="sky-login-copy-badge">{{ $loginBadge }}</p>
+                    <h2 class="sky-login-copy-title">{{ $loginBannerTitle }}</h2>
+                    <p class="sky-login-copy-text">{{ $loginBannerText }}</p>
                 </div>
             @endif
         </aside>
@@ -47,7 +51,7 @@
                 </main>
 
                 @if ($productBrand)
-                    <p class="sky-login-footnote">Akun dibuat admin Akademi · Tanpa daftar mandiri</p>
+                    <p class="sky-login-footnote">{{ $loginFootnote }}</p>
                 @endif
             </div>
         </div>
