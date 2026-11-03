@@ -172,6 +172,12 @@ class StudentAttendanceResource extends TenantResource
                 TextColumn::make('source')->label('Sumber')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('checked_at')->label('Dicatat')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('check_in_distance_meters')->label('Jarak masuk (m)')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('attendance_photo')
+                    ->label('Lampiran')
+                    ->state(fn (StudentAttendanceEntry $record): ?string => filled($record->check_in_selfie_path) ? 'Lihat foto' : null)
+                    ->url(fn (StudentAttendanceEntry $record): ?string => ImageStorage::temporaryUrl($record->check_in_selfie_path))
+                    ->openUrlInNewTab()
+                    ->placeholder('-'),
             ])
             ->groups([static::studentGroup()])
             ->defaultGroup('student.name')
@@ -206,10 +212,10 @@ class StudentAttendanceResource extends TenantResource
             ->filtersFormWidth(Width::Medium)
             ->recordActions([
                 Action::make('viewSelfie')
-                    ->label('Lihat selfie masuk')
+                    ->label('Lihat lampiran absensi')
                     ->icon(Heroicon::OutlinedEye)
                     ->iconButton()
-                    ->tooltip('Lihat selfie masuk')
+                    ->tooltip('Lihat lampiran absensi')
                     ->url(fn (StudentAttendanceEntry $record): ?string => ImageStorage::temporaryUrl($record->check_in_selfie_path))
                     ->openUrlInNewTab()
                     ->visible(fn (StudentAttendanceEntry $record): bool => static::canView($record) && filled($record->check_in_selfie_path)),

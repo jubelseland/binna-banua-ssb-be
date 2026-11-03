@@ -74,6 +74,31 @@ test('scholarship management page lets an admin assign a scholarship to a studen
         ->exists())->toBeTrue();
 });
 
+test('scholarship assignment lists tenant students with their team and age group before searching', function (): void {
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Garuda']);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Siswa Dropdown']);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+        'status' => StudentSquadMembership::STATUS_ACTIVE,
+    ]);
+
+    $formComponents = new ReflectionMethod(ScholarshipStudents::class, 'scholarshipFormComponents');
+    $studentSelect = $formComponents->invoke(app(ScholarshipStudents::class))[0];
+
+    $squad->load('ageClass');
+
+    expect($studentSelect->isPreloaded())->toBeTrue()
+        ->and($studentSelect->getOptions())->toMatchArray([
+            $student->id => "Siswa Dropdown — Garuda — {$squad->ageClass->name}",
+        ]);
+
+    expect($studentSelect->getSearchResults('Siswa Dropdown'))->toMatchArray([
+        $student->id => "Siswa Dropdown — Garuda — {$squad->ageClass->name}",
+    ]);
+});
+
 test('assigning a full scholarship recalculates matching unpaid bills without creating a payment', function (): void {
     $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
     $eligibleBillType = BillType::factory()->create([

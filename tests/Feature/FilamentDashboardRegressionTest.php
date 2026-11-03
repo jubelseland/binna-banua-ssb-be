@@ -301,11 +301,11 @@ test('bulk notification read action stays in the notification header', function 
 
     expect($view)
         ->toContain('<div class="ssb-notification-header__actions">')
-        ->toContain('x-on:click="markAll()"')
+        ->toContain('x-on:click="askConfirmation(\'read-all\')"')
         ->and($headerEnd)->toBeInt()
         ->and($notificationList)->toBeInt()
-        ->and(strpos($view, 'x-on:click="markAll()"'))->toBeLessThan($headerEnd)
-        ->and(substr($view, $notificationList))->not->toContain('markAllNotificationsAsRead');
+        ->and(strpos($view, 'x-on:click="askConfirmation(\'read-all\')"'))->toBeLessThan($headerEnd)
+        ->and(substr($view, $notificationList))->not->toContain('x-on:click="markAllNotificationsAsRead"');
 
     expect(file_get_contents(base_path('resources/css/filament/ssb/theme.css')))
         ->toContain('grid-template-columns: minmax(0, 1fr) auto;')
