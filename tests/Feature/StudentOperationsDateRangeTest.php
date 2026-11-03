@@ -26,12 +26,14 @@ use App\Models\TournamentTeam;
 use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Support\ImageStorage;
 use App\Support\TenantTimezone;
 use Filament\Facades\Filament;
 use Filament\Support\Enums\Width;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -113,21 +115,36 @@ test('student operation resources apply date ranges to their table queries', fun
 });
 
 test('student attendance table exposes a link to each saved attendance photo', function (): void {
+    Storage::fake('s3');
+    $selfiePath = 'attendance/selfies/student-check-in.webp';
+    Storage::disk('s3')->put($selfiePath, 'fake selfie');
     $session = TrainingSession::factory()->create(['tenant_id' => $this->tenant->id]);
     $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
     $attendance = StudentAttendanceEntry::factory()->create([
         'tenant_id' => $this->tenant->id,
         'training_session_id' => $session->id,
         'student_id' => $student->id,
-        'check_in_selfie_path' => 'attendance/selfies/student-check-in.webp',
+        'check_in_selfie_path' => $selfiePath,
     ]);
+    $temporaryUrl = ImageStorage::temporaryUrl($selfiePath);
 
     $component = Livewire::actingAs($this->admin)->test(ManageStudentAttendances::class);
 
     $component
         ->assertCanSeeTableRecords([$attendance])
         ->assertSee('Lampiran')
-        ->assertSee('Lihat foto');
+        ->assertSee('Lihat foto')
+        ->assertSee($temporaryUrl)
+        ->assertTableActionHasUrl('viewSelfie', $temporaryUrl, $attendance)
+        ->assertTableActionShouldOpenUrlInNewTab('viewSelfie', $attendance);
+
+    $columnUrl = $component->instance()
+        ->getTable()
+        ->getColumn('attendance_photo')
+        ->record($attendance)
+        ->getUrl();
+
+    expect($columnUrl)->toBe($temporaryUrl);
 });
 
 test('student attendance table eager loads its display context and summarizes in one query', function (): void {
