@@ -358,30 +358,16 @@ class ScholarshipStudents extends SsbListPage implements HasTable
         if ($includeStudent) {
             $components[] = Select::make('student_id')
                 ->label('Siswa')
+                ->options(fn (): array => $user instanceof User ? static::studentOptions($user) : [])
                 ->searchable()
+                ->preload()
                 ->required()
                 ->getSearchResultsUsing(function (string $search) use ($user): array {
                     if (! $user instanceof User) {
                         return [];
                     }
 
-                    return Student::query()
-                        ->where('tenant_id', $user->tenant_id)
-                        ->where(function (Builder $query) use ($search): void {
-                            $query->where('name', 'like', "%{$search}%")
-                                ->orWhere('student_code', 'like', "%{$search}%")
-                                ->orWhere('nisn', 'like', "%{$search}%");
-                        })
-                        ->with(['squadMemberships' => fn (HasMany $membershipQuery): HasMany => $membershipQuery
-                            ->active()
-                            ->orderByDesc('starts_at')
-                            ->orderByDesc('id')
-                            ->with(['squad:id,name,age_class_id', 'squad.ageClass:id,name'])])
-                        ->orderBy('name')
-                        ->limit(50)
-                        ->get(['id', 'tenant_id', 'name', 'student_code', 'nisn'])
-                        ->mapWithKeys(fn (Student $student): array => [(string) $student->getKey() => static::studentOptionLabel($student)])
-                        ->all();
+                    return static::studentOptions($user, $search);
                 })
                 ->getOptionLabelUsing(function (string $value) use ($user): ?string {
                     if (! $user instanceof User) {
@@ -433,6 +419,28 @@ class ScholarshipStudents extends SsbListPage implements HasTable
         $ageClass = $membership?->squad?->ageClass?->name ?? 'KU belum diatur';
 
         return "{$student->name} — {$team} — {$ageClass}";
+    }
+
+    /** @return array<string, string> */
+    private static function studentOptions(User $user, ?string $search = null): array
+    {
+        return Student::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->when(filled($search), fn (Builder $query): Builder => $query->where(function (Builder $searchQuery) use ($search): void {
+                $searchQuery->where('name', 'like', "%{$search}%")
+                    ->orWhere('student_code', 'like', "%{$search}%")
+                    ->orWhere('nisn', 'like', "%{$search}%");
+            }))
+            ->with(['squadMemberships' => fn (HasMany $membershipQuery): HasMany => $membershipQuery
+                ->active()
+                ->orderByDesc('starts_at')
+                ->orderByDesc('id')
+                ->with(['squad:id,name,age_class_id', 'squad.ageClass:id,name'])])
+            ->orderBy('name')
+            ->limit(50)
+            ->get(['id', 'tenant_id', 'name', 'student_code', 'nisn'])
+            ->mapWithKeys(fn (Student $student): array => [(string) $student->getKey() => static::studentOptionLabel($student)])
+            ->all();
     }
 
     private static function canManageScholarships(): bool
