@@ -10,6 +10,7 @@ use App\Models\FinancePaymentAttempt;
 use App\Models\Injury;
 use App\Models\MarketplaceOrder;
 use App\Models\Notification as SsbNotification;
+use App\Models\PlatformUser;
 use App\Models\StudentLeaveRequest;
 use App\Models\TrainingSession;
 use App\Services\NotificationDestinationResolver;
@@ -43,6 +44,13 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
 
         if (! $user instanceof Model || ! $user instanceof Authenticatable) {
             abort(401);
+        }
+
+        if ($user instanceof PlatformUser) {
+            return $user->notifications()
+                ->where('data->format', 'filament')
+                ->orderByDesc('created_at')
+                ->orderByDesc('id');
         }
 
         return $user->notifications()
@@ -84,7 +92,7 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
 
         return [
             'data' => $notifications
-                ->map(fn (SsbNotification $notification): array => $this->getNotificationPayload($notification))
+                ->map(fn (DatabaseNotification | SsbNotification $notification): array => $this->getNotificationPayload($notification))
                 ->values()
                 ->all(),
             'meta' => [
@@ -100,9 +108,10 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
     /**
      * @return array<string, mixed>
      */
-    public function getNotificationPayload(SsbNotification $notification): array
+    public function getNotificationPayload(DatabaseNotification | SsbNotification $notification): array
     {
         $filamentNotification = $this->getNotification($notification);
+        $isTenantNotification = $notification instanceof SsbNotification;
 
         return [
             'id' => (string) $notification->getKey(),
@@ -111,11 +120,11 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             'body' => $this->notificationText($filamentNotification->getBody()),
             'date' => $notification->created_at?->diffForHumans() ?? '',
             'status' => $filamentNotification->getStatus() ?? 'info',
-            'icon' => $this->notificationIcon($notification),
+            'icon' => $isTenantNotification ? $this->notificationIcon($notification) : 'default',
             'url' => $this->getNotificationUrl($notification),
-            'openUrl' => route('notifications.open', ['notification' => $notification->getKey()]),
-            'markReadUrl' => route('notifications.read', ['notification' => $notification->getKey()]),
-            'deleteUrl' => route('notifications.destroy', ['notification' => $notification->getKey()]),
+            'openUrl' => $isTenantNotification ? route('notifications.open', ['notification' => $notification->getKey()]) : null,
+            'markReadUrl' => $isTenantNotification ? route('notifications.read', ['notification' => $notification->getKey()]) : null,
+            'deleteUrl' => $isTenantNotification ? route('notifications.destroy', ['notification' => $notification->getKey()]) : null,
             'x' => 0,
             'dragging' => false,
             'moved' => false,
@@ -193,7 +202,7 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
 
         $notification = $this->getNotificationsQuery()->whereKey($id)->first();
 
-        if (! $notification instanceof SsbNotification) {
+        if (! $notification instanceof DatabaseNotification && ! $notification instanceof SsbNotification) {
             return;
         }
 
@@ -553,8 +562,14 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
         return 'Periode izin: ' . ($startDate?->toDateString() ?? '-') . ' sampai ' . ($endDate?->toDateString() ?? '-') . '.';
     }
 
-    public function getNotificationUrl(SsbNotification $notification): ?string
+    public function getNotificationUrl(DatabaseNotification | SsbNotification $notification): ?string
     {
+        if ($notification instanceof DatabaseNotification) {
+            $url = $notification->data['url'] ?? null;
+
+            return is_string($url) && str_starts_with($url, '/') && ! str_starts_with($url, '//') ? $url : null;
+        }
+
         return app(NotificationDestinationResolver::class)->forFilament($notification);
     }
 

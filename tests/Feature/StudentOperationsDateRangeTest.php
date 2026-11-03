@@ -112,6 +112,24 @@ test('student operation resources apply date ranges to their table queries', fun
         ->and($outsideInjury->exists)->toBeTrue();
 });
 
+test('student attendance table exposes a link to each saved attendance photo', function (): void {
+    $session = TrainingSession::factory()->create(['tenant_id' => $this->tenant->id]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $attendance = StudentAttendanceEntry::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_session_id' => $session->id,
+        'student_id' => $student->id,
+        'check_in_selfie_path' => 'attendance/selfies/student-check-in.webp',
+    ]);
+
+    $component = Livewire::actingAs($this->admin)->test(ManageStudentAttendances::class);
+
+    $component
+        ->assertCanSeeTableRecords([$attendance])
+        ->assertSee('Lampiran')
+        ->assertSee('Lihat foto');
+});
+
 test('student attendance table eager loads its display context and summarizes in one query', function (): void {
     $ageClass = AgeClass::factory()->create([
         'tenant_id' => $this->tenant->id,

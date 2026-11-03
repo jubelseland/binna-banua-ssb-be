@@ -1,5 +1,6 @@
 @php
     use App\Models\Notification as SsbNotification;
+    use Illuminate\Notifications\DatabaseNotification;
     use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
     use Filament\Support\View\Components\BadgeComponent;
 
@@ -8,7 +9,7 @@
     $unreadNotificationsCount = $this->getUnreadNotificationsCount();
     $totalNotificationsCount = $this->getNotificationsCount();
     $pollingInterval = $this->getPollingInterval();
-    $notificationStates = $notificationCollection->mapWithKeys(function (SsbNotification $notification): array {
+    $notificationStates = $notificationCollection->mapWithKeys(function (DatabaseNotification|SsbNotification $notification): array {
         return [(string) $notification->getKey() => $this->getNotificationPayload($notification)];
     })->all();
 @endphp
@@ -538,7 +539,11 @@
                     return
                 }
 
-                await this.request('PATCH', item.markReadUrl)
+                if (item.markReadUrl) {
+                    await this.request('PATCH', item.markReadUrl)
+                } else {
+                    await this.$wire.markNotificationAsRead(item.id)
+                }
                 item.read = true
                 this.unreadCount = Math.max(0, this.unreadCount - 1)
 
@@ -584,7 +589,11 @@
                 item.dragging = false
 
                 try {
-                    await this.request('DELETE', item.deleteUrl)
+                    if (item.deleteUrl) {
+                        await this.request('DELETE', item.deleteUrl)
+                    } else {
+                        await this.$wire.removeNotification(item.id)
+                    }
                     item.gone = true
                     this.totalCount = Math.max(0, this.totalCount - 1)
                     this.filteredTotal = Math.max(0, this.filteredTotal - 1)
