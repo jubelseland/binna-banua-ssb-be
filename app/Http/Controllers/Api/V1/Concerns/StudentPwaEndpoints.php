@@ -1064,6 +1064,18 @@ trait StudentPwaEndpoints
                 }
             }
 
+            if ($exception->errorCode === 'BTN_CUSTOMER_PHONE_NOT_ELIGIBLE') {
+                throw new ApiException(
+                    $exception->errorCode,
+                    'Nomor HP siswa belum memenuhi format yang didukung untuk Virtual Account BTN.',
+                    422,
+                    [
+                        'field' => 'phone',
+                        'reason' => $exception->errorContext['reason'] ?? 'unsupported_phone_format',
+                    ],
+                );
+            }
+
             throw new ApiException(
                 'PAYMENT_NOT_AVAILABLE',
                 'Pembayaran belum dapat diproses saat ini. Periksa status tagihan atau coba kembali beberapa saat lagi.',

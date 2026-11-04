@@ -1508,6 +1508,29 @@ it('does not move a VA with an unknown Create outcome to another invoice', funct
         ->and(FinancePaymentAttempt::query()->where('finance_bill_id', $nextBill->id)->value('status'))->toBe('failed');
 });
 
+it('reports an unsupported student phone format before contacting BTN', function (): void {
+    [, $user, $student, $bill] = studentFinanceBtnApiBill();
+    $phone = '+628123456789';
+    IdentityPhone::query()
+        ->where('canonical_identity_id', $student->canonical_identity_id)
+        ->where('is_primary', true)
+        ->update(['phone_e164' => $phone, 'original_input' => $phone]);
+    $student->forceFill(['phone' => $phone])->saveQuietly();
+    $token = $user->createToken('student-invalid-btn-phone')->plainTextToken;
+
+    $this->withToken($token)
+        ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment', ['payment_method' => 'btn_va'], [
+            'Idempotency-Key' => 'student-pay:unsupported-phone-format',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('error_code', 'BTN_CUSTOMER_PHONE_NOT_ELIGIBLE')
+        ->assertJsonPath('errors.field', 'phone')
+        ->assertJsonPath('errors.reason', 'unsupported_indonesian_phone_format');
+
+    expect($this->createRequestCount)->toBe(0)
+        ->and(BtnVirtualAccount::query()->where('finance_bill_id', $bill->id)->exists())->toBeFalse();
+});
+
 it('enforces Student ownership, Tenant scope, active actor, and authentication', function (): void {
     [, $userA, , $billA] = studentFinanceBtnApiBill();
     [, $userB, , $billB] = studentFinanceBtnApiBill();
