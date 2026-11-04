@@ -19,6 +19,7 @@ use App\Http\Resources\StudentTeamMemberResource;
 use App\Models\BtnVaOperation;
 use App\Models\BtnVirtualAccount;
 use App\Models\FinanceBill;
+use App\Models\FinanceBillQris;
 use App\Models\FinancePayment;
 use App\Models\FinancePaymentAttempt;
 use App\Models\Injury;
@@ -49,9 +50,11 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
+use Throwable;
 
 trait StudentPwaEndpoints
 {
@@ -683,6 +686,16 @@ trait StudentPwaEndpoints
             ->get();
 
         return $this->success(PaymentMethodResource::collection($methods)->resolve($request));
+    }
+
+    public function studentBillPaymentQris(Request $request): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $qris = FinanceBillQris::query()->where('tenant_id', $student->tenant_id)->first();
+
+        return $this->success([
+            'photo_qris' => $qris === null ? null : ImageStorage::temporaryUrl($qris->photo_qris),
+        ], 'Foto QRIS tagihan berhasil diambil');
     }
 
     public function studentBillsSummary(Request $request): JsonResponse
@@ -1360,8 +1373,37 @@ trait StudentPwaEndpoints
                     ->where('tenant_id', $student->tenant_id)
                     ->where('is_active', true),
             ],
+            'proof_image' => [
+                'nullable',
+                'file',
+                'image',
+                'mimetypes:' . implode(',', array_diff(ImageStorage::acceptedMimeTypes(), ['image/gif'])),
+                'max:' . ImageStorage::MAX_SIZE_KB,
+            ],
         ]);
-        $attempt = app(CreateFinancePaymentAttempt::class)($user, $billRecord, $data);
+
+        $proofImage = $request->file('proof_image');
+        $proofImagePath = $proofImage instanceof UploadedFile
+            ? ImageStorage::storeWithVisibility($proofImage, 'finance/payment-proofs', 'private')
+            : null;
+        unset($data['proof_image']);
+
+        try {
+            $attempt = app(CreateFinancePaymentAttempt::class)($user, $billRecord, [
+                ...$data,
+                'proof_image_path' => $proofImagePath,
+            ]);
+        } catch (Throwable $exception) {
+            $proofWasAttached = $proofImagePath !== null
+                && FinancePaymentAttempt::query()->where('proof_image_path', $proofImagePath)->exists();
+
+            if ($proofImagePath !== null && ! $proofWasAttached) {
+                ImageStorage::delete($proofImagePath, 'finance/payment-proofs');
+            }
+
+            throw $exception;
+        }
+
         $attempt->load(['financeBill', 'paymentMethod']);
 
         return $this->success((new FinancePaymentAttemptResource($attempt))->resolve($request), 'Permintaan pembayaran berhasil dibuat', 201);

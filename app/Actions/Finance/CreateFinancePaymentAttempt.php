@@ -17,7 +17,7 @@ final class CreateFinancePaymentAttempt
         private readonly NotificationService $notifications,
     ) {}
 
-    /** @param array{amount: int|float|string, payment_method_id: string} $data */
+    /** @param array{amount: int|float|string, payment_method_id: string, proof_image_path?: string|null} $data */
     public function __invoke(User $user, FinanceBill $bill, array $data): FinancePaymentAttempt
     {
         $attempt = DB::transaction(function () use ($user, $bill, $data): FinancePaymentAttempt {
@@ -72,6 +72,7 @@ final class CreateFinancePaymentAttempt
                 'provider' => 'offline',
                 'amount' => $data['amount'],
                 'status' => 'pending',
+                'proof_image_path' => $data['proof_image_path'] ?? null,
             ]);
         });
 

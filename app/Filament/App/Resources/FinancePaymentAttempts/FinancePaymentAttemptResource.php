@@ -8,6 +8,7 @@ use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
 use App\Models\PaymentMethod;
 use App\Models\User;
+use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -158,6 +159,14 @@ class FinancePaymentAttemptResource extends TenantResource
                 static::dateRangeFilter(),
             ])
             ->recordActions([
+                Action::make('paymentProof')
+                    ->label('Bukti pembayaran')
+                    ->icon(Heroicon::OutlinedPaperClip)
+                    ->iconButton()
+                    ->tooltip('Lihat bukti pembayaran')
+                    ->url(fn (FinancePaymentAttempt $record): ?string => ImageStorage::temporaryUrl($record->proof_image_path))
+                    ->openUrlInNewTab()
+                    ->visible(fn (FinancePaymentAttempt $record): bool => static::canView($record) && filled($record->proof_image_path)),
                 ViewAction::make()
                     ->label('Detail')
                     ->icon(Heroicon::OutlinedEye)
