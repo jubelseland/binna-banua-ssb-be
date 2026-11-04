@@ -191,7 +191,11 @@ final class BtnVirtualAccountLifecycle
 
             $eligibility = app(BtnCustomerNoEligibility::class)->evaluate($phoneClaim->phone_e164);
             if (! $eligibility->eligible || $eligibility->customerNo === null) {
-                throw new BtnSnapException('Student phone is not eligible for the BTN VA format.');
+                throw new BtnSnapException(
+                    'Student phone is not eligible for the BTN VA format.',
+                    errorCode: 'BTN_CUSTOMER_PHONE_NOT_ELIGIBLE',
+                    errorContext: ['field' => 'phone', 'reason' => $eligibility->reason],
+                );
             }
 
             $route = app(BtnPaymentRouteResolver::class)->resolve(PaymentRouteRequest::forStudentBill(
