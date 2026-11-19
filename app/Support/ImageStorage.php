@@ -16,14 +16,19 @@ final class ImageStorage
     private const MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
     /** @return array<int, string> */
-    public static function acceptedMimeTypes(): array
+    public static function acceptedMimeTypes(bool $includeGif = true): array
     {
-        return self::MIME_TYPES;
+        return array_values(array_filter(
+            self::MIME_TYPES,
+            fn (string $mimeType): bool => $includeGif || $mimeType !== 'image/gif',
+        ));
     }
 
-    public static function uploadHelperText(): string
+    public static function uploadHelperText(bool $includeGif = true): string
     {
-        return 'Ukuran maksimal ' . number_format(self::MAX_SIZE_KB / 1024, 0) . ' MB (tidak ada batas minimum). Format yang didukung: JPG, JPEG, PNG, GIF, WEBP.';
+        $formats = $includeGif ? 'JPG, JPEG, PNG, GIF, WEBP' : 'JPG, JPEG, PNG, WEBP';
+
+        return 'Ukuran maksimal ' . number_format(self::MAX_SIZE_KB / 1024, 0) . ' MB (tidak ada batas minimum). Format yang didukung: ' . $formats . '.';
     }
 
     public static function isImage(UploadedFile $file): bool

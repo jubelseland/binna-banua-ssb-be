@@ -15,6 +15,11 @@ class FinancePaymentAttemptSummaryStats extends ModuleSummaryStats
         return ManageFinancePaymentAttempts::class;
     }
 
+    protected function periodFilterEnabled(): bool
+    {
+        return true;
+    }
+
     protected function getStats(): array
     {
         $tenantId = $this->tenantId();
@@ -23,21 +28,24 @@ class FinancePaymentAttemptSummaryStats extends ModuleSummaryStats
             return [];
         }
 
-        $query = $this->getPageTableQuery()
+        $query = $this->applySummaryPeriod($this->getPageTableQuery(), 'finance_payment_attempts.created_at')
             ->where('finance_payment_attempts.tenant_id', $tenantId);
         $total = (clone $query)->count();
         $pending = (clone $query)->where('status', 'pending')->count();
         $pendingAmount = (clone $query)->where('status', 'pending')->sum('amount');
         $approved = (clone $query)->where('status', 'paid')->count();
         $approvedAmount = (clone $query)->where('status', 'paid')->sum('amount');
-        $totalAmount = (clone $query)->sum('amount');
+        $totalAmount = (clone $query)
+            ->whereNotIn('status', ['failed', 'expired', 'cancelled'])
+            ->sum('amount');
         $unsuccessful = (clone $query)->whereIn('status', ['failed', 'expired', 'cancelled'])->count();
         $hasStatusFilter = filled(data_get($this->tableFilters, 'status.value'))
             || filled(data_get($this->tableFilters, 'status'));
-        $periodDescription = $hasStatusFilter ? 'Sesuai filter status' : 'Seluruh periode';
+        $periodDescription = $hasStatusFilter ? 'Sesuai filter status | periode dipilih' : 'Periode dipilih';
+        $totalDescription = $this->countValue($unsuccessful) . ' tidak berhasil | ' . $periodDescription;
 
         return [
-            $this->stat('Total pengajuan', $this->countValue($total), $periodDescription, Heroicon::OutlinedReceiptPercent, 'primary'),
+            $this->stat('Total pengajuan', $this->countValue($total), $totalDescription, Heroicon::OutlinedReceiptPercent, 'primary'),
             $this->stat(
                 'Menunggu verifikasi',
                 $this->countValue($pending),
@@ -52,7 +60,13 @@ class FinancePaymentAttemptSummaryStats extends ModuleSummaryStats
                 Heroicon::OutlinedCheckCircle,
                 'success',
             ),
-            $this->stat('Total nominal', $this->moneyValue($totalAmount), $this->countValue($unsuccessful) . ' tidak berhasil', Heroicon::OutlinedBanknotes, 'info'),
+            $this->stat(
+                'Nominal diproses',
+                $this->moneyValue($totalAmount),
+                'Menunggu + disetujui',
+                Heroicon::OutlinedBanknotes,
+                'info',
+            ),
         ];
     }
 

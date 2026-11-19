@@ -8,6 +8,7 @@ use App\Support\EmailNormalizer;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -49,6 +50,7 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
                     'player_status' => 'active',
                     'account_mode' => 'create',
                     'account_email' => $row['email_akun'] ?? null,
+                    'account_password' => self::defaultPasswordFromBirthDate((string) $row['tanggal_lahir']),
                 ];
 
                 $action($this->actor, $data);
@@ -194,6 +196,11 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
     public function importedRows(): int
     {
         return $this->importedRows;
+    }
+
+    public static function defaultPasswordFromBirthDate(string $birthDate): string
+    {
+        return Carbon::parse($birthDate)->format('dmy');
     }
 
     private function normalizeDate(mixed $value): mixed

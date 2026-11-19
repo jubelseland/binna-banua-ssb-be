@@ -8,6 +8,7 @@ use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -76,6 +77,56 @@ test('admin can manage one bill qris configuration per tenant', function (): voi
     expect(FinanceBillQrisResource::getNavigationLabel())->toBe('QRIS Tagihan')
         ->and(FinanceBillQrisResource::getNavigationGroup())->toBe('Keuangan')
         ->and(FinanceBillQrisResource::canCreate())->toBeFalse();
+});
+
+test('admin cannot upload gif as bill qris', function (): void {
+    Storage::fake('s3');
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $gif = UploadedFile::fake()->createWithContent(
+        'qris.gif',
+        base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', true),
+    );
+
+    Livewire::actingAs($admin)
+        ->test(ManageFinanceBillQris::class)
+        ->callAction('create', data: ['photo_qris' => $gif])
+        ->assertHasFormErrors(['photo_qris']);
+
+    expect(FinanceBillQris::query()->where('tenant_id', $this->tenant->id)->exists())->toBeFalse();
+});
+
+test('admin can create, replace, and delete bill qris from the crud actions', function (): void {
+    Storage::fake('s3');
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $page = Livewire::actingAs($admin)->test(ManageFinanceBillQris::class)
+        ->callAction('create', data: ['photo_qris' => UploadedFile::fake()->image('qris.png')])
+        ->assertHasNoFormErrors();
+
+    $qris = FinanceBillQris::query()->where('tenant_id', $this->tenant->id)->firstOrFail();
+    expect($qris->photo_qris)->toEndWith('.webp');
+    Storage::disk('s3')->assertExists($qris->photo_qris);
+
+    $oldPath = $qris->photo_qris;
+    $page->callTableAction('edit', $qris, data: ['photo_qris' => [UploadedFile::fake()->image('qris-updated.png')]])
+        ->assertHasNoFormErrors();
+
+    $updatedPath = $qris->fresh()->photo_qris;
+    expect($updatedPath)->not->toBe($oldPath);
+    Storage::disk('s3')->assertMissing($oldPath);
+    Storage::disk('s3')->assertExists($updatedPath);
+
+    $page->callTableAction('delete', $qris->fresh());
+
+    expect(FinanceBillQris::query()->where('tenant_id', $this->tenant->id)->exists())->toBeFalse();
+    Storage::disk('s3')->assertMissing($updatedPath);
 });
 
 test('deleting bill qris also deletes its s3 image', function (): void {

@@ -1630,6 +1630,20 @@
         font-size: 0.7rem;
     }
 
+    .fi-panel-ssb .ssb-student-summary__card-period,
+    .fi-panel-platform .ssb-student-summary__card-period {
+        display: inline-flex;
+        width: fit-content;
+        margin-top: auto;
+        padding: 0.25rem 0.5rem;
+        border-radius: 999px;
+        background: #f1f5f9;
+        color: #64748b;
+        font-size: 0.65rem;
+        font-weight: 600;
+        line-height: 1.2;
+    }
+
     .fi-panel-ssb .fi-ta-actions {
         gap: 0.4rem;
     }

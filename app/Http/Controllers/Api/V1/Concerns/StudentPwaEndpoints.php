@@ -655,7 +655,11 @@ trait StudentPwaEndpoints
         [, $student] = $this->studentActor($request);
         $data = $request->validate(['status' => ['nullable', Rule::in(['issued', 'partially_paid', 'paid', 'scholarship_covered', 'overdue', 'cancelled'])]]);
         $query = $this->studentBillsQuery($student)
-            ->when($data['status'] ?? null, fn (Builder $billQuery, string $status): Builder => $billQuery->where('status', $status))
+            ->when(
+                $data['status'] ?? null,
+                fn (Builder $billQuery, string $status): Builder => $billQuery->where('status', $status),
+                fn (Builder $billQuery): Builder => $billQuery->where('status', '!=', 'cancelled'),
+            )
             ->with(['student', 'billType'])
             ->withSum('payments', 'amount_paid')
             ->latest('issued_at');
@@ -703,6 +707,7 @@ trait StudentPwaEndpoints
         [, $student] = $this->studentActor($request);
         $bills = $this->studentBillsQuery($student)->withSum('payments', 'amount_paid')->get(['id', 'amount_due', 'status']);
         $statusCounts = array_fill_keys(['issued', 'partially_paid', 'paid', 'scholarship_covered', 'overdue', 'cancelled'], 0);
+        $activeBillCount = 0;
         $totalAmount = 0.0;
         $totalPaid = 0.0;
         $totalOutstanding = 0.0;
@@ -712,6 +717,12 @@ trait StudentPwaEndpoints
             if (array_key_exists($status, $statusCounts)) {
                 $statusCounts[$status]++;
             }
+
+            if ($status === 'cancelled') {
+                continue;
+            }
+
+            $activeBillCount++;
             $amountDue = (float) $bill->amount_due;
             $paidAmount = (float) $bill->getAttribute('payments_sum_amount_paid');
             $totalAmount += $amountDue;
@@ -722,7 +733,7 @@ trait StudentPwaEndpoints
         }
 
         return $this->success([
-            'total_bills' => $bills->count(),
+            'total_bills' => $activeBillCount,
             'total_amount' => round($totalAmount, 2),
             'total_paid' => round($totalPaid, 2),
             'total_outstanding' => round($totalOutstanding, 2),
@@ -742,6 +753,7 @@ trait StudentPwaEndpoints
         [, $student] = $this->studentActor($request);
         $record = $this->studentBillsQuery($student)
             ->whereKey($bill)
+            ->where('status', '!=', 'cancelled')
             ->with(['student', 'billType', 'payments.paymentAttempt.paymentMethod', 'paymentAttempts.payment', 'paymentAttempts.financeBill', 'paymentAttempts.paymentMethod'])
             ->withSum('payments', 'amount_paid')
             ->first();
