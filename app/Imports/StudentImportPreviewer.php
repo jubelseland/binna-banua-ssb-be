@@ -2,9 +2,13 @@
 
 namespace App\Imports;
 
+use App\Exceptions\PhoneNumberValidationException;
+use App\Models\IdentityPhone;
 use App\Models\User;
+use App\Services\PhoneNumberNormalizer;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -24,7 +28,7 @@ class StudentImportPreviewer
         $import = new StudentImport($actor);
         $sheetRows = Excel::toCollection($import, $file)->get(0, collect());
         $rows = $sheetRows instanceof Collection
-            ? $sheetRows->map(fn (Collection $row): array => $row->all())->values()->all()
+            ? $sheetRows->map(fn (Collection $row, int $index): array => $import->prepareForValidation($row->all(), $index))->values()->all()
             : [];
         $rules = [];
 
@@ -44,11 +48,65 @@ class StudentImportPreviewer
             }
         }
 
+        $phoneRegistryEnabled = config('phone_registry.writes_enabled', false);
+        $phoneRegistryReady = Schema::hasTable('canonical_identities')
+            && Schema::hasTable('identity_phones')
+            && Schema::hasColumn('students', 'canonical_identity_id');
+        $phoneNumbersByRow = [];
+        $phoneErrorsByRow = [];
+
+        if ($phoneRegistryEnabled && $phoneRegistryReady) {
+            $normalizer = app(PhoneNumberNormalizer::class);
+
+            foreach ($rows as $index => $row) {
+                $phone = $row['no_telp'] ?? null;
+
+                if (! filled($phone)) {
+                    continue;
+                }
+
+                try {
+                    $phoneNumbersByRow[$index] = $normalizer->normalize((string) $phone, config('phone_registry.default_region'));
+                } catch (PhoneNumberValidationException) {
+                    $phoneErrorsByRow[$index] = 'Nomor telepon tidak valid. Periksa format dan kode negara.';
+                }
+            }
+        }
+
+        $phoneClaims = $phoneRegistryEnabled && $phoneRegistryReady
+            ? IdentityPhone::query()
+                ->whereIn('phone_e164', array_values($phoneNumbersByRow))
+                ->get()
+                ->keyBy('phone_e164')
+            : collect();
+        $seenPhoneNumbers = [];
+
         $previewRows = [];
 
         foreach ($rows as $index => $row) {
             $birthDate = $row['tanggal_lahir'] ?? null;
             $errors = $errorsByRow[$index] ?? [];
+
+            if ($phoneRegistryEnabled && filled($row['no_telp'] ?? null)) {
+                if (! $phoneRegistryReady) {
+                    $errors[] = 'Registry telepon belum siap untuk perubahan ini. Hubungi administrator.';
+                } elseif (isset($phoneErrorsByRow[$index])) {
+                    $errors[] = $phoneErrorsByRow[$index];
+                } elseif (isset($phoneNumbersByRow[$index])) {
+                    $phoneE164 = $phoneNumbersByRow[$index];
+                    $claim = $phoneClaims->get($phoneE164);
+
+                    if ($claim instanceof IdentityPhone) {
+                        $errors[] = $claim->getRawOriginal('claim_status') === 'released'
+                            ? 'Nomor telepon memiliki riwayat klaim dan perlu ditinjau.'
+                            : 'Nomor telepon sudah digunakan identitas lain.';
+                    } elseif (isset($seenPhoneNumbers[$phoneE164])) {
+                        $errors[] = 'Nomor telepon hanya boleh dicantumkan satu kali dalam satu file import.';
+                    } else {
+                        $seenPhoneNumbers[$phoneE164] = true;
+                    }
+                }
+            }
 
             $previewRows[] = [
                 'row_number' => $index + 2,
@@ -73,7 +131,7 @@ class StudentImportPreviewer
             ];
         }
 
-        $invalidCount = count($errorsByRow);
+        $invalidCount = count(array_filter($previewRows, fn (array $row): bool => ! $row['is_valid']));
         $generalErrors = $rows === [] ? ['File tidak berisi data siswa pada sheet pertama.'] : [];
 
         return [

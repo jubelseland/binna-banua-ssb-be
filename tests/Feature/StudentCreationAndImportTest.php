@@ -6,6 +6,7 @@ use App\Filament\App\Resources\Students\Pages\EditStudent;
 use App\Filament\App\Resources\Students\Pages\ManageStudents;
 use App\Imports\StudentImport;
 use App\Imports\StudentImportPreviewer;
+use App\Models\IdentityPhone;
 use App\Models\Role;
 use App\Models\Student;
 use App\Models\Tenant;
@@ -23,6 +24,7 @@ use Maatwebsite\Excel\Validators\ValidationException as ExcelValidationException
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 beforeEach(function (): void {
+    config(['phone_registry.writes_enabled' => false]);
     $this->seed();
     $this->tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
     $this->admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
@@ -532,6 +534,60 @@ test('student import preview reports invalid rows while still showing a valid bi
         ->and($preview['invalid_count'])->toBe(1)
         ->and($preview['rows'][0]['password'])->toBe('090314')
         ->and($preview['rows'][0]['errors'])->toContain('NIK sudah digunakan oleh siswa lain.');
+});
+
+test('student import preview flags a phone number already claimed by another identity', function (): void {
+    config(['phone_registry.writes_enabled' => true]);
+    IdentityPhone::factory()->create([
+        'phone_e164' => '+6285550000099',
+        'original_input' => '+6285550000099',
+    ]);
+    $export = new class implements FromArray, WithHeadings
+    {
+        public function array(): array
+        {
+            return [[
+                'Siswa Phone Conflict',
+                ExcelDate::PHPToExcel(new DateTimeImmutable('2014-03-09')),
+                'Bandung',
+                'Islam',
+                null,
+                null,
+                'Perempuan',
+                'Jl. Lapangan',
+                '0855 5000 0099',
+                null,
+                'Diajukan',
+                'Menunggu',
+                'student.phone@example.com',
+            ]];
+        }
+
+        public function headings(): array
+        {
+            return (new StudentImportTemplateExport)->sheets()[0]->headings();
+        }
+    };
+    $file = UploadedFile::fake()->createWithContent('student-phone-conflict.xlsx', Excel::raw($export, ExcelFormat::XLSX));
+    $preview = app(StudentImportPreviewer::class)->preview($this->admin, $file);
+
+    expect($preview['is_valid'])->toBeFalse()
+        ->and($preview['invalid_count'])->toBe(1)
+        ->and($preview['rows'][0]['errors'])->toContain('Nomor telepon sudah digunakan identitas lain.');
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->mountAction('importStudents')
+        ->set('mountedActions.0.data.file', $file);
+    $previewHtml = view('filament.app.resources.students.import-preview', [
+        'preview' => $component->instance()->studentImportPreview,
+        'previewError' => null,
+    ])->render();
+
+    expect($component->instance()->canImportStudentPreview())->toBeFalse()
+        ->and($component->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeTrue()
+        ->and($previewHtml)->toContain('Nomor telepon sudah digunakan identitas lain.');
 });
 
 test('student import action previews student rows and passwords before importing', function (): void {
