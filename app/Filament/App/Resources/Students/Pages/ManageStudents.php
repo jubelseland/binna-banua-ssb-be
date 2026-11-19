@@ -5,6 +5,7 @@ namespace App\Filament\App\Resources\Students\Pages;
 use App\Filament\App\Resources\Pages\ManageTenantRecords;
 use App\Filament\App\Resources\Students\StudentResource;
 use App\Imports\StudentImport;
+use App\Imports\StudentImportPreviewer;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
@@ -12,10 +13,11 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Concerns\ExposesTableToWidgets;
 use Filament\Schemas\Components\Actions as SchemaActions;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View as SchemaView;
+use Filament\Schemas\Components\Wizard\Step;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException as IlluminateValidationException;
-use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Validators\Failure;
@@ -27,6 +29,43 @@ class ManageStudents extends ManageTenantRecords
     use ExposesTableToWidgets;
 
     protected static string $resource = StudentResource::class;
+
+    /** @var array<string, mixed> */
+    public array $studentImportPreview = [];
+
+    public ?string $studentImportPreviewError = null;
+
+    public function canImportStudentPreview(): bool
+    {
+        return ($this->studentImportPreview['is_valid'] ?? false) === true;
+    }
+
+    public function refreshStudentImportPreview(mixed $file): void
+    {
+        if (is_array($file)) {
+            $file = reset($file);
+        }
+
+        if (! $file instanceof TemporaryUploadedFile) {
+            $this->studentImportPreview = [];
+            $this->studentImportPreviewError = null;
+
+            return;
+        }
+
+        $user = auth()->user();
+
+        abort_unless($user instanceof User && StudentResource::canCreate(), 403);
+
+        try {
+            $this->studentImportPreview = app(StudentImportPreviewer::class)->preview($user, $file);
+            $this->studentImportPreviewError = null;
+        } catch (Throwable $exception) {
+            Log::warning('Student import preview failed.', ['exception_class' => $exception::class]);
+            $this->studentImportPreview = [];
+            $this->studentImportPreviewError = 'File tidak dapat dibaca. Periksa format dan isi file Excel.';
+        }
+    }
 
     /** @return array<class-string> */
     protected function getHeaderWidgets(): array
@@ -57,38 +96,68 @@ class ManageStudents extends ManageTenantRecords
                 ->label('Import Siswa')
                 ->icon(Heroicon::OutlinedArrowUpTray)
                 ->modalHeading('Import Data Siswa')
-                ->modalDescription('Unduh template, isi data siswa, lalu unggah file Excel. Kolom bertanda * wajib diisi. Import otomatis menetapkan status Diterima dan Aktif serta membuat akun siswa baru.')
-                ->modalWidth('3xl')
+                ->modalDescription('Unduh template, isi data siswa, lalu unggah file Excel. Periksa preview dan password sebelum mengimpor. Kolom bertanda * wajib diisi.')
+                ->modalWidth('7xl')
+                ->beforeFormFilled(function (): void {
+                    $this->studentImportPreview = [];
+                    $this->studentImportPreviewError = null;
+                })
                 ->modalSubmitActionLabel('Import Siswa')
-                ->schema([
-                    Section::make('1. Unduh template')
-                        ->description('Gunakan sheet Data Siswa untuk mengisi data baru. Sheet Contoh Data berisi contoh pengisian. Status siswa otomatis Diterima dan Aktif, lalu sistem membuat akun baru.')
+                ->modalSubmitAction(fn (Action $action): Action => $action
+                    ->disabled(fn (): bool => ! $this->canImportStudentPreview()))
+                ->steps([
+                    Step::make('Upload')
+                        ->description('Unduh template dan unggah data siswa')
+                        ->icon(Heroicon::OutlinedArrowUpTray)
                         ->schema([
-                            SchemaActions::make([
-                                Action::make('downloadTemplate')
-                                    ->label('Unduh Template Excel')
-                                    ->icon(Heroicon::OutlinedArrowDownTray)
-                                    ->color('gray')
-                                    ->url(route('students.import-template'), shouldOpenInNewTab: true),
-                            ])->fullWidth(),
+                            Section::make('Unduh template')
+                                ->description('Gunakan sheet Data Siswa untuk mengisi data. Sheet Contoh Data berisi contoh pengisian. Status siswa otomatis Diterima dan Aktif, lalu sistem membuat akun baru.')
+                                ->schema([
+                                    SchemaActions::make([
+                                        Action::make('downloadTemplate')
+                                            ->label('Unduh Template Excel')
+                                            ->icon(Heroicon::OutlinedArrowDownTray)
+                                            ->color('gray')
+                                            ->url(route('students.import-template'), shouldOpenInNewTab: true),
+                                    ])->fullWidth(),
+                                ]),
+                            Section::make('Unggah file')
+                                ->description('Unggah sheet pertama setelah selesai diisi. Format XLSX, XLS, atau CSV; ukuran maksimal 10 MB.')
+                                ->schema([
+                                    FileUpload::make('file')
+                                        ->label('File Excel siswa')
+                                        ->live()
+                                        ->afterStateUpdated(fn (mixed $state, ManageStudents $livewire): mixed => $livewire->refreshStudentImportPreview($state))
+                                        ->acceptedFileTypes([
+                                            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                                            'application/vnd.ms-excel',
+                                            'text/csv',
+                                        ])
+                                        ->storeFiles(false)
+                                        ->maxSize(10240)
+                                        ->required()
+                                        ->helperText('Sheet contoh dan petunjuk tidak diproses.'),
+                                ]),
                         ]),
-                    Section::make('2. Unggah file')
-                        ->description('Format yang didukung: XLSX, XLS, atau CSV. Ukuran maksimal 10 MB (tidak ada batas minimum).')
+                    Step::make('Preview')
+                        ->description('Tinjau data sebelum import')
+                        ->icon(Heroicon::OutlinedEye)
                         ->schema([
-                            FileUpload::make('file')
-                                ->label('File Excel siswa')
-                                ->acceptedFileTypes([
-                                    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                                    'application/vnd.ms-excel',
-                                    'text/csv',
-                                ])
-                                ->storeFiles(false)
-                                ->maxSize(10240)
-                                ->required()
-                                ->helperText('Unggah sheet pertama (Data Siswa) setelah diisi. Sheet contoh dan petunjuk tidak diproses. Format: XLSX, XLS, CSV. Ukuran maksimal 10 MB.'),
+                            SchemaView::make('filament.app.resources.students.import-preview')
+                                ->viewData(fn (): array => [
+                                    'preview' => $this->studentImportPreview,
+                                    'previewError' => $this->studentImportPreviewError,
+                                ]),
+                        ]),
+                    Step::make('Konfirmasi')
+                        ->description('Konfirmasi sebelum menambahkan siswa')
+                        ->icon(Heroicon::OutlinedCheckCircle)
+                        ->schema([
+                            SchemaView::make('filament.app.resources.students.import-confirmation')
+                                ->viewData(fn (): array => ['preview' => $this->studentImportPreview]),
                         ]),
                 ])
-                ->action(function (array $data, Component $livewire): void {
+                ->action(function (array $data, ManageStudents $livewire): void {
                     $user = auth()->user();
 
                     abort_unless($user instanceof User && StudentResource::canCreate(), 403);
@@ -99,6 +168,20 @@ class ManageStudents extends ManageTenantRecords
                         Notification::make()
                             ->danger()
                             ->title('File Excel tidak ditemukan')
+                            ->send();
+
+                        return;
+                    }
+
+                    $preview = app(StudentImportPreviewer::class)->preview($user, $file);
+
+                    if (! $preview['is_valid']) {
+                        $livewire->studentImportPreview = $preview;
+
+                        Notification::make()
+                            ->danger()
+                            ->title('Import siswa belum dapat dijalankan')
+                            ->body('Perbaiki seluruh baris yang ditandai pada preview, lalu unggah kembali file yang sudah diperbaiki.')
                             ->send();
 
                         return;
@@ -147,6 +230,8 @@ class ManageStudents extends ManageTenantRecords
                         ->body("{$import->importedRows()} siswa berhasil ditambahkan.")
                         ->send();
 
+                    $livewire->studentImportPreview = [];
+                    $livewire->studentImportPreviewError = null;
                     $livewire->dispatch('student-summary-updated');
                 })
                 ->visible(fn (): bool => StudentResource::canCreate()),

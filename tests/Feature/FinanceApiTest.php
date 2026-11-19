@@ -10,6 +10,7 @@ use App\Filament\App\Widgets\FinanceBillSummaryStats;
 use App\Models\AgeClass;
 use App\Models\BillType;
 use App\Models\FinanceBill;
+use App\Models\FinancePayment;
 use App\Models\FinancePaymentAttempt;
 use App\Models\PaymentMethod;
 use App\Models\Role;
@@ -381,6 +382,24 @@ test('finance bills dashboard and API use Indonesian bill status labels', functi
     $this->withToken($token)
         ->getJson('/api/v1/pwa/student/bills')
         ->assertOk()
+        ->assertJsonCount(0, 'data');
+
+    $this->app['auth']->forgetGuards();
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/student/bills/summary')
+        ->assertOk()
+        ->assertJsonPath('data.total_bills', 0)
+        ->assertJsonPath('data.status_counts.cancelled', 1);
+
+    $this->app['auth']->forgetGuards();
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/student/bills/' . $bill->id)
+        ->assertNotFound();
+
+    $this->app['auth']->forgetGuards();
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/student/bills?status=cancelled')
+        ->assertOk()
         ->assertJsonPath('data.0.status', 'Dibatalkan')
         ->assertJsonPath('data.0.invoice_number', $bill->invoice_number)
         ->assertJsonPath('data.0.status_code', 'cancelled');
@@ -408,6 +427,7 @@ test('finance bills dashboard highlights bills without payment attempts', functi
     FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
         'finance_bill_id' => $submittedBill->id,
+        'amount' => 250000,
         'status' => 'pending',
     ]);
     $paidBill = FinanceBill::factory()->create([
@@ -430,6 +450,19 @@ test('finance bills dashboard highlights bills without payment attempts', functi
         'finance_bill_id' => $paidBill->id,
         'status' => 'paid',
     ]);
+    FinancePayment::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $paidBill->id,
+        'amount_paid' => 300000,
+        'settled_at' => now(),
+    ]);
+    FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'amount_due' => 70000,
+        'original_amount' => 70000,
+        'status' => 'cancelled',
+    ]);
 
     $this->actingAs($admin);
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
@@ -437,17 +470,58 @@ test('finance bills dashboard highlights bills without payment attempts', functi
     $stats = (new ReflectionMethod(FinanceBillSummaryStats::class, 'getStats'))->invoke($widget);
     $cards = collect($stats)->keyBy(fn (object $stat): string => $stat->getLabel());
 
-    expect($cards['Total tagihan']->getValue())->toBe('4')
-        ->and($cards['Tagihan terselesaikan']->getValue())->toBe('2')
-        ->and($cards['Belum bayar Tagihan']->getValue())->toBe('1')
-        ->and($cards['Jatuh tempo belum dibayar']->getValue())->toBe('1')
-        ->and($cards['Jatuh tempo belum dibayar']->getDescription())->toBe('Rp400.000 perlu ditindaklanjuti');
+    expect($cards['Total tagihan aktif']->getValue())->toBe('4')
+        ->and($cards['Total tagihan aktif']->getDescription())->toBe('2 belum lunas · 2 selesai')
+        ->and($cards['Belum ada pengajuan aktif']->getValue())->toBe('1')
+        ->and($cards['Belum ada pengajuan aktif']->getDescription())->toBe('Rp400.000 sisa belum dibayar')
+        ->and($cards['Menunggu verifikasi']->getValue())->toBe('1')
+        ->and($cards['Menunggu verifikasi']->getDescription())->toBe('Rp250.000 perlu ditinjau')
+        ->and($cards['Jatuh tempo']->getValue())->toBe('1')
+        ->and($cards['Jatuh tempo']->getDescription())->toBe('Rp400.000 sisa terlambat')
+        ->and($cards['Nilai tagihan diterbitkan']->getValue())->toBe('Rp950.000')
+        ->and($cards['Pembayaran diterima']->getValue())->toBe('Rp300.000')
+        ->and($cards['Sisa tagihan aktif']->getValue())->toBe('Rp650.000')
+        ->and($cards['Nominal menunggu verifikasi']->getValue())->toBe('Rp250.000');
 
     Livewire::actingAs($admin)
         ->test(ManageFinanceBills::class)
-        ->assertSee('Belum bayar Tagihan')
-        ->assertSee('Tagihan terselesaikan')
+        ->assertSee('Belum ada pengajuan aktif')
+        ->assertSee('Menunggu verifikasi')
+        ->assertSee('Filter periode')
+        ->assertSee('Rentang tanggal')
+        ->assertSee('fi-select-input', false)
+        ->assertSee('Periode: Bulan ini')
+        ->assertSee('Nilai tagihan diterbitkan')
+        ->assertSee('Pembayaran diterima')
         ->assertDontSee('Nominal belum diverifikasi');
+});
+
+test('finance bills summary applies the selected issue date period', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'amount_due' => 125000,
+        'issued_at' => today(),
+    ]);
+    FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'amount_due' => 275000,
+        'issued_at' => today()->subDay(),
+    ]);
+
+    $this->actingAs($admin);
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $widget = new FinanceBillSummaryStats;
+    $widget->summaryPeriod = 'today';
+    $stats = (new ReflectionMethod(FinanceBillSummaryStats::class, 'getStats'))->invoke($widget);
+    $cards = collect($stats)->keyBy(fn (object $stat): string => $stat->getLabel());
+
+    expect($cards['Total tagihan aktif']->getValue())->toBe('1')
+        ->and($cards['Nilai tagihan diterbitkan']->getValue())->toBe('Rp125.000');
 });
 
 test('finance bills dashboard exposes only the web receipt action for paid bills', function (): void {

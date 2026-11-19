@@ -26,13 +26,32 @@ final class SettleFinancePayment
         }
 
         $payment = DB::transaction(function () use ($tenantId, $attemptId): FinancePayment | FinancePaymentAttempt {
+            $attemptReference = FinancePaymentAttempt::query()
+                ->where('tenant_id', $tenantId)
+                ->whereKey($attemptId)
+                ->first();
+
+            if (! $attemptReference instanceof FinancePaymentAttempt) {
+                throw new ApiException('RESOURCE_NOT_FOUND', 'Payment attempt tidak ditemukan', 404);
+            }
+
+            $bill = FinanceBill::query()
+                ->where('tenant_id', $tenantId)
+                ->whereKey($attemptReference->finance_bill_id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $bill instanceof FinanceBill) {
+                throw new ApiException('RESOURCE_NOT_FOUND', 'Tagihan tidak ditemukan', 404);
+            }
+
             $attempt = FinancePaymentAttempt::query()
                 ->where('tenant_id', $tenantId)
                 ->whereKey($attemptId)
                 ->lockForUpdate()
                 ->first();
 
-            if ($attempt === null) {
+            if (! $attempt instanceof FinancePaymentAttempt || (string) $attempt->finance_bill_id !== (string) $bill->getKey()) {
                 throw new ApiException('RESOURCE_NOT_FOUND', 'Payment attempt tidak ditemukan', 404);
             }
 
@@ -44,11 +63,14 @@ final class SettleFinancePayment
                 return $attempt;
             }
 
-            $bill = FinanceBill::query()
-                ->where('tenant_id', $tenantId)
-                ->whereKey($attempt->finance_bill_id)
-                ->lockForUpdate()
-                ->firstOrFail();
+            if ($attempt->status !== 'pending') {
+                throw new ApiException('PAYMENT_ATTEMPT_NOT_PENDING', 'Pengajuan pembayaran ini sudah tidak menunggu verifikasi.', 409);
+            }
+
+            if ($bill->status === 'cancelled') {
+                throw new ApiException('BILL_NOT_PAYABLE', 'Tagihan ini tidak dapat dibayar lagi', 422);
+            }
+
             $paid = (float) $bill->payments()->sum('amount_paid');
             $amount = min((float) $attempt->amount, max((float) $bill->amount_due - $paid, 0));
 

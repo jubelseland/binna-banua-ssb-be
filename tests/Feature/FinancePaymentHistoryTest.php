@@ -1,6 +1,9 @@
 <?php
 
+use App\Actions\Finance\CancelFinanceBill;
 use App\Actions\Finance\CreateFinancePaymentAttempt;
+use App\Actions\Finance\SettleFinancePayment;
+use App\Exceptions\ApiException;
 use App\Exports\FinancePaymentAttemptExport;
 use App\Exports\FinancePaymentExport;
 use App\Filament\App\Resources\FinanceBills\Pages\ViewFinanceBill;
@@ -23,6 +26,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Illuminate\Support\Collection;
 use Livewire\Livewire;
@@ -132,6 +136,60 @@ test('payment history and verification eager load every relationship used by the
         ->and($paymentRecord->financeBill?->relationLoaded('student'))->toBeTrue()
         ->and($paymentRecord->relationLoaded('paymentAttempt'))->toBeTrue()
         ->and($paymentRecord->paymentAttempt?->relationLoaded('paymentMethod'))->toBeTrue();
+});
+
+test('cancelling a bill also cancels pending payment attempts', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'status' => 'issued',
+    ]);
+    $attempt = FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'status' => 'pending',
+    ]);
+
+    $cancelledBill = app(CancelFinanceBill::class)($this->admin, $bill);
+
+    expect($cancelledBill->status)->toBe('cancelled')
+        ->and($attempt->fresh()->status)->toBe('cancelled');
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageFinancePaymentAttempts::class)
+        ->assertCanSeeTableRecords([$attempt->fresh()])
+        ->assertTableActionHidden('approve', $attempt->fresh());
+
+    expect(fn () => app(SettleFinancePayment::class)($this->admin, (string) $attempt->getKey()))
+        ->toThrow(ApiException::class, 'Pengajuan pembayaran ini sudah tidak menunggu verifikasi.');
+});
+
+test('stale pending payment attempts for cancelled bills show cancelled without approval action', function (): void {
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'status' => 'cancelled',
+    ]);
+    $attempt = FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'status' => 'pending',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageFinancePaymentAttempts::class)
+        ->assertTableColumnStateSet('status', 'cancelled', $attempt)
+        ->assertTableActionHidden('approve', $attempt);
+});
+
+test('payment detail does not show external reference', function (): void {
+    $entryNames = collect(FinancePaymentAttemptResource::infolist(Schema::make())->getComponents())
+        ->map(fn ($entry): ?string => $entry->getName())
+        ->all();
+
+    expect($entryNames)->not->toContain('external_reference');
 });
 
 test('payment verification shows the Indonesian bill title once', function (): void {
@@ -368,6 +426,8 @@ test('payment verification page shows operational summary cards', function (): v
         ['amount' => 100000, 'status' => 'pending'],
         ['amount' => 300000, 'status' => 'paid'],
         ['amount' => 200000, 'status' => 'failed'],
+        ['amount' => 50000, 'status' => 'expired'],
+        ['amount' => 70000, 'status' => 'cancelled'],
     ] as $attemptData) {
         FinancePaymentAttempt::factory()->create([
             'tenant_id' => $this->tenant->id,
@@ -380,18 +440,55 @@ test('payment verification page shows operational summary cards', function (): v
     $stats = (new ReflectionMethod(FinancePaymentAttemptSummaryStats::class, 'getStats'))->invoke($widget);
     $cards = collect($stats)->keyBy(fn (object $stat): string => $stat->getLabel());
 
-    expect($cards['Total pengajuan']->getValue())->toBe('3')
+    expect($cards['Total pengajuan']->getValue())->toBe('5')
+        ->and($cards['Total pengajuan']->getDescription())->toBe('3 tidak berhasil | Periode dipilih')
         ->and($cards['Menunggu verifikasi']->getValue())->toBe('1')
         ->and($cards['Menunggu verifikasi']->getDescription())->toBe('Rp100.000 perlu ditinjau')
         ->and($cards['Disetujui']->getValue())->toBe('1')
         ->and($cards['Disetujui']->getDescription())->toBe('Rp300.000 berhasil dibayar')
-        ->and($cards['Total nominal']->getValue())->toBe('Rp600.000');
+        ->and($cards['Nominal diproses']->getValue())->toBe('Rp400.000')
+        ->and($cards['Nominal diproses']->getDescription())->toBe('Menunggu + disetujui');
 
     Livewire::actingAs($this->admin)
         ->test(ManageFinancePaymentAttempts::class)
         ->assertSee('Total pengajuan')
         ->assertSee('Menunggu verifikasi')
-        ->assertSee('Total nominal');
+        ->assertSee('Nominal diproses')
+        ->assertSee('Filter periode')
+        ->assertSee('4 bulan ini')
+        ->assertSee('fi-select-input', false)
+        ->assertSee('Periode: Bulan ini')
+        ->assertSee('tidak berhasil');
+});
+
+test('payment verification summary applies the selected submission date period', function (): void {
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentUser->student->id,
+    ]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'amount' => 100000,
+        'status' => 'pending',
+        'created_at' => now(),
+    ]);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'amount' => 200000,
+        'status' => 'paid',
+        'created_at' => now()->subDay(),
+    ]);
+
+    $widget = new FinancePaymentAttemptSummaryStats;
+    $widget->summaryPeriod = 'today';
+    $stats = (new ReflectionMethod(FinancePaymentAttemptSummaryStats::class, 'getStats'))->invoke($widget);
+    $cards = collect($stats)->keyBy(fn (object $stat): string => $stat->getLabel());
+
+    expect($cards['Total pengajuan']->getValue())->toBe('1')
+        ->and($cards['Nominal diproses']->getValue())->toBe('Rp100.000');
 });
 
 test('new payment attempts notify users who can review finance payments', function (): void {

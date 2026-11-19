@@ -27,15 +27,15 @@ class PaymentMethod extends Model
         });
     }
 
-    /** @return list<array{code: string, name: string, sort_order: int}> */
+    /** @return list<array{code: string, name: string, sort_order: int, is_active: bool}> */
     public static function defaultDefinitions(): array
     {
         return [
-            ['code' => 'cash', 'name' => 'Tunai', 'sort_order' => 1],
-            ['code' => 'transfer', 'name' => 'Transfer Bank', 'sort_order' => 2],
-            ['code' => 'qris', 'name' => 'QRIS', 'sort_order' => 3],
-            ['code' => 'va', 'name' => 'Virtual Account', 'sort_order' => 4],
-            ['code' => 'credit_card', 'name' => 'Kartu Kredit', 'sort_order' => 5],
+            ['code' => 'cash', 'name' => 'Tunai', 'sort_order' => 1, 'is_active' => true],
+            ['code' => 'transfer', 'name' => 'Transfer Bank', 'sort_order' => 2, 'is_active' => true],
+            ['code' => 'qris', 'name' => 'QRIS', 'sort_order' => 3, 'is_active' => true],
+            ['code' => 'va', 'name' => 'Virtual Account', 'sort_order' => 4, 'is_active' => false],
+            ['code' => 'credit_card', 'name' => 'Kartu Kredit', 'sort_order' => 5, 'is_active' => true],
         ];
     }
 
@@ -44,7 +44,7 @@ class PaymentMethod extends Model
         foreach (static::defaultDefinitions() as $method) {
             static::query()->updateOrCreate(
                 ['tenant_id' => $tenantId, 'code' => $method['code']],
-                [...$method, 'is_active' => true],
+                $method,
             );
         }
     }
