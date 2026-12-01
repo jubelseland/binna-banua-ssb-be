@@ -19,7 +19,7 @@ final class FinancePaymentAttemptExportController extends Controller
 
         $filters = $request->validate([
             'filters' => ['nullable', 'array'],
-            'filters.status.value' => ['nullable', 'in:pending,paid,failed,expired,cancelled'],
+            'filters.status.value' => ['nullable', 'in:pending,paid,failed,rejected,expired,cancelled'],
             'filters.payment_method_id.value' => ['nullable', 'uuid'],
             'filters.date_range' => ['nullable', 'array'],
             'filters.date_range.date_from' => ['nullable', 'date_format:Y-m-d'],

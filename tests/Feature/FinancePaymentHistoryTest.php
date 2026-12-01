@@ -285,6 +285,54 @@ test('payment verification sidebar lists attempts and can approve them', functio
     expect($studentUser->notifications()->where('type', 'finance_payment_settled')->exists())->toBeTrue();
 });
 
+test('payment verification sidebar can reject a pending manual attempt with a reason', function (): void {
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentUser->student->id,
+        'amount_due' => 500000,
+        'status' => 'issued',
+    ]);
+    $attempt = FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'status' => 'pending',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageFinancePaymentAttempts::class)
+        ->assertTableActionVisible('reject', $attempt)
+        ->callAction(TestAction::make('reject')->table($attempt), data: [
+            'rejection_reason' => 'Bukti pembayaran tidak terbaca.',
+        ])
+        ->assertHasNoActionErrors()
+        ->assertNotified('Pembayaran ditolak');
+
+    expect($attempt->fresh()->status)->toBe('rejected')
+        ->and($attempt->fresh()->rejection_reason)->toBe('Bukti pembayaran tidak terbaca.')
+        ->and(FinancePaymentAttemptResource::statusColor($attempt->fresh()->status))->toBe('danger')
+        ->and(FinancePayment::query()->where('payment_attempt_id', $attempt->id)->exists())->toBeFalse()
+        ->and($studentUser->notifications()->where('type', 'finance_payment_attempt_rejected')->exists())->toBeTrue();
+});
+
+test('payment verification cannot reject a BTN payment attempt', function (): void {
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentUser->student->id,
+    ]);
+    $attempt = FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $bill->id,
+        'provider' => 'btn_snap',
+        'status' => 'pending',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageFinancePaymentAttempts::class)
+        ->assertTableActionHidden('reject', $attempt);
+});
+
 test('BTN payment approval is disabled in verification and bill detail modules', function (): void {
     $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create([
