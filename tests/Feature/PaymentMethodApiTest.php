@@ -10,6 +10,8 @@ use App\Models\Tenant;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -34,6 +36,7 @@ test('student can list active payment methods for the current tenant', function 
 });
 
 test('payment attempt rejects a payment method from another tenant', function (): void {
+    Storage::fake('s3');
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -43,10 +46,11 @@ test('payment attempt rejects a payment method from another tenant', function ()
     $otherMethod = PaymentMethod::factory()->create(['tenant_id' => $otherTenant->id]);
 
     $this->withToken($student->createToken('payment-method-validation')->plainTextToken)
-        ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
+        ->post('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
             'amount' => 100000,
             'payment_method_id' => $otherMethod->id,
-        ])
+            'proof_image' => UploadedFile::fake()->image('payment-proof.png'),
+        ], ['Accept' => 'application/json'])
         ->assertStatus(422)
         ->assertJsonValidationErrors(['payment_method_id']);
 });

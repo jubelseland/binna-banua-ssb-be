@@ -27,7 +27,9 @@ use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\UserPushToken;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function (): void {
     $this->seed();
@@ -133,6 +135,7 @@ test('finance bills can be issued to all students, an age group, or a class', fu
 });
 
 test('finance payment attempts settle in parts and reject duplicate pending submissions', function (): void {
+    Storage::fake('s3');
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
@@ -141,10 +144,18 @@ test('finance payment attempts settle in parts and reject duplicate pending subm
 
     $transferMethodId = (string) PaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'transfer')->value('id');
     $cashMethodId = (string) PaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->value('id');
-    $first = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300, 'payment_method_id' => $transferMethodId])->assertCreated()->json('data');
+    $first = $this->withToken($studentToken)->post('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
+        'amount' => 300,
+        'payment_method_id' => $transferMethodId,
+        'proof_image' => UploadedFile::fake()->image('first-proof.png'),
+    ], ['Accept' => 'application/json'])->assertCreated()->json('data');
     $this->app['auth']->forgetGuards();
     $this->withToken($studentToken)
-        ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300, 'payment_method_id' => $transferMethodId])
+        ->post('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
+            'amount' => 300,
+            'payment_method_id' => $transferMethodId,
+            'proof_image' => UploadedFile::fake()->image('duplicate-proof.png'),
+        ], ['Accept' => 'application/json'])
         ->assertStatus(409)
         ->assertJsonPath('error_code', 'PAYMENT_ALREADY_SUBMITTED')
         ->assertJsonPath('message', 'Anda sudah mengirim pembayaran untuk tagihan ini. Silakan menunggu verifikasi admin.');
@@ -152,7 +163,11 @@ test('finance payment attempts settle in parts and reject duplicate pending subm
     app(SettleFinancePayment::class)($admin, $first['id']);
     app(SettleFinancePayment::class)($admin, $first['id']);
     $this->app['auth']->forgetGuards();
-    $second = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 200, 'payment_method_id' => $cashMethodId])->assertCreated()->json('data');
+    $second = $this->withToken($studentToken)->post('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
+        'amount' => 200,
+        'payment_method_id' => $cashMethodId,
+        'proof_image' => UploadedFile::fake()->image('second-proof.png'),
+    ], ['Accept' => 'application/json'])->assertCreated()->json('data');
     app(SettleFinancePayment::class)($admin, $second['id']);
 
     expect(FinancePayment::query()->where('finance_bill_id', $bill->id)->count())->toBe(2)

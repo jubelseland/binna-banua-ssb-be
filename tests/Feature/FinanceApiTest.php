@@ -21,6 +21,8 @@ use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -253,6 +255,7 @@ test('manual bill form requires only the recipient selector for the chosen targe
 });
 
 test('student finance API exposes summary, bills, details, history and receipt download', function (): void {
+    Storage::fake('s3');
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
@@ -291,10 +294,11 @@ test('student finance API exposes summary, bills, details, history and receipt d
 
     $this->app['auth']->forgetGuards();
     $attempt = $this->withToken($token)
-        ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
+        ->post('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
             'amount' => 500000,
             'payment_method_id' => financePaymentMethodId($this->tenant->id),
-        ])
+            'proof_image' => UploadedFile::fake()->image('proof.png'),
+        ], ['Accept' => 'application/json'])
         ->assertCreated()
         ->assertJsonPath('data.invoice_number', $bill->invoice_number)
         ->assertJsonPath('data.status_code', 'pending')
@@ -545,6 +549,7 @@ test('finance bills dashboard exposes only the web receipt action for paid bills
 });
 
 test('student finance API rejects overpayment and hides receipts before settlement', function (): void {
+    Storage::fake('s3');
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -556,10 +561,11 @@ test('student finance API rejects overpayment and hides receipts before settleme
     $token = financeApiToken($student);
 
     $this->withToken($token)
-        ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
+        ->post('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
             'amount' => 100001,
             'payment_method_id' => financePaymentMethodId($this->tenant->id),
-        ])
+            'proof_image' => UploadedFile::fake()->image('proof.png'),
+        ], ['Accept' => 'application/json'])
         ->assertStatus(422)
         ->assertJsonPath('error_code', 'AMOUNT_EXCEEDS_OUTSTANDING');
 
@@ -571,6 +577,7 @@ test('student finance API rejects overpayment and hides receipts before settleme
 });
 
 test('student finance API rejects a second payment for a paid bill', function (): void {
+    Storage::fake('s3');
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -579,10 +586,11 @@ test('student finance API rejects a second payment for a paid bill', function ()
     ]);
 
     $this->withToken(financeApiToken($student))
-        ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
+        ->post('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
             'amount' => 100000,
             'payment_method_id' => financePaymentMethodId($this->tenant->id),
-        ])
+            'proof_image' => UploadedFile::fake()->image('proof.png'),
+        ], ['Accept' => 'application/json'])
         ->assertStatus(409)
         ->assertJsonPath('error_code', 'BILL_ALREADY_PAID')
         ->assertJsonPath('message', 'Tagihan ini sudah lunas. Tidak perlu mengirim pembayaran lagi.');

@@ -28,7 +28,7 @@ beforeEach(function (): void {
         ->firstOrFail();
 });
 
-test('student payment attempt stores an optional proof image as private webp in s3', function (): void {
+test('student payment attempt stores a required proof image as private webp in s3', function (): void {
     Storage::fake('s3');
     $image = UploadedFile::fake()->image('payment-proof.png', 120, 120);
 
@@ -51,6 +51,18 @@ test('student payment attempt stores an optional proof image as private webp in 
         ->and($contents)
         ->toStartWith('RIFF')
         ->and(substr($contents, 8, 4))->toBe('WEBP');
+});
+
+test('student payment attempt rejects a missing proof image', function (): void {
+    $this->withToken($this->studentUser->createToken('missing-payment-proof')->plainTextToken)
+        ->post('/api/v1/pwa/student/bills/' . $this->bill->id . '/payment-attempts', [
+            'amount' => 250000,
+            'payment_method_id' => $this->qris->id,
+        ], ['Accept' => 'application/json'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('proof_image');
+
+    expect(FinancePaymentAttempt::query()->exists())->toBeFalse();
 });
 
 test('student payment attempt rejects a non-image proof', function (): void {

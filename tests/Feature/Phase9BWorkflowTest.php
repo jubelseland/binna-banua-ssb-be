@@ -474,6 +474,7 @@ test('admin acceptance provisions the canonical student account and role', funct
 });
 
 test('student finance payment attempt is owned and admin settlement creates payment', function (): void {
+    Storage::fake('s3');
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->sync([Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id')]);
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
@@ -481,7 +482,11 @@ test('student finance payment attempt is owned and admin settlement creates paym
     $studentToken = $student->createToken('phase-9b-workflow')->plainTextToken;
 
     $paymentMethodId = (string) PaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'transfer')->value('id');
-    $attempt = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300000, 'payment_method_id' => $paymentMethodId])->assertCreated()->json('data');
+    $attempt = $this->withToken($studentToken)->post('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
+        'amount' => 300000,
+        'payment_method_id' => $paymentMethodId,
+        'proof_image' => UploadedFile::fake()->image('payment-proof.png'),
+    ], ['Accept' => 'application/json'])->assertCreated()->json('data');
     app(SettleFinancePayment::class)($admin, $attempt['id']);
     expect($bill->refresh()->status)->toBe('partially_paid')->and($bill->payments()->sum('amount_paid'))->toBe(300000);
 });
