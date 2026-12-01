@@ -493,7 +493,8 @@ test('edit form fills translated product fields and existing image gallery', fun
 
     expect($imageField)
         ->toBeInstanceOf(FileUpload::class)
-        ->and($imageField->isPreviewable())->toBeTrue()
+        ->and($imageField->isPreviewable())->toBeFalse()
+        ->and($imageField->shouldFetchFileInformation())->toBeTrue()
         ->and($imageField->isMultiple())->toBeTrue();
 });
 

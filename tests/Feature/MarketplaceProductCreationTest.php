@@ -71,8 +71,12 @@ test('product and variant galleries accept any number of photos and keep the fir
         ->and($variant->image_path)->toBe('marketplace-product-variants/front.webp')
         ->and($productGallery)->toBeInstanceOf(FileUpload::class)
         ->and($productGallery->isMultiple())->toBeTrue()
+        ->and($productGallery->isPreviewable())->toBeFalse()
+        ->and($productGallery->shouldFetchFileInformation())->toBeTrue()
         ->and($productGallery->getMaxFiles())->toBeNull()
         ->and($variantGallery)->toBeInstanceOf(FileUpload::class)
         ->and($variantGallery->isMultiple())->toBeTrue()
+        ->and($variantGallery->isPreviewable())->toBeFalse()
+        ->and($variantGallery->shouldFetchFileInformation())->toBeTrue()
         ->and($variantGallery->getMaxFiles())->toBeNull();
 });

@@ -833,11 +833,12 @@ class MarketplaceProductResource extends TenantResource
     {
         return FileUpload::make($name)
             ->label($label)
+            ->image()
             ->multiple()
             ->appendFiles()
             ->reorderable()
             ->openable()
-            ->previewable()
+            ->previewable(false)
             ->disk('s3')
             ->visibility('public')
             ->maxSize(ImageStorage::MAX_SIZE_KB)
