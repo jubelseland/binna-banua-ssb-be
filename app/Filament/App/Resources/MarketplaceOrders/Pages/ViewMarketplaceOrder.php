@@ -13,7 +13,6 @@ class ViewMarketplaceOrder extends ViewRecord
     {
         return [
             MarketplaceOrderResource::completeAction(),
-            MarketplaceOrderResource::cancelAction(),
         ];
     }
 }

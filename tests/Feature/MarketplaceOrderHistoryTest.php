@@ -161,40 +161,6 @@ test('marketplace order table and export show the student name and student code'
         ->and($row[3])->toBe('Siswa Pesanan');
 });
 
-test('admin can cancel a pending order from order history and restore its stock', function (): void {
-    $order = createMarketplaceOrderForHistory($this->tenant, '2026-09-10 10:00:00');
-    $product = MarketplaceProduct::factory()->create([
-        'tenant_id' => $this->tenant->id,
-        'stock_quantity' => 3,
-    ]);
-    MarketplaceOrderItem::factory()->create([
-        'tenant_id' => $this->tenant->id,
-        'marketplace_order_id' => $order->id,
-        'marketplace_product_id' => $product->id,
-        'quantity' => 2,
-    ]);
-
-    Livewire::actingAs($this->admin)
-        ->test(ManageMarketplaceOrders::class)
-        ->assertTableActionVisible('cancel', $order)
-        ->callTableAction('cancel', $order)
-        ->assertNotified('Pesanan dibatalkan');
-
-    expect($order->fresh()->status)->toBe('cancelled')
-        ->and($order->fresh()->cancelled_at)->not->toBeNull()
-        ->and($product->fresh()->stock_quantity)->toBe(5)
-        ->and($order->buyer->notifications()->where('type', 'marketplace_order_cancelled')->exists())->toBeTrue();
-});
-
-test('admin cannot cancel completed orders from order history', function (): void {
-    $order = createMarketplaceOrderForHistory($this->tenant, '2026-09-10 10:00:00', 'completed');
-
-    Livewire::actingAs($this->admin)
-        ->test(ManageMarketplaceOrders::class)
-        ->assertCanSeeTableRecords([$order])
-        ->assertTableActionHidden('cancel', $order);
-});
-
 test('marketplace order summary follows the selected date range', function (): void {
     $inside = createMarketplaceOrderForHistory($this->tenant, '2026-09-10 10:00:00', 'completed');
     createMarketplaceOrderForHistory($this->tenant, '2026-10-10 10:00:00', 'completed');
