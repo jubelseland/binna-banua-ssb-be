@@ -34,6 +34,7 @@ class FinancePaymentAttemptResource extends JsonResource
             'amount' => (float) $this->amount,
             'status' => StudentValueLabel::status($this->status),
             'status_code' => $this->status,
+            'rejection_reason' => $this->rejection_reason,
             'expires_at' => $this->expires_at?->toIso8601String(),
             'payment_id' => $this->relationLoaded('payment') && $this->getRelation('payment') instanceof FinancePayment ? $this->getRelation('payment')->id : null,
         ];

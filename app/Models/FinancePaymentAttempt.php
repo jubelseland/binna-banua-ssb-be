@@ -15,7 +15,7 @@ class FinancePaymentAttempt extends Model
     use HasUuids;
 
     protected $fillable = [
-        'tenant_id', 'finance_bill_id', 'payment_method_id', 'provider', 'external_reference', 'amount', 'status', 'proof_image_path', 'expires_at', 'callback_payload',
+        'tenant_id', 'finance_bill_id', 'payment_method_id', 'provider', 'external_reference', 'amount', 'status', 'proof_image_path', 'rejection_reason', 'expires_at', 'callback_payload',
         'deployment_mode', 'deployment_mode_version', 'merchant_owner_type', 'merchant_owner_tenant_id', 'merchant_owner_key', 'recipient_route', 'destination_version',
     ];
 
