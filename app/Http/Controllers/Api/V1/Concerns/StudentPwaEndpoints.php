@@ -1386,7 +1386,7 @@ trait StudentPwaEndpoints
                     ->where('is_active', true),
             ],
             'proof_image' => [
-                'nullable',
+                'required',
                 'file',
                 'image',
                 'mimetypes:' . implode(',', array_diff(ImageStorage::acceptedMimeTypes(), ['image/gif'])),
