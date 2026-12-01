@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\ImageStorage;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,7 +15,7 @@ class FinancePaymentAttempt extends Model
     use HasUuids;
 
     protected $fillable = [
-        'tenant_id', 'finance_bill_id', 'payment_method_id', 'provider', 'external_reference', 'amount', 'status', 'expires_at', 'callback_payload',
+        'tenant_id', 'finance_bill_id', 'payment_method_id', 'provider', 'external_reference', 'amount', 'status', 'proof_image_path', 'rejection_reason', 'expires_at', 'callback_payload',
         'deployment_mode', 'deployment_mode_version', 'merchant_owner_type', 'merchant_owner_tenant_id', 'merchant_owner_key', 'recipient_route', 'destination_version',
     ];
 
@@ -25,6 +26,13 @@ class FinancePaymentAttempt extends Model
         'deployment_mode_version' => 'integer',
         'destination_version' => 'integer',
     ];
+
+    protected static function booted(): void
+    {
+        static::deleted(function (FinancePaymentAttempt $attempt): void {
+            ImageStorage::delete($attempt->proof_image_path, 'finance/payment-proofs');
+        });
+    }
 
     /** @return BelongsTo<Tenant, $this> */
     public function tenant(): BelongsTo

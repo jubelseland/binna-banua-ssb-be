@@ -27,7 +27,7 @@ test('student can list active payment methods for the current tenant', function 
     $this->withToken($student->createToken('payment-methods')->plainTextToken)
         ->getJson('/api/v1/pwa/student/payment-methods')
         ->assertOk()
-        ->assertJsonCount(4, 'data')
+        ->assertJsonCount(3, 'data')
         ->assertJsonPath('data.0.code', 'cash')
         ->assertJsonPath('data.0.name', 'Tunai')
         ->assertJsonMissing(['code' => 'qris']);

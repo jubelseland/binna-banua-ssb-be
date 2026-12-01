@@ -2,6 +2,7 @@
 
 use App\Exports\GlobalSquadStudentImportTemplateExport;
 use App\Imports\GlobalSquadStudentImport;
+use App\Imports\GlobalSquadStudentImportPreviewer;
 use App\Models\AgeClass;
 use App\Models\Role;
 use App\Models\Squad;
@@ -188,6 +189,130 @@ test('global team import template is one reusable workbook with examples and ins
         ->and($sheets[0]->headings())->toContain('kode_tim *', 'kode_siswa *')
         ->and($sheets[1]->array())->toHaveCount(3)
         ->and($sheets[2]->array())->toContain(['kode_siswa *', 'Wajib', 'Masukkan kode siswa 6 angka dari Data Siswa. Kode harus berasal dari Akademi yang sama.']);
+});
+
+test('global team import preview shows valid and invalid rows without assigning students', function (): void {
+    $age12 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 12, 'code' => 'u_12_preview', 'name' => 'Under 12']);
+    $age13 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 13, 'code' => 'u_13_preview', 'name' => 'Under 13']);
+    $squad12 = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age12->id, 'code' => 'tim_u12_preview']);
+    $existingSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age12->id]);
+    Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age13->id, 'code' => 'tim_u13_preview']);
+    $validStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'birth_date' => now()->subYears(12)->subDay()->toDateString(),
+    ]);
+    $wrongAgeStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'birth_date' => now()->subYears(13)->subDay()->toDateString(),
+    ]);
+    $alreadyAssignedStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'birth_date' => now()->subYears(12)->subDay()->toDateString(),
+    ]);
+    $alreadyAssignedStudent->squadMemberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => $existingSquad->id,
+        'starts_at' => now()->toDateString(),
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+    $export = new class($validStudent, $wrongAgeStudent, $alreadyAssignedStudent) implements FromArray, WithHeadings
+    {
+        public function __construct(
+            private readonly Student $validStudent,
+            private readonly Student $wrongAgeStudent,
+            private readonly Student $alreadyAssignedStudent,
+        ) {}
+
+        public function array(): array
+        {
+            return [
+                ['tim_u12_preview', $this->validStudent->student_code, '2026-09-03', 'Siap ditambahkan'],
+                ['tim_u12_preview', $this->wrongAgeStudent->student_code, null, 'Usia tidak sesuai'],
+                ['tim_u12_preview', $this->alreadyAssignedStudent->student_code, null, 'Sudah memiliki Tim'],
+            ];
+        }
+
+        public function headings(): array
+        {
+            return ['kode_tim *', 'kode_siswa *', 'tanggal_mulai', 'catatan'];
+        }
+    };
+    $file = UploadedFile::fake()->createWithContent('siswa-tim-preview.xlsx', Excel::raw($export, ExcelFormat::XLSX));
+
+    $preview = app(GlobalSquadStudentImportPreviewer::class)->preview($this->admin, $file);
+
+    expect($preview['is_valid'])->toBeFalse()
+        ->and($preview['valid_count'])->toBe(1)
+        ->and($preview['invalid_count'])->toBe(2)
+        ->and($preview['rows'][0]['team_name'])->toBe($squad12->name)
+        ->and($preview['rows'][0]['student_name'])->toBe($validStudent->name)
+        ->and($preview['rows'][0]['is_valid'])->toBeTrue()
+        ->and($preview['rows'][1]['errors'])->toContain('Usia siswa tidak sesuai dengan kelompok usia Tim ' . $squad12->name . '.')
+        ->and($preview['rows'][2]['errors'])->toContain("Siswa '{$alreadyAssignedStudent->name}' sudah memiliki Tim aktif.")
+        ->and($squad12->memberships()->where('status', 'active')->exists())->toBeFalse();
+});
+
+test('global team import preview reports all independent assignment errors together', function (): void {
+    $age12 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 12, 'code' => 'u_12_multi_preview', 'name' => 'Under 12']);
+    $age13 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 13, 'code' => 'u_13_multi_preview', 'name' => 'Under 13']);
+    $existingSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age12->id]);
+    Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $age13->id, 'code' => 'tim_u13_multi_preview']);
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'birth_date' => now()->subYears(12)->subDay()->toDateString(),
+    ]);
+    $student->squadMemberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => $existingSquad->id,
+        'starts_at' => now()->toDateString(),
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+    $export = new class($student) implements FromArray, WithHeadings
+    {
+        public function __construct(private readonly Student $student) {}
+
+        public function array(): array
+        {
+            return [
+                ['tim_u13_multi_preview', $this->student->student_code, null, 'Baris pertama'],
+                ['tim_u13_multi_preview', $this->student->student_code, null, 'Baris duplikat'],
+                ['tim_missing_multi_preview', $this->student->student_code, null, 'Tim tidak ditemukan'],
+            ];
+        }
+
+        public function headings(): array
+        {
+            return ['kode_tim *', 'kode_siswa *', 'tanggal_mulai', 'catatan'];
+        }
+    };
+    $file = UploadedFile::fake()->createWithContent('siswa-tim-multiple-errors.xlsx', Excel::raw($export, ExcelFormat::XLSX));
+    $preview = app(GlobalSquadStudentImportPreviewer::class)->preview($this->admin, $file);
+    $previewHtml = view('filament.app.resources.squads.import-preview', [
+        'preview' => $preview,
+        'previewError' => null,
+    ])->render();
+
+    expect($preview['invalid_count'])->toBe(3)
+        ->and($preview['rows'][0]['errors'])->toContain(
+            'Usia siswa tidak sesuai dengan kelompok usia Tim ' . Squad::query()->where('code', 'tim_u13_multi_preview')->value('name') . '.',
+            "Siswa '{$student->name}' sudah memiliki Tim aktif.",
+        )
+        ->and($preview['rows'][1]['errors'])->toContain(
+            "Siswa '{$student->name}' sudah memiliki Tim aktif.",
+            'Siswa yang sama hanya boleh tercantum satu kali dalam satu file import.',
+        )
+        ->and($preview['rows'][2]['errors'])->toContain(
+            "Kode Tim 'tim_missing_multi_preview' tidak ditemukan atau tidak aktif pada SSB ini.",
+            "Siswa '{$student->name}' sudah memiliki Tim aktif.",
+            'Siswa yang sama hanya boleh tercantum satu kali dalam satu file import.',
+        )
+        ->and($previewHtml)->toContain(
+            'Usia siswa tidak sesuai dengan kelompok usia Tim ' . Squad::query()->where('code', 'tim_u13_multi_preview')->value('name') . '.',
+            'sudah memiliki Tim aktif.',
+            'Siswa yang sama hanya boleh tercantum satu kali dalam satu file import.',
+        );
 });
 
 test('global team import template can be downloaded by an authorized tenant user', function (): void {

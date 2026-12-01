@@ -6,6 +6,7 @@ use App\Filament\App\Resources\Pages\ManageTenantRecords;
 use App\Filament\App\Resources\Squads\SquadResource;
 use App\Filament\App\Widgets\TeamSummaryStats;
 use App\Imports\GlobalSquadStudentImport;
+use App\Imports\GlobalSquadStudentImportPreviewer;
 use App\Models\Squad;
 use App\Models\StudentSquadMembership;
 use App\Models\User;
@@ -18,6 +19,8 @@ use Filament\Schemas\Components\Actions as SchemaActions;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View as SchemaView;
+use Filament\Schemas\Components\Wizard\Step;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
@@ -31,6 +34,43 @@ use Throwable;
 class ManageSquads extends ManageTenantRecords
 {
     protected static string $resource = SquadResource::class;
+
+    /** @var array<string, mixed> */
+    public array $globalSquadStudentImportPreview = [];
+
+    public ?string $globalSquadStudentImportPreviewError = null;
+
+    public function canImportGlobalSquadStudentPreview(): bool
+    {
+        return ($this->globalSquadStudentImportPreview['is_valid'] ?? false) === true;
+    }
+
+    public function refreshGlobalSquadStudentImportPreview(mixed $file): void
+    {
+        if (is_array($file)) {
+            $file = reset($file);
+        }
+
+        if (! $file instanceof TemporaryUploadedFile) {
+            $this->globalSquadStudentImportPreview = [];
+            $this->globalSquadStudentImportPreviewError = null;
+
+            return;
+        }
+
+        $user = auth()->user();
+
+        abort_unless($user instanceof User && static::canAssign(), 403);
+
+        try {
+            $this->globalSquadStudentImportPreview = app(GlobalSquadStudentImportPreviewer::class)->preview($user, $file);
+            $this->globalSquadStudentImportPreviewError = null;
+        } catch (Throwable $exception) {
+            Log::warning('Global squad student import preview failed.', ['exception_class' => $exception::class]);
+            $this->globalSquadStudentImportPreview = [];
+            $this->globalSquadStudentImportPreviewError = 'File tidak dapat dibaca. Periksa format dan isi file Excel.';
+        }
+    }
 
     /** @return array<class-string> */
     protected function getHeaderWidgets(): array
@@ -87,16 +127,58 @@ class ManageSquads extends ManageTenantRecords
                 ->modalHeading('Import Siswa ke Tim')
                 ->modalDescription('Gunakan satu template untuk memasukkan siswa ke banyak Tim. Kode Tim pada setiap baris menentukan Tim tujuan.')
                 ->modalWidth('3xl')
+                ->beforeFormFilled(function (): void {
+                    $this->globalSquadStudentImportPreview = [];
+                    $this->globalSquadStudentImportPreviewError = null;
+                })
                 ->modalSubmitActionLabel('Import Siswa')
-                ->schema(static::globalImportForm())
+                ->modalSubmitAction(fn (Action $action): Action => $action
+                    ->disabled(fn (): bool => ! $this->canImportGlobalSquadStudentPreview()))
+                ->steps([
+                    Step::make('Upload')
+                        ->description('Unduh template dan unggah data siswa ke Tim')
+                        ->icon(Heroicon::OutlinedArrowUpTray)
+                        ->schema(static::globalImportForm($this)),
+                    Step::make('Preview')
+                        ->description('Tinjau baris yang sesuai dan perlu diperbaiki')
+                        ->icon(Heroicon::OutlinedEye)
+                        ->schema([
+                            SchemaView::make('filament.app.resources.squads.import-preview')
+                                ->viewData(fn (): array => [
+                                    'preview' => $this->globalSquadStudentImportPreview,
+                                    'previewError' => $this->globalSquadStudentImportPreviewError,
+                                ]),
+                        ]),
+                    Step::make('Konfirmasi')
+                        ->description('Konfirmasi sebelum memasukkan siswa ke Tim')
+                        ->icon(Heroicon::OutlinedCheckCircle)
+                        ->schema([
+                            SchemaView::make('filament.app.resources.squads.import-confirmation')
+                                ->viewData(fn (): array => ['preview' => $this->globalSquadStudentImportPreview]),
+                        ]),
+                ])
                 ->visible(fn (): bool => static::canAssign())
-                ->action(function (array $data): void {
+                ->action(function (array $data, ManageSquads $livewire): void {
                     $user = auth()->user();
                     abort_unless($user instanceof User, 403);
                     $file = $data['file'] ?? null;
 
                     if (! $file instanceof TemporaryUploadedFile) {
                         Notification::make()->danger()->title('File Excel tidak ditemukan')->send();
+
+                        return;
+                    }
+
+                    $preview = app(GlobalSquadStudentImportPreviewer::class)->preview($user, $file);
+
+                    if (! $preview['is_valid']) {
+                        $livewire->globalSquadStudentImportPreview = $preview;
+
+                        Notification::make()
+                            ->danger()
+                            ->title('Import siswa ke Tim belum dapat dijalankan')
+                            ->body('Perbaiki seluruh baris yang ditandai pada preview, lalu unggah kembali file yang sudah diperbaiki.')
+                            ->send();
 
                         return;
                     }
@@ -142,6 +224,9 @@ class ManageSquads extends ManageTenantRecords
                         ->title('Import siswa ke Tim berhasil')
                         ->body("{$import->importedRows()} siswa berhasil dimasukkan ke Tim.")
                         ->send();
+
+                    $livewire->globalSquadStudentImportPreview = [];
+                    $livewire->globalSquadStudentImportPreviewError = null;
                 }),
         ];
     }
@@ -185,7 +270,7 @@ class ManageSquads extends ManageTenantRecords
     }
 
     /** @return array<int, Component> */
-    private static function globalImportForm(): array
+    private static function globalImportForm(ManageSquads $livewire): array
     {
         return [
             Section::make('1. Unduh template')
@@ -204,6 +289,8 @@ class ManageSquads extends ManageTenantRecords
                 ->schema([
                     FileUpload::make('file')
                         ->label('File Excel siswa')
+                        ->live()
+                        ->afterStateUpdated(fn (mixed $state): mixed => $livewire->refreshGlobalSquadStudentImportPreview($state))
                         ->acceptedFileTypes([
                             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                             'application/vnd.ms-excel',

@@ -1,0 +1,23 @@
+meta {
+  name: Get Student Bill QRIS
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/bill-payment/qris
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}
+
+docs {
+  Mengembalikan data.photo_qris berupa signed URL gambar QRIS yang dikonfigurasi
+  admin untuk tenant aktif. Siswa mengajukan pembayaran manual melalui endpoint
+  /pwa/student/bills/{bill}/payment-attempts; pembayaran menunggu persetujuan admin.
+}

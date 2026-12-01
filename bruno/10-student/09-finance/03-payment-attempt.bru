@@ -6,7 +6,7 @@ meta {
 
 post {
   url: {{baseUrl}}{{apiBasePath}}/pwa/student/bills/{{billId}}/payment-attempts
-  body: json
+  body: multipartForm
   auth: none
 }
 
@@ -14,15 +14,12 @@ headers {
   Accept: application/json
   Authorization: Bearer {{token}}
   X-Active-Actor: student
-  Content-Type: application/json
 }
 
-body:json {
-  {
-    "amount": 500000,
-    "payment_method_id": "{{paymentMethodId}}",
-  //   "external_reference": "TRX-BANK-123456"
-  }
+body:multipart-form {
+  amount: 500000
+  payment_method_id: {{paymentMethodId}}
+  proof_image: @file(./payment-proof.jpg)
 }
 
 vars:pre-request {
@@ -33,5 +30,6 @@ docs {
   Response mengembalikan `invoice_number` dari tagihan terkait. Pengajuan
   ganda dicegah oleh sistem dengan memeriksa payment attempt aktif pada tagihan.
   Jika sudah ada pengajuan, API mengembalikan pesan untuk menunggu verifikasi
-  admin.
+  admin. `proof_image` opsional; jika dikirim, file harus berupa gambar maksimal
+  5 MB dan server mengubahnya ke WebP sebelum menyimpan privat di S3.
 }

@@ -144,7 +144,7 @@ test('sidebar places the public home link above the academy profile', function (
     $items = collect($dataMaster?->getItems() ?? []);
 
     expect($items->map(fn (NavigationItem $item): string => $item->getLabel())->take(2)->all())
-        ->toBe(['Beranda', 'Profil Akademi & Pengaturan'])
+        ->toBe(['Halaman Beranda', 'Profil Akademi & Pengaturan'])
         ->and($items->first()->getUrl())->toBe(route('home'));
 });
 

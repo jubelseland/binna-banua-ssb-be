@@ -2,17 +2,20 @@
 
 namespace App\Filament\App\Resources\FinancePaymentAttempts;
 
+use App\Actions\Finance\RejectFinancePaymentAttempt;
 use App\Actions\Finance\SettleFinancePayment;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
 use App\Models\PaymentMethod;
 use App\Models\User;
+use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Textarea;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Schema;
@@ -65,7 +68,10 @@ class FinancePaymentAttemptResource extends TenantResource
                 ->label('Status')
                 ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))
                 ->badge(),
-            TextEntry::make('external_reference')->label('Referensi eksternal')->placeholder('-'),
+            TextEntry::make('rejection_reason')
+                ->label('Alasan penolakan')
+                ->placeholder('-')
+                ->columnSpanFull(),
             TextEntry::make('created_at')
                 ->label('Diajukan pada')
                 ->dateTime()
@@ -104,6 +110,7 @@ class FinancePaymentAttemptResource extends TenantResource
                 TextColumn::make('paymentMethod.name')->label('Metode pembayaran')->badge(),
                 TextColumn::make('status')
                     ->label('Status')
+                    ->state(fn (FinancePaymentAttempt $record): string => static::effectiveStatus($record))
                     ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))
                     ->badge()
                     ->color(fn (?string $state): string => static::statusColor($state)),
@@ -142,6 +149,7 @@ class FinancePaymentAttemptResource extends TenantResource
                         'pending' => 'Menunggu',
                         'paid' => 'Lunas',
                         'failed' => 'Gagal',
+                        'rejected' => 'Ditolak',
                         'expired' => 'Kedaluwarsa',
                         'cancelled' => 'Dibatalkan',
                     ]),
@@ -158,6 +166,14 @@ class FinancePaymentAttemptResource extends TenantResource
                 static::dateRangeFilter(),
             ])
             ->recordActions([
+                Action::make('paymentProof')
+                    ->label('Bukti pembayaran')
+                    ->icon(Heroicon::OutlinedPaperClip)
+                    ->iconButton()
+                    ->tooltip('Lihat bukti pembayaran')
+                    ->url(fn (FinancePaymentAttempt $record): ?string => ImageStorage::temporaryUrl($record->proof_image_path))
+                    ->openUrlInNewTab()
+                    ->visible(fn (FinancePaymentAttempt $record): bool => static::canView($record) && filled($record->proof_image_path)),
                 ViewAction::make()
                     ->label('Detail')
                     ->icon(Heroicon::OutlinedEye)
@@ -172,7 +188,7 @@ class FinancePaymentAttemptResource extends TenantResource
                         ? 'Status BTN akan berubah menjadi lunas setelah pembayaran dikonfirmasi oleh bank.'
                         : 'Setujui pembayaran')
                     ->requiresConfirmation()
-                    ->visible(fn (FinancePaymentAttempt $record): bool => $record->status === 'pending' && self::canSettle())
+                    ->visible(fn (FinancePaymentAttempt $record): bool => static::effectiveStatus($record) === 'pending' && self::canSettle())
                     ->disabled(fn (FinancePaymentAttempt $record): bool => $record->provider === 'btn_snap')
                     ->action(function (FinancePaymentAttempt $record): void {
                         $user = auth()->user();
@@ -185,6 +201,37 @@ class FinancePaymentAttemptResource extends TenantResource
                             ->success()
                             ->title('Pembayaran disetujui')
                             ->body('Pembayaran berhasil dicatat dan tagihan diperbarui.')
+                            ->send();
+                    }),
+                Action::make('reject')
+                    ->label('Tolak')
+                    ->color('danger')
+                    ->icon(Heroicon::OutlinedXCircle)
+                    ->iconButton()
+                    ->tooltip('Tolak pembayaran')
+                    ->schema([
+                        Textarea::make('rejection_reason')
+                            ->label('Alasan penolakan')
+                            ->required()
+                            ->maxLength(1000)
+                            ->rows(4),
+                    ])
+                    ->modalHeading('Tolak pembayaran')
+                    ->modalSubmitActionLabel('Tolak pembayaran')
+                    ->visible(fn (FinancePaymentAttempt $record): bool => static::effectiveStatus($record) === 'pending'
+                        && $record->provider !== 'btn_snap'
+                        && self::canSettle())
+                    ->action(function (FinancePaymentAttempt $record, array $data): void {
+                        $user = auth()->user();
+
+                        abort_unless($user instanceof User, 403);
+
+                        app(RejectFinancePaymentAttempt::class)($user, (string) $record->id, $data['rejection_reason']);
+
+                        Notification::make()
+                            ->success()
+                            ->title('Pembayaran ditolak')
+                            ->body('Alasan penolakan dikirim kepada siswa.')
                             ->send();
                     }),
                 Action::make('receipt')
@@ -225,10 +272,19 @@ class FinancePaymentAttemptResource extends TenantResource
         return match ($status) {
             'paid' => 'success',
             'pending' => 'warning',
-            'failed', 'cancelled' => 'danger',
+            'failed', 'rejected', 'cancelled' => 'danger',
             'expired' => 'gray',
             default => 'gray',
         };
+    }
+
+    public static function effectiveStatus(FinancePaymentAttempt $record): string
+    {
+        if ($record->status === 'pending' && $record->financeBill?->status === 'cancelled') {
+            return 'cancelled';
+        }
+
+        return $record->status;
     }
 
     public static function dateRangeFilter(): Filter

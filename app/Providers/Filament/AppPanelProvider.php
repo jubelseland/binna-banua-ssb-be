@@ -110,7 +110,7 @@ class AppPanelProvider extends PanelProvider
                 ])->toHtml(),
             )
             ->navigationItems([
-                NavigationItem::make('Beranda')
+                NavigationItem::make('Halaman Beranda')
                     ->group('Data Master')
                     ->icon(Heroicon::OutlinedHome)
                     ->url(fn (): string => route('home'))

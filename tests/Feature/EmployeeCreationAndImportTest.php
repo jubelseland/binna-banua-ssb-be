@@ -10,10 +10,12 @@ use App\Filament\App\Resources\Employees\Pages\EditEmployee;
 use App\Filament\App\Resources\Employees\Pages\ManageEmployees;
 use App\Filament\App\Resources\Roles\RoleResource;
 use App\Imports\EmployeeImport;
+use App\Imports\EmployeeImportPreviewer;
 use App\Models\CoachProfile;
 use App\Models\CoachSquadAssignment;
 use App\Models\Employee;
 use App\Models\EmployeeAttendanceEntry;
+use App\Models\IdentityPhone;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Squad;
@@ -36,6 +38,7 @@ use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 
 beforeEach(function (): void {
+    config(['phone_registry.writes_enabled' => false]);
     $this->seed();
     $this->tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
     $this->admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
@@ -556,6 +559,192 @@ test('employee import template and export are downloadable', function (): void {
         ->and($import->sheets()[0])->not->toBe($import);
 });
 
+test('employee import preview shows valid and invalid rows with account details', function (): void {
+    $export = new class implements FromArray, WithHeadings
+    {
+        public function array(): array
+        {
+            return [
+                ['Official Valid', null, null, null, null, null, null, 'Pelatih', '081234567890', null, '1988-03-12', 'Bandung', 'Laki-laki', 'Islam', '2026-01-05', 'Aktif', 'Official.Valid@Example.COM', 'password123'],
+                [null, null, null, null, null, null, null, 'Pelatih', null, null, null, null, null, null, null, 'Aktif', 'invalid@example.com', 'short'],
+            ];
+        }
+
+        public function headings(): array
+        {
+            return (new EmployeeImportTemplateExport)->sheets()[0]->headings();
+        }
+    };
+
+    $file = UploadedFile::fake()->createWithContent('employees-preview.xlsx', Excel::raw($export, ExcelFormat::XLSX));
+    $preview = app(EmployeeImportPreviewer::class)->preview($this->admin, $file);
+
+    expect($preview['valid_count'])->toBe(1)
+        ->and($preview['invalid_count'])->toBe(1)
+        ->and($preview['is_valid'])->toBeFalse()
+        ->and($preview['rows'][0]['name'])->toBe('Official Valid')
+        ->and($preview['rows'][0]['email'])->toBe('official.valid@example.com')
+        ->and($preview['rows'][0]['password'])->toBe('password123')
+        ->and($preview['rows'][0]['is_valid'])->toBeTrue()
+        ->and($preview['rows'][1]['is_valid'])->toBeFalse()
+        ->and($preview['rows'][1]['errors'])->not->toBeEmpty();
+});
+
+test('employee import preview flags a phone number already claimed by another identity', function (): void {
+    config(['phone_registry.writes_enabled' => true]);
+    IdentityPhone::factory()->create([
+        'phone_e164' => '+6285550000099',
+        'original_input' => '+6285550000099',
+    ]);
+    $export = new class implements FromArray, WithHeadings
+    {
+        public function array(): array
+        {
+            return [['Official Phone Conflict', null, null, null, null, null, null, 'Pelatih', '0855 5000 0099', null, null, null, null, null, null, 'Aktif', 'official.phone@example.com', 'password123']];
+        }
+
+        public function headings(): array
+        {
+            return (new EmployeeImportTemplateExport)->sheets()[0]->headings();
+        }
+    };
+    $file = UploadedFile::fake()->createWithContent('employee-phone-conflict.xlsx', Excel::raw($export, ExcelFormat::XLSX));
+
+    $preview = app(EmployeeImportPreviewer::class)->preview($this->admin, $file);
+
+    expect($preview['is_valid'])->toBeFalse()
+        ->and($preview['invalid_count'])->toBe(1)
+        ->and($preview['rows'][0]['errors'])->toContain('Nomor telepon sudah digunakan identitas lain.');
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageEmployees::class)
+        ->mountAction('importEmployees')
+        ->set('mountedActions.0.data.file', $file);
+    $previewHtml = view('filament.app.resources.employees.import-preview', [
+        'preview' => $component->instance()->employeeImportPreview,
+        'previewError' => null,
+    ])->render();
+
+    expect($component->instance()->canImportEmployeePreview())->toBeFalse()
+        ->and($component->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeTrue()
+        ->and($previewHtml)->toContain('Nomor telepon sudah digunakan identitas lain.');
+});
+
+test('employee import preview reports independent row errors together', function (): void {
+    config(['phone_registry.writes_enabled' => true]);
+    $duplicateEmail = $this->admin->email;
+    IdentityPhone::factory()->create([
+        'phone_e164' => '+6285550000098',
+        'original_input' => '+6285550000098',
+    ]);
+    $export = new class($duplicateEmail) implements FromArray, WithHeadings
+    {
+        public function __construct(private readonly string $email) {}
+
+        public function array(): array
+        {
+            return [['Official Multiple Errors', null, null, null, null, null, 'team_missing_multi', 'Pelatih', '0855 5000 0098', null, null, null, null, null, null, 'Aktif', $this->email, 'password123']];
+        }
+
+        public function headings(): array
+        {
+            return (new EmployeeImportTemplateExport)->sheets()[0]->headings();
+        }
+    };
+    $file = UploadedFile::fake()->createWithContent('employee-multiple-errors.xlsx', Excel::raw($export, ExcelFormat::XLSX));
+
+    $preview = app(EmployeeImportPreviewer::class)->preview($this->admin, $file);
+    $errors = $preview['rows'][0]['errors'];
+    $previewHtml = view('filament.app.resources.employees.import-preview', [
+        'preview' => $preview,
+        'previewError' => null,
+    ])->render();
+    expect($preview['invalid_count'])->toBe(1)
+        ->and(count($errors))->toBe(3)
+        ->and($errors)->toContain(
+            'Email akun employee sudah digunakan.',
+            'Nomor telepon sudah digunakan identitas lain.',
+            'Kode tim team_missing_multi tidak ditemukan pada Akademi ini.',
+        )
+        ->and($previewHtml)->toContain(
+            'Email akun employee sudah digunakan.',
+            'Nomor telepon sudah digunakan identitas lain.',
+            'Kode tim team_missing_multi tidak ditemukan pada Akademi ini.',
+        );
+});
+
+test('employee import modal provides upload preview and confirmation steps', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $export = new class implements FromArray, WithHeadings
+    {
+        public function array(): array
+        {
+            return [['Official Wizard', null, null, null, null, null, null, 'Pelatih', '081277700002', null, '1988-03-12', 'Bandung', 'Laki-laki', 'Islam', '2026-01-05', 'Aktif', 'official.wizard@example.com', 'password123']];
+        }
+
+        public function headings(): array
+        {
+            return (new EmployeeImportTemplateExport)->sheets()[0]->headings();
+        }
+    };
+    $file = UploadedFile::fake()->createWithContent('employee-wizard.xlsx', Excel::raw($export, ExcelFormat::XLSX));
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageEmployees::class)
+        ->assertActionExists('importEmployees')
+        ->mountAction('importEmployees');
+
+    expect($component->instance()->getMountedAction()->isWizard())->toBeTrue()
+        ->and($component->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeTrue();
+
+    $component->set('mountedActions.0.data.file', $file);
+
+    $previewHtml = view('filament.app.resources.employees.import-preview', [
+        'preview' => $component->instance()->employeeImportPreview,
+        'previewError' => null,
+    ])->render();
+    $confirmationHtml = view('filament.app.resources.employees.import-confirmation', [
+        'preview' => $component->instance()->employeeImportPreview,
+    ])->render();
+
+    expect($component->instance()->employeeImportPreview['rows'][0]['name'])->toBe('Official Wizard')
+        ->and($component->instance()->canImportEmployeePreview())->toBeTrue()
+        ->and($component->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeFalse()
+        ->and($previewHtml)->toContain('Official Wizard', 'password123', 'Siap diimpor')
+        ->and($confirmationHtml)->toContain('1 Official', 'Semua data valid');
+
+    $component->goToWizardStep(3)
+        ->assertWizardCurrentStep(3)
+        ->callMountedAction()
+        ->assertNotified('Import Official berhasil');
+
+    expect(Employee::query()->where('tenant_id', $this->tenant->id)->where('full_name', 'Official Wizard')->exists())->toBeTrue();
+
+    $invalidExport = new class implements FromArray, WithHeadings
+    {
+        public function array(): array
+        {
+            return [[null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 'Aktif', 'invalid@example.com', 'short']];
+        }
+
+        public function headings(): array
+        {
+            return (new EmployeeImportTemplateExport)->sheets()[0]->headings();
+        }
+    };
+    $invalidFile = UploadedFile::fake()->createWithContent('employee-wizard-invalid.xlsx', Excel::raw($invalidExport, ExcelFormat::XLSX));
+
+    $invalidComponent = Livewire::actingAs($this->admin)
+        ->test(ManageEmployees::class)
+        ->mountAction('importEmployees')
+        ->set('mountedActions.0.data.file', $invalidFile);
+
+    expect($invalidComponent->instance()->canImportEmployeePreview())->toBeFalse()
+        ->and($invalidComponent->instance()->employeeImportPreview['invalid_count'])->toBe(1)
+        ->and($invalidComponent->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeTrue();
+});
+
 test('employee profile stores Indonesian gender values', function (): void {
     $employeeUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $employee = Employee::factory()->create([
@@ -629,7 +818,7 @@ test('employee import creates a custom role, account, and employee', function ()
                 'Lisensi Import',
                 null,
                 'Admin Operasional',
-                '081234567890',
+                '081277700001',
                 'Jl. SSB',
                 '1990-04-15',
                 'Jakarta',

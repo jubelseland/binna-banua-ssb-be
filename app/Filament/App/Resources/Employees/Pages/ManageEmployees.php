@@ -5,16 +5,18 @@ namespace App\Filament\App\Resources\Employees\Pages;
 use App\Filament\App\Resources\Employees\EmployeeResource;
 use App\Filament\App\Resources\Pages\ManageTenantRecords;
 use App\Imports\EmployeeImport;
+use App\Imports\EmployeeImportPreviewer;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Actions as SchemaActions;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View as SchemaView;
+use Filament\Schemas\Components\Wizard\Step;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException as IlluminateValidationException;
-use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Validators\Failure;
@@ -24,6 +26,43 @@ use Throwable;
 class ManageEmployees extends ManageTenantRecords
 {
     protected static string $resource = EmployeeResource::class;
+
+    /** @var array<string, mixed> */
+    public array $employeeImportPreview = [];
+
+    public ?string $employeeImportPreviewError = null;
+
+    public function canImportEmployeePreview(): bool
+    {
+        return ($this->employeeImportPreview['is_valid'] ?? false) === true;
+    }
+
+    public function refreshEmployeeImportPreview(mixed $file): void
+    {
+        if (is_array($file)) {
+            $file = reset($file);
+        }
+
+        if (! $file instanceof TemporaryUploadedFile) {
+            $this->employeeImportPreview = [];
+            $this->employeeImportPreviewError = null;
+
+            return;
+        }
+
+        $user = auth()->user();
+
+        abort_unless($user instanceof User && EmployeeResource::canCreate(), 403);
+
+        try {
+            $this->employeeImportPreview = app(EmployeeImportPreviewer::class)->preview($user, $file);
+            $this->employeeImportPreviewError = null;
+        } catch (Throwable $exception) {
+            Log::warning('Employee import preview failed.', ['exception_class' => $exception::class]);
+            $this->employeeImportPreview = [];
+            $this->employeeImportPreviewError = 'File tidak dapat dibaca. Periksa format dan isi file Excel.';
+        }
+    }
 
     /** @return array<class-string> */
     protected function getHeaderWidgets(): array
@@ -55,37 +94,67 @@ class ManageEmployees extends ManageTenantRecords
                 ->icon(Heroicon::OutlinedArrowUpTray)
                 ->modalHeading('Import Data Official')
                 ->modalDescription('Unduh template, gunakan contoh data sebagai panduan, lalu unggah file Excel. Kolom bertanda * wajib diisi. Import otomatis membuat akun Official baru.')
-                ->modalWidth('3xl')
+                ->modalWidth('7xl')
+                ->beforeFormFilled(function (): void {
+                    $this->employeeImportPreview = [];
+                    $this->employeeImportPreviewError = null;
+                })
                 ->modalSubmitActionLabel('Import Official')
-                ->schema([
-                    Section::make('1. Unduh template')
-                        ->description('Template berisi sheet kosong, contoh data untuk semua pilihan utama, dan petunjuk pengisian. Import otomatis membuat akun baru.')
+                ->modalSubmitAction(fn (Action $action): Action => $action
+                    ->disabled(fn (): bool => ! $this->canImportEmployeePreview()))
+                ->steps([
+                    Step::make('Upload')
+                        ->description('Unduh template dan unggah data Official')
+                        ->icon(Heroicon::OutlinedArrowUpTray)
                         ->schema([
-                            SchemaActions::make([
-                                Action::make('downloadTemplate')
-                                    ->label('Unduh Template Excel')
-                                    ->icon(Heroicon::OutlinedArrowDownTray)
-                                    ->color('gray')
-                                    ->url(route('employees.import-template'), shouldOpenInNewTab: true),
-                            ])->fullWidth(),
+                            Section::make('Unduh template')
+                                ->description('Template berisi sheet kosong, contoh data untuk semua pilihan utama, dan petunjuk pengisian.')
+                                ->schema([
+                                    SchemaActions::make([
+                                        Action::make('downloadTemplate')
+                                            ->label('Unduh Template Excel')
+                                            ->icon(Heroicon::OutlinedArrowDownTray)
+                                            ->color('gray')
+                                            ->url(route('employees.import-template'), shouldOpenInNewTab: true),
+                                    ])->fullWidth(),
+                                ]),
+                            Section::make('Unggah file')
+                                ->description('Format yang didukung: XLSX, XLS, atau CSV. Ukuran maksimal 10 MB (tidak ada batas minimum).')
+                                ->schema([
+                                    FileUpload::make('file')
+                                        ->label('File Excel Official')
+                                        ->live()
+                                        ->afterStateUpdated(fn (mixed $state, ManageEmployees $livewire): mixed => $livewire->refreshEmployeeImportPreview($state))
+                                        ->acceptedFileTypes([
+                                            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                                            'application/vnd.ms-excel',
+                                            'text/csv',
+                                        ])
+                                        ->storeFiles(false)
+                                        ->maxSize(10240)
+                                        ->required()
+                                        ->helperText('Unggah sheet pertama dari template setelah diisi. Sheet contoh tidak diproses.'),
+                                ]),
                         ]),
-                    Section::make('2. Unggah file')
-                        ->description('Format yang didukung: XLSX, XLS, atau CSV. Ukuran maksimal 10 MB (tidak ada batas minimum).')
+                    Step::make('Preview')
+                        ->description('Tinjau data dan akun sebelum import')
+                        ->icon(Heroicon::OutlinedEye)
                         ->schema([
-                            FileUpload::make('file')
-                                ->label('File Excel Official')
-                                ->acceptedFileTypes([
-                                    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                                    'application/vnd.ms-excel',
-                                    'text/csv',
-                                ])
-                                ->storeFiles(false)
-                                ->maxSize(10240)
-                                ->required()
-                                ->helperText('Unggah sheet pertama dari template setelah diisi. Sheet contoh tidak diproses. Format: XLSX, XLS, CSV. Ukuran maksimal 10 MB.'),
+                            SchemaView::make('filament.app.resources.employees.import-preview')
+                                ->viewData(fn (): array => [
+                                    'preview' => $this->employeeImportPreview,
+                                    'previewError' => $this->employeeImportPreviewError,
+                                ]),
+                        ]),
+                    Step::make('Konfirmasi')
+                        ->description('Konfirmasi sebelum menambahkan Official')
+                        ->icon(Heroicon::OutlinedCheckCircle)
+                        ->schema([
+                            SchemaView::make('filament.app.resources.employees.import-confirmation')
+                                ->viewData(fn (): array => ['preview' => $this->employeeImportPreview]),
                         ]),
                 ])
-                ->action(function (array $data, Component $livewire): void {
+                ->action(function (array $data, ManageEmployees $livewire): void {
                     $user = auth()->user();
 
                     abort_unless($user instanceof User && EmployeeResource::canCreate(), 403);
@@ -93,6 +162,20 @@ class ManageEmployees extends ManageTenantRecords
 
                     if (! $file instanceof TemporaryUploadedFile) {
                         Notification::make()->danger()->title('File Excel tidak ditemukan')->send();
+
+                        return;
+                    }
+
+                    $preview = app(EmployeeImportPreviewer::class)->preview($user, $file);
+
+                    if (! $preview['is_valid']) {
+                        $livewire->employeeImportPreview = $preview;
+
+                        Notification::make()
+                            ->danger()
+                            ->title('Import Official belum dapat dijalankan')
+                            ->body('Perbaiki seluruh baris yang ditandai pada preview, lalu unggah ulang file yang sudah diperbaiki.')
+                            ->send();
 
                         return;
                     }
@@ -140,6 +223,8 @@ class ManageEmployees extends ManageTenantRecords
                         ->body("{$import->importedRows()} Official berhasil ditambahkan.")
                         ->send();
 
+                    $livewire->employeeImportPreview = [];
+                    $livewire->employeeImportPreviewError = null;
                     $livewire->dispatch('employee-summary-updated');
                 })
                 ->visible(fn (): bool => EmployeeResource::canCreate()),

@@ -5,6 +5,8 @@ use App\Exports\StudentImportTemplateExport;
 use App\Filament\App\Resources\Students\Pages\EditStudent;
 use App\Filament\App\Resources\Students\Pages\ManageStudents;
 use App\Imports\StudentImport;
+use App\Imports\StudentImportPreviewer;
+use App\Models\IdentityPhone;
 use App\Models\Role;
 use App\Models\Student;
 use App\Models\Tenant;
@@ -22,6 +24,7 @@ use Maatwebsite\Excel\Validators\ValidationException as ExcelValidationException
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 beforeEach(function (): void {
+    config(['phone_registry.writes_enabled' => false]);
     $this->seed();
     $this->tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
     $this->admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
@@ -429,6 +432,268 @@ test('student import creates students and accounts from the template columns', f
         'username' => $student->user->username,
         'password' => '150713',
     ])->assertOk();
+});
+
+test('student import preview shows the same default password without creating accounts', function (): void {
+    $export = new class implements FromArray, WithHeadings
+    {
+        public function array(): array
+        {
+            return [[
+                'Raka Preview',
+                ExcelDate::PHPToExcel(new DateTimeImmutable('2013-07-15')),
+                'Jakarta',
+                'Islam',
+                '1234567890123456',
+                '1234567890',
+                'Laki-laki',
+                'Jl. Stadion',
+                '08123456789',
+                '2026-09-01',
+                'Diajukan',
+                'Menunggu',
+                null,
+            ]];
+        }
+
+        public function headings(): array
+        {
+            return (new StudentImportTemplateExport)->sheets()[0]->headings();
+        }
+    };
+
+    $file = UploadedFile::fake()->createWithContent(
+        'students-preview.xlsx',
+        Excel::raw($export, ExcelFormat::XLSX),
+    );
+    $studentCount = Student::query()->where('tenant_id', $this->tenant->id)->count();
+
+    $preview = app(StudentImportPreviewer::class)->preview($this->admin, $file);
+
+    expect($preview['is_valid'])->toBeTrue()
+        ->and($preview['valid_count'])->toBe(1)
+        ->and($preview['invalid_count'])->toBe(0)
+        ->and($preview['rows'][0]['name'])->toBe('Raka Preview')
+        ->and($preview['rows'][0]['birth_date'])->toBe('2013-07-15')
+        ->and($preview['rows'][0]['password'])->toBe('150713')
+        ->and($preview['rows'][0]['errors'])->toBe([])
+        ->and(Student::query()->where('tenant_id', $this->tenant->id)->count())->toBe($studentCount);
+
+    $previewHtml = view('filament.app.resources.students.import-preview', [
+        'preview' => $preview,
+        'previewError' => null,
+    ])->render();
+
+    expect($previewHtml)->toContain('Ringkasan preview')
+        ->toContain('Raka Preview')
+        ->toContain('150713');
+});
+
+test('student import preview reports invalid rows while still showing a valid birth date password', function (): void {
+    Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'nik' => '1234567890123456',
+    ]);
+
+    $export = new class implements FromArray, WithHeadings
+    {
+        public function array(): array
+        {
+            return [[
+                'Siswa Duplikat',
+                ExcelDate::PHPToExcel(new DateTimeImmutable('2014-03-09')),
+                'Bandung',
+                'Islam',
+                '1234567890123456',
+                null,
+                'Perempuan',
+                'Jl. Lapangan',
+                '08123456780',
+                null,
+                'Diajukan',
+                'Menunggu',
+                null,
+            ]];
+        }
+
+        public function headings(): array
+        {
+            return (new StudentImportTemplateExport)->sheets()[0]->headings();
+        }
+    };
+
+    $file = UploadedFile::fake()->createWithContent(
+        'students-preview-invalid.xlsx',
+        Excel::raw($export, ExcelFormat::XLSX),
+    );
+
+    $preview = app(StudentImportPreviewer::class)->preview($this->admin, $file);
+
+    expect($preview['is_valid'])->toBeFalse()
+        ->and($preview['valid_count'])->toBe(0)
+        ->and($preview['invalid_count'])->toBe(1)
+        ->and($preview['rows'][0]['password'])->toBe('090314')
+        ->and($preview['rows'][0]['errors'])->toContain('NIK sudah digunakan oleh siswa lain.');
+});
+
+test('student import preview flags a phone number already claimed by another identity', function (): void {
+    config(['phone_registry.writes_enabled' => true]);
+    IdentityPhone::factory()->create([
+        'phone_e164' => '+6285550000099',
+        'original_input' => '+6285550000099',
+    ]);
+    $export = new class implements FromArray, WithHeadings
+    {
+        public function array(): array
+        {
+            return [[
+                'Siswa Phone Conflict',
+                ExcelDate::PHPToExcel(new DateTimeImmutable('2014-03-09')),
+                'Bandung',
+                'Islam',
+                null,
+                null,
+                'Perempuan',
+                'Jl. Lapangan',
+                '0855 5000 0099',
+                null,
+                'Diajukan',
+                'Menunggu',
+                'student.phone@example.com',
+            ]];
+        }
+
+        public function headings(): array
+        {
+            return (new StudentImportTemplateExport)->sheets()[0]->headings();
+        }
+    };
+    $file = UploadedFile::fake()->createWithContent('student-phone-conflict.xlsx', Excel::raw($export, ExcelFormat::XLSX));
+    $preview = app(StudentImportPreviewer::class)->preview($this->admin, $file);
+
+    expect($preview['is_valid'])->toBeFalse()
+        ->and($preview['invalid_count'])->toBe(1)
+        ->and($preview['rows'][0]['errors'])->toContain('Nomor telepon sudah digunakan identitas lain.');
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->mountAction('importStudents')
+        ->set('mountedActions.0.data.file', $file);
+    $previewHtml = view('filament.app.resources.students.import-preview', [
+        'preview' => $component->instance()->studentImportPreview,
+        'previewError' => null,
+    ])->render();
+
+    expect($component->instance()->canImportStudentPreview())->toBeFalse()
+        ->and($component->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeTrue()
+        ->and($previewHtml)->toContain('Nomor telepon sudah digunakan identitas lain.');
+});
+
+test('student import action previews student rows and passwords before importing', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $export = new class implements FromArray, WithHeadings
+    {
+        public function array(): array
+        {
+            return [[
+                'Dina Preview',
+                ExcelDate::PHPToExcel(new DateTimeImmutable('2014-03-09')),
+                'Bandung',
+                'Islam',
+                null,
+                null,
+                'Perempuan',
+                'Jl. Lapangan',
+                '08123456780',
+                null,
+                'Diajukan',
+                'Menunggu',
+                null,
+            ]];
+        }
+
+        public function headings(): array
+        {
+            return (new StudentImportTemplateExport)->sheets()[0]->headings();
+        }
+    };
+
+    $file = UploadedFile::fake()->createWithContent(
+        'students-preview-ui.xlsx',
+        Excel::raw($export, ExcelFormat::XLSX),
+    );
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->mountAction('importStudents');
+
+    expect($component->instance()->getMountedAction()->isWizard())->toBeTrue()
+        ->and($component->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeTrue();
+
+    $component
+        ->set('mountedActions.0.data.file', $file);
+
+    $previewHtml = view('filament.app.resources.students.import-preview', [
+        'preview' => $component->instance()->studentImportPreview,
+        'previewError' => null,
+    ])->render();
+
+    expect($component->instance()->studentImportPreview['rows'][0]['name'])->toBe('Dina Preview')
+        ->and($component->instance()->studentImportPreview['rows'][0]['password'])->toBe('090314')
+        ->and($component->instance()->canImportStudentPreview())->toBeTrue()
+        ->and($previewHtml)->toContain('Data sesuai')
+        ->and($component->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeFalse();
+
+    $component->callMountedAction()->assertNotified('Import siswa berhasil');
+
+    $student = Student::query()->where('tenant_id', $this->tenant->id)->where('name', 'Dina Preview')->firstOrFail();
+
+    expect(Hash::check('090314', $student->user->password))->toBeTrue();
+});
+
+test('student import preview separates valid rows from rows that need correction', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $export = new class implements FromArray, WithHeadings
+    {
+        public function array(): array
+        {
+            return [
+                ['Dina Valid', ExcelDate::PHPToExcel(new DateTimeImmutable('2014-03-09')), 'Bandung', 'Islam', null, null, 'Perempuan', 'Jl. Lapangan', '08123456780', null, 'Diajukan', 'Menunggu', null],
+                ['Dina Invalid', ExcelDate::PHPToExcel(new DateTimeImmutable('2014-03-10')), 'Bandung', 'Islam', null, null, 'Perempuan', 'Jl. Lapangan', null, null, 'Diajukan', 'Menunggu', null],
+            ];
+        }
+
+        public function headings(): array
+        {
+            return (new StudentImportTemplateExport)->sheets()[0]->headings();
+        }
+    };
+
+    $file = UploadedFile::fake()->createWithContent(
+        'students-preview-groups.xlsx',
+        Excel::raw($export, ExcelFormat::XLSX),
+    );
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->mountAction('importStudents')
+        ->set('mountedActions.0.data.file', $file);
+
+    $previewHtml = view('filament.app.resources.students.import-preview', [
+        'preview' => $component->instance()->studentImportPreview,
+        'previewError' => null,
+    ])->render();
+
+    expect($previewHtml)->toContain('Data sesuai')
+        ->toContain('Data perlu diperbaiki')
+        ->toContain('Dina Valid')
+        ->toContain('Dina Invalid')
+        ->toContain('Nomor telepon siswa wajib diisi.');
+
+    expect($component->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeTrue();
 });
 
 test('student import rejects ambiguous text dates instead of guessing the password date', function (): void {

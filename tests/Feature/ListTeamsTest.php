@@ -183,6 +183,91 @@ test('manajemen tim places export and import actions in the page header', functi
         ->not->toBeNull();
 });
 
+test('global team import action provides preview and confirmation steps', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age' => 12,
+        'code' => 'u_12_wizard_preview',
+        'name' => 'Under 12',
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'code' => 'tim_u12_wizard_preview',
+    ]);
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'birth_date' => now()->subYears(12)->subDay()->toDateString(),
+    ]);
+    $export = new class($student) implements FromArray, WithHeadings
+    {
+        public function __construct(private readonly Student $student) {}
+
+        public function array(): array
+        {
+            return [['tim_u12_wizard_preview', $this->student->student_code, '2026-09-03', 'Preview wizard']];
+        }
+
+        public function headings(): array
+        {
+            return ['kode_tim *', 'kode_siswa *', 'tanggal_mulai', 'catatan'];
+        }
+    };
+    $file = UploadedFile::fake()->createWithContent('siswa-tim-wizard.xlsx', Excel::raw($export, ExcelFormat::XLSX));
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageSquads::class)
+        ->mountAction('importStudentsGlobally');
+
+    expect($component->instance()->getMountedAction()->isWizard())->toBeTrue()
+        ->and($component->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeTrue();
+
+    $component->set('mountedActions.0.data.file', $file);
+
+    expect($component->instance()->canImportGlobalSquadStudentPreview())->toBeTrue()
+        ->and($component->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeFalse()
+        ->and($component->instance()->globalSquadStudentImportPreview['rows'][0]['student_name'])->toBe($student->name)
+        ->and(view('filament.app.resources.squads.import-preview', [
+            'preview' => $component->instance()->globalSquadStudentImportPreview,
+            'previewError' => null,
+        ])->render())->toContain($student->name, $squad->name, 'Siap ditambahkan');
+
+    $component->goToWizardStep(3)
+        ->assertWizardCurrentStep(3)
+        ->callMountedAction()
+        ->assertNotified('Import siswa ke Tim berhasil');
+
+    expect($squad->memberships()->where('status', 'active')->where('student_id', $student->id)->exists())->toBeTrue();
+
+    $wrongAgeStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'birth_date' => now()->subYears(13)->subDay()->toDateString(),
+    ]);
+    $invalidExport = new class($wrongAgeStudent) implements FromArray, WithHeadings
+    {
+        public function __construct(private readonly Student $student) {}
+
+        public function array(): array
+        {
+            return [['tim_u12_wizard_preview', $this->student->student_code, null, 'Usia tidak sesuai']];
+        }
+
+        public function headings(): array
+        {
+            return ['kode_tim *', 'kode_siswa *', 'tanggal_mulai', 'catatan'];
+        }
+    };
+    $invalidFile = UploadedFile::fake()->createWithContent('siswa-tim-wizard-invalid.xlsx', Excel::raw($invalidExport, ExcelFormat::XLSX));
+    $invalidComponent = Livewire::actingAs($this->admin)
+        ->test(ManageSquads::class)
+        ->mountAction('importStudentsGlobally')
+        ->set('mountedActions.0.data.file', $invalidFile);
+
+    expect($invalidComponent->instance()->canImportGlobalSquadStudentPreview())->toBeFalse()
+        ->and($invalidComponent->instance()->globalSquadStudentImportPreview['invalid_count'])->toBe(1)
+        ->and($invalidComponent->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeTrue();
+});
+
 test('selected team export options include the team age class', function (): void {
     $ageClass = AgeClass::factory()->create([
         'tenant_id' => $this->tenant->id,
