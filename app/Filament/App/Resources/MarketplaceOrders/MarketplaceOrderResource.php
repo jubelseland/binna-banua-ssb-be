@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\MarketplaceOrders;
 
+use App\Actions\Marketplace\CancelMarketplaceOrder;
 use App\Actions\Marketplace\CompleteMarketplaceOrder;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\MarketplaceOrder;
@@ -137,6 +138,39 @@ class MarketplaceOrderResource extends TenantResource
             });
     }
 
+    public static function cancelAction(): Action
+    {
+        return Action::make('cancel')
+            ->label('Batalkan')
+            ->color('danger')
+            ->icon(Heroicon::OutlinedXCircle)
+            ->tooltip('Batalkan pesanan')
+            ->requiresConfirmation()
+            ->modalHeading('Batalkan pesanan')
+            ->modalDescription('Stok produk akan dikembalikan dan status pesanan menjadi dibatalkan.')
+            ->modalSubmitActionLabel('Batalkan pesanan')
+            ->visible(fn (Model $record): bool => $record instanceof MarketplaceOrder
+                && $record->status === 'pending'
+                && ($user = auth()->user()) instanceof User
+                && ($user->hasRole('admin') || $user->hasPermission('marketplace.order.complete')))
+            ->action(function (MarketplaceOrder $record): void {
+                $user = auth()->user();
+
+                if (! $user instanceof User) {
+                    abort(403);
+                }
+
+                app(CancelMarketplaceOrder::class)->cancelByAdmin($user, (string) $record->getKey());
+                $record->refresh();
+
+                Notification::make()
+                    ->success()
+                    ->title('Pesanan dibatalkan')
+                    ->body('Stok produk sudah dikembalikan dan pembeli diberi notifikasi.')
+                    ->send();
+            });
+    }
+
     public static function table(Table $table): Table
     {
         return parent::table($table)
@@ -220,6 +254,8 @@ class MarketplaceOrderResource extends TenantResource
                     ->modalHeading('Detail pesanan')
                     ->modalWidth(Width::SevenExtraLarge),
                 static::completeAction()
+                    ->iconButton(),
+                static::cancelAction()
                     ->iconButton(),
             ])
             ->poll('10s');
