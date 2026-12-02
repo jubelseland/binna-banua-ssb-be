@@ -2,7 +2,10 @@
 
 use App\Filament\App\Resources\MarketplaceProducts\MarketplaceProductResource;
 use App\Filament\App\Resources\MarketplaceProducts\Pages\CreateMarketplaceProduct;
+use App\Filament\App\Resources\MarketplaceProducts\Pages\EditMarketplaceProduct;
+use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceProduct;
+use App\Models\MarketplaceProductSize;
 use App\Models\MarketplaceProductVariant;
 use App\Models\Role;
 use App\Models\Tenant;
@@ -39,6 +42,36 @@ test('creating a marketplace product assigns the authenticated user tenant', fun
         'price' => '50000',
         'tenant_id' => $this->tenant->id,
     ]);
+});
+
+test('editing a marketplace product without changing its price preserves the stored amount', function (): void {
+    $category = MarketplaceCategory::factory()->create(['tenant_id' => $this->tenant->id]);
+    $product = MarketplaceProduct::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_category_id' => $category->id,
+        'price' => 500000,
+    ]);
+    MarketplaceProductSize::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_product_id' => $product->id,
+        'size' => 'ALL_SIZE',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(EditMarketplaceProduct::class, ['record' => $product->id])
+        ->fillForm(['name_id' => 'Jersey Diperbarui'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect((float) $product->fresh()->price)->toBe(500000.0);
+
+    Livewire::actingAs($this->admin)
+        ->test(EditMarketplaceProduct::class, ['record' => $product->id])
+        ->fillForm(['price' => '650.000'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect((float) $product->fresh()->price)->toBe(650000.0);
 });
 
 test('product and variant galleries accept any number of photos and keep the first photo as primary', function (): void {

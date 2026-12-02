@@ -881,10 +881,10 @@ class MarketplaceProductResource extends TenantResource
             ->label($label)
             ->prefix('Rp')
             ->mask(RawJs::make("\$money(\$input, ',', '.', 0)"))
-            ->stripCharacters('.')
             ->formatStateUsing(fn (mixed $state): mixed => filled($state) ? number_format((float) $state, 0, ',', '.') : $state)
             ->dehydrateStateUsing(fn (mixed $state): mixed => is_string($state) ? str_replace('.', '', $state) : $state)
-            ->numeric()
+            ->inputMode('numeric')
+            ->rule('numeric')
             ->minValue(0);
     }
 

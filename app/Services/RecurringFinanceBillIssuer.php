@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Actions\Finance\CreateFinanceBill;
 use App\Models\BillType;
+use App\Models\FinanceBill;
 use App\Models\Student;
 use App\Models\StudentFeeOverride;
 use App\Models\StudentSquadMembership;
@@ -11,6 +12,7 @@ use App\Models\Tenant;
 use App\Models\TrainingPeriod;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
 class RecurringFinanceBillIssuer
@@ -22,12 +24,102 @@ class RecurringFinanceBillIssuer
         return $this->issueForTenantAndBillType($tenantId);
     }
 
-    public function syncBillType(BillType $billType): int
+    /** @param array<int, string> $excludedStudentIds */
+    public function syncBillType(BillType $billType, array $excludedStudentIds = []): int
     {
-        return $this->issueForTenantAndBillType((string) $billType->tenant_id, $billType);
+        return $this->issueForTenantAndBillType((string) $billType->tenant_id, $billType, $excludedStudentIds);
     }
 
-    private function issueForTenantAndBillType(string $tenantId, ?BillType $onlyBillType = null): int
+    /**
+     * @return array<int, array{id: string, name: string, class: string, status: string}>
+     */
+    public function previewBillType(BillType $onlyBillType): array
+    {
+        $tenantId = (string) $onlyBillType->tenant_id;
+        $tenant = Tenant::query()->whereKey($tenantId)->where('status', 'active')->first();
+
+        if ($tenant === null) {
+            return [];
+        }
+
+        $billTypes = BillType::query()
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->whereIn('billing_cycle', BillType::RECURRING_CYCLES)
+            ->orderBy('recurring_slot')
+            ->get();
+
+        if (! $billTypes->contains(fn (BillType $billType): bool => (string) $billType->getKey() === (string) $onlyBillType->getKey())) {
+            return [];
+        }
+
+        $students = Student::query()
+            ->where('tenant_id', $tenantId)
+            ->where('registration_status', 'accepted')
+            ->where('player_status', 'active')
+            ->with(['squadMemberships' => fn ($query) => $query
+                ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+                ->with('squad.ageClass')])
+            ->orderBy('name')
+            ->get();
+
+        $preview = [];
+
+        foreach ($students as $student) {
+            $billType = $this->selectedBillTypeForStudent($billTypes, $student, $tenantId);
+
+            if ($billType === null || (string) $billType->getKey() !== (string) $onlyBillType->getKey()) {
+                continue;
+            }
+
+            $cycle = $this->cycleDetailsForStudent($billType, $student);
+
+            if ($cycle === null) {
+                continue;
+            }
+
+            $override = $this->activeOverride($tenantId, $billType, $student, $cycle['due_date']);
+
+            if ($billType->cycle_mode === BillType::CYCLE_MODE_CALENDAR && $billType->due_date_mode === BillType::DUE_DATE_MODE_FIXED) {
+                $dueDay = $override?->due_day ?? (int) $billType->due_day;
+                $cycle = $this->cycleDetails($billType->billing_cycle, CarbonImmutable::today(), $dueDay);
+            }
+
+            $hasCurrentBill = FinanceBill::query()
+                ->where('tenant_id', $tenantId)
+                ->where('student_id', $student->getKey())
+                ->where('bill_type_id', $billType->getKey())
+                ->where(function ($query) use ($cycle): void {
+                    $query->where('period_key', $cycle['period_key'])
+                        ->orWhere(fn ($legacyQuery) => $legacyQuery
+                            ->whereNull('period_key')
+                            ->whereDate('due_date', $cycle['due_date']->toDateString()));
+                })
+                ->exists();
+
+            if ($hasCurrentBill) {
+                continue;
+            }
+
+            $classes = $student->squadMemberships
+                ->map(fn (StudentSquadMembership $membership): ?string => $membership->squad?->ageClass?->name)
+                ->filter()
+                ->unique()
+                ->implode(', ');
+
+            $preview[] = [
+                'id' => (string) $student->getKey(),
+                'name' => $student->name,
+                'class' => $classes !== '' ? $classes : '—',
+                'status' => 'Belum ditagihkan',
+            ];
+        }
+
+        return $preview;
+    }
+
+    /** @param array<int, string> $excludedStudentIds */
+    private function issueForTenantAndBillType(string $tenantId, ?BillType $onlyBillType = null, array $excludedStudentIds = []): int
     {
         $tenant = Tenant::query()->whereKey($tenantId)->where('status', 'active')->first();
 
@@ -56,32 +148,20 @@ class RecurringFinanceBillIssuer
             ->get();
 
         $created = 0;
+        $excludedStudentIds = array_fill_keys(array_map('strval', $excludedStudentIds), true);
 
         foreach ($students as $student) {
-            $matches = $billTypes
-                ->filter(fn (BillType $billType): bool => $this->matchesStudent($billType, $student))
-                ->sortByDesc(fn (BillType $billType): int => $this->scopePriority($billType->recipient_type));
+            $billType = $this->selectedBillTypeForStudent($billTypes, $student, $tenantId);
 
-            if ($matches->isEmpty()) {
+            if ($billType === null) {
                 continue;
             }
 
-            $highestPriority = $this->scopePriority($matches->first()->recipient_type);
-            $selectedTypes = $matches
-                ->filter(fn (BillType $billType): bool => $this->scopePriority($billType->recipient_type) === $highestPriority)
-                ->sortBy('recurring_slot');
-
-            if ($selectedTypes->count() !== 1) {
-                Log::warning('Siswa cocok dengan beberapa jenis tagihan siklus pada tingkat cakupan yang sama.', [
-                    'tenant_id' => $tenantId,
-                    'student_id' => $student->getKey(),
-                    'bill_type_ids' => $selectedTypes->modelKeys(),
-                    'selected_bill_type_id' => $selectedTypes->first()->getKey(),
-                ]);
+            if ($onlyBillType !== null && (string) $billType->getKey() !== (string) $onlyBillType->getKey()) {
+                continue;
             }
 
-            $billType = $selectedTypes->first();
-            if ($onlyBillType !== null && (string) $billType->getKey() !== (string) $onlyBillType->getKey()) {
+            if (isset($excludedStudentIds[(string) $student->getKey()])) {
                 continue;
             }
 
@@ -120,6 +200,33 @@ class RecurringFinanceBillIssuer
         }
 
         return $created;
+    }
+
+    private function selectedBillTypeForStudent(Collection $billTypes, Student $student, string $tenantId): ?BillType
+    {
+        $matches = $billTypes
+            ->filter(fn (BillType $billType): bool => $this->matchesStudent($billType, $student))
+            ->sortByDesc(fn (BillType $billType): int => $this->scopePriority($billType->recipient_type));
+
+        if ($matches->isEmpty()) {
+            return null;
+        }
+
+        $highestPriority = $this->scopePriority($matches->first()->recipient_type);
+        $selectedTypes = $matches
+            ->filter(fn (BillType $billType): bool => $this->scopePriority($billType->recipient_type) === $highestPriority)
+            ->sortBy('recurring_slot');
+
+        if ($selectedTypes->count() !== 1) {
+            Log::warning('Siswa cocok dengan beberapa jenis tagihan siklus pada tingkat cakupan yang sama.', [
+                'tenant_id' => $tenantId,
+                'student_id' => $student->getKey(),
+                'bill_type_ids' => $selectedTypes->modelKeys(),
+                'selected_bill_type_id' => $selectedTypes->first()->getKey(),
+            ]);
+        }
+
+        return $selectedTypes->first();
     }
 
     /** @return array{period_key: string, due_date: CarbonImmutable, label: string}|null */

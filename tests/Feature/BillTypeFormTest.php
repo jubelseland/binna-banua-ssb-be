@@ -12,6 +12,7 @@ use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\TrainingPeriod;
 use App\Models\User;
+use App\Services\RecurringFinanceBillIssuer;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
@@ -45,8 +46,9 @@ test('bill type default amount uses Indonesian rupiah formatting', function (): 
         ->toBeInstanceOf(TextInput::class)
         ->and($defaultAmount->getPrefixLabel())->toBe('Rp')
         ->and($defaultAmount->getMask())->toBeInstanceOf(RawJs::class)
-        ->and($defaultAmount->getStripCharacters())->toBe(['.'])
-        ->and($defaultAmount->isNumeric())->toBeTrue()
+        ->and($defaultAmount->getStripCharacters())->toBe([])
+        ->and($defaultAmount->isNumeric())->toBeFalse()
+        ->and($defaultAmount->getInputMode())->toBe('numeric')
         ->and($defaultAmount->getMinValue())->toBe(0);
 });
 
@@ -111,7 +113,119 @@ test('recurring type row can synchronize missing student bills repeatedly withou
         ->assertHasNoTableActionErrors()
         ->assertNotified('Sinkronisasi selesai');
 
-    expect(FinanceBill::query()->where('bill_type_id', $billType->id)->where('student_id', $student->student->id)->count())->toBe(1);
+    expect(FinanceBill::query()->where('bill_type_id', $billType->id)->where('student_id', $student->student->id)->count())->toBe(1)
+        ->and(app(RecurringFinanceBillIssuer::class)->previewBillType($billType))->toBe([]);
+});
+
+test('recurring sync preview lists eligible students and their class', function (): void {
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'U15 Preview']);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentUser->student->id,
+        'squad_id' => $squad->id,
+    ]);
+    $billType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'billing_cycle' => 'monthly',
+        'recipient_type' => 'all',
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageBillTypes::class)
+        ->mountTableAction('syncRecurringBills', $billType);
+    $modalContent = $component->instance()->getMountedTableAction()?->getModalContent();
+
+    expect($modalContent?->render())
+        ->toContain('Siswa yang akan ditambahkan')
+        ->toContain('Siswa tidak ditambahkan')
+        ->toContain('Cari nama atau kelas')
+        ->toContain('includedStudents()')
+        ->toContain('excludedStudents()')
+        ->toContain('mountedActions.0.data.excluded_student_ids')
+        ->not->toContain('fi-ta-table');
+
+    expect(app(RecurringFinanceBillIssuer::class)->previewBillType($billType))
+        ->toContain(['id' => $studentUser->student->id, 'name' => $studentUser->student->name, 'class' => $ageClass->name, 'status' => 'Belum ditagihkan']);
+});
+
+test('recurring sync preview renders lightweight searchable lists with temporary exclude and restore actions', function (): void {
+    $students = [
+        ['id' => 'student-1', 'name' => 'Andi', 'class' => 'U15', 'status' => 'Belum ditagihkan'],
+        ['id' => 'student-2', 'name' => 'Budi', 'class' => 'U17', 'status' => 'Belum ditagihkan'],
+    ];
+
+    $preview = view('filament.app.resources.bill-types.sync-preview', [
+        'students' => $students,
+        'actionIndex' => 0,
+    ])->render();
+
+    expect($preview)
+        ->toContain('Cari nama atau kelas')
+        ->toContain('excludeStudent(student.id)')
+        ->toContain('restoreStudent(student.id)')
+        ->toContain('includedEmptyMessage()')
+        ->toContain('Semua siswa sudah dikeluarkan')
+        ->toContain('lg:grid-cols-2')
+        ->toContain('w-full table-fixed')
+        ->toContain('student.class ||')
+        ->toContain('student.status')
+        ->not->toContain('fi-ta-table');
+});
+
+test('recurring sync skips students excluded in the preview', function (): void {
+    $includedStudent = Student::factory()->active()->create(['tenant_id' => $this->tenant->id]);
+    $excludedStudent = Student::factory()->active()->create(['tenant_id' => $this->tenant->id]);
+    $billType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'billing_cycle' => 'monthly',
+        'recipient_type' => 'all',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageBillTypes::class)
+        ->callTableAction('syncRecurringBills', $billType, data: [
+            'excluded_student_ids' => [$excludedStudent->id],
+        ])
+        ->assertHasNoTableActionErrors();
+
+    expect(FinanceBill::query()->where('bill_type_id', $billType->id)->where('student_id', $includedStudent->id)->exists())->toBeTrue()
+        ->and(FinanceBill::query()->where('bill_type_id', $billType->id)->where('student_id', $excludedStudent->id)->exists())->toBeFalse();
+});
+
+test('creating an active student does not automatically create recurring bills', function (): void {
+    $billType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'billing_cycle' => 'monthly',
+        'recipient_type' => 'all',
+    ]);
+
+    $student = Student::factory()->active()->create(['tenant_id' => $this->tenant->id]);
+
+    expect(FinanceBill::query()
+        ->where('bill_type_id', $billType->id)
+        ->where('student_id', $student->id)
+        ->exists())->toBeFalse();
+
+    $student = $student->fresh();
+    $student->update(['player_status' => 'inactive']);
+    $student->update(['player_status' => 'active']);
+
+    expect(FinanceBill::query()
+        ->where('bill_type_id', $billType->id)
+        ->where('student_id', $student->id)
+        ->exists())->toBeFalse();
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageBillTypes::class)
+        ->callTableAction('syncRecurringBills', $billType)
+        ->assertNotified('Sinkronisasi selesai');
+
+    expect(FinanceBill::query()
+        ->where('bill_type_id', $billType->id)
+        ->where('student_id', $student->id)
+        ->exists())->toBeTrue();
 });
 
 test('tenant may configure at most two recurring bill types while non-cycle types remain available', function (): void {
@@ -150,7 +264,7 @@ test('tenant may configure at most two recurring bill types while non-cycle type
         ->and(collect(BillTypeResource::formComponents())->contains(fn (object $component): bool => $component->getName() === 'recipient_type'))->toBeTrue();
 });
 
-test('saving a recurring bill type notifies new recipients and later students are billed automatically', function (): void {
+test('recurring bills only get assigned after manual synchronization', function (): void {
     $ageClass = AgeClass::factory()->create([
         'tenant_id' => $this->tenant->id,
         'code' => 'U15-NOTIFICATION',
@@ -179,15 +293,29 @@ test('saving a recurring bill type notifies new recipients and later students ar
             'is_active' => true,
         ])
         ->assertHasNoActionErrors()
-        ->assertNotified('3 siswa baru ditambahkan ke tagihan siklus');
+        ->assertNotified();
 
     $billType = BillType::query()->where('name', 'Iuran Kelompok Usia')->firstOrFail();
+    expect(FinanceBill::query()->where('bill_type_id', $billType->id)->count())->toBe(0);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageBillTypes::class)
+        ->callTableAction('syncRecurringBills', $billType)
+        ->assertNotified('Sinkronisasi selesai');
+
+    expect(FinanceBill::query()->where('bill_type_id', $billType->id)->count())->toBe(3);
+
     $newUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     StudentSquadMembership::factory()->create([
         'tenant_id' => $this->tenant->id,
         'student_id' => $newUser->student->id,
         'squad_id' => $squad->id,
     ]);
+
+    expect(FinanceBill::query()
+        ->where('bill_type_id', $billType->id)
+        ->where('student_id', $newUser->student->id)
+        ->exists())->toBeFalse();
 
     Livewire::actingAs($this->admin)
         ->test(ManageBillTypes::class)
@@ -199,7 +327,14 @@ test('saving a recurring bill type notifies new recipients and later students ar
             'is_active' => true,
         ])
         ->assertHasNoTableActionErrors()
-        ->assertNotified('0 siswa baru ditambahkan ke tagihan siklus');
+        ->assertNotified();
+
+    expect(FinanceBill::query()->where('bill_type_id', $billType->id)->count())->toBe(3);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageBillTypes::class)
+        ->callTableAction('syncRecurringBills', $billType)
+        ->assertNotified('Sinkronisasi selesai');
 
     expect(FinanceBill::query()->where('bill_type_id', $billType->id)->count())->toBe(4);
 });
@@ -219,6 +354,39 @@ test('creating a bill type generates its code when the name changes', function (
 
     expect($billType->code)->toStartWith('iuran_regresi_')
         ->and($billType->tenant_id)->toBe($this->tenant->id);
+});
+
+test('editing a bill type without changing its amount preserves the stored nominal', function (): void {
+    $billType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'default_amount' => 500000,
+        'billing_cycle' => 'one_time',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageBillTypes::class)
+        ->callTableAction('edit', $billType, data: [
+            'name' => 'Tagihan Diperbarui',
+            'code' => $billType->code,
+            'billing_cycle' => 'one_time',
+            'is_active' => true,
+        ])
+        ->assertHasNoTableActionErrors();
+
+    expect((float) $billType->fresh()->default_amount)->toBe(500000.0);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageBillTypes::class)
+        ->callTableAction('edit', $billType, data: [
+            'name' => 'Tagihan Diperbarui',
+            'code' => $billType->code,
+            'default_amount' => '650.000',
+            'billing_cycle' => 'one_time',
+            'is_active' => true,
+        ])
+        ->assertHasNoTableActionErrors();
+
+    expect((float) $billType->fresh()->default_amount)->toBe(650000.0);
 });
 
 test('bill types can be filtered by status and billing cycle', function (): void {

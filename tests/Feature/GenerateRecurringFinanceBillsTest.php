@@ -271,7 +271,7 @@ test('single recurring type covers every active student and uses age-specific bi
         ->and((float) $bills->firstWhere('student_id', $studentSixteen->student->id)->original_amount)->toBe(12000.0);
 });
 
-test('a newly activated student receives the current recurring bill automatically', function (): void {
+test('a newly activated student receives a recurring bill only after manual issuance', function (): void {
     $billType = BillType::factory()->create(['tenant_id' => $this->tenant->id]);
     $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
@@ -282,6 +282,10 @@ test('a newly activated student receives the current recurring bill automaticall
     ]);
 
     $student->update(['registration_status' => 'accepted', 'player_status' => 'active']);
+
+    expect(FinanceBill::query()->where('bill_type_id', $billType->id)->where('student_id', $student->id)->count())->toBe(0);
+
+    $this->artisan('finance:bills:generate-recurring')->assertSuccessful();
 
     expect(FinanceBill::query()->where('bill_type_id', $billType->id)->where('student_id', $student->id)->count())->toBe(1);
 });
@@ -296,6 +300,9 @@ test('creating a new academic period does not duplicate bills within the current
         'squad_id' => $squad->id,
     ]);
     $student->update(['registration_status' => 'accepted', 'player_status' => 'active']);
+
+    $this->artisan('finance:bills:generate-recurring')->assertSuccessful();
+
     $adminRole = Role::query()->create([
         'tenant_id' => $this->tenant->id,
         'code' => 'admin',

@@ -2,12 +2,16 @@
 
 namespace App\Filament\App\Resources\Students\Schemas;
 
+use App\Exceptions\PhoneNumberValidationException;
 use App\Models\Student;
 use App\Models\User;
+use App\Services\PhoneNumberNormalizer;
+use App\Services\PhoneNumberUniqueness;
 use App\Support\EmailNormalizer;
 use App\Support\ImageStorage;
 use App\Support\StudentPhotoStorage;
 use App\Support\TenantTimezone;
+use Closure;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
@@ -20,6 +24,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Validation\Rules\Unique;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -36,11 +41,13 @@ class StudentForm
                             TextInput::make('name')
                                 ->label('Nama lengkap')
                                 ->required()
+                                ->validationMessages(['required' => 'Nama lengkap wajib diisi.'])
                                 ->maxLength(150),
                             DatePicker::make('birth_date')
                                 ->label('Tanggal lahir')
                                 ->maxDate(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())
-                                ->required(),
+                                ->required()
+                                ->validationMessages(['required' => 'Tanggal lahir wajib diisi.']),
                             TextInput::make('birth_place')
                                 ->label('Tempat lahir')
                                 ->maxLength(150),
@@ -59,7 +66,8 @@ class StudentForm
                                 ->label('Kewarganegaraan')
                                 ->options(Student::nationalityOptions())
                                 ->default(Student::NATIONALITY_WNI)
-                                ->required(),
+                                ->required()
+                                ->validationMessages(['required' => 'Kewarganegaraan wajib dipilih.']),
                             TextInput::make('nisn')
                                 ->label('NISN')
                                 ->maxLength(32)
@@ -94,7 +102,13 @@ class StudentForm
                         TextInput::make('phone')
                             ->label('No. telepon')
                             ->required()
-                            ->maxLength(30),
+                            ->validationMessages(['required' => 'No. telepon wajib diisi.'])
+                            ->rules(fn (TextInput $component): array => [
+                                self::validPhoneNumberRule(),
+                                self::uniquePhoneNumberRule($component),
+                            ])
+                            ->maxLength(30)
+                            ->helperText('Contoh: 081234567890 atau +6281234567890.'),
                         Textarea::make('address')
                             ->label('Alamat')
                             ->rows(3)
@@ -131,7 +145,8 @@ class StudentForm
                                     'waitlisted' => 'Daftar tunggu',
                                 ])
                                 ->default('submitted')
-                                ->required(),
+                                ->required()
+                                ->validationMessages(['required' => 'Status pendaftaran wajib dipilih.']),
                             Select::make('player_status')
                                 ->label('Status pemain')
                                 ->options([
@@ -141,7 +156,8 @@ class StudentForm
                                     'alumni' => 'Alumni',
                                 ])
                                 ->default('pending')
-                                ->required(),
+                                ->required()
+                                ->validationMessages(['required' => 'Status pemain wajib dipilih.']),
                         ]),
                         Textarea::make('registration_notes')
                             ->label('Catatan pendaftaran')
@@ -187,11 +203,13 @@ class StudentForm
                 ->default('none')
                 ->live()
                 ->required()
+                ->validationMessages(['required' => 'Pilihan akun wajib dipilih.'])
                 ->helperText('Role siswa ditetapkan otomatis jika Anda memilih atau membuat akun.'),
             self::accountField()
                 ->label('Akun siswa yang sudah ada')
                 ->visible(fn (Get $get): bool => $get('account_mode') === 'assign')
-                ->required(fn (Get $get): bool => $get('account_mode') === 'assign'),
+                ->required(fn (Get $get): bool => $get('account_mode') === 'assign')
+                ->validationMessages(['required' => 'Akun siswa wajib dipilih.']),
             Grid::make(1)
                 ->schema([
                     TextInput::make('account_email')
@@ -313,5 +331,41 @@ class StudentForm
                 User::query()->where('tenant_id', auth()->user()?->tenant_id)->whereKey($state)->value('email'),
             ))
             ->helperText('Akun yang belum terhubung ke personel atau profil siswa. Role Siswa akan ditetapkan otomatis.');
+    }
+
+    private static function validPhoneNumberRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if (! is_string($value) || blank($value)) {
+                return;
+            }
+
+            try {
+                $region = str_starts_with(trim($value), '+')
+                    ? null
+                    : config('phone_registry.default_region');
+
+                app(PhoneNumberNormalizer::class)->normalize($value, $region);
+            } catch (PhoneNumberValidationException) {
+                $fail('Nomor telepon tidak valid. Periksa kembali format nomor telepon.');
+            }
+        };
+    }
+
+    private static function uniquePhoneNumberRule(TextInput $component): Closure
+    {
+        $record = $component->getRecord();
+        $record = $record instanceof Model ? $record : null;
+        $tenantId = auth()->user()?->tenant_id;
+
+        return function (string $attribute, mixed $value, Closure $fail) use ($record, $tenantId): void {
+            if (! is_string($value) || blank($value)) {
+                return;
+            }
+
+            if (app(PhoneNumberUniqueness::class)->hasConflict($value, $tenantId, $record)) {
+                $fail('Nomor telepon sudah digunakan identitas lain.');
+            }
+        };
     }
 }

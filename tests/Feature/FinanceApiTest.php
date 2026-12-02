@@ -254,6 +254,32 @@ test('manual bill form requires only the recipient selector for the chosen targe
     }
 });
 
+test('editing a student bill updates its nominal using Indonesian formatted input', function (): void {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $bill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'original_amount' => 500000,
+        'amount_due' => 500000,
+        'status' => 'issued',
+    ]);
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($admin)
+        ->test(ManageFinanceBills::class)
+        ->callTableAction('editDetails', $bill, data: [
+            'title_id' => $bill->title_id,
+            'amount_due' => '125.000',
+            'due_date' => $bill->due_date->toDateString(),
+            'notes_id' => $bill->notes_id,
+        ])
+        ->assertHasNoTableActionErrors();
+
+    expect((float) $bill->fresh()->amount_due)->toBe(125000.0);
+});
+
 test('student finance API exposes summary, bills, details, history and receipt download', function (): void {
     Storage::fake('s3');
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
