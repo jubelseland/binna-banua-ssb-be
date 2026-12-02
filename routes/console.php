@@ -17,8 +17,6 @@ foreach (['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura'] as $timezone) {
         ->withoutOverlapping();
 }
 Schedule::job(new AutoCompleteOpenedTrainingSessions)->everyMinute()->withoutOverlapping();
-Schedule::command('finance:bills:generate-recurring')->dailyAt('00:10')->withoutOverlapping();
-
 Artisan::command('inspire', function (): void {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');

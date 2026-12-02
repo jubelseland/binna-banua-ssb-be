@@ -21,6 +21,16 @@ test('BTN pending payment reconciliation is not scheduled', function (): void {
     ))->toBeTrue();
 });
 
+test('recurring student bills are not assigned by a scheduled command', function (): void {
+    $scheduledCommands = collect(Schedule::events())
+        ->pluck('command')
+        ->filter(fn (mixed $command): bool => is_string($command));
+
+    expect($scheduledCommands->every(
+        fn (string $command): bool => ! str_contains($command, 'finance:bills:generate-recurring'),
+    ))->toBeTrue();
+});
+
 test('automatic promotion runs at half past midnight on January first in each supported tenant timezone', function (): void {
     $promotionEvents = collect(Schedule::events())
         ->filter(fn (object $event): bool => str_contains($event->command, 'squads:promote-automatically'))

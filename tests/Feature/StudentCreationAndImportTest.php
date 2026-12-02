@@ -2,10 +2,12 @@
 
 use App\Actions\Student\CreateStudentWithAccount;
 use App\Exports\StudentImportTemplateExport;
+use App\Filament\App\Resources\Students\Pages\CreateStudent;
 use App\Filament\App\Resources\Students\Pages\EditStudent;
 use App\Filament\App\Resources\Students\Pages\ManageStudents;
 use App\Imports\StudentImport;
 use App\Imports\StudentImportPreviewer;
+use App\Models\Employee;
 use App\Models\IdentityPhone;
 use App\Models\Role;
 use App\Models\Student;
@@ -245,6 +247,163 @@ test('student creation is available as a full page with both account options', f
         ->assertSee('Simpan tanpa akun pengguna')
         ->assertSee('Hubungkan akun siswa yang sudah ada')
         ->assertSee('Buat akun pengguna baru');
+});
+
+test('student create and edit show validation errors for required fields', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(CreateStudent::class)
+        ->fillForm([
+            'name' => '',
+            'birth_date' => null,
+            'phone' => '',
+            'nationality' => null,
+            'account_mode' => 'assign',
+            'user_id' => null,
+        ])
+        ->call('create')
+        ->assertHasFormErrors([
+            'name' => 'required',
+            'birth_date' => 'required',
+            'phone' => 'required',
+            'nationality' => 'required',
+            'user_id' => 'required',
+        ])
+        ->assertSee('Nama lengkap wajib diisi.')
+        ->assertSee('Tanggal lahir wajib diisi.')
+        ->assertSee('No. telepon wajib diisi.')
+        ->assertSee('Kewarganegaraan wajib dipilih.')
+        ->assertSee('Akun siswa wajib dipilih.');
+
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+
+    Livewire::actingAs($this->admin)
+        ->test(EditStudent::class, ['record' => $student->id])
+        ->fillForm([
+            'name' => '',
+            'birth_date' => null,
+            'phone' => '',
+            'nationality' => null,
+            'account_mode' => 'assign',
+            'user_id' => null,
+        ])
+        ->call('save')
+        ->assertHasFormErrors([
+            'name' => 'required',
+            'birth_date' => 'required',
+            'phone' => 'required',
+            'nationality' => 'required',
+            'user_id' => 'required',
+        ])
+        ->assertSee('Nama lengkap wajib diisi.')
+        ->assertSee('Tanggal lahir wajib diisi.')
+        ->assertSee('No. telepon wajib diisi.')
+        ->assertSee('Kewarganegaraan wajib dipilih.')
+        ->assertSee('Akun siswa wajib dipilih.');
+});
+
+test('student create and edit reject invalid phone numbers with an inline message', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(CreateStudent::class)
+        ->fillForm([
+            'name' => 'Siswa Valid',
+            'birth_date' => '2012-05-20',
+            'phone' => '081234567890',
+            'account_mode' => 'none',
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    Livewire::actingAs($this->admin)
+        ->test(CreateStudent::class)
+        ->fillForm([
+            'name' => 'Siswa Tes',
+            'birth_date' => '2012-05-20',
+            'phone' => '0084',
+            'account_mode' => 'none',
+        ])
+        ->call('create')
+        ->assertHasFormErrors(['phone'])
+        ->assertSee('Nomor telepon tidak valid. Periksa kembali format nomor telepon.');
+
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+
+    Livewire::actingAs($this->admin)
+        ->test(EditStudent::class, ['record' => $student->id])
+        ->fillForm([
+            'phone' => '0084',
+        ])
+        ->call('save')
+        ->assertHasFormErrors(['phone'])
+        ->assertSee('Nomor telepon tidak valid. Periksa kembali format nomor telepon.');
+});
+
+test('student create rejects a phone number already used by another student', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'phone' => '081234567890',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(CreateStudent::class)
+        ->fillForm([
+            'name' => 'Siswa Nomor Duplikat',
+            'birth_date' => '2012-05-20',
+            'phone' => '081234567890',
+            'account_mode' => 'none',
+        ])
+        ->call('create')
+        ->assertHasFormErrors(['phone'])
+        ->assertSee('Nomor telepon sudah digunakan identitas lain.');
+});
+
+test('student create rejects a phone number already used by an official with different formatting', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'phone' => '+6285860149271',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(CreateStudent::class)
+        ->fillForm([
+            'name' => 'Siswa Nomor Official',
+            'birth_date' => '2012-05-20',
+            'phone' => '085860149271',
+            'account_mode' => 'none',
+        ])
+        ->call('create')
+        ->assertHasFormErrors(['phone'])
+        ->assertSee('Nomor telepon sudah digunakan identitas lain.');
+});
+
+test('student edit rejects another student phone but accepts its own number', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'phone' => '081234567890',
+    ]);
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'phone' => '081298765432',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(EditStudent::class, ['record' => $student->id])
+        ->fillForm(['phone' => '081298765432'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    Livewire::actingAs($this->admin)
+        ->test(EditStudent::class, ['record' => $student->id])
+        ->fillForm(['phone' => '081234567890'])
+        ->call('save')
+        ->assertHasFormErrors(['phone'])
+        ->assertSee('Nomor telepon sudah digunakan identitas lain.');
 });
 
 test('student edit is available with the same account options as create', function (): void {

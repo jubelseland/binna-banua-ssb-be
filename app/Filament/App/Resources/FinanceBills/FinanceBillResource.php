@@ -24,6 +24,7 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
+use Filament\Support\RawJs;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\Filter;
@@ -121,10 +122,20 @@ class FinanceBillResource extends TenantResource
                     ->tooltip('Edit tagihan')
                     ->schema([
                         TextInput::make('title_id')->label('Judul')->required()->maxLength(200),
+                        TextInput::make('amount_due')
+                            ->label('Nominal tagihan')
+                            ->prefix('Rp')
+                            ->mask(RawJs::make("\$money(\$input, ',', '.', 0)"))
+                            ->formatStateUsing(fn (mixed $state): mixed => filled($state) ? number_format((float) $state, 0, ',', '.') : $state)
+                            ->dehydrateStateUsing(fn (mixed $state): mixed => is_string($state) ? str_replace('.', '', $state) : $state)
+                            ->inputMode('numeric')
+                            ->rule('numeric')
+                            ->minValue(0)
+                            ->required(),
                         DatePicker::make('due_date')->label('Jatuh tempo')->nullable(),
                         Textarea::make('notes_id')->label('Catatan')->rows(3),
                     ])
-                    ->fillForm(fn (FinanceBill $record): array => $record->only(['title_id', 'due_date', 'notes_id']))
+                    ->fillForm(fn (FinanceBill $record): array => $record->only(['title_id', 'amount_due', 'due_date', 'notes_id']))
                     ->visible(fn (FinanceBill $record): bool => ! in_array($record->status, ['paid', 'scholarship_covered', 'cancelled'], true) && static::canEdit($record))
                     ->action(function (FinanceBill $record, array $data): void {
                         abort_unless(static::canEdit($record), 403);

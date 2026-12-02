@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\Employees;
 
+use App\Exceptions\PhoneNumberValidationException;
 use App\Filament\App\Resources\Employees\Pages\CreateEmployee;
 use App\Filament\App\Resources\Roles\RoleResource;
 use App\Filament\App\Resources\TenantResource;
@@ -11,11 +12,14 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\EmployeeNumberService;
 use App\Services\EmployeeService;
+use App\Services\PhoneNumberNormalizer;
+use App\Services\PhoneNumberUniqueness;
 use App\Support\EmailNormalizer;
 use App\Support\EmployeePhotoStorage;
 use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
 use BackedEnum;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -590,7 +594,13 @@ class EmployeeResource extends TenantResource
                             ->maxLength(100)
                             ->nullable()
                             ->visible(fn (Get $get): bool => static::selectedRoleCode($get('role_id')) === 'pelatih'),
-                        TextInput::make('phone')->label('Telepon')->maxLength(30),
+                        TextInput::make('phone')
+                            ->label('Telepon')
+                            ->rules(fn (TextInput $component): array => [
+                                static::validPhoneNumberRule(),
+                                static::uniquePhoneNumberRule($component),
+                            ])
+                            ->maxLength(30),
                         DatePicker::make('birth_date')->label('Tanggal lahir')->nullable(),
                         TextInput::make('birth_place')->label('Tempat lahir')->maxLength(150),
                         DatePicker::make('join_date')->label('Tanggal bergabung')->nullable(),
@@ -610,6 +620,42 @@ class EmployeeResource extends TenantResource
                     ]),
                 ]),
         ];
+    }
+
+    private static function validPhoneNumberRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if (! is_string($value) || blank($value)) {
+                return;
+            }
+
+            try {
+                $region = str_starts_with(trim($value), '+')
+                    ? null
+                    : config('phone_registry.default_region');
+
+                app(PhoneNumberNormalizer::class)->normalize($value, $region);
+            } catch (PhoneNumberValidationException) {
+                $fail('Nomor telepon tidak valid. Periksa kembali format nomor telepon.');
+            }
+        };
+    }
+
+    private static function uniquePhoneNumberRule(TextInput $component): Closure
+    {
+        $record = $component->getRecord();
+        $record = $record instanceof Model ? $record : null;
+        $tenantId = auth()->user()?->tenant_id;
+
+        return function (string $attribute, mixed $value, Closure $fail) use ($record, $tenantId): void {
+            if (! is_string($value) || blank($value)) {
+                return;
+            }
+
+            if (app(PhoneNumberUniqueness::class)->hasConflict($value, $tenantId, $record)) {
+                $fail('Nomor telepon sudah digunakan identitas lain.');
+            }
+        };
     }
 
     public static function accountField(): Select
