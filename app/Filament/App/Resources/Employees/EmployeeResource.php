@@ -7,6 +7,7 @@ use App\Filament\App\Resources\Employees\Pages\CreateEmployee;
 use App\Filament\App\Resources\Roles\RoleResource;
 use App\Filament\App\Resources\TenantResource;
 use App\Filament\App\Widgets\EmployeeSummaryStats;
+use App\Models\CoachProfile;
 use App\Models\Employee;
 use App\Models\Role;
 use App\Models\User;
@@ -18,7 +19,9 @@ use App\Support\EmailNormalizer;
 use App\Support\EmployeePhotoStorage;
 use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
+use App\Support\TenantTimezone;
 use BackedEnum;
+use Carbon\Carbon;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -51,6 +54,7 @@ use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component as LivewireComponent;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Throwable;
 use UnitEnum;
 
 class EmployeeResource extends TenantResource
@@ -483,10 +487,16 @@ class EmployeeResource extends TenantResource
                     ->native(false)
                     ->live()
                     ->required()
+                    ->in(['assign', 'create'])
+                    ->validationMessages([
+                        'required' => 'Pilihan akun wajib dipilih.',
+                        'in' => 'Pilihan akun tidak valid.',
+                    ])
                     ->helperText('Akun akan menerima role yang dipilih pada bagian Peran Official.'),
                 static::accountField()
                     ->visible(fn (Get $get): bool => $get('account_mode') === 'assign')
-                    ->required(fn (Get $get): bool => $get('account_mode') === 'assign'),
+                    ->required(fn (Get $get): bool => $get('account_mode') === 'assign')
+                    ->validationMessages(['required' => 'Akun pengguna wajib dipilih.']),
                 Grid::make(['default' => 1, 'md' => 2])
                     ->schema([
                         TextInput::make('account_email')
@@ -504,7 +514,12 @@ class EmployeeResource extends TenantResource
                                 ignoreRecord: false,
                                 modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('tenant_id', auth()->user()?->tenant_id),
                             )
-                            ->validationMessages(['unique' => 'Email akun sudah digunakan.']),
+                            ->validationMessages([
+                                'required' => 'Email akun wajib diisi.',
+                                'email' => 'Format email akun tidak valid.',
+                                'max' => 'Email akun maksimal 150 karakter.',
+                                'unique' => 'Email akun sudah digunakan.',
+                            ]),
                         TextInput::make('account_password')
                             ->label('Kata sandi akun')
                             ->password()
@@ -512,12 +527,19 @@ class EmployeeResource extends TenantResource
                             ->required(fn (Get $get): bool => $get('account_mode') === 'create')
                             ->visible(fn (Get $get): bool => $get('account_mode') === 'create')
                             ->minLength(8)
-                            ->maxLength(150),
+                            ->maxLength(150)
+                            ->validationMessages([
+                                'required' => 'Kata sandi akun wajib diisi.',
+                                'min' => 'Kata sandi akun minimal 8 karakter.',
+                                'max' => 'Kata sandi akun maksimal 150 karakter.',
+                            ]),
                     ])
                     ->columnSpanFull(),
             ]
             : [
-                static::accountField(),
+                static::accountField()
+                    ->required()
+                    ->validationMessages(['required' => 'Akun pengguna wajib dipilih.']),
                 TextInput::make('user_email')
                     ->label('Email akun')
                     ->placeholder('nama@contoh.com')
@@ -536,7 +558,11 @@ class EmployeeResource extends TenantResource
                         ignoreRecord: false,
                         modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('tenant_id', auth()->user()?->tenant_id),
                     )
-                    ->validationMessages(['unique' => 'Email akun sudah digunakan.']),
+                    ->validationMessages([
+                        'email' => 'Format email akun tidak valid.',
+                        'max' => 'Email akun maksimal 150 karakter.',
+                        'unique' => 'Email akun sudah digunakan.',
+                    ]),
                 TextInput::make('user_password')
                     ->label('Kata sandi akun')
                     ->password()
@@ -546,7 +572,11 @@ class EmployeeResource extends TenantResource
                     ->maxLength(150)
                     ->dehydrated(fn (?string $state): bool => filled($state))
                     ->visible(fn (Get $get): bool => filled($get('user_id')))
-                    ->helperText('Kosongkan jika tidak ingin mengubah kata sandi.'),
+                    ->helperText('Kosongkan jika tidak ingin mengubah kata sandi.')
+                    ->validationMessages([
+                        'min' => 'Kata sandi akun minimal 8 karakter.',
+                        'max' => 'Kata sandi akun maksimal 150 karakter.',
+                    ]),
             ];
 
         return [
@@ -564,59 +594,192 @@ class EmployeeResource extends TenantResource
                         TextInput::make('employee_number')
                             ->label('Nomor Official')
                             ->readOnly()
+                            ->nullable()
                             ->maxLength(50)
+                            ->validationMessages([
+                                'max' => 'Nomor Official maksimal 50 karakter.',
+                            ])
                             ->helperText('Nomor dibuat dari role, 2 digit kode Akademi, dan 4 digit acak. Nomor tersimpan tidak berubah.'),
                         TextInput::make('full_name')
                             ->label('Nama lengkap')
+                            ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::trimString($state))
+                            ->dehydrateStateUsing(fn (mixed $state): ?string => self::nullableTrimmedString($state))
                             ->required()
+                            ->minLength(2)
                             ->maxLength(150)
+                            ->validationMessages([
+                                'required' => 'Nama lengkap wajib diisi.',
+                                'min' => 'Nama lengkap minimal 2 karakter.',
+                                'max' => 'Nama lengkap maksimal 150 karakter.',
+                            ])
                             ->live(onBlur: true)
                             ->afterStateUpdated(function (Set $set, Get $get): void {
                                 if (blank($get('employee_number')) && filled($get('role_id'))) {
                                     $set('employee_number', static::nextEmployeeNumber($get('role_id')));
                                 }
                             }),
-                        TextInput::make('nik')->label('NIK')->maxLength(32)->nullable(),
-                        TextInput::make('ktp_number')->label('No. KTP')->maxLength(32)->nullable(),
-                        TextInput::make('kta_number')->label('No. KTA')->maxLength(32)->nullable(),
+                        TextInput::make('nik')
+                            ->label('NIK')
+                            ->nullable()
+                            ->inputMode('numeric')
+                            ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::trimString($state))
+                            ->dehydrateStateUsing(fn (mixed $state): ?string => self::nullableTrimmedString($state))
+                            ->rule('digits:16')
+                            ->scopedUnique(
+                                Employee::class,
+                                'nik',
+                                ignoreRecord: true,
+                                modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
+                            )
+                            ->validationMessages([
+                                'digits' => 'NIK harus terdiri dari 16 digit angka.',
+                                'unique' => 'NIK sudah digunakan oleh official lain.',
+                            ]),
+                        TextInput::make('ktp_number')
+                            ->label('No. KTP')
+                            ->nullable()
+                            ->inputMode('numeric')
+                            ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::trimString($state))
+                            ->dehydrateStateUsing(fn (mixed $state): ?string => self::nullableTrimmedString($state))
+                            ->rule('digits:16')
+                            ->scopedUnique(
+                                Employee::class,
+                                'ktp_number',
+                                ignoreRecord: true,
+                                modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
+                            )
+                            ->validationMessages([
+                                'digits' => 'No. KTP harus terdiri dari 16 digit angka.',
+                                'unique' => 'No. KTP sudah digunakan oleh official lain.',
+                            ]),
+                        TextInput::make('kta_number')
+                            ->label('No. KTA')
+                            ->nullable()
+                            ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::trimString($state))
+                            ->dehydrateStateUsing(fn (mixed $state): ?string => self::nullableTrimmedString($state))
+                            ->maxLength(32)
+                            ->regex('/^[A-Za-z0-9.\/-]+$/')
+                            ->scopedUnique(
+                                Employee::class,
+                                'kta_number',
+                                ignoreRecord: true,
+                                modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
+                            )
+                            ->validationMessages([
+                                'max' => 'No. KTA maksimal 32 karakter.',
+                                'regex' => 'No. KTA hanya boleh berisi huruf, angka, titik, garis miring, atau tanda hubung.',
+                                'unique' => 'No. KTA sudah digunakan oleh official lain.',
+                            ]),
                         Select::make('gender')
                             ->label('Jenis kelamin')
                             ->options(StudentValueLabel::genderOptions())
                             ->native(false)
-                            ->nullable(),
+                            ->nullable()
+                            ->in(array_keys(StudentValueLabel::genderOptions()))
+                            ->validationMessages([
+                                'in' => 'Jenis kelamin tidak valid.',
+                            ]),
                         Select::make('religion')
                             ->label('Agama')
-                            ->options(['islam' => 'Islam', 'kristen' => 'Kristen', 'katolik' => 'Katolik', 'hindu' => 'Hindu', 'buddha' => 'Buddha', 'konghucu' => 'Konghucu', 'lainnya' => 'Lainnya'])
+                            ->options(static::religionOptions())
                             ->native(false)
-                            ->nullable(),
+                            ->nullable()
+                            ->in(array_keys(static::religionOptions()))
+                            ->validationMessages([
+                                'in' => 'Agama tidak valid.',
+                            ]),
                         TextInput::make('license_number')
                             ->label('Lisensi Pelatih')
-                            ->maxLength(100)
                             ->nullable()
+                            ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::trimString($state))
+                            ->dehydrateStateUsing(fn (mixed $state): ?string => self::nullableTrimmedString($state))
+                            ->maxLength(100)
+                            ->unique(
+                                CoachProfile::class,
+                                'license_number',
+                                ignorable: fn (?Employee $record): ?CoachProfile => $record?->coachProfile instanceof CoachProfile
+                                    ? $record->coachProfile
+                                    : null,
+                                ignoreRecord: false,
+                                modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('tenant_id', auth()->user()?->tenant_id),
+                            )
+                            ->validationMessages([
+                                'max' => 'Lisensi Pelatih maksimal 100 karakter.',
+                                'unique' => 'Lisensi Pelatih sudah digunakan oleh pelatih lain.',
+                            ])
                             ->visible(fn (Get $get): bool => static::selectedRoleCode($get('role_id')) === 'pelatih'),
                         TextInput::make('phone')
                             ->label('Telepon')
+                            ->nullable()
+                            ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::trimString($state))
+                            ->dehydrateStateUsing(fn (mixed $state): ?string => self::nullableTrimmedString($state))
+                            ->maxLength(30)
                             ->rules(fn (TextInput $component): array => [
                                 static::validPhoneNumberRule(),
                                 static::uniquePhoneNumberRule($component),
                             ])
-                            ->maxLength(30),
-                        DatePicker::make('birth_date')->label('Tanggal lahir')->nullable(),
-                        TextInput::make('birth_place')->label('Tempat lahir')->maxLength(150),
-                        DatePicker::make('join_date')->label('Tanggal bergabung')->nullable(),
+                            ->validationMessages([
+                                'max' => 'Nomor telepon maksimal 30 karakter.',
+                            ]),
+                        DatePicker::make('birth_date')
+                            ->label('Tanggal lahir')
+                            ->nullable()
+                            ->minDate('1930-01-01')
+                            ->maxDate(function (): string {
+                                $user = auth()->user();
+
+                                return TenantTimezone::todayForUser($user instanceof User ? $user : null)->toDateString();
+                            })
+                            ->validationMessages([
+                                'date' => 'Format tanggal lahir tidak valid.',
+                                'after_or_equal' => 'Tanggal lahir tidak valid.',
+                                'before_or_equal' => 'Tanggal lahir tidak boleh melebihi hari ini.',
+                            ]),
+                        TextInput::make('birth_place')
+                            ->label('Tempat lahir')
+                            ->nullable()
+                            ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::trimString($state))
+                            ->dehydrateStateUsing(fn (mixed $state): ?string => self::nullableTrimmedString($state))
+                            ->maxLength(150)
+                            ->validationMessages([
+                                'max' => 'Tempat lahir maksimal 150 karakter.',
+                            ]),
+                        DatePicker::make('join_date')
+                            ->label('Tanggal bergabung')
+                            ->nullable()
+                            ->rule(fn (Get $get): Closure => self::joinDateNotBeforeBirthDateRule($get))
+                            ->validationMessages([
+                                'date' => 'Format tanggal bergabung tidak valid.',
+                            ]),
                         static::employmentStatusField(),
                         FileUpload::make('photo_path')
                             ->label('Foto Profile')
+                            ->nullable()
                             ->image()
                             ->disk('s3')
                             ->visibility('private')
                             ->previewable(false)
                             ->maxSize(ImageStorage::MAX_SIZE_KB)
                             ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                            ->validationMessages([
+                                'image' => 'Foto profile harus berupa file gambar.',
+                                'max' => 'Ukuran foto profile maksimal 5 MB.',
+                                'mimetypes' => 'Format foto profile harus JPG, JPEG, PNG, GIF, atau WEBP.',
+                            ])
                             ->helperText(ImageStorage::uploadHelperText())
                             ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => EmployeePhotoStorage::store($file))
                             ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, 'employees/photos')),
-                        Textarea::make('address')->label('Alamat')->rows(3)->columnSpanFull(),
+                        Textarea::make('address')
+                            ->label('Alamat')
+                            ->nullable()
+                            ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::trimString($state))
+                            ->dehydrateStateUsing(fn (mixed $state): ?string => self::nullableTrimmedString($state))
+                            ->maxLength(1000)
+                            ->rows(3)
+                            ->validationMessages([
+                                'max' => 'Alamat maksimal 1000 karakter.',
+                            ])
+                            ->columnSpanFull(),
                     ]),
                 ]),
         ];
@@ -656,6 +819,41 @@ class EmployeeResource extends TenantResource
                 $fail('Nomor telepon sudah digunakan identitas lain.');
             }
         };
+    }
+
+    private static function joinDateNotBeforeBirthDateRule(Get $get): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($get): void {
+            $birthDate = $get('birth_date');
+
+            if (blank($value) || blank($birthDate)) {
+                return;
+            }
+
+            try {
+                if (Carbon::parse((string) $value)->startOfDay()->lt(Carbon::parse((string) $birthDate)->startOfDay())) {
+                    $fail('Tanggal bergabung tidak boleh sebelum tanggal lahir.');
+                }
+            } catch (Throwable) {
+                // Invalid date syntax is reported by the field's built-in date rule.
+            }
+        };
+    }
+
+    private static function trimString(mixed $state): mixed
+    {
+        return is_string($state) ? trim($state) : $state;
+    }
+
+    private static function nullableTrimmedString(mixed $state): ?string
+    {
+        if (! is_string($state)) {
+            return null;
+        }
+
+        $trimmed = trim($state);
+
+        return $trimmed !== '' ? $trimmed : null;
     }
 
     public static function accountField(): Select
@@ -711,7 +909,12 @@ class EmployeeResource extends TenantResource
             ])
             ->native(false)
             ->default('active')
-            ->required();
+            ->required()
+            ->in(['active', 'inactive'])
+            ->validationMessages([
+                'required' => 'Status Official wajib dipilih.',
+                'in' => 'Status Official tidak valid.',
+            ]);
     }
 
     public static function roleField(): Select
@@ -729,7 +932,15 @@ class EmployeeResource extends TenantResource
             ->preload()
             ->live()
             ->required()
-            ->validationMessages(['required' => 'Peran Official wajib dipilih.'])
+            ->rule(fn (?Employee $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+                if ($record?->coachProfile !== null && static::selectedRoleCode(is_string($value) ? $value : null) !== 'pelatih') {
+                    $fail('Official yang sudah memiliki Profil Coach harus tetap menggunakan peran Pelatih.');
+                }
+            })
+            ->validationMessages([
+                'required' => 'Peran Official wajib dipilih.',
+                'in' => 'Peran Official tidak valid.',
+            ])
             ->afterStateUpdated(function (Set $set, Get $get, ?string $state): void {
                 if (blank($get('employee_number')) && filled($state)) {
                     $set('employee_number', static::nextEmployeeNumber($state));
