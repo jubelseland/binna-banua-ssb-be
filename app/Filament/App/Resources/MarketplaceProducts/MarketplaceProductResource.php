@@ -43,6 +43,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
@@ -93,35 +94,70 @@ class MarketplaceProductResource extends TenantResource
                         ->schema([
                             Select::make('marketplace_category_id')
                                 ->label('Kategori')
-                                ->options(fn (): array => self::categoryOptions())
+                                ->options(fn (?MarketplaceProduct $record): array => self::categoryOptions(
+                                    activeOnly: true,
+                                    currentCategoryId: $record?->marketplace_category_id,
+                                ))
                                 ->searchable()
                                 ->preload()
                                 ->required()
+                                ->validationMessages([
+                                    'required' => 'Kategori produk wajib dipilih.',
+                                    'in' => 'Kategori produk tidak valid.',
+                                ])
                                 ->columnSpan(1),
                             TextInput::make('sort_order')
                                 ->label('Urutan katalog')
                                 ->numeric()
                                 ->integer()
                                 ->minValue(0)
+                                ->maxValue(999999)
                                 ->default(0)
                                 ->required()
+                                ->validationMessages([
+                                    'required' => 'Urutan katalog wajib diisi.',
+                                    'integer' => 'Urutan katalog harus berupa angka bulat.',
+                                    'min' => 'Urutan katalog minimal 0.',
+                                    'max' => 'Urutan katalog maksimal 999.999.',
+                                ])
                                 ->helperText('Angka lebih kecil tampil lebih dahulu.')
                                 ->columnSpan(1),
                             TextInput::make('name_id')
                                 ->label('Nama produk')
                                 ->placeholder('Contoh: Jersey Latihan Akademi')
+                                ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::trimString($state))
+                                ->dehydrateStateUsing(fn (mixed $state): ?string => self::nullableTrimmedString($state))
                                 ->required()
+                                ->minLength(2)
                                 ->maxLength(200)
+                                ->validationMessages([
+                                    'required' => 'Nama produk wajib diisi.',
+                                    'min' => 'Nama produk minimal 2 karakter.',
+                                    'max' => 'Nama produk maksimal 200 karakter.',
+                                ])
                                 ->columnSpan(1),
                             TextInput::make('sku')
                                 ->label('SKU produk utama')
                                 ->default(fn (): string => MarketplaceProduct::generateUniqueSku(
                                     tenantId: auth()->user()?->tenant_id,
                                 ))
+                                ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::normalizeSku($state))
+                                ->dehydrateStateUsing(fn (mixed $state): ?string => self::normalizeSku($state))
                                 ->required()
                                 ->maxLength(100)
-                                ->regex('/^SKU-[A-Z0-9-]+-\d{8}$/')
-                                ->unique(table: MarketplaceProduct::class, column: 'sku', ignoreRecord: true)
+                                ->regex('/^SKU-[A-Z0-9]+(?:-[A-Z0-9]+)+$/')
+                                ->scopedUnique(
+                                    MarketplaceProduct::class,
+                                    'sku',
+                                    ignoreRecord: true,
+                                    modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
+                                )
+                                ->validationMessages([
+                                    'required' => 'SKU produk utama wajib diisi.',
+                                    'max' => 'SKU produk maksimal 100 karakter.',
+                                    'regex' => 'Format SKU harus diawali SKU- dan hanya berisi huruf kapital, angka, serta tanda hubung.',
+                                    'unique' => 'SKU produk sudah digunakan.',
+                                ])
                                 ->helperText('SKU dibuat dari nama produk, 2 digit kode Akademi, dan 6 digit acak.')
                                 ->columnSpan(1),
                             RichEditorStorage::configure(
@@ -129,6 +165,10 @@ class MarketplaceProductResource extends TenantResource
                                     ->label('Deskripsi detail produk')
                                     ->placeholder('Jelaskan bahan, ukuran, cara perawatan, dan informasi penting lainnya. Anda juga bisa menambahkan gambar ukuran atau detail produk.')
                                     ->nullable()
+                                    ->maxLength(65535)
+                                    ->validationMessages([
+                                        'max' => 'Deskripsi produk terlalu panjang.',
+                                    ])
                                     ->columnSpanFull(),
                                 'rich-editor/marketplace-products',
                             )
@@ -156,6 +196,13 @@ class MarketplaceProductResource extends TenantResource
                         ->schema([
                             self::moneyInput('price', 'Harga dasar')
                                 ->required()
+                                ->validationMessages([
+                                    'required' => 'Harga dasar wajib diisi.',
+                                    'integer' => 'Harga dasar harus berupa angka bulat.',
+                                    'numeric' => 'Harga dasar harus berupa angka.',
+                                    'min' => 'Harga dasar minimal Rp 0.',
+                                    'max' => 'Harga dasar melebihi batas maksimal.',
+                                ])
                                 ->helperText('Dipakai jika harga ukuran atau varian tidak diisi.')
                                 ->columnSpan(1),
                             Toggle::make('is_active')
@@ -180,6 +227,18 @@ class MarketplaceProductResource extends TenantResource
                             $get->string('../name_id', true),
                             auth()->user()?->tenant_id,
                         ))
+                        ->mutateRelationshipDataBeforeFillUsing(function (array $data): array {
+                            $imagePaths = $data['image_paths'] ?? [];
+
+                            if (! is_array($imagePaths) || $imagePaths === []) {
+                                $imagePaths = array_values(array_filter([$data['image_path'] ?? null]));
+                            }
+
+                            return [
+                                ...$data,
+                                'image_paths' => $imagePaths,
+                            ];
+                        })
                         ->mutateRelationshipDataBeforeCreateUsing(function (array $data): array {
                             $user = auth()->user();
                             $tenantId = $user instanceof User ? $user->getAttribute('tenant_id') : null;
@@ -188,6 +247,11 @@ class MarketplaceProductResource extends TenantResource
 
                             return [...$data, 'tenant_id' => $tenantId];
                         })
+                        ->deleteAction(fn (Action $action): Action => $action->hidden(function (array $arguments, Repeater $component): bool {
+                            $record = $component->getCachedExistingRecords()->get($arguments['item'] ?? null);
+
+                            return $record instanceof MarketplaceProductVariant && $record->hasOrderItems();
+                        }))
                         ->columns(2)
                         ->columnSpanFull()
                         ->collapsible()
@@ -200,14 +264,23 @@ class MarketplaceProductResource extends TenantResource
     }
 
     /** @return array<string, string> */
-    private static function categoryOptions(bool $activeOnly = true): array
+    private static function categoryOptions(bool $activeOnly = true, ?string $currentCategoryId = null): array
     {
         $user = auth()->user();
         $tenantId = $user instanceof User ? $user->getAttribute('tenant_id') : null;
 
         return MarketplaceCategory::query()
             ->where('tenant_id', $tenantId)
-            ->when($activeOnly, fn (Builder $query): Builder => $query->where('is_active', true))
+            ->when(
+                $activeOnly,
+                fn (Builder $query): Builder => $query->where(function (Builder $categoryQuery) use ($currentCategoryId): void {
+                    $categoryQuery->where('is_active', true);
+
+                    if (filled($currentCategoryId)) {
+                        $categoryQuery->orWhereKey($currentCategoryId);
+                    }
+                }),
+            )
             ->orderBy('sort_order')
             ->orderBy('created_at')
             ->orderBy('id')
@@ -630,29 +703,15 @@ class MarketplaceProductResource extends TenantResource
                     $component->state(self::normalizeSelectedSizes($selectedSizes));
                 })
                 ->afterStateUpdated(function (Set $set, Get $get, ?array $state): void {
-                    $selectedSizes = self::normalizeSelectedSizes($state ?? []);
-                    $existingSizes = [];
-
-                    foreach ($get('sizes') ?? [] as $existingSize) {
-                        if (is_array($existingSize) && is_string($existingSize['size'] ?? null)) {
-                            $existingSizes[$existingSize['size']] = $existingSize;
-                        }
-                    }
-
-                    $set('size_selection', $selectedSizes);
-                    $set('sizes', array_map(function (string $size) use ($existingSizes): array {
-                        return [
-                            'size' => $size,
-                            'price' => $existingSizes[$size]['price'] ?? null,
-                            'stock_quantity' => $existingSizes[$size]['stock_quantity'] ?? 0,
-                            'is_active' => $existingSizes[$size]['is_active'] ?? true,
-                        ];
-                    }, $selectedSizes));
+                    self::syncSelectedSizes($set, $get, $state, MarketplaceProductSize::class);
                 })
                 ->columnSpanFull(),
             Repeater::make('sizes')
                 ->label('Harga dan stok per ukuran')
                 ->relationship()
+                ->defaultItems(0)
+                ->addable(false)
+                ->deletable(false)
                 ->mutateRelationshipDataBeforeCreateUsing(function (array $data): array {
                     $user = auth()->user();
                     $tenantId = $user instanceof User ? $user->getAttribute('tenant_id') : null;
@@ -668,10 +727,13 @@ class MarketplaceProductResource extends TenantResource
                         ->dehydrated()
                         ->required(),
                     self::moneyInput('price', 'Harga ukuran')
-                        ->formatStateUsing(function (mixed $state, ?MarketplaceProductSize $record): mixed {
-                            $rawPrice = $record?->getRawOriginal('price');
+                        ->nullable()
+                        ->formatStateUsing(function (mixed $state, mixed $record): ?string {
+                            if ($record instanceof MarketplaceProductSize) {
+                                return self::formatMoneyValue($record->getRawOriginal('price'));
+                            }
 
-                            return filled($rawPrice) ? number_format((float) $rawPrice, 0, ',', '.') : null;
+                            return self::formatMoneyValue($state);
                         })
                         ->helperText('Kosongkan untuk memakai harga dasar.'),
                     TextInput::make('stock_quantity')
@@ -679,16 +741,27 @@ class MarketplaceProductResource extends TenantResource
                         ->numeric()
                         ->integer()
                         ->minValue(0)
+                        ->maxValue(999999)
                         ->default(0)
-                        ->required(),
+                        ->required()
+                        ->validationMessages([
+                            'required' => 'Stok ukuran wajib diisi.',
+                            'integer' => 'Stok ukuran harus berupa angka bulat.',
+                            'min' => 'Stok ukuran minimal 0.',
+                            'max' => 'Stok ukuran maksimal 999.999.',
+                        ]),
                     Toggle::make('is_active')
                         ->label('Ukuran aktif')
                         ->default(true),
                 ])
                 ->columns(2)
                 ->columnSpanFull()
-                ->minItems(1)
-                ->required()
+                ->minItems(fn (Get $get, ?MarketplaceProduct $record): int => self::requiresBaseProductSizes($get, $record) ? 1 : 0)
+                ->required(fn (Get $get, ?MarketplaceProduct $record): bool => self::requiresBaseProductSizes($get, $record))
+                ->validationMessages([
+                    'required' => 'Pilih minimal satu ukuran pada bagian Pilih ukuran.',
+                    'min' => 'Pilih minimal satu ukuran pada bagian Pilih ukuran.',
+                ])
                 ->itemLabel(fn (array $state): string => $state['size'] ?? 'Ukuran baru'),
         ];
     }
@@ -700,16 +773,34 @@ class MarketplaceProductResource extends TenantResource
             TextInput::make('name')
                 ->label('Nama varian')
                 ->placeholder('Contoh: Home Jersey')
+                ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::trimString($state))
+                ->dehydrateStateUsing(fn (mixed $state): ?string => self::nullableTrimmedString($state))
                 ->required()
+                ->minLength(2)
                 ->maxLength(100)
+                ->validationMessages([
+                    'required' => 'Nama varian wajib diisi.',
+                    'min' => 'Nama varian minimal 2 karakter.',
+                    'max' => 'Nama varian maksimal 100 karakter.',
+                ])
                 ->columnSpan(1),
             TextInput::make('sku')
                 ->label('SKU')
                 ->default(fn (): string => MarketplaceProductVariant::generateUniqueSku($productName, $tenantId))
+                ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::normalizeSku($state))
+                ->dehydrateStateUsing(fn (mixed $state): ?string => self::normalizeSku($state))
                 ->required()
                 ->maxLength(100)
-                ->regex('/^SKU-[A-Z0-9-]+-\d{8}$/')
+                ->regex('/^SKU-[A-Z0-9]+(?:-[A-Z0-9]+)+$/')
+                ->distinct()
                 ->unique(table: MarketplaceProductVariant::class, column: 'sku', ignoreRecord: true)
+                ->validationMessages([
+                    'required' => 'SKU varian wajib diisi.',
+                    'max' => 'SKU varian maksimal 100 karakter.',
+                    'regex' => 'Format SKU varian harus diawali SKU- dan hanya berisi huruf kapital, angka, serta tanda hubung.',
+                    'distinct' => 'SKU varian tidak boleh sama dalam satu produk.',
+                    'unique' => 'SKU varian sudah digunakan.',
+                ])
                 ->placeholder('Contoh: SKU-JERSEY-LATIHAN-66123456')
                 ->helperText('SKU dibuat dari nama produk, 2 digit kode Akademi, dan 6 digit acak.')
                 ->columnSpan(1),
@@ -742,29 +833,15 @@ class MarketplaceProductResource extends TenantResource
                     $component->state(self::normalizeSelectedSizes($selectedSizes));
                 })
                 ->afterStateUpdated(function (Set $set, Get $get, ?array $state): void {
-                    $selectedSizes = self::normalizeSelectedSizes($state ?? []);
-                    $existingSizes = [];
-
-                    foreach ($get('sizes') ?? [] as $existingSize) {
-                        if (is_array($existingSize) && is_string($existingSize['size'] ?? null)) {
-                            $existingSizes[$existingSize['size']] = $existingSize;
-                        }
-                    }
-
-                    $set('size_selection', $selectedSizes);
-                    $set('sizes', array_map(function (string $size) use ($existingSizes): array {
-                        return [
-                            'size' => $size,
-                            'price' => $existingSizes[$size]['price'] ?? null,
-                            'stock_quantity' => $existingSizes[$size]['stock_quantity'] ?? 0,
-                            'is_active' => $existingSizes[$size]['is_active'] ?? true,
-                        ];
-                    }, $selectedSizes));
+                    self::syncSelectedSizes($set, $get, $state, MarketplaceProductVariantSize::class);
                 })
                 ->columnSpanFull(),
             Repeater::make('sizes')
                 ->label('Harga dan stok per ukuran')
                 ->relationship()
+                ->defaultItems(0)
+                ->addable(false)
+                ->deletable(false)
                 ->mutateRelationshipDataBeforeCreateUsing(function (array $data): array {
                     $user = auth()->user();
                     $tenantId = $user instanceof User ? $user->getAttribute('tenant_id') : null;
@@ -780,10 +857,13 @@ class MarketplaceProductResource extends TenantResource
                         ->dehydrated()
                         ->required(),
                     self::moneyInput('price', 'Harga ukuran')
-                        ->formatStateUsing(function (mixed $state, ?MarketplaceProductVariantSize $record): mixed {
-                            $rawPrice = $record?->getRawOriginal('price');
+                        ->nullable()
+                        ->formatStateUsing(function (mixed $state, mixed $record): ?string {
+                            if ($record instanceof MarketplaceProductVariantSize) {
+                                return self::formatMoneyValue($record->getRawOriginal('price'));
+                            }
 
-                            return filled($rawPrice) ? number_format((float) $rawPrice, 0, ',', '.') : null;
+                            return self::formatMoneyValue($state);
                         })
                         ->helperText('Kosongkan untuk memakai harga dasar.'),
                     TextInput::make('stock_quantity')
@@ -791,8 +871,15 @@ class MarketplaceProductResource extends TenantResource
                         ->numeric()
                         ->integer()
                         ->minValue(0)
+                        ->maxValue(999999)
                         ->default(0)
-                        ->required(),
+                        ->required()
+                        ->validationMessages([
+                            'required' => 'Stok ukuran wajib diisi.',
+                            'integer' => 'Stok ukuran harus berupa angka bulat.',
+                            'min' => 'Stok ukuran minimal 0.',
+                            'max' => 'Stok ukuran maksimal 999.999.',
+                        ]),
                     Toggle::make('is_active')
                         ->label('Ukuran aktif')
                         ->default(true),
@@ -801,6 +888,10 @@ class MarketplaceProductResource extends TenantResource
                 ->columnSpanFull()
                 ->minItems(1)
                 ->required()
+                ->validationMessages([
+                    'required' => 'Pilih minimal satu ukuran untuk varian ini.',
+                    'min' => 'Pilih minimal satu ukuran untuk varian ini.',
+                ])
                 ->itemLabel(fn (array $state): string => $state['size'] ?? 'Ukuran baru'),
             Toggle::make('is_active')
                 ->label('Varian aktif')
@@ -814,8 +905,8 @@ class MarketplaceProductResource extends TenantResource
         return parent::getEloquentQuery()
             ->with([
                 'category:id,name',
-                'sizes:id,marketplace_product_id,size,stock_quantity,is_active',
-                'variants:id,marketplace_product_id,name,sku,is_active',
+                'sizes:id,marketplace_product_id,size,price,stock_quantity,is_active',
+                'variants:id,marketplace_product_id,name,sku,image_path,image_paths,is_active',
             ])
             ->withCount('orderItems')
             ->withSum([
@@ -833,6 +924,7 @@ class MarketplaceProductResource extends TenantResource
     {
         return FileUpload::make($name)
             ->label($label)
+            ->nullable()
             ->image()
             ->multiple()
             ->appendFiles()
@@ -843,6 +935,11 @@ class MarketplaceProductResource extends TenantResource
             ->visibility('public')
             ->maxSize(ImageStorage::MAX_SIZE_KB)
             ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+            ->validationMessages([
+                'image' => 'File galeri harus berupa gambar.',
+                'max' => 'Ukuran setiap foto maksimal 5 MB.',
+                'mimetypes' => 'Format foto harus JPG, JPEG, PNG, GIF, atau WEBP.',
+            ])
             ->helperText($helperText . ' ' . ImageStorage::uploadHelperText())
             ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => ImageStorage::storeWithVisibility($file, $directory, 'public'))
             ->dehydrateStateUsing(fn (mixed $state): array => static::guardImagePaths($state, $directory));
@@ -881,11 +978,223 @@ class MarketplaceProductResource extends TenantResource
             ->label($label)
             ->prefix('Rp')
             ->mask(RawJs::make("\$money(\$input, ',', '.', 0)"))
-            ->formatStateUsing(fn (mixed $state): mixed => filled($state) ? number_format((float) $state, 0, ',', '.') : $state)
-            ->dehydrateStateUsing(fn (mixed $state): mixed => is_string($state) ? str_replace('.', '', $state) : $state)
+            ->formatStateUsing(fn (mixed $state): ?string => self::formatMoneyValue($state))
+            ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::parseMoneyForValidation($state))
+            ->dehydrateStateUsing(fn (mixed $state): ?string => self::dehydrateMoneyValue($state))
             ->inputMode('numeric')
-            ->rule('numeric')
-            ->minValue(0);
+            ->rule('integer')
+            ->minValue(0)
+            ->maxValue(999999999999)
+            ->validationMessages([
+                'integer' => 'Nominal harga harus berupa angka bulat.',
+                'numeric' => 'Nominal harga harus berupa angka.',
+                'min' => 'Nominal harga minimal Rp 0.',
+                'max' => 'Nominal harga melebihi batas maksimal.',
+            ]);
+    }
+
+    public static function formatMoneyValue(mixed $state): ?string
+    {
+        $numeric = self::parseNumericMoney($state);
+
+        if ($numeric === null) {
+            return null;
+        }
+
+        return number_format($numeric, 0, ',', '.');
+    }
+
+    private static function parseMoneyForValidation(mixed $state): mixed
+    {
+        if ($state === null || $state === '') {
+            return null;
+        }
+
+        $numeric = self::parseNumericMoney($state);
+
+        return $numeric !== null ? (string) $numeric : $state;
+    }
+
+    private static function dehydrateMoneyValue(mixed $state): ?string
+    {
+        $numeric = self::parseNumericMoney($state);
+
+        return $numeric !== null ? (string) $numeric : null;
+    }
+
+    private static function parseNumericMoney(mixed $state): ?int
+    {
+        if ($state === null || $state === '') {
+            return null;
+        }
+
+        if (is_int($state)) {
+            return $state;
+        }
+
+        if (is_float($state)) {
+            return (int) round($state);
+        }
+
+        if (! is_string($state)) {
+            return null;
+        }
+
+        $trimmed = trim($state);
+
+        if ($trimmed === '') {
+            return null;
+        }
+
+        // Database decimal(14, 2) values arrive with exactly two decimal digits (e.g. "185000.00").
+        if (preg_match('/^-?\d+\.\d{1,2}$/', $trimmed) === 1) {
+            return (int) round((float) $trimmed);
+        }
+
+        // Indonesian currency formatting uses "." for thousands grouping (e.g. "185.000", "1.850.000").
+        if (preg_match('/^-?\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/', $trimmed) === 1) {
+            $normalized = str_replace('.', '', $trimmed);
+            $normalized = str_replace(',', '.', $normalized);
+
+            return (int) round((float) $normalized);
+        }
+
+        if (preg_match('/^-?\d+$/', $trimmed) === 1) {
+            return (int) $trimmed;
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<int, string>|null  $state
+     * @param  class-string<MarketplaceProductSize|MarketplaceProductVariantSize>  $sizeModelClass
+     */
+    private static function syncSelectedSizes(Set $set, Get $get, ?array $state, string $sizeModelClass): void
+    {
+        $selectedSizes = self::normalizeSelectedSizes($state ?? []);
+        $existingBySize = [];
+        $existingIds = [];
+
+        foreach ($get('sizes') ?? [] as $itemKey => $existingSize) {
+            if (! is_array($existingSize) || ! is_string($existingSize['size'] ?? null)) {
+                continue;
+            }
+
+            $existingBySize[$existingSize['size']] = [
+                'key' => (string) $itemKey,
+                'data' => $existingSize,
+            ];
+
+            if (filled($existingSize['id'] ?? null)) {
+                $existingIds[] = (string) $existingSize['id'];
+            }
+        }
+
+        if ($existingIds !== []) {
+            $protectedIds = $sizeModelClass::query()
+                ->whereKey($existingIds)
+                ->whereHas('orderItems')
+                ->pluck('id')
+                ->map(static fn (mixed $id): string => (string) $id)
+                ->all();
+
+            if ($protectedIds !== []) {
+                $protectedSizes = [];
+
+                foreach ($existingBySize as $sizeCode => $entry) {
+                    if (in_array((string) ($entry['data']['id'] ?? ''), $protectedIds, true)) {
+                        $protectedSizes[] = $sizeCode;
+                    }
+                }
+
+                $missingProtected = array_diff($protectedSizes, $selectedSizes);
+
+                if ($missingProtected !== []) {
+                    if (in_array('ALL_SIZE', $selectedSizes, true) && ! in_array('ALL_SIZE', $protectedSizes, true)) {
+                        $selectedSizes = array_values(array_diff($selectedSizes, ['ALL_SIZE']));
+                    }
+
+                    if (in_array('ALL_SIZE', $protectedSizes, true)) {
+                        $selectedSizes = ['ALL_SIZE'];
+                    } else {
+                        $selectedSizes = array_values(array_unique([...$protectedSizes, ...$selectedSizes]));
+                    }
+
+                    Notification::make()
+                        ->warning()
+                        ->title('Ukuran tidak dapat dihapus')
+                        ->body('Ukuran yang sudah memiliki histori pesanan tidak dapat dihapus. Nonaktifkan melalui toggle Ukuran aktif.')
+                        ->send();
+                }
+            }
+        }
+
+        $syncedSizes = [];
+
+        foreach ($selectedSizes as $size) {
+            if (isset($existingBySize[$size])) {
+                $itemKey = $existingBySize[$size]['key'];
+                $itemData = $existingBySize[$size]['data'];
+                $syncedSizes[$itemKey] = [
+                    ...$itemData,
+                    'size' => $size,
+                    'price' => self::formatMoneyValue($itemData['price'] ?? null),
+                    'stock_quantity' => $itemData['stock_quantity'] ?? 0,
+                    'is_active' => $itemData['is_active'] ?? true,
+                ];
+            } else {
+                $syncedSizes[(string) Str::uuid()] = [
+                    'size' => $size,
+                    'price' => null,
+                    'stock_quantity' => 0,
+                    'is_active' => true,
+                ];
+            }
+        }
+
+        $set('size_selection', $selectedSizes);
+        $set('sizes', $syncedSizes);
+    }
+
+    private static function requiresBaseProductSizes(Get $get, ?MarketplaceProduct $record): bool
+    {
+        if (filled($get('variants'))) {
+            return false;
+        }
+
+        if ($record instanceof MarketplaceProduct && $record->exists) {
+            return ! $record->variants()->exists() && $record->sizes()->exists();
+        }
+
+        return true;
+    }
+
+    private static function trimString(mixed $state): mixed
+    {
+        return is_string($state) ? trim($state) : $state;
+    }
+
+    private static function nullableTrimmedString(mixed $state): ?string
+    {
+        if (! is_string($state)) {
+            return null;
+        }
+
+        $trimmed = trim($state);
+
+        return $trimmed !== '' ? $trimmed : null;
+    }
+
+    private static function normalizeSku(mixed $state): ?string
+    {
+        if (! is_string($state)) {
+            return null;
+        }
+
+        $normalized = strtoupper(trim($state));
+
+        return $normalized !== '' ? $normalized : null;
     }
 
     private static function formatSkuForTable(string $sku): string
@@ -928,9 +1237,18 @@ class MarketplaceProductResource extends TenantResource
     {
         $sizes = array_values(array_unique(array_filter($sizes, static fn (mixed $size): bool => is_string($size) && $size !== '')));
 
-        return in_array('ALL_SIZE', $sizes, true)
-            ? ['ALL_SIZE']
-            : $sizes;
+        if (in_array('ALL_SIZE', $sizes, true)) {
+            return ['ALL_SIZE'];
+        }
+
+        $order = array_flip(array_keys(self::sizeOptions()));
+
+        usort(
+            $sizes,
+            static fn (string $first, string $second): int => ($order[$first] ?? 999) <=> ($order[$second] ?? 999),
+        );
+
+        return $sizes;
     }
 
     public static function getPages(): array
