@@ -11,6 +11,7 @@ use App\Support\EmailNormalizer;
 use App\Support\ImageStorage;
 use App\Support\StudentPhotoStorage;
 use App\Support\TenantTimezone;
+use Carbon\Carbon;
 use Closure;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -28,6 +29,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Validation\Rules\Unique;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Throwable;
 
 class StudentForm
 {
@@ -40,52 +42,91 @@ class StudentForm
                         Grid::make(1)->schema([
                             TextInput::make('name')
                                 ->label('Nama lengkap')
+                                ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::trimString($state))
+                                ->dehydrateStateUsing(fn (mixed $state): ?string => self::nullableTrimmedString($state))
                                 ->required()
-                                ->validationMessages(['required' => 'Nama lengkap wajib diisi.'])
-                                ->maxLength(150),
+                                ->minLength(2)
+                                ->maxLength(150)
+                                ->validationMessages([
+                                    'required' => 'Nama lengkap wajib diisi.',
+                                    'min' => 'Nama lengkap minimal 2 karakter.',
+                                    'max' => 'Nama lengkap maksimal 150 karakter.',
+                                ]),
                             DatePicker::make('birth_date')
                                 ->label('Tanggal lahir')
+                                ->minDate('1930-01-01')
                                 ->maxDate(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())
                                 ->required()
-                                ->validationMessages(['required' => 'Tanggal lahir wajib diisi.']),
+                                ->validationMessages([
+                                    'required' => 'Tanggal lahir wajib diisi.',
+                                    'date' => 'Format tanggal lahir tidak valid.',
+                                    'after_or_equal' => 'Tanggal lahir tidak valid.',
+                                    'before_or_equal' => 'Tanggal lahir tidak boleh melebihi hari ini.',
+                                ]),
                             TextInput::make('birth_place')
                                 ->label('Tempat lahir')
-                                ->maxLength(150),
+                                ->nullable()
+                                ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::trimString($state))
+                                ->dehydrateStateUsing(fn (mixed $state): ?string => self::nullableTrimmedString($state))
+                                ->maxLength(150)
+                                ->validationMessages([
+                                    'max' => 'Tempat lahir maksimal 150 karakter.',
+                                ]),
                             TextInput::make('nik')
                                 ->label('NIK')
-                                ->maxLength(32)
-                                ->numeric()
+                                ->nullable()
+                                ->inputMode('numeric')
+                                ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::trimString($state))
+                                ->dehydrateStateUsing(fn (mixed $state): ?string => self::nullableTrimmedString($state))
+                                ->rule('digits:16')
                                 ->scopedUnique(
                                     Student::class,
                                     'nik',
                                     ignoreRecord: true,
                                     modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
                                 )
-                                ->validationMessages(['unique' => 'NIK sudah digunakan oleh siswa lain.']),
+                                ->validationMessages([
+                                    'digits' => 'NIK harus terdiri dari 16 digit angka.',
+                                    'unique' => 'NIK sudah digunakan oleh siswa lain.',
+                                ]),
                             Select::make('nationality')
                                 ->label('Kewarganegaraan')
                                 ->options(Student::nationalityOptions())
                                 ->default(Student::NATIONALITY_WNI)
                                 ->required()
-                                ->validationMessages(['required' => 'Kewarganegaraan wajib dipilih.']),
+                                ->in(array_keys(Student::nationalityOptions()))
+                                ->validationMessages([
+                                    'required' => 'Kewarganegaraan wajib dipilih.',
+                                    'in' => 'Kewarganegaraan tidak valid.',
+                                ]),
                             TextInput::make('nisn')
                                 ->label('NISN')
-                                ->maxLength(32)
-                                ->numeric()
+                                ->nullable()
+                                ->inputMode('numeric')
+                                ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::trimString($state))
+                                ->dehydrateStateUsing(fn (mixed $state): ?string => self::nullableTrimmedString($state))
+                                ->rule('digits:10')
                                 ->scopedUnique(
                                     Student::class,
                                     'nisn',
                                     ignoreRecord: true,
                                     modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
                                 )
-                                ->validationMessages(['unique' => 'NISN sudah digunakan oleh siswa lain.']),
+                                ->validationMessages([
+                                    'digits' => 'NISN harus terdiri dari 10 digit angka.',
+                                    'unique' => 'NISN sudah digunakan oleh siswa lain.',
+                                ]),
                             Select::make('gender')
                                 ->label('Jenis kelamin')
                                 ->options([
                                     'male' => 'Laki-laki',
                                     'female' => 'Perempuan',
                                 ])
-                                ->nullable(),
+                                ->nullable()
+                                ->in(['male', 'female'])
+                                ->validationMessages([
+                                    'in' => 'Jenis kelamin tidak valid.',
+                                ]),
                             Select::make('religion')
                                 ->label('Agama')
                                 ->options([
@@ -97,30 +138,52 @@ class StudentForm
                                     'konghucu' => 'Konghucu',
                                     'lainnya' => 'Lainnya',
                                 ])
-                                ->nullable(),
+                                ->nullable()
+                                ->in(['islam', 'kristen', 'katolik', 'hindu', 'buddha', 'konghucu', 'lainnya'])
+                                ->validationMessages([
+                                    'in' => 'Agama tidak valid.',
+                                ]),
                         ]),
                         TextInput::make('phone')
                             ->label('No. telepon')
+                            ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::trimString($state))
+                            ->dehydrateStateUsing(fn (mixed $state): ?string => self::nullableTrimmedString($state))
                             ->required()
-                            ->validationMessages(['required' => 'No. telepon wajib diisi.'])
+                            ->maxLength(30)
                             ->rules(fn (TextInput $component): array => [
                                 self::validPhoneNumberRule(),
                                 self::uniquePhoneNumberRule($component),
                             ])
-                            ->maxLength(30)
+                            ->validationMessages([
+                                'required' => 'No. telepon wajib diisi.',
+                                'max' => 'No. telepon maksimal 30 karakter.',
+                            ])
                             ->helperText('Contoh: 081234567890 atau +6281234567890.'),
                         Textarea::make('address')
                             ->label('Alamat')
+                            ->nullable()
+                            ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::trimString($state))
+                            ->dehydrateStateUsing(fn (mixed $state): ?string => self::nullableTrimmedString($state))
+                            ->maxLength(1000)
                             ->rows(3)
+                            ->validationMessages([
+                                'max' => 'Alamat maksimal 1000 karakter.',
+                            ])
                             ->columnSpanFull(),
                         FileUpload::make('photo_path')
                             ->label('Foto siswa')
+                            ->nullable()
                             ->image()
                             ->previewable(false)
                             ->disk('s3')
                             ->visibility('private')
                             ->maxSize(ImageStorage::MAX_SIZE_KB)
                             ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                            ->validationMessages([
+                                'image' => 'Foto siswa harus berupa file gambar.',
+                                'max' => 'Ukuran foto siswa maksimal 5 MB.',
+                                'mimetypes' => 'Format foto siswa harus JPG, JPEG, PNG, GIF, atau WEBP.',
+                            ])
                             ->helperText('Kosongkan jika tidak ingin mengubah foto. Foto akan dikompres ke WebP otomatis. ' . ImageStorage::uploadHelperText())
                             ->saveUploadedFileUsing(function (TemporaryUploadedFile $file, ?Student $record): string {
                                 $newPhotoPath = StudentPhotoStorage::store($file);
@@ -133,7 +196,11 @@ class StudentForm
                         Grid::make(1)->schema([
                             DatePicker::make('join_date')
                                 ->label('Tanggal bergabung')
-                                ->nullable(),
+                                ->nullable()
+                                ->rule(fn (Get $get): Closure => self::joinDateNotBeforeBirthDateRule($get))
+                                ->validationMessages([
+                                    'date' => 'Format tanggal bergabung tidak valid.',
+                                ]),
                             Select::make('registration_status')
                                 ->label('Status pendaftaran')
                                 ->options([
@@ -146,7 +213,11 @@ class StudentForm
                                 ])
                                 ->default('submitted')
                                 ->required()
-                                ->validationMessages(['required' => 'Status pendaftaran wajib dipilih.']),
+                                ->in(['draft', 'submitted', 'under_review', 'accepted', 'rejected', 'waitlisted'])
+                                ->validationMessages([
+                                    'required' => 'Status pendaftaran wajib dipilih.',
+                                    'in' => 'Status pendaftaran tidak valid.',
+                                ]),
                             Select::make('player_status')
                                 ->label('Status pemain')
                                 ->options([
@@ -157,11 +228,22 @@ class StudentForm
                                 ])
                                 ->default('pending')
                                 ->required()
-                                ->validationMessages(['required' => 'Status pemain wajib dipilih.']),
+                                ->in(['pending', 'active', 'inactive', 'alumni'])
+                                ->validationMessages([
+                                    'required' => 'Status pemain wajib dipilih.',
+                                    'in' => 'Status pemain tidak valid.',
+                                ]),
                         ]),
                         Textarea::make('registration_notes')
                             ->label('Catatan pendaftaran')
+                            ->nullable()
+                            ->mutateStateForValidationUsing(fn (mixed $state): mixed => self::trimString($state))
+                            ->dehydrateStateUsing(fn (mixed $state): ?string => self::nullableTrimmedString($state))
+                            ->maxLength(1000)
                             ->rows(3)
+                            ->validationMessages([
+                                'max' => 'Catatan pendaftaran maksimal 1000 karakter.',
+                            ])
                             ->columnSpanFull(),
                     ])
                     ->columnSpanFull(),
@@ -203,7 +285,11 @@ class StudentForm
                 ->default('none')
                 ->live()
                 ->required()
-                ->validationMessages(['required' => 'Pilihan akun wajib dipilih.'])
+                ->in(['none', 'assign', 'create'])
+                ->validationMessages([
+                    'required' => 'Pilihan akun wajib dipilih.',
+                    'in' => 'Pilihan akun tidak valid.',
+                ])
                 ->helperText('Role siswa ditetapkan otomatis jika Anda memilih atau membuat akun.'),
             self::accountField()
                 ->label('Akun siswa yang sudah ada')
@@ -216,6 +302,7 @@ class StudentForm
                         ->label('Email akun')
                         ->placeholder('nama@contoh.com')
                         ->email()
+                        ->nullable()
                         ->mutateStateForValidationUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
                         ->dehydrateStateUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
                         ->visible(fn (Get $get): bool => $get('account_mode') === 'create')
@@ -226,15 +313,24 @@ class StudentForm
                             ignoreRecord: false,
                             modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('tenant_id', auth()->user()?->tenant_id),
                         )
-                        ->validationMessages(['unique' => 'Email akun sudah digunakan.']),
+                        ->validationMessages([
+                            'email' => 'Format email akun tidak valid.',
+                            'max' => 'Email akun maksimal 150 karakter.',
+                            'unique' => 'Email akun sudah digunakan.',
+                        ]),
                     TextInput::make('account_password')
                         ->label('Kata sandi akun (opsional)')
                         ->password()
                         ->revealable()
+                        ->nullable()
                         ->visible(fn (Get $get): bool => $get('account_mode') === 'create')
                         ->helperText('Jika dikosongkan, sistem memakai tanggal lahir dengan format DDMMYY.')
                         ->minLength(6)
-                        ->maxLength(150),
+                        ->maxLength(150)
+                        ->validationMessages([
+                            'min' => 'Kata sandi akun minimal 6 karakter.',
+                            'max' => 'Kata sandi akun maksimal 150 karakter.',
+                        ]),
                     ...($allowAccountEmailEdit ? [
                         TextInput::make('user_email')
                             ->label('Email akun siswa')
@@ -254,7 +350,11 @@ class StudentForm
                                 ignoreRecord: false,
                                 modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('tenant_id', auth()->user()?->tenant_id),
                             )
-                            ->validationMessages(['unique' => 'Email akun sudah digunakan.']),
+                            ->validationMessages([
+                                'email' => 'Format email akun tidak valid.',
+                                'max' => 'Email akun maksimal 150 karakter.',
+                                'unique' => 'Email akun sudah digunakan.',
+                            ]),
                         TextInput::make('user_password')
                             ->label('Kata sandi akun')
                             ->password()
@@ -264,7 +364,11 @@ class StudentForm
                             ->maxLength(150)
                             ->dehydrated(fn (?string $state): bool => filled($state))
                             ->visible(fn (Get $get): bool => $get('account_mode') === 'assign' && filled($get('user_id')))
-                            ->helperText('Kosongkan jika tidak ingin mengubah kata sandi.'),
+                            ->helperText('Kosongkan jika tidak ingin mengubah kata sandi.')
+                            ->validationMessages([
+                                'min' => 'Kata sandi akun minimal 8 karakter.',
+                                'max' => 'Kata sandi akun maksimal 150 karakter.',
+                            ]),
                     ] : []),
                 ])
                 ->columnSpanFull(),
@@ -367,5 +471,40 @@ class StudentForm
                 $fail('Nomor telepon sudah digunakan identitas lain.');
             }
         };
+    }
+
+    private static function joinDateNotBeforeBirthDateRule(Get $get): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($get): void {
+            $birthDate = $get('birth_date');
+
+            if (blank($value) || blank($birthDate)) {
+                return;
+            }
+
+            try {
+                if (Carbon::parse((string) $value)->startOfDay()->lt(Carbon::parse((string) $birthDate)->startOfDay())) {
+                    $fail('Tanggal bergabung tidak boleh sebelum tanggal lahir.');
+                }
+            } catch (Throwable) {
+                // Invalid date syntax is reported by the field's built-in date rule.
+            }
+        };
+    }
+
+    private static function trimString(mixed $state): mixed
+    {
+        return is_string($state) ? trim($state) : $state;
+    }
+
+    private static function nullableTrimmedString(mixed $state): ?string
+    {
+        if (! is_string($state)) {
+            return null;
+        }
+
+        $trimmed = trim($state);
+
+        return $trimmed !== '' ? $trimmed : null;
     }
 }
