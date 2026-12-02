@@ -15,6 +15,7 @@ use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -32,6 +33,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -105,10 +107,10 @@ class BillTypeResource extends TenantResource
                 ->label('Nominal default')
                 ->prefix('Rp')
                 ->mask(RawJs::make("\$money(\$input, ',', '.', 0)"))
-                ->stripCharacters('.')
                 ->formatStateUsing(fn (mixed $state): mixed => filled($state) ? number_format((float) $state, 0, ',', '.') : $state)
                 ->dehydrateStateUsing(fn (mixed $state): mixed => is_string($state) ? str_replace('.', '', $state) : $state)
-                ->numeric()
+                ->inputMode('numeric')
+                ->rule('numeric')
                 ->minValue(0)
                 ->required(),
             Select::make('billing_cycle')
@@ -244,11 +246,20 @@ class BillTypeResource extends TenantResource
                 Action::make('syncRecurringBills')
                     ->label('Sinkronkan siswa')
                     ->icon(Heroicon::OutlinedArrowPath)
-                    ->requiresConfirmation()
+                    ->schema([Hidden::make('excluded_student_ids')->default([])])
                     ->modalHeading('Sinkronkan tagihan siklus')
-                    ->modalDescription('Sistem akan membuat tagihan untuk siswa aktif yang sesuai dan belum memiliki tagihan pada siklus ini.')
-                    ->action(function (BillType $record): void {
-                        $createdCount = app(RecurringFinanceBillIssuer::class)->syncBillType($record);
+                    ->modalDescription('Tinjau siswa yang akan menerima tagihan. Keluarkan siswa tertentu dari sinkronisasi ini bila diperlukan.')
+                    ->modalContent(fn (BillType $record, Action $action): View => view('filament.app.resources.bill-types.sync-preview', [
+                        'students' => app(RecurringFinanceBillIssuer::class)->previewBillType($record),
+                        'actionIndex' => $action->getNestingIndex(),
+                    ]))
+                    ->modalWidth(Width::SevenExtraLarge)
+                    ->modalSubmitActionLabel('Sinkronkan tagihan')
+                    ->action(function (array $data, BillType $record): void {
+                        $excludedStudentIds = is_array($data['excluded_student_ids'] ?? null)
+                            ? array_values(array_filter($data['excluded_student_ids'], 'is_string'))
+                            : [];
+                        $createdCount = app(RecurringFinanceBillIssuer::class)->syncBillType($record, $excludedStudentIds);
 
                         Notification::make()
                             ->success()
@@ -260,10 +271,6 @@ class BillTypeResource extends TenantResource
                         && $record->is_active
                         && static::canEdit($record)),
                 EditAction::make()
-                    ->after(function (BillType $record): void {
-                        $record->setAttribute('new_recurring_bill_count', app(RecurringFinanceBillIssuer::class)->issueForTenant((string) $record->tenant_id));
-                    })
-                    ->successNotification(fn (Notification $notification, BillType $record): Notification => static::recurringNotification($notification, $record))
                     ->visible(fn (BillType $record): bool => static::canEdit($record)),
                 DeleteAction::make()
                     ->icon(Heroicon::OutlinedTrash)
@@ -396,19 +403,6 @@ class BillTypeResource extends TenantResource
         }
 
         return $options;
-    }
-
-    public static function recurringNotification(Notification $notification, BillType $record): Notification
-    {
-        if ($record->billing_cycle === 'one_time') {
-            return $notification;
-        }
-
-        $newBillCount = (int) $record->getAttribute('new_recurring_bill_count');
-
-        return $notification
-            ->title("{$newBillCount} siswa baru ditambahkan ke tagihan siklus")
-            ->body('Tagihan dibuat untuk siswa yang cocok dengan cakupan dan belum memiliki tagihan pada siklus berjalan.');
     }
 
     /** @return array<string, string> */

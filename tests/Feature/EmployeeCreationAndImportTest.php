@@ -6,6 +6,7 @@ use App\Exports\EmployeeImportTemplateExport;
 use App\Filament\App\Resources\Coaches\CoachResource;
 use App\Filament\App\Resources\Coaches\Pages\ManageCoaches;
 use App\Filament\App\Resources\Employees\EmployeeResource;
+use App\Filament\App\Resources\Employees\Pages\CreateEmployee;
 use App\Filament\App\Resources\Employees\Pages\EditEmployee;
 use App\Filament\App\Resources\Employees\Pages\ManageEmployees;
 use App\Filament\App\Resources\Roles\RoleResource;
@@ -473,6 +474,128 @@ test('editing an admin employee shows and preserves the admin role', function ()
         ->assertSee('Ubah Official & Pelatih');
 
     $this->followingRedirects()->get('/app')->assertOk();
+});
+
+test('employee create rejects a phone number already used by another employee', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'phone' => '081234567890',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(CreateEmployee::class)
+        ->fillForm([
+            'account_mode' => 'create',
+            'account_email' => 'official.duplicate@example.com',
+            'account_password' => 'password123',
+            'role_id' => Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'),
+            'full_name' => 'Official Nomor Duplikat',
+            'phone' => '081234567890',
+        ])
+        ->call('create')
+        ->assertHasFormErrors(['phone'])
+        ->assertSee('Nomor telepon sudah digunakan identitas lain.');
+});
+
+test('employee create rejects a phone number already used by a student with different formatting', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'phone' => '+6285860149271',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(CreateEmployee::class)
+        ->fillForm([
+            'account_mode' => 'create',
+            'account_email' => 'official.student-phone@example.com',
+            'account_password' => 'password123',
+            'role_id' => Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'),
+            'full_name' => 'Official Nomor Siswa',
+            'phone' => '085860149271',
+        ])
+        ->call('create')
+        ->assertHasFormErrors(['phone'])
+        ->assertSee('Nomor telepon sudah digunakan identitas lain.');
+});
+
+test('employee edit accepts its current phone and rejects another employee phone', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $roleId = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id');
+    $employeeUser = User::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'email' => 'official.phone@example.com',
+    ]);
+    $employeeUser->roles()->attach($roleId);
+    Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'phone' => '081234567890',
+    ]);
+    $employee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $employeeUser->id,
+        'phone' => '081298765432',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(EditEmployee::class, ['record' => $employee->id])
+        ->fillForm([
+            'phone' => '081298765432',
+            'role_id' => $roleId,
+        ])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    Livewire::actingAs($this->admin)
+        ->test(EditEmployee::class, ['record' => $employee->id])
+        ->fillForm([
+            'phone' => '081234567890',
+            'role_id' => $roleId,
+        ])
+        ->call('save')
+        ->assertHasFormErrors(['phone'])
+        ->assertSee('Nomor telepon sudah digunakan identitas lain.');
+});
+
+test('employee create and edit reject invalid phone numbers', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $roleId = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id');
+
+    Livewire::actingAs($this->admin)
+        ->test(CreateEmployee::class)
+        ->fillForm([
+            'account_mode' => 'create',
+            'account_email' => 'official.invalid-phone@example.com',
+            'account_password' => 'password123',
+            'role_id' => $roleId,
+            'full_name' => 'Official Nomor Tidak Valid',
+            'phone' => 'asdas',
+        ])
+        ->call('create')
+        ->assertHasFormErrors(['phone'])
+        ->assertSee('Nomor telepon tidak valid. Periksa kembali format nomor telepon.');
+
+    $employeeUser = User::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'email' => 'official.edit-phone@example.com',
+    ]);
+    $employeeUser->roles()->attach($roleId);
+    $employee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $employeeUser->id,
+        'phone' => '081234567890',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(EditEmployee::class, ['record' => $employee->id])
+        ->fillForm([
+            'phone' => 'asdas',
+            'role_id' => $roleId,
+        ])
+        ->call('save')
+        ->assertHasFormErrors(['phone'])
+        ->assertSee('Nomor telepon tidak valid. Periksa kembali format nomor telepon.');
 });
 
 test('editing an employee keeps a current account that also has a student profile', function (): void {
