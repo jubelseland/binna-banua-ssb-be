@@ -98,7 +98,8 @@ test('guardian modal creates and edits guardian with trimmed values while preser
             'is_emergency_contact' => false,
             'notes' => '  Penanggung jawab utama  ',
         ])
-        ->assertHasNoActionErrors();
+        ->assertHasNoActionErrors()
+        ->assertSee('Budi Santoso');
 
     $guardian = StudentGuardian::query()
         ->where('student_id', $this->student->id)
@@ -119,6 +120,7 @@ test('guardian modal creates and edits guardian with trimmed values while preser
             'ownerRecord' => $this->student,
             'pageClass' => EditStudent::class,
         ])
+        ->assertTableColumnDoesNotExist('address')
         ->callAction(TestAction::make('editGuardian')->table($guardian), [
             'name' => '  Budi Santoso Jr  ',
             'relation' => 'father',

@@ -76,6 +76,9 @@ class StudentScholarshipsRelationManager extends RelationManager
                             'student_id' => $studentId,
                             ...$data,
                         ]);
+
+                        $this->refreshTableRecords(resetSearch: true);
+
                         Notification::make()->success()->title('Beasiswa ditambahkan')->send();
                     }),
             ])
@@ -94,6 +97,8 @@ class StudentScholarshipsRelationManager extends RelationManager
                         abort_unless((string) $record->tenant_id === (string) $user->tenant_id, 404);
                         abort_unless(Scholarship::query()->where('tenant_id', $user->tenant_id)->whereKey($data['scholarship_id'])->exists(), 404);
                         $record->update($data);
+
+                        $this->refreshTableRecords();
                     }),
                 Action::make('removeScholarship')
                     ->label('Hapus')
@@ -108,6 +113,8 @@ class StudentScholarshipsRelationManager extends RelationManager
                         abort_unless($user instanceof User && static::canManage(), 403);
                         abort_unless((string) $record->tenant_id === (string) $user->tenant_id, 404);
                         $record->delete();
+
+                        $this->refreshTableRecords();
                     }),
             ]);
     }
@@ -162,5 +169,15 @@ class StudentScholarshipsRelationManager extends RelationManager
         $user = auth()->user();
 
         return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission('scholarship.manage'));
+    }
+
+    private function refreshTableRecords(bool $resetSearch = false): void
+    {
+        if ($resetSearch) {
+            $this->resetTableSearch();
+        }
+
+        $this->resetTable();
+        $this->forceRender();
     }
 }

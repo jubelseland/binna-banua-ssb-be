@@ -60,7 +60,9 @@ test('student document modal validates missing required fields and saves uploade
             'document_type' => 'family_card',
             'file_path' => $pdf,
         ])
-        ->assertHasNoActionErrors();
+        ->assertHasNoActionErrors()
+        ->assertSee('Lihat file')
+        ->assertTableActionDoesNotExist('viewDocument');
 
     $document = StudentDocument::query()
         ->where('student_id', $this->student->id)
@@ -140,6 +142,22 @@ test('student scholarship modal uses indonesian validation messages consistently
         ->assertHasActionErrors([
             'ends_on' => 'Tanggal selesai harus sama dengan atau setelah tanggal mulai.',
         ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(StudentScholarshipsRelationManager::class, [
+            'ownerRecord' => $this->student,
+            'pageClass' => EditStudent::class,
+        ])
+        ->set('tableSearch', 'Reiciendis')
+        ->callAction(TestAction::make('assignScholarship')->table(), [
+            'scholarship_id' => $scholarship->id,
+            'starts_on' => '2026-10-01',
+            'ends_on' => '2026-12-01',
+            'is_active' => true,
+            'notes' => 'Beasiswa langsung tampil',
+        ])
+        ->assertHasNoActionErrors()
+        ->assertSee($scholarship->name);
 });
 
 test('scholarship pages and resource forms use indonesian validation messages', function (): void {
