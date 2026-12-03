@@ -346,7 +346,7 @@ test('data rapor menampilkan status upload dan filter roster berdasarkan tim ser
         ->assertTableColumnStateSet('student_squad', 'Tim Rapor Utama', $missingStudent)
         ->assertTableColumnStateSet('student_age_class', 'U 13 Rapor', $missingStudent)
         ->assertTableColumnStateSet('attendance_percentage', '0.0%', $missingStudent)
-        ->assertTableActionVisible('viewReport', $uploadedStudent)
+        ->assertTableActionDoesNotExist('viewReport')
         ->assertTableActionVisible('uploadReport', $uploadedStudent)
         ->assertTableActionVisible('uploadReport', $missingStudent);
 
@@ -369,7 +369,6 @@ test('data rapor menampilkan status upload dan filter roster berdasarkan tim ser
     $reportFileColumn = $table->getColumns()['original_name'];
     $attendanceColumn = $table->getColumns()['attendance_percentage'];
     $attendanceSummaryAction = clone $attendanceColumn->getAction();
-    $viewReportAction = clone $table->getAction('viewReport');
     $uploadReportAction = clone $table->getAction('uploadReport');
 
     expect($attendanceColumnPosition)->toBeGreaterThan($fileNameColumnPosition)
@@ -380,7 +379,7 @@ test('data rapor menampilkan status upload dan filter roster berdasarkan tim ser
         ->and($attendanceColumn->getIcon($attendanceColumn->getState()))->toBe(Heroicon::OutlinedEye)
         ->and($table->getRecordActionsColumnLabel())->toBeNull()
         ->and($attendanceSummaryAction->getTooltip())->toBe('Detail absensi')
-        ->and($viewReportAction->isIconButton())->toBeTrue()
+        ->and($table->getAction('viewReport'))->toBeNull()
         ->and($uploadReportAction->isIconButton())->toBeTrue();
 
     $component->assertSee('Detail absensi');
@@ -609,7 +608,7 @@ test('upload rapor langsung memperbarui status pada baris tabel tanpa reload hal
         ])
         ->assertNotified('Rapor berhasil diunggah')
         ->assertTableColumnStateSet('report_status', 'Sudah diupload', $student)
-        ->assertTableActionVisible('viewReport', $student);
+        ->assertTableColumnStateSet('original_name', 'Lihat Rapor', $student);
 });
 
 test('periode aktif menampilkan siswa aktif dan anggota tim aktif meski baru masuk tim setelah akhir periode', function (): void {
