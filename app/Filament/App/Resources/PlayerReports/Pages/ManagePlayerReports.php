@@ -31,6 +31,7 @@ class ManagePlayerReports extends ManageTenantRecords
     public function updatedTableFilters(): void
     {
         $this->normalizeTableFilterSelection();
+        $this->flushCachedTableRecords();
 
         parent::updatedTableFilters();
     }
