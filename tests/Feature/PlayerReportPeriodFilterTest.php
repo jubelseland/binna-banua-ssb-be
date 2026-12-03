@@ -604,3 +604,50 @@ test('upload rapor langsung memperbarui status pada baris tabel tanpa reload hal
         ->assertTableColumnStateSet('report_status', 'Sudah diupload', $student)
         ->assertTableActionVisible('viewReport', $student);
 });
+
+test('periode aktif menampilkan siswa aktif dan anggota tim aktif meski baru masuk tim setelah akhir periode', function (): void {
+    $activePeriod = TrainingPeriod::factory()->active()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Periode 1',
+        'start_date' => '2026-01-01',
+        'end_date' => '2026-04-30',
+    ]);
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'U-15',
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'name' => 'Tim Garuda',
+    ]);
+    $teamStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Arden Odom',
+        'player_status' => 'active',
+    ]);
+    $unassignedActiveStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Alya Draft',
+        'player_status' => 'active',
+    ]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $teamStudent->id,
+        'squad_id' => $squad->id,
+        'starts_at' => '2026-12-03',
+        'ends_at' => null,
+        'status' => StudentSquadMembership::STATUS_ACTIVE,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManagePlayerReports::class)
+        ->assertSet('tableFilters.training_period_id.value', $activePeriod->id)
+        ->assertCanSeeTableRecords([$teamStudent, $unassignedActiveStudent])
+        ->assertTableColumnStateSet('student_squad', 'Tim Garuda', $teamStudent)
+        ->assertTableColumnStateSet('student_age_class', 'U-15', $teamStudent)
+        ->assertTableColumnStateSet('student_squad', '-', $unassignedActiveStudent)
+        ->filterTable('squad_id', $squad->id)
+        ->assertCanSeeTableRecords([$teamStudent])
+        ->assertCanNotSeeTableRecords([$unassignedActiveStudent]);
+});
