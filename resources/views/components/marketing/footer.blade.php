@@ -75,8 +75,8 @@
             </div>
         </div>
 
-        <div class="mt-1 flex w-full items-end justify-center select-none">
-            <p class="landing-wordmark block text-[13.5vw] leading-none font-bold tracking-tighter">BINNA BANUA</p>
+        <div class="@container mt-1 flex w-full items-end justify-center select-none">
+            <p class="landing-wordmark block whitespace-nowrap text-[12cqw] leading-none font-bold tracking-tighter">BINNA BANUA</p>
         </div>
     </div>
 </footer>
