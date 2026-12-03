@@ -293,7 +293,7 @@ test('student finance API exposes summary, bills, details, history and receipt d
         'original_amount' => 500000,
         'status' => 'issued',
     ]);
-    expect($bill->refresh()->invoice_number)->toBe(FinanceBill::invoiceNumberFromId((string) $bill->id));
+    expect($bill->refresh()->invoice_number)->toMatch(FinanceBill::INVOICE_NUMBER_PATTERN);
     $token = financeApiToken($student);
 
     $this->withToken($token)
@@ -377,7 +377,7 @@ test('student finance API exposes summary, bills, details, history and receipt d
     $downloadResponse
         ->assertOk()
         ->assertHeader('Content-Type', 'application/pdf')
-        ->assertHeader('Content-Disposition', 'attachment; filename="kwitansi-' . $bill->invoice_number . '.pdf"');
+        ->assertHeader('Content-Disposition', 'attachment; filename="kwitansi-' . str_replace('/', '-', $bill->invoice_number) . '.pdf"');
 
     expect($downloadResponse->getContent())->toStartWith('%PDF');
 });

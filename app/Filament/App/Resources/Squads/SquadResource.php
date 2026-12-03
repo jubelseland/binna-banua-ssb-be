@@ -21,6 +21,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -79,19 +80,32 @@ class SquadResource extends TenantResource
                         )
                         ->searchable()
                         ->preload()
-                        ->required(),
+                        ->required()
+                        ->validationMessages([
+                            'required' => 'Kelompok usia wajib dipilih.',
+                        ]),
                     Grid::make(1)->schema([
                         TextInput::make('name')
                             ->label('Nama Tim')
                             ->placeholder('Contoh: Tim Utama')
                             ->required()
+                            ->minLength(2)
                             ->maxLength(100)
+                            ->mutateStateForValidationUsing(static fn (mixed $state): ?string => static::nullableTrimmedString($state))
+                            ->dehydrateStateUsing(static fn (mixed $state): ?string => static::nullableTrimmedString($state))
                             ->live(onBlur: true)
                             ->afterStateUpdated(function (Set $set, Get $get, ?string $state): void {
-                                if (blank($get('code'))) {
-                                    $set('code', static::generateCode($state));
+                                $trimmedName = static::nullableTrimmedString($state);
+
+                                if ($trimmedName !== null && blank($get('code'))) {
+                                    $set('code', static::generateCode($trimmedName));
                                 }
-                            }),
+                            })
+                            ->validationMessages([
+                                'required' => 'Nama tim wajib diisi.',
+                                'min' => 'Nama tim minimal 2 karakter.',
+                                'max' => 'Nama tim maksimal 100 karakter.',
+                            ]),
                         TextInput::make('code')
                             ->label('Kode Tim')
                             ->placeholder('Contoh: tim_utama_661234')
@@ -100,17 +114,28 @@ class SquadResource extends TenantResource
                             ->required()
                             ->alphaDash()
                             ->maxLength(50)
+                            ->mutateStateForValidationUsing(static fn (mixed $state): ?string => static::nullableTrimmedString($state))
+                            ->dehydrateStateUsing(static fn (mixed $state): ?string => static::nullableTrimmedString($state))
                             ->scopedUnique(
                                 Squad::class,
                                 'code',
                                 ignoreRecord: true,
                                 modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
                             )
-                            ->validationMessages(['unique' => 'Kode tim sudah digunakan.']),
+                            ->validationMessages([
+                                'required' => 'Kode tim wajib diisi.',
+                                'alpha_dash' => 'Kode tim hanya boleh berisi huruf, angka, tanda hubung, dan garis bawah.',
+                                'max' => 'Kode tim maksimal 50 karakter.',
+                                'unique' => 'Kode tim sudah digunakan.',
+                            ]),
                     ]),
                     Toggle::make('is_active')
                         ->label('Status aktif')
-                        ->default(true),
+                        ->default(true)
+                        ->required()
+                        ->validationMessages([
+                            'required' => 'Status aktif tim wajib ditentukan.',
+                        ]),
                 ]),
         ]);
     }
@@ -518,5 +543,16 @@ class SquadResource extends TenantResource
         }
 
         return static::getEloquentQuery()->whereKey($record->getKey())->exists();
+    }
+
+    private static function nullableTrimmedString(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+
+        return $trimmed === '' ? null : $trimmed;
     }
 }
