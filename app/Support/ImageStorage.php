@@ -28,7 +28,7 @@ final class ImageStorage
     {
         $formats = $includeGif ? 'JPG, JPEG, PNG, GIF, WEBP' : 'JPG, JPEG, PNG, WEBP';
 
-        return 'Ukuran maksimal ' . number_format(self::MAX_SIZE_KB / 1024, 0) . ' MB (tidak ada batas minimum). Format yang didukung: ' . $formats . '.';
+        return 'Ukuran maksimal ' . number_format(self::MAX_SIZE_KB / 1024, 0) . ' MB. Format yang didukung: ' . $formats . '.';
     }
 
     public static function isImage(UploadedFile $file): bool

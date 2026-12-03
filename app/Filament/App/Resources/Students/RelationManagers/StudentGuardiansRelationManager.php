@@ -61,7 +61,6 @@ class StudentGuardiansRelationManager extends RelationManager
                 TextColumn::make('occupation')->label('Pekerjaan'),
                 TextColumn::make('phone')->label('Telepon'),
                 TextColumn::make('email')->label('Email'),
-                TextColumn::make('address')->label('Alamat')->wrap(),
                 IconColumn::make('is_primary_contact')->label('Kontak utama')->boolean(),
             ])
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
@@ -85,6 +84,8 @@ class StudentGuardiansRelationManager extends RelationManager
                             $action,
                             $schema,
                         );
+
+                        $this->refreshTableRecords(resetSearch: true);
                     }),
             ])
             ->recordActions([
@@ -105,6 +106,8 @@ class StudentGuardiansRelationManager extends RelationManager
                             $action,
                             $schema,
                         );
+
+                        $this->refreshTableRecords();
                     }),
                 Action::make('deleteGuardian')
                     ->label('Hapus')
@@ -119,6 +122,8 @@ class StudentGuardiansRelationManager extends RelationManager
                         abort_unless($user instanceof User, 403);
 
                         app(StudentGuardianService::class)->deleteForAdmin($user, (string) $record->id);
+
+                        $this->refreshTableRecords();
                     }),
             ]);
     }
@@ -304,5 +309,15 @@ class StudentGuardiansRelationManager extends RelationManager
         $user = auth()->user();
 
         return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission('student.guardian.manage'));
+    }
+
+    private function refreshTableRecords(bool $resetSearch = false): void
+    {
+        if ($resetSearch) {
+            $this->resetTableSearch();
+        }
+
+        $this->resetTable();
+        $this->forceRender();
     }
 }

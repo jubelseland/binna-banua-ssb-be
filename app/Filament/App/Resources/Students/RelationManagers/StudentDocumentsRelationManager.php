@@ -56,7 +56,13 @@ class StudentDocumentsRelationManager extends RelationManager
                     ->badge(),
                 TextColumn::make('original_name')
                     ->label('File')
-                    ->state(fn (StudentDocument $record): string => $record->original_name ?: basename($record->file_path)),
+                    ->state(fn (StudentDocument $record): ?string => filled($record->file_path) ? 'Lihat file' : null)
+                    ->url(fn (StudentDocument $record): ?string => static::canManage() && filled($record->file_path)
+                        ? DocumentStorage::temporaryUrl($record->file_path, $record->original_name, $record->mime_type)
+                        : null)
+                    ->openUrlInNewTab()
+                    ->color('primary')
+                    ->placeholder('-'),
             ])
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
                 ->with('student:id,tenant_id,nationality')
@@ -65,7 +71,7 @@ class StudentDocumentsRelationManager extends RelationManager
             ->headerActions([
                 Action::make('createDocument')
                     ->label('Upload Dokumen')
-                    ->schema($this->formComponents())
+                    ->schema(fn (): array => $this->formComponents())
                     ->visible(fn (): bool => static::canManage())
                     ->action(function (array $data, Action $action, Schema $schema) use ($student): void {
                         $user = auth()->user();
@@ -76,23 +82,17 @@ class StudentDocumentsRelationManager extends RelationManager
                             $action,
                             $schema,
                         );
+
+                        $this->refreshTableRecords(resetSearch: true);
                     }),
             ])
             ->recordActions([
-                Action::make('viewDocument')
-                    ->label('Lihat dokumen')
-                    ->icon(Heroicon::OutlinedEye)
-                    ->iconButton()
-                    ->tooltip('Lihat dokumen')
-                    ->url(fn (StudentDocument $record): ?string => DocumentStorage::temporaryUrl($record->file_path, $record->original_name, $record->mime_type))
-                    ->openUrlInNewTab()
-                    ->visible(fn (StudentDocument $record): bool => static::canManage() && filled($record->file_path)),
                 Action::make('editDocument')
                     ->label('Edit')
                     ->icon(Heroicon::OutlinedPencilSquare)
                     ->iconButton()
                     ->tooltip('Edit dokumen')
-                    ->schema($this->formComponents())
+                    ->schema(fn (): array => $this->formComponents())
                     ->fillForm(fn (StudentDocument $record): array => $record->toArray())
                     ->visible(fn (): bool => static::canManage())
                     ->action(function (StudentDocument $record, array $data, Action $action, Schema $schema): void {
@@ -104,6 +104,8 @@ class StudentDocumentsRelationManager extends RelationManager
                             $action,
                             $schema,
                         );
+
+                        $this->refreshTableRecords();
                     }),
                 Action::make('deleteDocument')
                     ->label('Hapus')
@@ -118,6 +120,8 @@ class StudentDocumentsRelationManager extends RelationManager
                         abort_unless($user instanceof User, 403);
 
                         app(StudentDocumentService::class)->deleteForAdmin($user, $record);
+
+                        $this->refreshTableRecords();
                     }),
             ]);
     }
@@ -198,5 +202,15 @@ class StudentDocumentsRelationManager extends RelationManager
         $user = auth()->user();
 
         return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission('student.document.manage'));
+    }
+
+    private function refreshTableRecords(bool $resetSearch = false): void
+    {
+        if ($resetSearch) {
+            $this->resetTableSearch();
+        }
+
+        $this->resetTable();
+        $this->forceRender();
     }
 }
