@@ -65,6 +65,43 @@ test('age class creation validates duplicate age within the tenant', function ()
     expect(AgeClass::query()->where('tenant_id', $this->tenant->id)->where('age', 14)->count())->toBe(1);
 });
 
+test('age class form generates a code on create and preserves the existing code on edit', function (): void {
+    Livewire::actingAs($this->admin)
+        ->test(ManageAgeClasses::class)
+        ->callAction(CreateAction::class, [
+            'name' => 'Usia 15',
+            'age' => 15,
+            'is_active' => true,
+        ])
+        ->assertHasNoActionErrors()
+        ->assertNotified();
+
+    $ageClass = AgeClass::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('age', 15)
+        ->firstOrFail();
+
+    $originalCode = $ageClass->code;
+
+    expect($originalCode)->toMatch('/^usia_15_\d{6}$/');
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageAgeClasses::class)
+        ->callTableAction('edit', $ageClass, data: [
+            'name' => 'Usia 15 Prestasi',
+            'age' => 15,
+            'code' => $originalCode,
+            'is_active' => false,
+        ])
+        ->assertHasNoTableActionErrors()
+        ->assertNotified();
+
+    expect($ageClass->fresh())
+        ->name->toBe('Usia 15 Prestasi')
+        ->code->toBe($originalCode)
+        ->is_active->toBeFalse();
+});
+
 test('age class used by a squad cannot be deleted', function (): void {
     $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
     $squad = Squad::factory()->create([
