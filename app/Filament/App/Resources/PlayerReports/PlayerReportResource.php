@@ -8,6 +8,7 @@ use App\Models\AgeClass;
 use App\Models\PlayerReport;
 use App\Models\Squad;
 use App\Models\Student;
+use App\Models\StudentSquadMembership;
 use App\Models\TrainingPeriod;
 use App\Models\User;
 use App\Services\AttendanceSummaryService;
@@ -845,26 +846,46 @@ class PlayerReportResource extends TenantResource
 
         $membershipScope = function (Builder | HasMany $membershipQuery) use ($period, $ageClassId, $squadId): void {
             $membershipQuery
-                ->whereDate('starts_at', '<=', $period->end_date->toDateString())
-                ->where(function (Builder $dateQuery) use ($period): void {
-                    $dateQuery
-                        ->whereNull('ends_at')
-                        ->orWhereDate('ends_at', '>=', $period->start_date->toDateString());
+                ->where(function (Builder $periodMembershipQuery) use ($period): void {
+                    $periodMembershipQuery
+                        ->where(function (Builder $dateOverlapQuery) use ($period): void {
+                            $dateOverlapQuery
+                                ->whereDate('starts_at', '<=', $period->end_date->toDateString())
+                                ->where(function (Builder $dateQuery) use ($period): void {
+                                    $dateQuery
+                                        ->whereNull('ends_at')
+                                        ->orWhereDate('ends_at', '>=', $period->start_date->toDateString());
+                                });
+                        })
+                        ->when(
+                            $period->is_active,
+                            fn (Builder $activeMembershipQuery): Builder => $activeMembershipQuery->orWhere(
+                                fn (Builder $currentQuery): Builder => $currentQuery
+                                    ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+                                    ->whereNull('ends_at'),
+                            ),
+                        );
                 })
                 ->when(filled($squadId), fn (Builder $query): Builder => $query->where('squad_id', $squadId))
                 ->when(filled($ageClassId), fn (Builder $query): Builder => $query->whereHas('squad', fn (Builder $squadQuery): Builder => $squadQuery->where('age_class_id', $ageClassId)));
         };
 
-        $query->where(function (Builder $studentQuery) use ($membershipScope, $period, $ageClassId, $squadId): void {
+        $isCoachScoped = $user instanceof User && static::isCoachScoped($user);
+
+        $query->where(function (Builder $studentQuery) use ($membershipScope, $period, $ageClassId, $squadId, $isCoachScoped): void {
             $studentQuery->whereHas('squadMemberships', $membershipScope);
 
-            if (blank($ageClassId) && blank($squadId)) {
+            if (blank($ageClassId) && blank($squadId) && ! $isCoachScoped) {
                 $studentQuery->orWhereHas('reports', fn (Builder $reportQuery): Builder => $reportQuery
                     ->where('training_period_id', $period->getKey()));
+
+                if ($period->is_active) {
+                    $studentQuery->orWhere('students.player_status', 'active');
+                }
             }
         });
 
-        if ($user instanceof User && static::isCoachScoped($user)) {
+        if ($isCoachScoped) {
             $coachProfileId = $user->coachProfile?->getKey();
 
             if ($coachProfileId === null) {
@@ -960,7 +981,18 @@ class PlayerReportResource extends TenantResource
         $resolvedPeriodId = filled($periodId) ? $periodId : static::defaultRosterPeriod()?->getKey();
 
         if (blank($resolvedPeriodId)) {
-            return 'Belum ada periode akademik. Tambahkan periode akademik terlebih dahulu untuk menampilkan roster siswa.';
+            return 'Belum ada periode akademik. Tambahkan periode akademik terlebih dahulu untuk menampilkan daftar siswa.';
+        }
+
+        $period = TrainingPeriod::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->find($resolvedPeriodId);
+
+        if ($period?->is_active) {
+            return sprintf(
+                'Menampilkan seluruh siswa aktif dan anggota tim aktif pada %s.',
+                static::trainingPeriodLabel($resolvedPeriodId),
+            );
         }
 
         return sprintf(
@@ -978,7 +1010,7 @@ class PlayerReportResource extends TenantResource
         }
 
         return sprintf(
-            'Pastikan siswa sudah masuk ke tim dengan tanggal mulai keanggotaan tim tidak melewati tanggal akhir %s, atau buat/aktifkan periode yang mencakup tanggal bergabung tim saat ini.',
+            'Belum ada siswa yang sesuai filter pada %s.',
             static::trainingPeriodLabel($resolvedPeriodId),
         );
     }
