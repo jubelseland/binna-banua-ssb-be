@@ -286,14 +286,6 @@ class PlayerReportResource extends TenantResource
                 $sortDirection,
             ))
             ->recordActions([
-                Action::make('viewReport')
-                    ->label('Lihat Rapor')
-                    ->icon(Heroicon::OutlinedEye)
-                    ->iconButton()
-                    ->tooltip('Lihat Rapor')
-                    ->url(fn (?Model $record): ?string => $record instanceof Student ? static::studentReportUrl($record) : null)
-                    ->openUrlInNewTab()
-                    ->visible(fn (?Model $record): bool => $record instanceof Student && static::canView($record) && static::studentReport($record) !== null),
                 Action::make('uploadReport')
                     ->label(fn (?Model $record): string => static::studentReport($record instanceof Student ? $record : null) === null ? 'Upload Rapor' : 'Edit Rapor')
                     ->icon(Heroicon::OutlinedArrowUpTray)
