@@ -12,6 +12,7 @@ use App\Models\Squad;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\MarketplaceOrderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 
@@ -71,6 +72,7 @@ test('backfills missing generated identifiers and keeps them after later runs', 
         'tenant_id' => $tenant->id,
         'student_id' => $student->id,
         'bill_type_id' => $billType->id,
+        'issued_at' => '2026-11-10 10:00:00',
     ]);
 
     DB::table('students')->where('id', $student->id)->update(['student_code' => '']);
@@ -106,8 +108,8 @@ test('backfills missing generated identifiers and keeps them after later runs', 
         ->and($billType->code)->toMatch('/^iuran_bulanan_66\d{4}$/')
         ->and($product->sku)->toMatch('/^SKU-TRAINING-JERSEY-66\d{6}$/')
         ->and($variant->sku)->toMatch('/^SKU-TRAINING-JERSEY-66\d{6}$/')
-        ->and($order->order_number)->toMatch('/^66\d{10}$/')
-        ->and($bill->invoice_number)->toBe(FinanceBill::invoiceNumberFromId((string) $bill->id));
+        ->and($order->order_number)->toMatch(MarketplaceOrderService::ORDER_NUMBER_PATTERN)
+        ->and($bill->invoice_number)->toBe('INV/2026/11/001');
 
     $generatedValues = [
         $student->student_code,
@@ -138,15 +140,62 @@ test('backfills missing generated identifiers and keeps them after later runs', 
     ])->toBe($generatedValues);
 });
 
-test('invoice generation searches for an unused number when the uuid-based number is taken', function (): void {
-    $firstId = '11111111-2222-3333-4444-555555555555';
-    $secondId = '11111111-9999-8888-7777-555555555555';
+test('invoice generation increments sequentially per tenant and month and resets across months or tenants', function (): void {
+    $tenantA = Tenant::factory()->create(['name' => 'Tenant A']);
+    $tenantB = Tenant::factory()->create(['name' => 'Tenant B']);
 
-    FinanceBill::factory()->create(['id' => $firstId]);
-    $bill = FinanceBill::factory()->create(['id' => $secondId]);
+    $novemberFirst = FinanceBill::factory()->create([
+        'tenant_id' => $tenantA->id,
+        'issued_at' => '2026-11-05 09:00:00',
+    ]);
+    $novemberSecond = FinanceBill::factory()->create([
+        'tenant_id' => $tenantA->id,
+        'issued_at' => '2026-11-20 09:00:00',
+    ]);
+    $decemberFirst = FinanceBill::factory()->create([
+        'tenant_id' => $tenantA->id,
+        'issued_at' => '2026-12-01 09:00:00',
+    ]);
+    $tenantBNovemberFirst = FinanceBill::factory()->create([
+        'tenant_id' => $tenantB->id,
+        'issued_at' => '2026-11-10 09:00:00',
+    ]);
 
-    expect($bill->invoice_number)->toMatch('/^INV-11111111-555555555555-\d{4}$/')
-        ->and(FinanceBill::query()->where('invoice_number', $bill->invoice_number)->count())->toBe(1);
+    expect($novemberFirst->invoice_number)->toBe('INV/2026/11/001')
+        ->and($novemberSecond->invoice_number)->toBe('INV/2026/11/002')
+        ->and($decemberFirst->invoice_number)->toBe('INV/2026/12/001')
+        ->and($tenantBNovemberFirst->invoice_number)->toBe('INV/2026/11/001');
+});
+
+test('invoice generation handles sequence numbers beyond three digits and converts legacy invoice numbers via migration', function (): void {
+    $tenant = Tenant::factory()->create(['name' => 'Tenant Legacy']);
+
+    $bill999 = FinanceBill::factory()->create([
+        'tenant_id' => $tenant->id,
+        'issued_at' => '2026-11-01 09:00:00',
+        'invoice_number' => 'INV/2026/11/999',
+    ]);
+    $bill1000 = FinanceBill::factory()->create([
+        'tenant_id' => $tenant->id,
+        'issued_at' => '2026-11-02 09:00:00',
+    ]);
+
+    expect($bill999->invoice_number)->toBe('INV/2026/11/999')
+        ->and($bill1000->invoice_number)->toBe('INV/2026/11/1000');
+
+    $legacyBill = FinanceBill::factory()->create([
+        'tenant_id' => $tenant->id,
+        'issued_at' => '2026-10-15 09:00:00',
+        'invoice_number' => 'INV-01A2323C-71E5F23973CE',
+    ]);
+
+    $migration = require database_path('migrations/2026_12_03_034238_update_finance_bills_invoice_number_format.php');
+    $migration->down();
+    $migration->up();
+
+    expect($legacyBill->refresh()->invoice_number)->toBe('INV/2026/10/001')
+        ->and($bill999->refresh()->invoice_number)->toBe('INV/2026/11/999')
+        ->and($bill1000->refresh()->invoice_number)->toBe('INV/2026/11/1000');
 });
 test('example', function () {
     $response = $this->get('/');

@@ -63,8 +63,16 @@ class ScholarshipResource extends TenantResource
         return [
             TextInput::make('name')
                 ->label('Nama beasiswa')
+                ->mutateStateForValidationUsing(fn (mixed $state): mixed => is_string($state) ? trim($state) : $state)
+                ->dehydrateStateUsing(fn (mixed $state): ?string => is_string($state) && trim($state) !== '' ? trim($state) : null)
                 ->required()
-                ->maxLength(150),
+                ->minLength(2)
+                ->maxLength(150)
+                ->validationMessages([
+                    'required' => 'Nama beasiswa wajib diisi.',
+                    'min' => 'Nama beasiswa minimal 2 karakter.',
+                    'max' => 'Nama beasiswa maksimal 150 karakter.',
+                ]),
             Select::make('discount_type')
                 ->label('Jenis diskon')
                 ->options([
@@ -79,7 +87,12 @@ class ScholarshipResource extends TenantResource
                         $set('discount_value', null);
                     }
                 })
-                ->required(),
+                ->required()
+                ->in(['full', 'percentage', 'fixed'])
+                ->validationMessages([
+                    'required' => 'Jenis diskon wajib dipilih.',
+                    'in' => 'Jenis diskon tidak valid.',
+                ]),
             TextInput::make('discount_value')
                 ->label('Nilai diskon')
                 ->numeric()
@@ -110,13 +123,25 @@ class ScholarshipResource extends TenantResource
                         $set('discount_value', 100);
                     }
                 })
-                ->nullable(),
+                ->validationMessages([
+                    'required' => 'Nilai diskon wajib diisi.',
+                    'numeric' => 'Nilai diskon harus berupa angka.',
+                    'min' => 'Nilai diskon minimal 0.',
+                    'max' => 'Nilai diskon maksimal 100%.',
+                ]),
             Toggle::make('is_active')
                 ->label('Status aktif')
                 ->default(true),
             Textarea::make('notes')
                 ->label('Catatan')
-                ->rows(3),
+                ->nullable()
+                ->mutateStateForValidationUsing(fn (mixed $state): mixed => is_string($state) ? trim($state) : $state)
+                ->dehydrateStateUsing(fn (mixed $state): ?string => is_string($state) && trim($state) !== '' ? trim($state) : null)
+                ->maxLength(1000)
+                ->rows(3)
+                ->validationMessages([
+                    'max' => 'Catatan maksimal 1000 karakter.',
+                ]),
         ];
     }
 

@@ -265,8 +265,20 @@ class ScholarshipStudents extends SsbListPage implements HasTable
         return Filter::make('date_range')
             ->label('Rentang masa beasiswa')
             ->schema([
-                DatePicker::make('date_from')->label('Dari tanggal')->native(false),
-                DatePicker::make('date_until')->label('Sampai tanggal')->native(false)->afterOrEqual('date_from'),
+                DatePicker::make('date_from')
+                    ->label('Dari tanggal')
+                    ->native(false)
+                    ->validationMessages([
+                        'date' => 'Format tanggal dari tidak valid.',
+                    ]),
+                DatePicker::make('date_until')
+                    ->label('Sampai tanggal')
+                    ->native(false)
+                    ->afterOrEqual('date_from')
+                    ->validationMessages([
+                        'date' => 'Format tanggal sampai tidak valid.',
+                        'after_or_equal' => 'Tanggal sampai harus sama dengan atau setelah tanggal dari.',
+                    ]),
             ])
             ->columns(1)
             ->query(fn (Builder $query, array $data): Builder => static::applyDateRangeFilter($query, $data))
@@ -385,7 +397,10 @@ class ScholarshipStudents extends SsbListPage implements HasTable
                         ->first();
 
                     return $student instanceof Student ? static::studentOptionLabel($student) : null;
-                });
+                })
+                ->validationMessages([
+                    'required' => 'Siswa wajib dipilih.',
+                ]);
         }
 
         $components[] = Select::make('scholarship_id')
@@ -398,16 +413,37 @@ class ScholarshipStudents extends SsbListPage implements HasTable
                 ->all())
             ->searchable()
             ->preload()
-            ->required();
+            ->required()
+            ->validationMessages([
+                'required' => 'Beasiswa wajib dipilih.',
+            ]);
         $components[] = DatePicker::make('starts_on')
             ->label('Mulai')
             ->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())
-            ->required();
+            ->required()
+            ->validationMessages([
+                'required' => 'Tanggal mulai wajib diisi.',
+                'date' => 'Format tanggal mulai tidak valid.',
+            ]);
         $components[] = DatePicker::make('ends_on')
             ->label('Selesai')
-            ->afterOrEqual('starts_on');
+            ->nullable()
+            ->afterOrEqual('starts_on')
+            ->validationMessages([
+                'date' => 'Format tanggal selesai tidak valid.',
+                'after_or_equal' => 'Tanggal selesai harus sama dengan atau setelah tanggal mulai.',
+            ]);
         $components[] = Toggle::make('is_active')->label('Aktif')->default(true);
-        $components[] = Textarea::make('notes')->label('Catatan')->rows(3);
+        $components[] = Textarea::make('notes')
+            ->label('Catatan')
+            ->nullable()
+            ->mutateStateForValidationUsing(fn (mixed $state): mixed => is_string($state) ? trim($state) : $state)
+            ->dehydrateStateUsing(fn (mixed $state): ?string => is_string($state) && trim($state) !== '' ? trim($state) : null)
+            ->maxLength(1000)
+            ->rows(3)
+            ->validationMessages([
+                'max' => 'Catatan maksimal 1000 karakter.',
+            ]);
 
         return $components;
     }

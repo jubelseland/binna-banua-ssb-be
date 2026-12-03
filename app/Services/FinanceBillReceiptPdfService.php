@@ -13,7 +13,7 @@ use RuntimeException;
 
 final class FinanceBillReceiptPdfService
 {
-    private const TEMPLATE_VERSION = 19;
+    private const TEMPLATE_VERSION = 20;
 
     /** @var array{0: float, 1: float, 2: float, 3: float} */
     private const PAPER_SIZE = [0.0, 0.0, 595.28, 368.50];
@@ -53,7 +53,7 @@ final class FinanceBillReceiptPdfService
             throw new RuntimeException('PDF kwitansi tidak dapat dibaca dari storage.');
         }
 
-        $filename = 'kwitansi-' . $this->receiptService->receiptNumber($bill) . '.pdf';
+        $filename = 'kwitansi-' . str_replace(['/', '\\'], '-', $this->receiptService->receiptNumber($bill)) . '.pdf';
 
         return response($contents, 200, [
             'Content-Type' => 'application/pdf',

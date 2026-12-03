@@ -116,11 +116,44 @@ class StudentScholarshipsRelationManager extends RelationManager
     private function formComponents(): array
     {
         return [
-            Select::make('scholarship_id')->label('Beasiswa')->options(fn (): array => Scholarship::query()->where('tenant_id', auth()->user()?->tenant_id)->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())->searchable()->preload()->required(),
-            DatePicker::make('starts_on')->label('Mulai')->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())->required(),
-            DatePicker::make('ends_on')->label('Selesai')->afterOrEqual('starts_on'),
-            Toggle::make('is_active')->label('Aktif')->default(true),
-            Textarea::make('notes')->label('Catatan')->rows(3),
+            Select::make('scholarship_id')
+                ->label('Beasiswa')
+                ->options(fn (): array => Scholarship::query()->where('tenant_id', auth()->user()?->tenant_id)->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())
+                ->searchable()
+                ->preload()
+                ->required()
+                ->validationMessages([
+                    'required' => 'Beasiswa wajib dipilih.',
+                ]),
+            DatePicker::make('starts_on')
+                ->label('Mulai')
+                ->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())
+                ->required()
+                ->validationMessages([
+                    'required' => 'Tanggal mulai wajib diisi.',
+                    'date' => 'Format tanggal mulai tidak valid.',
+                ]),
+            DatePicker::make('ends_on')
+                ->label('Selesai')
+                ->nullable()
+                ->afterOrEqual('starts_on')
+                ->validationMessages([
+                    'date' => 'Format tanggal selesai tidak valid.',
+                    'after_or_equal' => 'Tanggal selesai harus sama dengan atau setelah tanggal mulai.',
+                ]),
+            Toggle::make('is_active')
+                ->label('Aktif')
+                ->default(true),
+            Textarea::make('notes')
+                ->label('Catatan')
+                ->nullable()
+                ->mutateStateForValidationUsing(fn (mixed $state): mixed => is_string($state) ? trim($state) : $state)
+                ->dehydrateStateUsing(fn (mixed $state): ?string => is_string($state) && trim($state) !== '' ? trim($state) : null)
+                ->maxLength(1000)
+                ->rows(3)
+                ->validationMessages([
+                    'max' => 'Catatan maksimal 1000 karakter.',
+                ]),
         ];
     }
 

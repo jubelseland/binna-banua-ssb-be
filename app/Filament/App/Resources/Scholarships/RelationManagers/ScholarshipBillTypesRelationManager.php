@@ -85,7 +85,15 @@ class ScholarshipBillTypesRelationManager extends RelationManager
     private function formComponents(): array
     {
         return [
-            Select::make('bill_type_id')->label('Jenis tagihan')->options(fn (): array => BillType::query()->where('tenant_id', auth()->user()?->tenant_id)->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())->searchable()->preload()->required(),
+            Select::make('bill_type_id')
+                ->label('Jenis tagihan')
+                ->options(fn (): array => BillType::query()->where('tenant_id', auth()->user()?->tenant_id)->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())
+                ->searchable()
+                ->preload()
+                ->required()
+                ->validationMessages([
+                    'required' => 'Jenis tagihan wajib dipilih.',
+                ]),
         ];
     }
 
