@@ -217,6 +217,12 @@ class PlayerReportResource extends TenantResource
         return $table
             ->query(fn (): Builder => Student::query()
                 ->where('tenant_id', auth()->user()?->tenant_id))
+            ->description(fn (HasTable $livewire): string => static::rosterPeriodDescription(
+                data_get($livewire->getTableFilterState('training_period_id'), 'value'),
+            ))
+            ->emptyStateDescription(fn (HasTable $livewire): string => static::rosterEmptyStateDescription(
+                data_get($livewire->getTableFilterState('training_period_id'), 'value'),
+            ))
             ->columns([
                 TextColumn::make('name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('student_squad')
@@ -947,5 +953,33 @@ class PlayerReportResource extends TenantResource
         if (method_exists($livewire, 'forceRender')) {
             $livewire->forceRender();
         }
+    }
+
+    private static function rosterPeriodDescription(?string $periodId): string
+    {
+        $resolvedPeriodId = filled($periodId) ? $periodId : static::defaultRosterPeriod()?->getKey();
+
+        if (blank($resolvedPeriodId)) {
+            return 'Belum ada periode akademik. Tambahkan periode akademik terlebih dahulu untuk menampilkan roster siswa.';
+        }
+
+        return sprintf(
+            'Menampilkan siswa dengan keanggotaan tim pada rentang %s atau yang sudah memiliki rapor di periode tersebut.',
+            static::trainingPeriodLabel($resolvedPeriodId),
+        );
+    }
+
+    private static function rosterEmptyStateDescription(?string $periodId): string
+    {
+        $resolvedPeriodId = filled($periodId) ? $periodId : static::defaultRosterPeriod()?->getKey();
+
+        if (blank($resolvedPeriodId)) {
+            return 'Tambahkan atau pilih periode akademik terlebih dahulu pada filter Periode.';
+        }
+
+        return sprintf(
+            'Pastikan siswa sudah masuk ke tim dengan tanggal mulai keanggotaan tim tidak melewati tanggal akhir %s, atau buat/aktifkan periode yang mencakup tanggal bergabung tim saat ini.',
+            static::trainingPeriodLabel($resolvedPeriodId),
+        );
     }
 }
