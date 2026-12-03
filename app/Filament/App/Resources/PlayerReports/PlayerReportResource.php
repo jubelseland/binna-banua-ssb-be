@@ -113,6 +113,22 @@ class PlayerReportResource extends TenantResource
             ->first();
     }
 
+    public static function defaultRosterPeriod(): ?TrainingPeriod
+    {
+        $tenantId = auth()->user()?->tenant_id;
+
+        if ($tenantId === null) {
+            return null;
+        }
+
+        return static::activeTrainingPeriod()
+            ?? TrainingPeriod::query()
+                ->where('tenant_id', $tenantId)
+                ->orderByDesc('start_date')
+                ->orderByDesc('id')
+                ->first();
+    }
+
     public static function getNavigationBadge(): ?string
     {
         if (! static::canViewAny()) {
@@ -303,6 +319,7 @@ class PlayerReportResource extends TenantResource
 
                         if ($report instanceof PlayerReport) {
                             app(PlayerReportService::class)->update($user, $report, $data);
+                            static::refreshLivewireTable($livewire);
                             Notification::make()->success()->title('Rapor berhasil diganti')->send();
 
                             return;
@@ -314,6 +331,7 @@ class PlayerReportResource extends TenantResource
                             'training_period_id' => $periodId,
                         ]);
 
+                        static::refreshLivewireTable($livewire);
                         Notification::make()->success()->title('Rapor berhasil diunggah')->send();
                     }),
             ])
@@ -349,6 +367,8 @@ class PlayerReportResource extends TenantResource
 
                             $deletableRecords->each(fn (PlayerReport $record): mixed => $record->delete());
 
+                            static::refreshLivewireTable($livewire);
+
                             $deletedCount = $deletableRecords->count();
                             $blockedCount = $totalRecords - $deletedCount;
                             $notification = Notification::make()
@@ -382,7 +402,7 @@ class PlayerReportResource extends TenantResource
             ->searchable()
             ->preload()
             ->modifyFormFieldUsing(fn (Select $field): Select => $field->live())
-            ->default(fn (): ?string => static::activeTrainingPeriod()?->getKey());
+            ->default(fn (): ?string => static::defaultRosterPeriod()?->getKey());
     }
 
     private static function reportStatusFilter(): SelectFilter
@@ -392,7 +412,8 @@ class PlayerReportResource extends TenantResource
             ->options([
                 'uploaded' => 'Sudah diupload',
                 'missing' => 'Belum diupload',
-            ]);
+            ])
+            ->modifyFormFieldUsing(fn (Select $field): Select => $field->live());
     }
 
     private static function attendanceBandFilter(): SelectFilter
@@ -404,6 +425,7 @@ class PlayerReportResource extends TenantResource
                 'yellow' => 'Kuning/Oranye — 50% sampai kurang dari 75%',
                 'red' => 'Merah — di bawah 50%',
             ])
+            ->modifyFormFieldUsing(fn (Select $field): Select => $field->live())
             ->visible(fn (): bool => StudentAttendanceResource::canViewAny());
     }
 
@@ -603,6 +625,8 @@ class PlayerReportResource extends TenantResource
                     $filters = $livewire->tableFilters ?? [];
                     data_set($filters, 'squad_id.value', null);
                     $livewire->tableFilters = $filters;
+                    $livewire->resetPage();
+                    $livewire->flushCachedTableRecords();
                 }));
     }
 
@@ -615,21 +639,17 @@ class PlayerReportResource extends TenantResource
             ))
             ->searchable()
             ->preload()
-            ->modifyFormFieldUsing(fn (Select $field): Select => $field->live())
             ->modifyFormFieldUsing(fn (Select $field): Select => $field
-                ->disabled(fn (HasTable $livewire): bool => blank(data_get($livewire->getTableFilterState('age_class_id'), 'value'))));
+                ->live()
+                ->key(fn (HasTable $livewire): string => 'player-report-squad-filter-' . (data_get($livewire->getTableFilterState('age_class_id'), 'value') ?: 'all')));
     }
 
     /** @return array<string, string> */
     private static function squadOptionsForAgeClass(?string $ageClassId): array
     {
-        if (blank($ageClassId)) {
-            return [];
-        }
-
         return Squad::query()
             ->where('tenant_id', auth()->user()?->tenant_id)
-            ->where('age_class_id', $ageClassId)
+            ->when(filled($ageClassId), fn (Builder $query): Builder => $query->where('age_class_id', $ageClassId))
             ->orderBy('name')
             ->pluck('name', 'id')
             ->all();
@@ -658,7 +678,7 @@ class PlayerReportResource extends TenantResource
             ->whereKey($periodId)
             ->exists()
                 ? $periodId
-                : static::activeTrainingPeriod()?->getKey();
+                : static::defaultRosterPeriod()?->getKey();
 
         $ageClassId = filled($ageClassId) && AgeClass::query()
             ->where('tenant_id', $user->tenant_id)
@@ -667,9 +687,9 @@ class PlayerReportResource extends TenantResource
                 ? $ageClassId
                 : null;
 
-        $squadId = filled($ageClassId) && filled($squadId) && Squad::query()
+        $squadId = filled($squadId) && Squad::query()
             ->where('tenant_id', $user->tenant_id)
-            ->where('age_class_id', $ageClassId)
+            ->when(filled($ageClassId), fn (Builder $query): Builder => $query->where('age_class_id', $ageClassId))
             ->whereKey($squadId)
             ->exists()
                 ? $squadId
@@ -788,7 +808,7 @@ class PlayerReportResource extends TenantResource
         }
 
         if (filled($search)) {
-            $query->where('students.name', 'like', '%' . addcslashes($search, '%_') . '%');
+            $query->whereRaw('LOWER(students.name) LIKE LOWER(?)', ['%' . addcslashes($search, '%_') . '%']);
         }
 
         if ($sortColumn === 'name') {
@@ -829,7 +849,14 @@ class PlayerReportResource extends TenantResource
                 ->when(filled($ageClassId), fn (Builder $query): Builder => $query->whereHas('squad', fn (Builder $squadQuery): Builder => $squadQuery->where('age_class_id', $ageClassId)));
         };
 
-        $query->whereHas('squadMemberships', $membershipScope);
+        $query->where(function (Builder $studentQuery) use ($membershipScope, $period, $ageClassId, $squadId): void {
+            $studentQuery->whereHas('squadMemberships', $membershipScope);
+
+            if (blank($ageClassId) && blank($squadId)) {
+                $studentQuery->orWhereHas('reports', fn (Builder $reportQuery): Builder => $reportQuery
+                    ->where('training_period_id', $period->getKey()));
+            }
+        });
 
         if ($user instanceof User && static::isCoachScoped($user)) {
             $coachProfileId = $user->coachProfile?->getKey();
@@ -909,5 +936,16 @@ class PlayerReportResource extends TenantResource
         $membership = $student->squadMemberships->first();
 
         return $membership?->squad?->ageClass?->name ?? '-';
+    }
+
+    private static function refreshLivewireTable(LivewireComponent $livewire): void
+    {
+        if ($livewire instanceof HasTable) {
+            $livewire->flushCachedTableRecords();
+        }
+
+        if (method_exists($livewire, 'forceRender')) {
+            $livewire->forceRender();
+        }
     }
 }
