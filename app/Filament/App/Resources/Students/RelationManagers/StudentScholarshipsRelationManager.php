@@ -26,6 +26,8 @@ class StudentScholarshipsRelationManager extends RelationManager
 {
     protected static string $relationship = 'scholarships';
 
+    protected static ?string $title = 'Beasiswa';
+
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
         $user = auth()->user();

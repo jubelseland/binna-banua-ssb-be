@@ -191,3 +191,16 @@ test('scholarship pages and resource forms use indonesian validation messages', 
             'notes' => 'Catatan maksimal 1000 karakter.',
         ]);
 });
+
+test('tab dokumen dan beasiswa pada detail siswa menggunakan label bahasa indonesia', function (): void {
+    expect(StudentDocumentsRelationManager::getTitle($this->student, EditStudent::class))->toBe('Dokumen')
+        ->and(StudentScholarshipsRelationManager::getTitle($this->student, EditStudent::class))->toBe('Beasiswa');
+
+    Livewire::actingAs($this->admin)
+        ->test(EditStudent::class, ['record' => $this->student->id])
+        ->assertSee('Orang Tua / Wali')
+        ->assertSee('Dokumen')
+        ->assertSee('Beasiswa')
+        ->assertDontSee('Documents')
+        ->assertDontSee('Scholarships');
+});
