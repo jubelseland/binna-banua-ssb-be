@@ -29,7 +29,9 @@ final class FinanceBillExportController extends Controller
             'filters.issued_date_range.date_until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:filters.issued_date_range.date_from'],
         ]);
 
-        $query = FinanceBillResource::getEloquentQuery();
+        $query = FinanceBillResource::getEloquentQuery()
+            ->orderByDesc('finance_bills.created_at')
+            ->orderByDesc('finance_bills.id');
         FinanceBillResource::applyTableFiltersToQuery($query, $filters['filters'] ?? []);
 
         return Excel::download(new FinanceBillExport($query), 'data-tagihan-siswa.xlsx');

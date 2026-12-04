@@ -98,9 +98,17 @@ class FinanceBillResource extends TenantResource
                 Group::make('student.name')
                     ->label('Siswa')
                     ->collapsible()
-                    ->titlePrefixedWithLabel(false),
+                    ->titlePrefixedWithLabel(false)
+                    ->orderQueryUsing(fn (Builder $query, string $direction): Builder => $query
+                        ->orderBy(
+                            Student::select('name')
+                                ->whereColumn('students.id', 'finance_bills.student_id'),
+                            $direction,
+                        )
+                        ->orderBy('finance_bills.student_id', $direction)),
             ])
             ->defaultGroup('student.name')
+            ->defaultSort('invoice_number', 'desc')
             ->groupingSettingsHidden()
             ->filters([
                 static::statusFilter(),
@@ -277,9 +285,7 @@ class FinanceBillResource extends TenantResource
                 'student:id,student_code,name',
                 'billType:id,name',
             ])
-            ->withSum('payments', 'amount_paid')
-            ->orderByDesc('finance_bills.created_at')
-            ->orderByDesc('finance_bills.id');
+            ->withSum('payments', 'amount_paid');
     }
 
     public static function statusColor(?string $status): string
