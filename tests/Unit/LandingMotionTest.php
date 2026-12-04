@@ -42,3 +42,14 @@ test('landing page links to the production PWA in production', function (): void
         ->toContain('href="https://app.binnabanuafc.com/auth"')
         ->not->toContain('href="https://app-dev.binnabanuafc.com/auth"');
 });
+
+test('landing page footer wordmark stays on a single line', function (): void {
+    $html = $this->get(route('home'))
+        ->assertSuccessful()
+        ->getContent();
+
+    expect($html)
+        ->toContain('@container')
+        ->toContain('whitespace-nowrap')
+        ->toContain('BINNA BANUA');
+});

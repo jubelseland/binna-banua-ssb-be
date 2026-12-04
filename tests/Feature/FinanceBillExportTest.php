@@ -241,3 +241,68 @@ test('finance bill export route is protected and available by name', function ()
 
     $this->get(route('finance-bills.export'))->assertRedirectToRoute('login');
 });
+
+test('daftar tagihan mengelompokkan seluruh tagihan siswa secara menyatu per nama siswa', function (): void {
+    $alya = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Alya Draft',
+    ]);
+    $bagas = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Bagas Subagja',
+    ]);
+    $billTypeSpp = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'SPP',
+    ]);
+    $billTypeBaju = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Bayar Baju',
+        'billing_cycle' => 'one_time',
+    ]);
+
+    FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $alya->id,
+        'bill_type_id' => $billTypeSpp->id,
+        'invoice_number' => 'INV/2026/12/001',
+        'created_at' => now()->subMinutes(4),
+    ]);
+    FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $bagas->id,
+        'bill_type_id' => $billTypeSpp->id,
+        'invoice_number' => 'INV/2026/12/002',
+        'created_at' => now()->subMinutes(3),
+    ]);
+    FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $alya->id,
+        'bill_type_id' => $billTypeBaju->id,
+        'invoice_number' => 'INV/2026/12/003',
+        'created_at' => now()->subMinutes(2),
+    ]);
+    FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $bagas->id,
+        'bill_type_id' => $billTypeBaju->id,
+        'invoice_number' => 'INV/2026/12/004',
+        'created_at' => now()->subMinute(),
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageFinanceBills::class);
+
+    $orderedInvoiceNumbers = $component->instance()
+        ->getTableRecords()
+        ->pluck('invoice_number')
+        ->values()
+        ->all();
+
+    expect($orderedInvoiceNumbers)->toBe([
+        'INV/2026/12/003',
+        'INV/2026/12/001',
+        'INV/2026/12/004',
+        'INV/2026/12/002',
+    ]);
+});

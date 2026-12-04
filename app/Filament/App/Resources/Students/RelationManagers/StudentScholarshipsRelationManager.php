@@ -26,6 +26,8 @@ class StudentScholarshipsRelationManager extends RelationManager
 {
     protected static string $relationship = 'scholarships';
 
+    protected static ?string $title = 'Beasiswa';
+
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
         $user = auth()->user();
@@ -76,6 +78,9 @@ class StudentScholarshipsRelationManager extends RelationManager
                             'student_id' => $studentId,
                             ...$data,
                         ]);
+
+                        $this->refreshTableRecords(resetSearch: true);
+
                         Notification::make()->success()->title('Beasiswa ditambahkan')->send();
                     }),
             ])
@@ -94,6 +99,8 @@ class StudentScholarshipsRelationManager extends RelationManager
                         abort_unless((string) $record->tenant_id === (string) $user->tenant_id, 404);
                         abort_unless(Scholarship::query()->where('tenant_id', $user->tenant_id)->whereKey($data['scholarship_id'])->exists(), 404);
                         $record->update($data);
+
+                        $this->refreshTableRecords();
                     }),
                 Action::make('removeScholarship')
                     ->label('Hapus')
@@ -108,6 +115,8 @@ class StudentScholarshipsRelationManager extends RelationManager
                         abort_unless($user instanceof User && static::canManage(), 403);
                         abort_unless((string) $record->tenant_id === (string) $user->tenant_id, 404);
                         $record->delete();
+
+                        $this->refreshTableRecords();
                     }),
             ]);
     }
@@ -116,11 +125,44 @@ class StudentScholarshipsRelationManager extends RelationManager
     private function formComponents(): array
     {
         return [
-            Select::make('scholarship_id')->label('Beasiswa')->options(fn (): array => Scholarship::query()->where('tenant_id', auth()->user()?->tenant_id)->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())->searchable()->preload()->required(),
-            DatePicker::make('starts_on')->label('Mulai')->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())->required(),
-            DatePicker::make('ends_on')->label('Selesai')->afterOrEqual('starts_on'),
-            Toggle::make('is_active')->label('Aktif')->default(true),
-            Textarea::make('notes')->label('Catatan')->rows(3),
+            Select::make('scholarship_id')
+                ->label('Beasiswa')
+                ->options(fn (): array => Scholarship::query()->where('tenant_id', auth()->user()?->tenant_id)->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())
+                ->searchable()
+                ->preload()
+                ->required()
+                ->validationMessages([
+                    'required' => 'Beasiswa wajib dipilih.',
+                ]),
+            DatePicker::make('starts_on')
+                ->label('Mulai')
+                ->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())
+                ->required()
+                ->validationMessages([
+                    'required' => 'Tanggal mulai wajib diisi.',
+                    'date' => 'Format tanggal mulai tidak valid.',
+                ]),
+            DatePicker::make('ends_on')
+                ->label('Selesai')
+                ->nullable()
+                ->afterOrEqual('starts_on')
+                ->validationMessages([
+                    'date' => 'Format tanggal selesai tidak valid.',
+                    'after_or_equal' => 'Tanggal selesai harus sama dengan atau setelah tanggal mulai.',
+                ]),
+            Toggle::make('is_active')
+                ->label('Aktif')
+                ->default(true),
+            Textarea::make('notes')
+                ->label('Catatan')
+                ->nullable()
+                ->mutateStateForValidationUsing(fn (mixed $state): mixed => is_string($state) ? trim($state) : $state)
+                ->dehydrateStateUsing(fn (mixed $state): ?string => is_string($state) && trim($state) !== '' ? trim($state) : null)
+                ->maxLength(1000)
+                ->rows(3)
+                ->validationMessages([
+                    'max' => 'Catatan maksimal 1000 karakter.',
+                ]),
         ];
     }
 
@@ -129,5 +171,15 @@ class StudentScholarshipsRelationManager extends RelationManager
         $user = auth()->user();
 
         return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission('scholarship.manage'));
+    }
+
+    private function refreshTableRecords(bool $resetSearch = false): void
+    {
+        if ($resetSearch) {
+            $this->resetTableSearch();
+        }
+
+        $this->resetTable();
+        $this->forceRender();
     }
 }

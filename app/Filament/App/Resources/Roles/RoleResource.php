@@ -216,6 +216,16 @@ class RoleResource extends TenantResource
             && parent::canDelete($record);
     }
 
+    public static function canAssignPermissions(Role $record): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User
+            && (string) $record->tenant_id === (string) $user->tenant_id
+            && (! $record->is_system || $record->code === 'pelatih')
+            && ($user->hasRole('admin') || $user->hasPermission('role.assign_permission'));
+    }
+
     public static function table(Table $table): Table
     {
         return parent::table($table)
@@ -296,13 +306,9 @@ class RoleResource extends TenantResource
                             ->columnSpanFull(),
                     ])
                     ->fillForm(fn (Role $record): array => ['permissions' => static::permissionFormRows($record)])
-                    ->visible(fn (Role $record): bool => ! $record->is_system
-                        && ($user = auth()->user()) instanceof User
-                        && ($user->hasRole('admin') || $user->hasPermission('role.assign_permission')))
+                    ->visible(fn (Role $record): bool => static::canAssignPermissions($record))
                     ->action(function (Role $record, array $data): void {
-                        $user = auth()->user();
-                        abort_unless($user instanceof User && ($user->hasRole('admin') || $user->hasPermission('role.assign_permission')), 403);
-                        abort_unless((string) $record->tenant_id === (string) $user->tenant_id && ! $record->is_system, 403);
+                        abort_unless(static::canAssignPermissions($record), 403);
                         $permissionIds = collect($data['permissions'] ?? [])
                             ->flatMap(fn (array $module): array => collect($module['features'] ?? [])
                                 ->flatMap(fn (array $feature): array => $feature['access'] ?? [])

@@ -202,7 +202,10 @@ return new class extends Migration
             ->orderBy('id')
             ->chunkById(200, function (Collection $orders): void {
                 foreach ($orders as $order) {
-                    $number = app(MarketplaceOrderService::class)->nextNumber((string) $order->tenant_id);
+                    $number = app(MarketplaceOrderService::class)->nextNumber(
+                        (string) $order->tenant_id,
+                        $order->created_at ?? null,
+                    );
 
                     DB::table('marketplace_orders')
                         ->where('id', $order->id)
@@ -214,16 +217,32 @@ return new class extends Migration
 
     private function backfillFinanceInvoiceNumbers(): void
     {
-        DB::table('finance_bills')
-            ->where(fn (Builder $query) => $query->whereNull('invoice_number')->orWhere('invoice_number', ''))
-            ->orderBy('id')
-            ->chunkById(200, function (Collection $bills): void {
-                foreach ($bills as $bill) {
-                    DB::table('finance_bills')
-                        ->where('id', $bill->id)
-                        ->where(fn (Builder $query) => $query->whereNull('invoice_number')->orWhere('invoice_number', ''))
-                        ->update(['invoice_number' => FinanceBill::invoiceNumberFromId((string) $bill->id)]);
-                }
-            });
+        while (true) {
+            $bills = DB::table('finance_bills')
+                ->where(fn (Builder $query) => $query->whereNull('invoice_number')->orWhere('invoice_number', ''))
+                ->orderBy('tenant_id')
+                ->orderBy('issued_at')
+                ->orderBy('created_at')
+                ->orderBy('id')
+                ->limit(200)
+                ->get(['id', 'tenant_id', 'issued_at', 'created_at']);
+
+            if ($bills->isEmpty()) {
+                break;
+            }
+
+            foreach ($bills as $bill) {
+                $invoiceNumber = FinanceBill::generateInvoiceNumber(
+                    $bill->tenant_id !== null ? (string) $bill->tenant_id : null,
+                    $bill->issued_at ?? $bill->created_at ?? null,
+                    (string) $bill->id,
+                );
+
+                DB::table('finance_bills')
+                    ->where('id', $bill->id)
+                    ->where(fn (Builder $query) => $query->whereNull('invoice_number')->orWhere('invoice_number', ''))
+                    ->update(['invoice_number' => $invoiceNumber]);
+            }
+        }
     }
 };

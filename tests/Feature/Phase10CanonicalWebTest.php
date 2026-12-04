@@ -425,3 +425,35 @@ test('employee leave Web creation is constrained to the signed-in employee', fun
         ->and($leave->employee_id)->toBe($employee->id)
         ->and(EmployeeLeaveResource::getEloquentQuery()->pluck('id')->all())->toBe([$leave->id]);
 });
+
+test('admin dapat mengatur izin peran untuk role pelatih di daftar peran', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $adminRole = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->firstOrFail();
+    $coachRole = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'pelatih')->firstOrFail();
+    $studentRole = Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'siswa')->firstOrFail();
+    $permission = Permission::query()->where('code', 'student.view')->firstOrFail();
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageRoles::class)
+        ->assertTableActionVisible('assignPermissions', $coachRole)
+        ->assertTableActionHidden('assignPermissions', $adminRole)
+        ->assertTableActionHidden('assignPermissions', $studentRole)
+        ->assertTableActionHidden('edit', $coachRole)
+        ->assertTableActionHidden('delete', $coachRole)
+        ->callTableAction('assignPermissions', $coachRole, [
+            'permissions' => [
+                [
+                    'features' => [
+                        [
+                            'access' => [(string) $permission->id],
+                        ],
+                    ],
+                ],
+            ],
+        ])
+        ->assertNotified('Akses fitur peran diperbarui');
+
+    expect($coachRole->permissions()->pluck('permissions.id')->all())
+        ->toBe([(string) $permission->id]);
+});

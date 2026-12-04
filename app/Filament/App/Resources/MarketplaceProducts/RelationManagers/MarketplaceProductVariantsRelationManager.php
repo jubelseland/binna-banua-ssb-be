@@ -92,6 +92,18 @@ class MarketplaceProductVariantsRelationManager extends RelationManager
                     ->icon(Heroicon::OutlinedPencilSquare)
                     ->iconButton()
                     ->tooltip('Edit varian')
+                    ->mutateRecordDataUsing(function (array $data, MarketplaceProductVariant $record): array {
+                        $imagePaths = $data['image_paths'] ?? [];
+
+                        if (! is_array($imagePaths) || $imagePaths === []) {
+                            $imagePaths = array_values(array_filter([$record->getRawOriginal('image_path')]));
+                        }
+
+                        return [
+                            ...$data,
+                            'image_paths' => $imagePaths,
+                        ];
+                    })
                     ->visible(fn (): bool => self::canManage()),
                 DeleteAction::make()
                     ->icon(Heroicon::OutlinedTrash)
@@ -124,6 +136,7 @@ class MarketplaceProductVariantsRelationManager extends RelationManager
 
         return MarketplaceProductResource::variantFormComponents(
             $product instanceof MarketplaceProduct ? $product->name_id : null,
+            $product instanceof MarketplaceProduct ? (string) $product->tenant_id : null,
         );
     }
 
