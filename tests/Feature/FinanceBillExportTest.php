@@ -14,8 +14,6 @@ use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
-use Filament\Support\Enums\Width;
-use Filament\Tables\Enums\FiltersLayout;
 use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
@@ -58,13 +56,14 @@ test('student bills provide an excel export action and respect the selected stat
     $table = $tableComponent->instance()->getTable();
     $columnNames = array_keys($table->getColumns());
 
-    expect($table->getFiltersLayout())->toBe(FiltersLayout::Modal)
-        ->and($table->getFiltersFormWidth())->toBe(Width::TwoExtraLarge)
+    expect($table->getFiltersTriggerAction()->isHidden())->toBeTrue()
         ->and($table->getColumn('student.student_code')->isToggledHiddenByDefault())->toBeTrue()
         ->and(array_search('student.student_code', $columnNames, true))->toBe(array_search('student.name', $columnNames, true) - 1);
 
     $this->get('/app/finance-bills')
         ->assertOk()
+        ->assertSee('Filter periode')
+        ->assertSee('Status tagihan')
         ->assertSee('Export Excel');
 
     Excel::fake();
@@ -305,4 +304,99 @@ test('daftar tagihan mengelompokkan seluruh tagihan siswa secara menyatu per nam
         'INV/2026/12/004',
         'INV/2026/12/002',
     ]);
+});
+
+test('top filter controls filter summary cards, table records, and excel export together', function (): void {
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Sinkron Filter',
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Tim Sinkron',
+    ]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+        'status' => StudentSquadMembership::STATUS_ACTIVE,
+    ]);
+    $sppType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'SPP Sinkron',
+        'billing_cycle' => 'one_time',
+    ]);
+    $bajuType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Baju Sinkron',
+        'billing_cycle' => 'one_time',
+    ]);
+
+    $todaySpp = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'bill_type_id' => $sppType->id,
+        'amount_due' => 300000,
+        'original_amount' => 300000,
+        'issued_at' => today(),
+        'status' => 'paid',
+    ]);
+    FinancePayment::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'finance_bill_id' => $todaySpp->id,
+        'amount_paid' => 300000,
+        'settled_at' => today(),
+    ]);
+    $todayBaju = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'bill_type_id' => $bajuType->id,
+        'amount_due' => 50000,
+        'original_amount' => 50000,
+        'issued_at' => today(),
+        'status' => 'issued',
+    ]);
+    $previousMonthBill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'bill_type_id' => $sppType->id,
+        'amount_due' => 200000,
+        'original_amount' => 200000,
+        'issued_at' => today()->subMonthsNoOverflow(2),
+        'status' => 'issued',
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageFinanceBills::class)
+        ->assertSet('tableFilters.summary_period.value', 'this_month')
+        ->assertCanSeeTableRecords([$todaySpp, $todayBaju])
+        ->assertCanNotSeeTableRecords([$previousMonthBill])
+        ->set('tableFilters.summary_period.value', 'today')
+        ->set('tableFilters.bill_type_id.value', $sppType->id)
+        ->assertCanSeeTableRecords([$todaySpp])
+        ->assertCanNotSeeTableRecords([$todayBaju, $previousMonthBill])
+        ->assertSee('Rp300.000')
+        ->assertSee('Periode aktif:')
+        ->assertSee('Hari ini');
+
+    $getExportFilters = new ReflectionMethod(ManageFinanceBills::class, 'getExportFilters');
+    $getExportFilters->setAccessible(true);
+    $exportFilters = $getExportFilters->invoke($component->instance());
+
+    expect($exportFilters)->toBe([
+        'summary_period' => ['value' => 'today'],
+        'bill_type_id' => ['value' => $sppType->id],
+    ]);
+
+    Excel::fake();
+
+    $this->get(route('finance-bills.export', ['filters' => $exportFilters]))->assertOk();
+
+    Excel::assertDownloaded('data-tagihan-siswa.xlsx', function (FinanceBillExport $export) use ($todaySpp, $todayBaju, $previousMonthBill): bool {
+        $invoiceNumbers = $export->collection()->pluck(0);
+
+        return $invoiceNumbers->contains($todaySpp->invoice_number)
+            && ! $invoiceNumbers->contains($todayBaju->invoice_number)
+            && ! $invoiceNumbers->contains($previousMonthBill->invoice_number);
+    });
 });
