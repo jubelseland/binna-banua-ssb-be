@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Widgets;
 
+use App\Filament\App\Resources\FinanceBills\FinanceBillResource;
 use App\Filament\App\Resources\FinanceBills\Pages\ManageFinanceBills;
 use App\Models\FinancePayment;
 use App\Models\FinancePaymentAttempt;
@@ -21,7 +22,76 @@ class FinanceBillSummaryStats extends ModuleSummaryStats
 
     protected function periodFilterEnabled(): bool
     {
-        return true;
+        return false;
+    }
+
+    /** @return array{period: string, from: ?string, until: ?string, from_table: bool} */
+    private function effectivePeriodState(): array
+    {
+        $issuedFrom = data_get($this->tableFilters, 'issued_date_range.date_from');
+        $issuedUntil = data_get($this->tableFilters, 'issued_date_range.date_until');
+        $tablePeriod = data_get($this->tableFilters, 'summary_period.value');
+
+        if (filled($issuedFrom) || filled($issuedUntil)) {
+            return [
+                'period' => 'custom',
+                'from' => is_string($issuedFrom) ? $issuedFrom : null,
+                'until' => is_string($issuedUntil) ? $issuedUntil : null,
+                'from_table' => true,
+            ];
+        }
+
+        if (filled($tablePeriod)) {
+            return [
+                'period' => (string) $tablePeriod,
+                'from' => null,
+                'until' => null,
+                'from_table' => true,
+            ];
+        }
+
+        return [
+            'period' => $this->summaryPeriod,
+            'from' => $this->summaryDateFrom,
+            'until' => $this->summaryDateUntil,
+            'from_table' => false,
+        ];
+    }
+
+    /** @return array{from: ?string, until: ?string} */
+    protected function summaryPeriodRange(): array
+    {
+        $state = $this->effectivePeriodState();
+
+        return FinanceBillResource::periodDateRange($state['period'], $state['from'], $state['until']);
+    }
+
+    protected function activePeriodLabel(): string
+    {
+        $state = $this->effectivePeriodState();
+
+        return FinanceBillResource::activePeriodLabel($state['period'], $state['from'], $state['until']);
+    }
+
+    private function hasBillAttributeFilters(): bool
+    {
+        if (! is_array($this->tableFilters)) {
+            return false;
+        }
+
+        foreach (['status', 'bill_type_id', 'age_class_id', 'squad_id'] as $filter) {
+            if (filled(data_get($this->tableFilters, "{$filter}.value"))) {
+                return true;
+            }
+        }
+
+        foreach (['due_date_range', 'issued_date_range'] as $filter) {
+            if (filled(data_get($this->tableFilters, "{$filter}.date_from")) || filled(data_get($this->tableFilters, "{$filter}.date_until"))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     protected function getStats(): array
@@ -32,8 +102,15 @@ class FinanceBillSummaryStats extends ModuleSummaryStats
             return [];
         }
 
-        $query = $this->applySummaryPeriod($this->getPageTableQuery(), 'finance_bills.issued_at')
+        $state = $this->effectivePeriodState();
+        $query = $this->getPageTableQuery()
+            ->reorder()
             ->where('finance_bills.tenant_id', $tenantId);
+
+        if (! $state['from_table']) {
+            $query = $this->applySummaryPeriod($query, 'finance_bills.issued_at');
+        }
+
         $activeBillsQuery = (clone $query)->where('finance_bills.status', '!=', 'cancelled');
         $unpaidBillsQuery = (clone $query)->whereIn('finance_bills.status', ['issued', 'partially_paid', 'overdue']);
         $withoutPendingAttemptQuery = (clone $unpaidBillsQuery)
@@ -50,10 +127,23 @@ class FinanceBillSummaryStats extends ModuleSummaryStats
         $overdueOutstandingAmount = $this->outstandingAmount($overdueBillsQuery);
         $settledBillCount = (clone $activeBillsQuery)->whereIn('finance_bills.status', ['paid', 'scholarship_covered'])->count();
         $unpaidBillCount = (clone $unpaidBillsQuery)->count();
+        $includeIssuedDatesInSubqueries = filled(data_get($this->tableFilters, 'issued_date_range.date_from'))
+            || filled(data_get($this->tableFilters, 'issued_date_range.date_until'));
+        $hasBillFilters = $this->hasBillAttributeFilters();
         $pendingAttemptsQuery = FinancePaymentAttempt::query()
             ->where('tenant_id', $tenantId)
             ->where('status', 'pending')
-            ->whereHas('financeBill', fn (Builder $billQuery): Builder => $billQuery->whereIn('status', ['issued', 'partially_paid', 'overdue']));
+            ->whereHas('financeBill', function (Builder $billQuery) use ($hasBillFilters, $includeIssuedDatesInSubqueries): void {
+                $billQuery->whereIn('status', ['issued', 'partially_paid', 'overdue']);
+
+                if ($hasBillFilters) {
+                    FinanceBillResource::applyTableFiltersToQuery(
+                        $billQuery,
+                        $this->tableFilters ?? [],
+                        includePeriod: $includeIssuedDatesInSubqueries,
+                    );
+                }
+            });
         $range = $this->summaryPeriodRange();
         $pendingAttemptsQuery
             ->when($range['from'] !== null, fn (Builder $attemptQuery): Builder => $attemptQuery->whereDate('created_at', '>=', $range['from']))
@@ -62,7 +152,16 @@ class FinanceBillSummaryStats extends ModuleSummaryStats
         $pendingAttemptAmount = (clone $pendingAttemptsQuery)->sum('amount');
         $issuedAmount = (clone $activeBillsQuery)->sum('finance_bills.amount_due');
         $outstandingActiveAmount = $this->outstandingAmount($unpaidBillsQuery);
-        $paymentsQuery = FinancePayment::query()->where('tenant_id', $tenantId);
+        $paymentsQuery = FinancePayment::query()
+            ->where('tenant_id', $tenantId)
+            ->when($hasBillFilters, fn (Builder $paymentQuery): Builder => $paymentQuery->whereHas(
+                'financeBill',
+                fn (Builder $billQuery): Builder => FinanceBillResource::applyTableFiltersToQuery(
+                    $billQuery,
+                    $this->tableFilters ?? [],
+                    includePeriod: $includeIssuedDatesInSubqueries,
+                ),
+            ));
         $paymentsQuery
             ->when($range['from'] !== null, fn (Builder $paymentQuery): Builder => $paymentQuery->whereDate('settled_at', '>=', $range['from']))
             ->when($range['until'] !== null, fn (Builder $paymentQuery): Builder => $paymentQuery->whereDate('settled_at', '<=', $range['until']));

@@ -14,6 +14,8 @@ use App\Models\StudentSquadMembership;
 use App\Models\User;
 use App\Support\StudentValueLabel;
 use BackedEnum;
+use Carbon\CarbonImmutable;
+use DateTimeImmutable;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -22,11 +24,9 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
-use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\RawJs;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Grouping\Group;
@@ -111,6 +111,7 @@ class FinanceBillResource extends TenantResource
             ->defaultSort('invoice_number', 'desc')
             ->groupingSettingsHidden()
             ->filters([
+                static::summaryPeriodFilter(),
                 static::statusFilter(),
                 static::billTypeFilter(),
                 static::ageClassFilter(),
@@ -118,10 +119,8 @@ class FinanceBillResource extends TenantResource
                 static::dueDateRangeFilter(),
                 static::issuedDateRangeFilter(),
             ])
-            ->filtersLayout(FiltersLayout::Modal)
-            ->filtersFormColumns(['default' => 1, 'sm' => 2])
-            ->filtersFormWidth(Width::TwoExtraLarge)
-            ->filtersFormMaxHeight('80vh')
+            ->deferFilters(false)
+            ->filtersTriggerAction(fn (Action $action): Action => $action->hidden())
             ->recordActions([
                 Action::make('editDetails')
                     ->label('Edit')
@@ -401,6 +400,134 @@ class FinanceBillResource extends TenantResource
         });
     }
 
+    /** @return array<string, string> */
+    public static function periodOptions(): array
+    {
+        return [
+            'all' => 'Semua periode',
+            'today' => 'Hari ini',
+            'this_week' => 'Minggu ini',
+            'this_month' => 'Bulan ini',
+            'last_four_months' => '4 bulan ini',
+            'this_year' => 'Tahun ini',
+            'custom' => 'Rentang tanggal',
+        ];
+    }
+
+    /** @return array{from: ?string, until: ?string} */
+    public static function periodDateRange(?string $period, ?string $dateFrom = null, ?string $dateUntil = null): array
+    {
+        $today = CarbonImmutable::today();
+
+        return match ($period) {
+            'today' => ['from' => $today->toDateString(), 'until' => $today->toDateString()],
+            'this_week' => ['from' => $today->startOfWeek()->toDateString(), 'until' => $today->endOfWeek()->toDateString()],
+            'this_month' => ['from' => $today->startOfMonth()->toDateString(), 'until' => $today->endOfMonth()->toDateString()],
+            'last_four_months' => ['from' => $today->startOfMonth()->subMonths(3)->toDateString(), 'until' => $today->toDateString()],
+            'this_year' => ['from' => $today->startOfYear()->toDateString(), 'until' => $today->toDateString()],
+            'custom' => [
+                'from' => static::validFilterDate($dateFrom),
+                'until' => static::validFilterDate($dateUntil),
+            ],
+            default => ['from' => null, 'until' => null],
+        };
+    }
+
+    public static function activePeriodLabel(?string $period, ?string $dateFrom = null, ?string $dateUntil = null): string
+    {
+        $periodLabel = match ($period) {
+            'today' => 'Hari ini',
+            'this_week' => 'Minggu ini',
+            'this_month' => 'Bulan ini',
+            'last_four_months' => '4 bulan ini',
+            'this_year' => 'Tahun ini',
+            'custom' => null,
+            default => 'Semua periode',
+        };
+
+        if ($periodLabel !== null) {
+            return $periodLabel;
+        }
+
+        $range = static::periodDateRange($period, $dateFrom, $dateUntil);
+
+        if ($range['from'] !== null && $range['until'] !== null) {
+            return CarbonImmutable::parse($range['from'])->format('d/m/Y') . ' - ' . CarbonImmutable::parse($range['until'])->format('d/m/Y');
+        }
+
+        if ($range['from'] !== null) {
+            return 'Mulai ' . CarbonImmutable::parse($range['from'])->format('d/m/Y');
+        }
+
+        if ($range['until'] !== null) {
+            return 'Sampai ' . CarbonImmutable::parse($range['until'])->format('d/m/Y');
+        }
+
+        return 'Pilih rentang tanggal';
+    }
+
+    public static function applySummaryPeriodFilter(Builder $query, ?string $period, ?string $dateFrom = null, ?string $dateUntil = null): Builder
+    {
+        $range = static::periodDateRange($period, $dateFrom, $dateUntil);
+
+        return $query
+            ->when($range['from'] !== null, fn (Builder $dateQuery): Builder => $dateQuery->whereDate('finance_bills.issued_at', '>=', $range['from']))
+            ->when($range['until'] !== null, fn (Builder $dateQuery): Builder => $dateQuery->whereDate('finance_bills.issued_at', '<=', $range['until']));
+    }
+
+    public static function summaryPeriodFilter(): SelectFilter
+    {
+        return SelectFilter::make('summary_period')
+            ->label('Filter periode')
+            ->options(static::periodOptions())
+            ->default('this_month')
+            ->indicateUsing(fn (): array => [])
+            ->query(fn (Builder $query): Builder => $query);
+    }
+
+    /** @return array<string, string> */
+    public static function billTypeOptions(): array
+    {
+        return BillType::query()
+            ->where('tenant_id', static::currentTenantId())
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
+    }
+
+    /** @return array<string, string> */
+    public static function ageClassOptions(): array
+    {
+        return AgeClass::query()
+            ->where('tenant_id', static::currentTenantId())
+            ->whereHas('squads.memberships', fn (Builder $membershipQuery): Builder => $membershipQuery
+                ->where('tenant_id', static::currentTenantId())
+                ->where('status', StudentSquadMembership::STATUS_ACTIVE))
+            ->orderBy('age')
+            ->pluck('name', 'id')
+            ->all();
+    }
+
+    /** @return array<string, string> */
+    public static function squadOptions(?string $ageClassId = null): array
+    {
+        return Squad::query()
+            ->where('tenant_id', static::currentTenantId())
+            ->when(filled($ageClassId), fn (Builder $query): Builder => $query->where('age_class_id', $ageClassId))
+            ->whereHas('memberships', fn (Builder $membershipQuery): Builder => $membershipQuery
+                ->where('tenant_id', static::currentTenantId())
+                ->where('status', StudentSquadMembership::STATUS_ACTIVE))
+            ->with('ageClass:id,name')
+            ->orderBy('name')
+            ->get(['id', 'name', 'age_class_id'])
+            ->mapWithKeys(fn (Squad $squad): array => [
+                $squad->getKey() => $squad->ageClass === null
+                    ? $squad->name
+                    : "{$squad->name} — {$squad->ageClass->name}",
+            ])
+            ->all();
+    }
+
     public static function statusFilter(): SelectFilter
     {
         return SelectFilter::make('status')
@@ -413,11 +540,7 @@ class FinanceBillResource extends TenantResource
     {
         return SelectFilter::make('bill_type_id')
             ->label('Jenis tagihan')
-            ->options(fn (): array => BillType::query()
-                ->where('tenant_id', static::currentTenantId())
-                ->orderBy('name')
-                ->pluck('name', 'id')
-                ->all())
+            ->options(fn (): array => static::billTypeOptions())
             ->searchable()
             ->preload()
             ->query(fn (Builder $query, array $data): Builder => static::applyBillTypeFilter($query, $data['value'] ?? null));
@@ -427,14 +550,7 @@ class FinanceBillResource extends TenantResource
     {
         return SelectFilter::make('age_class_id')
             ->label('Kelompok usia saat ini')
-            ->options(fn (): array => AgeClass::query()
-                ->where('tenant_id', static::currentTenantId())
-                ->whereHas('squads.memberships', fn (Builder $membershipQuery): Builder => $membershipQuery
-                    ->where('tenant_id', static::currentTenantId())
-                    ->where('status', StudentSquadMembership::STATUS_ACTIVE))
-                ->orderBy('age')
-                ->pluck('name', 'id')
-                ->all())
+            ->options(fn (): array => static::ageClassOptions())
             ->searchable()
             ->preload()
             ->query(fn (Builder $query, array $data): Builder => static::applyAgeClassFilter($query, $data['value'] ?? null));
@@ -444,20 +560,7 @@ class FinanceBillResource extends TenantResource
     {
         return SelectFilter::make('squad_id')
             ->label('Tim siswa saat ini')
-            ->options(fn (): array => Squad::query()
-                ->where('tenant_id', static::currentTenantId())
-                ->whereHas('memberships', fn (Builder $membershipQuery): Builder => $membershipQuery
-                    ->where('tenant_id', static::currentTenantId())
-                    ->where('status', StudentSquadMembership::STATUS_ACTIVE))
-                ->with('ageClass:id,name')
-                ->orderBy('name')
-                ->get(['id', 'name', 'age_class_id'])
-                ->mapWithKeys(fn (Squad $squad): array => [
-                    $squad->getKey() => $squad->ageClass === null
-                        ? $squad->name
-                        : "{$squad->name} — {$squad->ageClass->name}",
-                ])
-                ->all())
+            ->options(fn (): array => static::squadOptions())
             ->searchable()
             ->preload()
             ->query(fn (Builder $query, array $data): Builder => static::applySquadFilter($query, $data['value'] ?? null));
@@ -478,14 +581,32 @@ class FinanceBillResource extends TenantResource
      * @param  Builder<FinanceBill>  $query
      * @return Builder<FinanceBill>
      */
-    public static function applyTableFiltersToQuery(Builder $query, array $filters): Builder
+    public static function applyTableFiltersToQuery(Builder $query, array $filters, bool $includePeriod = true): Builder
     {
         $query = static::applyStatusFilter($query, data_get($filters, 'status.value'));
         $query = static::applyBillTypeFilter($query, data_get($filters, 'bill_type_id.value'));
         $query = static::applyAgeClassFilter($query, data_get($filters, 'age_class_id.value'));
         $query = static::applySquadFilter($query, data_get($filters, 'squad_id.value'));
+        $query = static::applyDateRange($query, 'due_date', data_get($filters, 'due_date_range', []));
 
-        return static::applyDateRanges($query, $filters);
+        if (! $includePeriod) {
+            return $query;
+        }
+
+        $issuedDateRange = data_get($filters, 'issued_date_range', []);
+        $hasExplicitIssuedDates = filled($issuedDateRange['date_from'] ?? null) || filled($issuedDateRange['date_until'] ?? null);
+
+        if ($hasExplicitIssuedDates) {
+            return static::applyDateRange($query, 'issued_at', $issuedDateRange);
+        }
+
+        $summaryPeriod = data_get($filters, 'summary_period.value');
+
+        if (filled($summaryPeriod) && ! in_array($summaryPeriod, ['all', 'custom'], true)) {
+            return static::applySummaryPeriodFilter($query, (string) $summaryPeriod);
+        }
+
+        return $query;
     }
 
     public static function applyBillTypeFilter(Builder $query, ?string $billTypeId): Builder
@@ -572,12 +693,15 @@ class FinanceBillResource extends TenantResource
             ->when(filled($until), fn (Builder $dateQuery): Builder => $dateQuery->whereDate($column, '<=', $until));
     }
 
-    /** @param array<string, mixed> $filters */
-    private static function applyDateRanges(Builder $query, array $filters): Builder
+    private static function validFilterDate(?string $date): ?string
     {
-        $query = static::applyDateRange($query, 'due_date', data_get($filters, 'due_date_range', []));
+        if (! is_string($date) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) !== 1) {
+            return null;
+        }
 
-        return static::applyDateRange($query, 'issued_at', data_get($filters, 'issued_date_range', []));
+        $parsedDate = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+
+        return $parsedDate instanceof DateTimeImmutable && $parsedDate->format('Y-m-d') === $date ? $date : null;
     }
 
     private static function canCancel(): bool
