@@ -19,6 +19,7 @@ final class FinanceBillExportController extends Controller
 
         $filters = $request->validate([
             'filters' => ['nullable', 'array'],
+            'filters.summary_period.value' => ['nullable', 'in:' . implode(',', array_keys(FinanceBillResource::periodOptions()))],
             'filters.status.value' => ['nullable', 'in:draft,issued,partially_paid,paid,scholarship_covered,overdue,cancelled'],
             'filters.bill_type_id.value' => ['nullable', 'string'],
             'filters.age_class_id.value' => ['nullable', 'string'],
