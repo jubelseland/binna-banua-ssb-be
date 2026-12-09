@@ -224,13 +224,10 @@ test('global team import action provides preview and confirmation steps', functi
 
     $component->set('mountedActions.0.data.file', $file);
 
-    expect($component->instance()->canImportGlobalSquadStudentPreview())->toBeTrue()
+    expect($component->instance()->canImportPreview())->toBeTrue()
         ->and($component->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeFalse()
-        ->and($component->instance()->globalSquadStudentImportPreview['rows'][0]['student_name'])->toBe($student->name)
-        ->and(view('filament.app.resources.squads.import-preview', [
-            'preview' => $component->instance()->globalSquadStudentImportPreview,
-            'previewError' => null,
-        ])->render())->toContain($student->name, $squad->name, 'Siap ditambahkan');
+        ->and($component->instance()->importPreview['rows'][0]['student_name'])->toBe($student->name)
+        ->and(renderImportPreview($component->instance()->importPreview, ['team_name', 'student_name'], 'Siap ditambahkan'))->toContain($student->name, $squad->name, 'Siap ditambahkan');
 
     $component->goToWizardStep(3)
         ->assertWizardCurrentStep(3)
@@ -263,8 +260,8 @@ test('global team import action provides preview and confirmation steps', functi
         ->mountAction('importStudentsGlobally')
         ->set('mountedActions.0.data.file', $invalidFile);
 
-    expect($invalidComponent->instance()->canImportGlobalSquadStudentPreview())->toBeFalse()
-        ->and($invalidComponent->instance()->globalSquadStudentImportPreview['invalid_count'])->toBe(1)
+    expect($invalidComponent->instance()->canImportPreview())->toBeFalse()
+        ->and($invalidComponent->instance()->importPreview['invalid_count'])->toBe(1)
         ->and($invalidComponent->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeTrue();
 });
 

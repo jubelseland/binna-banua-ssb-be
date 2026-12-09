@@ -638,10 +638,7 @@ test('student import preview shows the same default password without creating ac
         ->and($preview['rows'][0]['errors'])->toBe([])
         ->and(Student::query()->where('tenant_id', $this->tenant->id)->count())->toBe($studentCount);
 
-    $previewHtml = view('filament.app.resources.students.import-preview', [
-        'preview' => $preview,
-        'previewError' => null,
-    ])->render();
+    $previewHtml = renderImportPreview($preview, ['name', 'birth_date', 'password']);
 
     expect($previewHtml)->toContain('Ringkasan preview')
         ->toContain('Raka Preview')
@@ -739,12 +736,9 @@ test('student import preview flags a phone number already claimed by another ide
         ->test(ManageStudents::class)
         ->mountAction('importStudents')
         ->set('mountedActions.0.data.file', $file);
-    $previewHtml = view('filament.app.resources.students.import-preview', [
-        'preview' => $component->instance()->studentImportPreview,
-        'previewError' => null,
-    ])->render();
+    $previewHtml = renderImportPreview($component->instance()->importPreview, ['name', 'birth_date', 'password']);
 
-    expect($component->instance()->canImportStudentPreview())->toBeFalse()
+    expect($component->instance()->canImportPreview())->toBeFalse()
         ->and($component->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeTrue()
         ->and($previewHtml)->toContain('Nomor telepon sudah digunakan identitas lain.');
 });
@@ -794,14 +788,11 @@ test('student import action previews student rows and passwords before importing
     $component
         ->set('mountedActions.0.data.file', $file);
 
-    $previewHtml = view('filament.app.resources.students.import-preview', [
-        'preview' => $component->instance()->studentImportPreview,
-        'previewError' => null,
-    ])->render();
+    $previewHtml = renderImportPreview($component->instance()->importPreview, ['name', 'birth_date', 'password']);
 
-    expect($component->instance()->studentImportPreview['rows'][0]['name'])->toBe('Dina Preview')
-        ->and($component->instance()->studentImportPreview['rows'][0]['password'])->toBe('090314')
-        ->and($component->instance()->canImportStudentPreview())->toBeTrue()
+    expect($component->instance()->importPreview['rows'][0]['name'])->toBe('Dina Preview')
+        ->and($component->instance()->importPreview['rows'][0]['password'])->toBe('090314')
+        ->and($component->instance()->canImportPreview())->toBeTrue()
         ->and($previewHtml)->toContain('Data sesuai')
         ->and($component->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeFalse();
 
@@ -841,10 +832,7 @@ test('student import preview separates valid rows from rows that need correction
         ->mountAction('importStudents')
         ->set('mountedActions.0.data.file', $file);
 
-    $previewHtml = view('filament.app.resources.students.import-preview', [
-        'preview' => $component->instance()->studentImportPreview,
-        'previewError' => null,
-    ])->render();
+    $previewHtml = renderImportPreview($component->instance()->importPreview, ['name', 'birth_date', 'password']);
 
     expect($previewHtml)->toContain('Data sesuai')
         ->toContain('Data perlu diperbaiki')
@@ -852,7 +840,15 @@ test('student import preview separates valid rows from rows that need correction
         ->toContain('Dina Invalid')
         ->toContain('Nomor telepon siswa wajib diisi.');
 
-    expect($component->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeTrue();
+    expect($component->instance()->canImportPreview())->toBeTrue()
+        ->and($component->instance()->importPreview['valid_count'])->toBe(1)
+        ->and($component->instance()->importPreview['invalid_count'])->toBe(1)
+        ->and($component->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeFalse();
+
+    $component->callMountedAction()->assertNotified('Import siswa selesai sebagian');
+
+    expect(Student::query()->where('tenant_id', $this->tenant->id)->where('name', 'Dina Valid')->exists())->toBeTrue()
+        ->and(Student::query()->where('tenant_id', $this->tenant->id)->where('name', 'Dina Invalid')->exists())->toBeFalse();
 });
 
 test('student import rejects ambiguous text dates instead of guessing the password date', function (): void {

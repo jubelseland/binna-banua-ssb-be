@@ -2,75 +2,37 @@
 
 namespace App\Imports;
 
+use App\Imports\Contracts\PreviewableImport;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentSquadMembership;
 use App\Models\User;
 use App\Support\StudentAge;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Validator;
-use Maatwebsite\Excel\Facades\Excel;
 
-final class GlobalSquadStudentImportPreviewer
+final class GlobalSquadStudentImportPreviewer extends AbstractImportPreviewer
 {
-    /**
-     * @return array{
-     *     rows: array<int, array<string, mixed>>,
-     *     valid_count: int,
-     *     invalid_count: int,
-     *     is_valid: bool,
-     *     errors: array<int, string>
-     * }
-     */
-    public function preview(User $actor, UploadedFile $file): array
+    protected function makeImport(User $actor): PreviewableImport
     {
-        $import = new GlobalSquadStudentImport($actor);
-        $sheetRows = Excel::toCollection($import, $file)->get(0, collect());
-        $rows = $sheetRows instanceof Collection
-            ? $sheetRows
-                ->map(fn (Collection $row): array => $import->prepareForValidation($row->all(), 0))
-                ->values()
-                ->all()
-            : [];
-        $rules = [];
+        return new GlobalSquadStudentImport($actor);
+    }
 
-        foreach ($import->rules() as $field => $fieldRules) {
-            $rules['*.' . $field] = $fieldRules;
-        }
+    protected function emptyFileMessage(): string
+    {
+        return 'File tidak berisi data siswa pada sheet pertama.';
+    }
 
-        $validator = Validator::make($rows, $rules, $import->customValidationMessages());
-        $errorsByRow = [];
-
-        foreach ($validator->errors()->messages() as $key => $messages) {
-            if (preg_match('/^(\d+)\./', $key, $matches) === 1) {
-                foreach ($messages as $message) {
-                    $errorsByRow[(int) $matches[1]][] = $message;
-                }
-            }
-        }
-
-        $squadCodes = collect($rows)
-            ->pluck('kode_tim')
-            ->filter()
-            ->map(fn (string $code): string => mb_strtolower($code))
-            ->unique()
-            ->values();
-        $studentCodes = collect($rows)
-            ->pluck('kode_siswa')
-            ->filter()
-            ->unique()
-            ->values();
+    protected function evaluateRows(User $actor, array $rows, array $fieldErrorsByRow): array
+    {
         $squads = Squad::query()
             ->where('tenant_id', $actor->tenant_id)
             ->where('is_active', true)
-            ->whereIn('code', $squadCodes->all())
+            ->whereIn('code', $this->distinctValues($rows, 'kode_tim', lowercase: true))
             ->with('ageClass')
             ->get()
             ->keyBy(fn (Squad $squad): string => mb_strtolower((string) $squad->code));
         $students = Student::query()
             ->where('tenant_id', $actor->tenant_id)
-            ->whereIn('student_code', $studentCodes->all())
+            ->whereIn('student_code', $this->distinctValues($rows, 'kode_siswa'))
             ->get()
             ->keyBy('student_code');
         $activeMembershipStudentIds = $students->isEmpty()
@@ -79,12 +41,12 @@ final class GlobalSquadStudentImportPreviewer
                 ->whereIn('student_id', $students->modelKeys())
                 ->where('status', StudentSquadMembership::STATUS_ACTIVE)
                 ->pluck('student_id')
-                ->map(fn (string $studentId): string => $studentId);
+                ->map(fn (mixed $studentId): string => (string) $studentId);
         $seenStudentIds = [];
-        $previewRows = [];
+        $evaluated = [];
 
         foreach ($rows as $index => $row) {
-            $errors = $errorsByRow[$index] ?? [];
+            $errors = $this->flattenErrors($fieldErrorsByRow[$index] ?? []);
             $teamCode = (string) ($row['kode_tim'] ?? '');
             $studentCode = (string) ($row['kode_siswa'] ?? '');
             $squad = $squads->get(mb_strtolower($teamCode));
@@ -106,20 +68,15 @@ final class GlobalSquadStudentImportPreviewer
                 if ($activeMembershipStudentIds->contains((string) $student->getKey())) {
                     $errors[] = "Siswa '{$student->name}' sudah memiliki Tim aktif.";
                 }
-            }
 
-            if ($student instanceof Student) {
                 if (isset($seenStudentIds[$student->getKey()])) {
                     $errors[] = 'Siswa yang sama hanya boleh tercantum satu kali dalam satu file import.';
-                } else {
+                } elseif ($errors === []) {
                     $seenStudentIds[$student->getKey()] = true;
                 }
             }
 
-            $errors = array_values(array_unique($errors));
-
-            $previewRows[] = [
-                'row_number' => $index + 2,
+            $evaluated[$index] = [
                 'team_code' => $teamCode,
                 'team_name' => $squad?->name,
                 'student_code' => $studentCode,
@@ -127,19 +84,24 @@ final class GlobalSquadStudentImportPreviewer
                 'start_date' => $row['tanggal_mulai'] ?? null,
                 'notes' => $row['catatan'] ?? null,
                 'errors' => $errors,
-                'is_valid' => $errors === [],
             ];
         }
 
-        $invalidCount = count(array_filter($previewRows, fn (array $row): bool => ! $row['is_valid']));
-        $generalErrors = $rows === [] ? ['File tidak berisi data siswa pada sheet pertama.'] : [];
+        return $evaluated;
+    }
 
-        return [
-            'rows' => $previewRows,
-            'valid_count' => count($previewRows) - $invalidCount,
-            'invalid_count' => $invalidCount,
-            'is_valid' => $rows !== [] && $invalidCount === 0,
-            'errors' => $generalErrors,
-        ];
+    /**
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array<int, string>
+     */
+    private function distinctValues(array $rows, string $field, bool $lowercase = false): array
+    {
+        return collect($rows)
+            ->pluck($field)
+            ->filter()
+            ->map(fn (mixed $value): string => $lowercase ? mb_strtolower((string) $value) : (string) $value)
+            ->unique()
+            ->values()
+            ->all();
     }
 }

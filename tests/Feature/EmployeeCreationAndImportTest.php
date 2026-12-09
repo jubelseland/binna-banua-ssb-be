@@ -744,12 +744,9 @@ test('employee import preview flags a phone number already claimed by another id
         ->test(ManageEmployees::class)
         ->mountAction('importEmployees')
         ->set('mountedActions.0.data.file', $file);
-    $previewHtml = view('filament.app.resources.employees.import-preview', [
-        'preview' => $component->instance()->employeeImportPreview,
-        'previewError' => null,
-    ])->render();
+    $previewHtml = renderImportPreview($component->instance()->importPreview, ['name', 'email', 'password']);
 
-    expect($component->instance()->canImportEmployeePreview())->toBeFalse()
+    expect($component->instance()->canImportPreview())->toBeFalse()
         ->and($component->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeTrue()
         ->and($previewHtml)->toContain('Nomor telepon sudah digunakan identitas lain.');
 });
@@ -779,10 +776,7 @@ test('employee import preview reports independent row errors together', function
 
     $preview = app(EmployeeImportPreviewer::class)->preview($this->admin, $file);
     $errors = $preview['rows'][0]['errors'];
-    $previewHtml = view('filament.app.resources.employees.import-preview', [
-        'preview' => $preview,
-        'previewError' => null,
-    ])->render();
+    $previewHtml = renderImportPreview($preview, ['name', 'email', 'password']);
     expect($preview['invalid_count'])->toBe(1)
         ->and(count($errors))->toBe(3)
         ->and($errors)->toContain(
@@ -823,19 +817,18 @@ test('employee import modal provides upload preview and confirmation steps', fun
 
     $component->set('mountedActions.0.data.file', $file);
 
-    $previewHtml = view('filament.app.resources.employees.import-preview', [
-        'preview' => $component->instance()->employeeImportPreview,
-        'previewError' => null,
-    ])->render();
-    $confirmationHtml = view('filament.app.resources.employees.import-confirmation', [
-        'preview' => $component->instance()->employeeImportPreview,
+    $previewHtml = renderImportPreview($component->instance()->importPreview, ['name', 'email', 'password']);
+    $confirmationHtml = view('filament.app.imports.confirmation', [
+        'preview' => $component->instance()->importPreview,
+        'unit' => 'Official',
+        'queueThreshold' => 200,
     ])->render();
 
-    expect($component->instance()->employeeImportPreview['rows'][0]['name'])->toBe('Official Wizard')
-        ->and($component->instance()->canImportEmployeePreview())->toBeTrue()
+    expect($component->instance()->importPreview['rows'][0]['name'])->toBe('Official Wizard')
+        ->and($component->instance()->canImportPreview())->toBeTrue()
         ->and($component->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeFalse()
         ->and($previewHtml)->toContain('Official Wizard', 'password123', 'Siap diimpor')
-        ->and($confirmationHtml)->toContain('1 Official', 'Semua data valid');
+        ->and($confirmationHtml)->toContain('Konfirmasi import Official', '1 baris');
 
     $component->goToWizardStep(3)
         ->assertWizardCurrentStep(3)
@@ -863,8 +856,8 @@ test('employee import modal provides upload preview and confirmation steps', fun
         ->mountAction('importEmployees')
         ->set('mountedActions.0.data.file', $invalidFile);
 
-    expect($invalidComponent->instance()->canImportEmployeePreview())->toBeFalse()
-        ->and($invalidComponent->instance()->employeeImportPreview['invalid_count'])->toBe(1)
+    expect($invalidComponent->instance()->canImportPreview())->toBeFalse()
+        ->and($invalidComponent->instance()->importPreview['invalid_count'])->toBe(1)
         ->and($invalidComponent->instance()->getMountedAction()->getModalSubmitAction()->isDisabled())->toBeTrue();
 });
 
