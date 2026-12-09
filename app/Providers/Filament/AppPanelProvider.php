@@ -60,6 +60,7 @@ class AppPanelProvider extends PanelProvider
                 PanelsRenderHook::HEAD_START,
                 fn (): string => '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" referrerpolicy="no-referrer">',
             )
+            ->renderHook(PanelsRenderHook::HEAD_START, fn (): View => view('filament.ssb.clipboard-fallback'))
             ->darkMode(false)
             ->defaultAvatarProvider(SsbAvatarProvider::class)
             ->topbar(false)

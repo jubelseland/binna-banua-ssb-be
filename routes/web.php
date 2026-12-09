@@ -11,6 +11,7 @@ use App\Http\Controllers\FinancePaymentAttemptExportController;
 use App\Http\Controllers\FinancePaymentExportController;
 use App\Http\Controllers\FirebaseMessagingServiceWorkerController;
 use App\Http\Controllers\GlobalSquadStudentImportTemplateController;
+use App\Http\Controllers\ImportErrorReportController;
 use App\Http\Controllers\InjuryExportController;
 use App\Http\Controllers\MarketplaceOrderExportController;
 use App\Http\Controllers\MarketplaceProductExportController;
@@ -45,6 +46,7 @@ Route::middleware('auth')->group(function (): void {
     Route::delete('app/notifications/{notification}', [NotificationController::class, 'destroy'])->name('notifications.destroy');
     Route::post('app/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
     Route::get('app/students/export', StudentExportController::class)->name('students.export');
+    Route::get('app/import-error-reports/{token}', ImportErrorReportController::class)->name('imports.error-report');
     Route::get('app/employees/import-template', EmployeeImportTemplateController::class)->name('employees.import-template');
     Route::get('app/employees/export', EmployeeExportController::class)->name('employees.export');
     Route::get('app/employee-attendances/export', EmployeeAttendanceExportController::class)->name('employee-attendances.export');

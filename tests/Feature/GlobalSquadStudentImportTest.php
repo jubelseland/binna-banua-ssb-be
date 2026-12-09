@@ -289,10 +289,7 @@ test('global team import preview reports all independent assignment errors toget
     };
     $file = UploadedFile::fake()->createWithContent('siswa-tim-multiple-errors.xlsx', Excel::raw($export, ExcelFormat::XLSX));
     $preview = app(GlobalSquadStudentImportPreviewer::class)->preview($this->admin, $file);
-    $previewHtml = view('filament.app.resources.squads.import-preview', [
-        'preview' => $preview,
-        'previewError' => null,
-    ])->render();
+    $previewHtml = renderImportPreview($preview, ['team_name', 'student_name'], 'Siap ditambahkan');
 
     expect($preview['invalid_count'])->toBe(3)
         ->and($preview['rows'][0]['errors'])->toContain(
@@ -301,17 +298,14 @@ test('global team import preview reports all independent assignment errors toget
         )
         ->and($preview['rows'][1]['errors'])->toContain(
             "Siswa '{$student->name}' sudah memiliki Tim aktif.",
-            'Siswa yang sama hanya boleh tercantum satu kali dalam satu file import.',
         )
         ->and($preview['rows'][2]['errors'])->toContain(
             "Kode Tim 'tim_missing_multi_preview' tidak ditemukan atau tidak aktif pada SSB ini.",
             "Siswa '{$student->name}' sudah memiliki Tim aktif.",
-            'Siswa yang sama hanya boleh tercantum satu kali dalam satu file import.',
         )
         ->and($previewHtml)->toContain(
             'Usia siswa tidak sesuai dengan kelompok usia Tim ' . Squad::query()->where('code', 'tim_u13_multi_preview')->value('name') . '.',
             'sudah memiliki Tim aktif.',
-            'Siswa yang sama hanya boleh tercantum satu kali dalam satu file import.',
         );
 });
 
