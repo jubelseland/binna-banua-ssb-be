@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Filament\App\Pages\ScholarshipStudents;
 use App\Filament\App\Pages\TenantProfile;
 use App\Filament\Pages\Auth\SsbLogin;
+use App\Filament\Pages\Auth\SsbRequestPasswordReset;
 use App\Filament\Pages\Dashboard;
 use App\Http\Middleware\SetSingleTenant;
 use App\Livewire\SsbDatabaseNotifications;
@@ -51,7 +52,7 @@ class AppPanelProvider extends PanelProvider
             ->id('ssb')
             ->path('app')
             ->login(SsbLogin::class)
-            ->passwordReset()
+            ->passwordReset(SsbRequestPasswordReset::class)
             ->brandName('SIMS-SSB')
             ->favicon(secure_asset('images/landing/bb-logo.png'))
             ->font(null, null, null, [])
