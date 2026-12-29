@@ -16,10 +16,11 @@ class AuthService
     public function __construct(
         private UserRepositoryInterface $users,
         private PasswordRecoveryService $passwordRecovery,
+        private ActorContextResolver $actorContexts,
     ) {}
 
     /**
-     * @param  array{login: string, password: string}  $credentials
+     * @param  array{login: string, password: string, active_actor?: string|null}  $credentials
      * @return array{token: string, user: User}
      */
     public function login(array $credentials): array
@@ -48,11 +49,11 @@ class AuthService
             );
         }
 
-        return $this->issueApiToken($user);
+        return $this->issueApiToken($user, $credentials['active_actor'] ?? null);
     }
 
     /** @return array{token: string, user: User} */
-    public function loginWithPasskey(User $user): array
+    public function loginWithPasskey(User $user, ?string $activeActor = null): array
     {
         if (! $user->is_active || $user->tenant_id === null) {
             throw new ApiException(
@@ -62,7 +63,7 @@ class AuthService
             );
         }
 
-        return $this->issueApiToken($user);
+        return $this->issueApiToken($user, $activeActor);
     }
 
     /** @return array{user: User} */
@@ -136,10 +137,18 @@ class AuthService
         return (string) $accessToken->id;
     }
 
-    /** @return array{token: string, user: User} */
-    private function issueApiToken(User $user): array
+    /**
+     * The requested actor is checked before the token exists, so a rejected login leaves no token behind.
+     *
+     * @return array{token: string, user: User}
+     */
+    private function issueApiToken(User $user, ?string $activeActor): array
     {
         ApiAccess::assert($user, true);
+
+        if ($activeActor !== null && ! in_array($activeActor, $this->actorContexts->contexts($user), true)) {
+            throw new ApiException('INVALID_ACTOR_CONTEXT', 'Actor context tidak dimiliki user', 422);
+        }
 
         $newToken = $user->createToken('api-token');
         $user = $this->users->update($user, ['last_login_at' => now()]);
