@@ -22,6 +22,7 @@ class LoginRequest extends FormRequest
             'login' => ['required', 'string', 'max:150'],
             'username' => ['sometimes', 'nullable', 'string', 'max:150'],
             'password' => ['required', 'string'],
+            'active_actor' => ['sometimes', 'nullable', 'string', 'max:30'],
         ];
     }
 
@@ -43,6 +44,8 @@ class LoginRequest extends FormRequest
             'login.required' => 'Username, email, atau NISN wajib diisi',
             'login.max' => 'Username, email, atau NISN maksimal 150 karakter',
             'password.required' => 'Password wajib diisi',
+            'active_actor.string' => 'Actor context tidak valid',
+            'active_actor.max' => 'Actor context tidak valid',
         ];
     }
 }
