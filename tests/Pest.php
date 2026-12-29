@@ -1,6 +1,10 @@
 <?php
 
+use App\Enums\OneTimeCodePurpose;
+use App\Notifications\OneTimeCodeNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Notifications\AnonymousNotifiable;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 uses(TestCase::class, RefreshDatabase::class)->in('Feature');
@@ -25,4 +29,25 @@ function renderImportPreview(array $preview, array $keys, string $readyLabel = '
         'reportUrl' => null,
         'displayLimit' => 100,
     ])->render();
+}
+
+/** Returns the password reset code emailed to the address, failing the test when none was sent. */
+function sentPasswordResetCode(string $email): string
+{
+    $code = null;
+
+    Notification::assertSentOnDemand(
+        OneTimeCodeNotification::class,
+        function (OneTimeCodeNotification $notification, array $channels, AnonymousNotifiable $notifiable) use ($email, &$code): bool {
+            if ($notifiable->routes['mail'] !== $email || $notification->purpose !== OneTimeCodePurpose::PasswordReset) {
+                return false;
+            }
+
+            $code = $notification->code;
+
+            return true;
+        },
+    );
+
+    return (string) $code;
 }
