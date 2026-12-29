@@ -8,7 +8,8 @@ Route::post('/auth/login', [AuthController::class, 'login'])
     ->middleware('throttle:api-login');
 Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])
     ->middleware('throttle:api-login');
-Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
+Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])
+    ->middleware('throttle:api-login');
 Route::post('/auth/passkeys/login/options', [PasskeyController::class, 'loginOptions'])
     ->middleware('throttle:api-passkey');
 Route::post('/auth/passkeys/login', [PasskeyController::class, 'login'])
