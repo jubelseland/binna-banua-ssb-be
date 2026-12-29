@@ -109,7 +109,10 @@ class PasskeyController extends Controller
             throw new ApiException('PASSKEY_INVALID', 'Passkey tidak valid', 401);
         }
 
-        $result = $this->authService->loginWithPasskey($passkey->authenticatable);
+        $result = $this->authService->loginWithPasskey(
+            $passkey->authenticatable,
+            $request->validated('active_actor'),
+        );
 
         return $this->success(
             data: (new AuthSessionResource($result['user'], $result['token']))->resolve(),

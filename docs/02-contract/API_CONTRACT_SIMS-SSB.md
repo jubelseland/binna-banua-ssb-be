@@ -56,7 +56,7 @@ Daftar endpoint per menu dan aktor ada di [PWA API Contract](PWA_API_CONTRACT_BY
 
 | Operasi | Input yang divalidasi | Hasil/aturan |
 |---|---|---|
-| `POST /auth/login` | `login` (email, username, atau NISN) dan `password`; `username` lama masih diterima sebagai fallback | Respons `data.token`, `user`, `roles`, `permissions`, `actor_contexts`, `active_actor`, dan `profiles`. |
+| `POST /auth/login` | `login` (email, username, atau NISN) dan `password`; `username` lama masih diterima sebagai fallback; `active_actor` opsional | Respons `data.token`, `user`, `roles`, `permissions`, `actor_contexts`, `active_actor`, dan `profiles`. `active_actor` yang tidak dimiliki akun memberi `422 INVALID_ACTOR_CONTEXT` tanpa membuat token (berlaku juga untuk login passkey). |
 | `POST /pwa/student/attendance/scan` | `qr_code` berupa tepat lima digit | Membuat satu entri siswa+sesi bila siswa berada dalam roster dan absensi dibuka. |
 | `POST /pwa/student/sessions/{session}/attendance/check-in` | `latitude` (-90..90), `longitude` (-180..180), `selfie` opsional atau wajib menurut tenant | Lokasi diperiksa terhadap titik tenant yang mempunyai koordinat; foto disimpan privat. |
 | `POST /pwa/student/leaves` dan `POST /pwa/employee/leaves` | `start_date`, `end_date` (tidak sebelum awal), `reason`, `attachment` opsional; Employee juga `leave_type` opsional | Status awal `submitted`; batas satu pengajuan per hari kalender tenant. |
